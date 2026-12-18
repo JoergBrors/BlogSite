@@ -136,3 +136,9 @@ Restrisiken: Host kann öffentliche Inhalte/Website manipulieren, Ciphertext lö
 ## Umsetzung und offene Punkte
 
 STRATO-Tarif, Entra-Lizenz/MFA, konkrete ASVS-Version, RPO/RTO, Audit-Aufbewahrung, Maschinenidentität und Redaktionstrennung sind vor Produktion zu verifizieren bzw. festzulegen. Diese ADR ist eine Vorgabe, kein Nachweis implementierter oder getesteter Kontrollen. Sicherheitsanforderungen haben Vorrang vor Design, Komfort und Entwicklungsgeschwindigkeit. Alle Entwicklungsagenten müssen betroffene Kontrollen und Tests dokumentieren.
+
+## Umsetzungsstand: Geheimnisse und Rotation
+
+- Konzept, Inventar, Abläufe und Notfallverfahren: [docs/SECRET-ROTATION.md](../SECRET-ROTATION.md); Protokoll: [docs/ROTATION-LOG.md](../ROTATION-LOG.md).
+- Umgesetzt: Zustandsprüfung ohne Werte (`tools/secret-check.php`, `/admin`), Vorbereitung neuer Zertifikate ohne Überschreiben (`tools/rotate-cert.php`), E-Mail-Benachrichtigung vor Ablauf (`tools/notify-tasks.php`).
+- Nicht umgesetzt bzw. nicht geprüft: Rotation gegen einen echten Entra-Tenant, Rückfallübung (SETUP-010), Rotation auf STRATO. Die Fristen sind Vorschläge und noch nicht freigegeben.
