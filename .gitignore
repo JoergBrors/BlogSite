@@ -51,3 +51,9 @@ author-app/out/
 /out/
 /build/
 /docker/.env
+
+# --- KI-Agent-Pool: lokale Umgebungsdatei (nur die .example-Vorlage gehört ins Repo) ---
+/config/pool.env
+/config/pool.env.*
+!/config/pool.env.example
+/agent-pool/node_modules/

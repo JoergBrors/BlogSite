@@ -1,0 +1,9 @@
+{
+  "name": "blogsite-agent-pool",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "KI-Agent-Pool: MCP-/Recherche-/Crawler-Agent für Azure Function oder Web App (nie auf STRATO). Holt seine Konfiguration age-verschlüsselt vom Blog-Server.",
+  "scripts": { "start": "node server.mjs", "keygen": "node src/keygen.mjs", "test": "node --test test/pool.test.mjs" },
+  "dependencies": { "age-encryption": "0.3.1" }
+}

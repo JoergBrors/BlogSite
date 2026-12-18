@@ -1,6 +1,8 @@
 # Externer Agenten-Runner (ADR-INFRA-005). Wird NICHT von STRATO ausgeführt. Zeitgesteuerte Läufe sind nicht minutengenau.
 # Voraussetzungen (vom Betreiber einzurichten, nicht im Repository): Entra-App-Registrierung mit App-Rolle BlogSite.Agent,
 # Federated Credential für dieses Repository, Variablen AZURE_TENANT_ID / AZURE_CLIENT_ID / BLOGSITE_API_URL / BLOGSITE_API_AUDIENCE.
+# Variablen setzen: pwsh tools/pool-env.ps1 -GitHub -Apply · Identität: pwsh tools/setup-github-identity.ps1 -Apply (beides nur nach Freigabe).
+# Provider-Schlüssel (nur für öffentliche Recherche): GitHub-Secrets OPENAI_API_KEY / ANTHROPIC_API_KEY, optional – nie im Repository.
 # Keine Secrets im Repository; keine Provider-Zugangsdaten für private Inhalte. Vor dem ersten Einsatz: ausdrückliche Freigabe.
 name: agent-runner
 on:
@@ -36,3 +38,5 @@ jobs:
       - run: node runner/src/cli.mjs run
         env:
           BLOGSITE_API_URL: ${{ vars.BLOGSITE_API_URL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

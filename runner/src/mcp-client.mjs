@@ -9,12 +9,12 @@ const PROTOCOL = '2025-03-26';
 export const MAX_MCP_BYTES = 1024 * 1024;
 const err = (code, retryable) => new ProviderError(code, retryable);
 
-async function rpc(url, body, { fetchImpl, signal, session }) {
+async function rpc(url, body, { fetchImpl, signal, session, authorization }) {
   let r;
   try {
     r = await fetchImpl(url, {
       method: 'POST', redirect: 'manual', signal,
-      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': PROTOCOL, ...(session ? { 'mcp-session-id': session } : {}) },
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': PROTOCOL, ...(authorization ? { authorization } : {}), ...(session ? { 'mcp-session-id': session } : {}) },
       body: JSON.stringify(body),
     });
   } catch (e) { if (signal?.aborted) throw signal.reason ?? e; throw err('provider_error', true); }
@@ -37,12 +37,12 @@ async function rpc(url, body, { fetchImpl, signal, session }) {
 }
 
 /** Ruft ein Werkzeug eines freigegebenen Servers auf und liefert den Text der Antwort (nur Inhaltstyp "text"). */
-export async function callTool(resolved, server, tool, args = {}, { fetchImpl = fetch, signal } = {}) {
+export async function callTool(resolved, server, tool, args = {}, { fetchImpl = fetch, signal, authorization } = {}) {
   return guardedCall(resolved, server, tool, async () => {
     const s = resolved.find((x) => x.name === server);
     const host = (() => { try { return new URL(s.url).hostname.toLowerCase(); } catch { return ''; } })();
     if (!host || !isAllowedSource(s.url, [host])) throw err('runner_error', false);
-    const o = { fetchImpl, signal, session: undefined };
+    const o = { fetchImpl, signal, session: undefined, authorization }; // authorization: nur für Entra-geschützte Pool-Mitglieder (kurzlebiges Token, nie geloggt)
     const init = await rpc(s.url, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'blogsite-runner', version: '0.1.0' } } }, o);
     o.session = init.session;
     await rpc(s.url, { jsonrpc: '2.0', method: 'notifications/initialized' }, o);
