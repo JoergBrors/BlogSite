@@ -1,0 +1,20 @@
+{
+ "name": "blogsite-e2e",
+ "private": true,
+ "type": "module",
+ "dependencies": {
+  "playwright-core": "^1.66.0"
+ },
+ "devDependencies": {
+  "axe-core": "^4.14.1"
+ },
+ "scripts": {
+  "smoke": "node smoke.mjs",
+  "author": "node author.mjs",
+  "security": "node security.mjs",
+  "acceptance": "node acceptance.mjs",
+  "agent": "node agent-contract.mjs",
+  "report": "node report.mjs",
+  "restore": "node restore.mjs"
+ }
+}

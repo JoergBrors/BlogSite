@@ -1,0 +1,42 @@
+// age-Schlüsselverwaltung und Verschlüsselung. Keine eigene Kryptografie: ausschließlich age-encryption.
+// Der private Schlüssel liegt nur passphrase-verschlüsselt (age/scrypt) lokal vor und im Arbeitsspeicher nach dem Entsperren.
+import { Encrypter, Decrypter, generateIdentity, identityToRecipient } from 'age-encryption';
+
+const enc = new TextEncoder();
+
+export const MIN_PASSPHRASE = 12;
+
+export async function createVault(passphrase) {
+  if (typeof passphrase !== 'string' || passphrase.length < MIN_PASSPHRASE) throw new Error(`Passphrase: mindestens ${MIN_PASSPHRASE} Zeichen`);
+  const identity = await generateIdentity();
+  const recipient = await identityToRecipient(identity);
+  const e = new Encrypter();
+  e.setPassphrase(passphrase);
+  const wrappedIdentity = await e.encrypt(enc.encode(identity));
+  return { wrappedIdentity, recipient };
+}
+
+/** Entsperrt den Schlüssel; falsche Passphrase wirft. Rückgabe-Objekt hält den Schlüssel nur im Closure-Speicher. */
+export async function unlockVault(wrappedIdentity, passphrase) {
+  const d = new Decrypter();
+  d.addPassphrase(passphrase);
+  let identity;
+  try { identity = await d.decrypt(wrappedIdentity, 'text'); } catch { throw new Error('Passphrase falsch oder Schlüsseldatei beschädigt'); }
+  if (!identity.startsWith('AGE-SECRET-KEY-1')) throw new Error('Schlüsseldatei enthält keinen age-Schlüssel');
+  const recipient = await identityToRecipient(identity);
+  return {
+    recipient,
+    /** extra: öffentliche Schlüssel weiterer Empfänger (z. B. Reviewer); der eigene Schlüssel ist immer enthalten. */
+    async encrypt(data, extra = []) { const e = new Encrypter(); e.addRecipient(recipient); for (const r of extra) { if (!/^age1[02-9ac-hj-np-z]{58}$/.test(r)) throw new Error('Ungültiger öffentlicher Schlüssel: ' + r.slice(0, 12)); e.addRecipient(r); } return e.encrypt(typeof data === 'string' ? enc.encode(data) : data); },
+    async decryptText(cipher) { const x = new Decrypter(); x.addIdentity(identity); return x.decrypt(cipher, 'text'); },
+    async decryptBytes(cipher) { const x = new Decrypter(); x.addIdentity(identity); return x.decrypt(cipher); },
+  };
+}
+
+/** Nur für den Export an den Server/andere: verschlüsselt an einen öffentlichen Empfänger (age1…). */
+export async function encryptTo(recipient, data) {
+  if (!/^age1[02-9ac-hj-np-z]{58}$/.test(recipient)) throw new Error('Ungültiger öffentlicher age-Schlüssel');
+  const e = new Encrypter();
+  e.addRecipient(recipient);
+  return e.encrypt(typeof data === 'string' ? enc.encode(data) : data);
+}

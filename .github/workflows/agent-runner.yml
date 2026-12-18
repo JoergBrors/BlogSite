@@ -1,0 +1,38 @@
+# Externer Agenten-Runner (ADR-INFRA-005). Wird NICHT von STRATO ausgeführt. Zeitgesteuerte Läufe sind nicht minutengenau.
+# Voraussetzungen (vom Betreiber einzurichten, nicht im Repository): Entra-App-Registrierung mit App-Rolle BlogSite.Agent,
+# Federated Credential für dieses Repository, Variablen AZURE_TENANT_ID / AZURE_CLIENT_ID / BLOGSITE_API_URL / BLOGSITE_API_AUDIENCE.
+# Keine Secrets im Repository; keine Provider-Zugangsdaten für private Inhalte. Vor dem ersten Einsatz: ausdrückliche Freigabe.
+name: agent-runner
+on:
+  schedule:
+    - cron: '*/30 * * * *'   # nur Auslöser; die eigentliche Planung (Zeitzone, DST) macht der Server per tick
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: agent-runner
+  cancel-in-progress: false
+jobs:
+  run:
+    if: ${{ vars.BLOGSITE_API_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Access-Token holen
+        run: |
+          T=$(az account get-access-token --scope "${{ vars.BLOGSITE_API_AUDIENCE }}/.default" --query accessToken -o tsv)
+          echo "::add-mask::$T"
+          echo "BLOGSITE_API_TOKEN=$T" >> "$GITHUB_ENV"
+      - run: npm ci --prefix runner
+      - run: node runner/src/cli.mjs run
+        env:
+          BLOGSITE_API_URL: ${{ vars.BLOGSITE_API_URL }}

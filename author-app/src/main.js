@@ -1,0 +1,305 @@
+import { Editor, rootCtx, defaultValueCtx, editorViewOptionsCtx, editorViewCtx } from '@milkdown/kit/core';
+import { commonmark, toggleStrongCommand, toggleEmphasisCommand, toggleInlineCodeCommand, wrapInHeadingCommand, wrapInBulletListCommand, wrapInOrderedListCommand, wrapInBlockquoteCommand, createCodeBlockCommand, insertHrCommand, imageSchema } from '@milkdown/kit/preset/commonmark';
+import { gfm, toggleStrikethroughCommand, insertTableCommand } from '@milkdown/kit/preset/gfm';
+import { history, undoCommand, redoCommand } from '@milkdown/kit/plugin/history';
+import { listener, listenerCtx } from '@milkdown/kit/plugin/listener';
+import { callCommand, replaceAll, $view } from '@milkdown/kit/utils';
+import { EditorState } from '@codemirror/state';
+import { EditorView, keymap } from '@codemirror/view';
+import { markdown } from '@codemirror/lang-markdown';
+import { defaultKeymap, history as cmHistory, historyKeymap } from '@codemirror/commands';
+import { parse, serialize, slugify } from './frontmatter.js';
+import { createVault, unlockVault } from './vault.js';
+import * as store from './store.js';
+import { canonical, manifestHashWithMedia, buildBundle, parseBundle, usedMediaPaths, RECIPIENT_RE, MAX_MEDIA, MAX_MEDIA_TOTAL } from './manifest.js';
+import { processImage } from './media.js';
+import { parseVideo, isHttps } from './video.js';
+import { exportZip, importZip } from './archive.js';
+import { buildHtml } from './htmlexport.js';
+import { download, safeName, checkImportSize, isAge } from './files.js';
+
+const $ = (s) => document.querySelector(s);
+const show = (el, on) => { el.hidden = !on; };
+let vault = null, wrapped = null, draft = null, mode = 'wysiwyg', milkdown = null, cm = null, saving = 0, syncing = false;
+
+/* ---------- Entsperr-Bildschirm ---------- */
+function gateMsg(t) { const m = $('#gate-msg'); m.textContent = t || ''; show(m, !!t); }
+async function boot() {
+  const v = await store.getVault();
+  show($('#gate'), true);
+  show($('#create-form'), !v);
+  show($('#unlock-form'), !!v);
+  wrapped = v?.wrapped || null;
+}
+$('#create-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); gateMsg('');
+  if ($('#p1').value !== $('#p2').value) return gateMsg('Die Passphrasen stimmen nicht überein.');
+  try {
+    $('#create-form button').disabled = true; gateMsg('Schlüssel wird erzeugt …');
+    const v = await createVault($('#p1').value);
+    wrapped = v.wrappedIdentity;
+    await store.putVault({ wrapped, recipient: v.recipient });
+    $('#recipient').textContent = v.recipient;
+    show($('#create-form'), false); show($('#backup'), true); gateMsg('');
+    $('#backup-dl').onclick = () => { download('blogsite-schluessel.age', wrapped); $('#backup-ok').disabled = false; };
+    $('#backup-ok').onchange = (ev) => { $('#backup-go').disabled = !ev.target.checked; };
+    $('#backup-go').onclick = async () => { const pass = $('#p1').value; $('#p1').value = $('#p2').value = ''; await unlock(pass); };
+  } catch (err) { gateMsg(err.message); $('#create-form button').disabled = false; }
+});
+$('#unlock-form').addEventListener('submit', async (e) => { e.preventDefault(); const p = $('#p0').value; $('#p0').value = ''; await unlock(p); });
+$('#restore-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { checkImportSize(f); const b = new Uint8Array(await f.arrayBuffer()); if (!isAge(b)) throw new Error('Keine age-Datei'); wrapped = b; await store.putVault({ wrapped, recipient: '' }); gateMsg('Schlüsseldatei übernommen. Gib die Passphrase ein.'); }
+  catch (err) { gateMsg(err.message); }
+});
+async function unlock(pass) {
+  gateMsg('Entsperre … (kann einige Sekunden dauern)');
+  try { vault = await unlockVault(wrapped, pass); } catch (err) { return gateMsg(err.message); }
+  const v = await store.getVault(); if (v && !v.recipient) await store.putVault({ wrapped, recipient: vault.recipient });
+  gateMsg(''); show($('#gate'), false); show($('#backup'), false); show($('#app'), true);
+  await initEditors(); await loadList();
+  if (!(await listDecrypted()).length) newDraft(); else openDraft((await listDecrypted())[0].id);
+}
+function lock() {
+  vault = null; draft = null; clearTimeout(saving);
+  milkdown?.destroy(); milkdown = null; cm?.destroy(); cm = null;
+  $('#wysiwyg').replaceChildren(); $('#source').replaceChildren(); $('#draft-list').replaceChildren();
+  for (const id of ['f-title', 'f-topics', 'f-summary', 'f-sources']) $('#' + id).value = '';
+  show($('#app'), false); boot();
+}
+$('#lock').onclick = lock;
+
+/* ---------- Entwürfe ---------- */
+const now = () => new Date().toISOString();
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(13)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 26).toUpperCase();
+let cache = [];
+async function listDecrypted() {
+  const out = [];
+  for (const r of await store.listDrafts()) {
+    try { const d = JSON.parse(await vault.decryptText(r.cipher)); out.push({ id: r.id, ...d }); } catch { /* Entwurf zu anderem Schlüssel: überspringen */ }
+  }
+  cache = out.sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+  return cache;
+}
+async function loadList() {
+  const ul = $('#draft-list'); ul.replaceChildren();
+  for (const d of await listDecrypted()) {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'draft'; b.textContent = d.meta.title || 'Ohne Titel'; b.dataset.id = d.id;
+    if (draft?.id === d.id) b.setAttribute('aria-current', 'true');
+    b.onclick = () => openDraft(d.id);
+    li.append(b); ul.append(li);
+  }
+}
+function newDraft(meta = {}, body = '') {
+  draft = { recipients: [], media: [], id: newId(), meta: { title: '', slug: '', area: 'blog', summary: '', topics: [], sources: [], ai_generated: false, extra: '', ...meta }, body, updated: now() };
+  fillFields(); refreshMediaUrls(); setBody(body, true); queueSave(0);
+}
+async function openDraft(id) {
+  const d = cache.find((x) => x.id === id) || (await listDecrypted()).find((x) => x.id === id);
+  if (!d) return;
+  draft = { id: d.id, meta: d.meta, body: d.body, updated: d.updated, recipients: d.recipients || [], media: d.media || [] };
+  fillFields(); refreshMediaUrls(); setBody(draft.body, true); loadList();
+}
+function fillFields() {
+  const m = draft.meta;
+  $('#f-title').value = m.title; $('#f-slug').value = m.slug; $('#f-area').value = m.area; $('#f-topics').value = m.topics.join(', ');
+  $('#f-summary').value = m.summary; $('#f-sources').value = m.sources.join('\n'); $('#f-ai').checked = !!m.ai_generated;
+  $('#f-recipients').value = (draft.recipients || []).join('\n'); refreshHash();
+}
+function readFields() {
+  const m = draft.meta;
+  m.title = $('#f-title').value.trim(); m.area = $('#f-area').value; m.summary = $('#f-summary').value.trim();
+  m.topics = $('#f-topics').value.split(',').map((s) => s.trim()).filter(Boolean);
+  m.sources = $('#f-sources').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  m.ai_generated = $('#f-ai').checked; m.slug = $('#f-slug').value.trim();
+  draft.recipients = $('#f-recipients').value.split('\n').map((x) => x.trim()).filter(Boolean);
+}
+for (const id of ['f-title', 'f-slug', 'f-area', 'f-topics', 'f-summary', 'f-sources', 'f-ai', 'f-recipients']) $('#' + id).addEventListener('input', () => { if (draft) { readFields(); queueSave(); } });
+$('#new-draft').onclick = () => { newDraft(); loadList(); };
+let hashTimer = 0;
+function refreshHash() { clearTimeout(hashTimer); hashTimer = setTimeout(async () => { if (draft) { const p = payload(); $('#f-hash').value = await manifestHashWithMedia(p.md, p.used); } }, 250); }
+function queueSave(delay = 1500) {
+  refreshHash();
+  clearTimeout(saving); $('#save-state').textContent = 'Ungespeichert …';
+  saving = setTimeout(save, delay);
+}
+async function save() {
+  if (!vault || !draft) return;
+  draft.updated = now();
+  const cipher = await vault.encrypt(JSON.stringify({ meta: draft.meta, body: draft.body, updated: draft.updated, recipients: draft.recipients || [], media: draft.media || [] }));
+  await store.putDraft({ id: draft.id, cipher }); // Metadaten nur im Chiffrat
+  $('#save-state').textContent = 'Verschlüsselt gespeichert';
+  await loadList();
+}
+
+/* ---------- Editoren ---------- */
+function setBody(text, push) {
+  draft.body = text;
+  if (!push) return;
+  syncing = true;
+  try {
+    milkdown?.action(replaceAll(text, true));
+    if (cm && cm.state.doc.toString() !== text) cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: text } });
+  } finally { syncing = false; }
+}
+/* ---------- Bilder ---------- */
+const mediaUrls = new Map(); // media/<sha>.<ext> → blob-URL (nur lokal, für die Anzeige im Editor)
+function refreshMediaUrls() {
+  for (const u of mediaUrls.values()) URL.revokeObjectURL(u);
+  mediaUrls.clear();
+  for (const m of draft?.media || []) mediaUrls.set(m.path, URL.createObjectURL(new Blob([Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0))], { type: m.mime })));
+}
+// Zeigt lokale Bildverweise im visuellen Editor an, ohne das Markdown zu verändern.
+const mediaView = $view(imageSchema.node, () => (node) => {
+  const img = document.createElement('img');
+  const apply = (n) => { img.alt = n.attrs.alt || ''; img.src = mediaUrls.get(n.attrs.src) || ''; img.dataset.path = n.attrs.src; };
+  apply(node);
+  return { dom: img, update(n) { if (n.type !== node.type) return false; apply(n); return true; }, stopEvent: () => false, ignoreMutation: () => true };
+});
+let pendingFile = null;
+const mdlg = () => $('#media-dialog');
+function openMediaDialog(file) {
+  if (!draft) return;
+  if ((draft.media || []).length >= MAX_MEDIA) return alert('Höchstens ' + MAX_MEDIA + ' Bilder je Artikel.');
+  pendingFile = file; $('#media-form').reset(); show($('#media-msg'), false);
+  $('#media-preview').src = URL.createObjectURL(file);
+  mdlg().showModal(); $('#m-alt').focus();
+}
+async function insertImage() {
+  const f = { alt: $('#m-alt').value.trim(), caption: $('#m-caption').value.trim(), creator: $('#m-creator').value.trim(), license: $('#m-license').value.trim(), source: $('#m-source').value.trim() };
+  if (!f.alt || !f.creator || !f.license) return showMediaMsg('Alternativtext, Urheber und Lizenz sind Pflicht.');
+  try {
+    const img = await processImage(pendingFile);
+    const total = (draft.media || []).reduce((n, m) => n + Math.ceil(m.data.length * 0.75), 0) + Math.ceil(img.data.length * 0.75);
+    if (total > MAX_MEDIA_TOTAL) return showMediaMsg('Die Bilder des Artikels wären zusammen größer als 8 MB.');
+    draft.media = [...(draft.media || []).filter((m) => m.path !== img.path), { ...img, ...f }];
+    refreshMediaUrls();
+    const alt = f.alt.replace(/[\[\]\\]/g, ' ');
+    if (mode === 'source') { const pos = cm.state.selection.main.head; cm.dispatch({ changes: { from: pos, insert: `\n\n![${alt}](${img.path})\n\n` } }); }
+    else milkdown.action((ctx) => { // als eigener Absatz nach dem aktuellen Block (Bildunterschrift und Urheber müssen immer anzeigbar sein)
+      const view = ctx.get(editorViewCtx), { state } = view, { $from } = state.selection;
+      const pos = $from.depth >= 1 ? $from.after(1) : state.doc.content.size;
+      const node = state.schema.nodes.paragraph.create(null, state.schema.nodes.image.create({ src: img.path, alt, title: '' }));
+      view.dispatch(state.tr.insert(pos, node).scrollIntoView());
+    });
+    mdlg().close(); URL.revokeObjectURL($('#media-preview').src); pendingFile = null; queueSave();
+  } catch (err) { showMediaMsg(err.message); }
+}
+function showMediaMsg(t) { const m = $('#media-msg'); m.textContent = t; show(m, true); }
+$('#media-form').addEventListener('submit', (e) => { e.preventDefault(); insertImage(); });
+$('#media-cancel').onclick = () => { mdlg().close(); pendingFile = null; };
+$('#image-file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) openMediaDialog(f); });
+const imageFrom = (dt) => [...(dt?.files || [])].find((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|svg|avif)$/i.test(f.name));
+for (const id of ['wysiwyg', 'source']) {
+  const el = $('#' + id);
+  el.addEventListener('dragover', (e) => { if (imageFrom(e.dataTransfer) || [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+  el.addEventListener('drop', (e) => { const f = imageFrom(e.dataTransfer); if (f) { e.preventDefault(); e.stopPropagation(); openMediaDialog(f); } });
+  el.addEventListener('paste', (e) => { const f = imageFrom(e.clipboardData); if (f) { e.preventDefault(); e.stopPropagation(); openMediaDialog(f); } }, true);
+}
+
+/* ---------- Videolinks ---------- */
+function openVideoDialog() { if (!draft) return; $('#video-form').reset(); $('#video-hint').textContent = ''; $('#video-dialog').showModal(); $('#v-url').focus(); }
+$('#v-url').addEventListener('input', (e) => {
+  const v = parseVideo(e.target.value);
+  $('#video-hint').textContent = !e.target.value ? '' : v ? `Erkannt: ${v.provider === 'vimeo' ? 'Vimeo' : 'YouTube'}, wird als Zwei-Klick-Einbettung angezeigt.` : isHttps(e.target.value) ? 'Kein eingebetteter Anbieter: wird als normaler Link angezeigt.' : 'Nur https:// ist erlaubt.';
+});
+$('#video-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = $('#v-url').value.trim(), title = $('#v-title').value.trim().replace(/[\[\]\\]/g, ' ');
+  if (!isHttps(url) || !title) { $('#video-hint').textContent = 'Titel und eine https-Adresse sind Pflicht.'; return; }
+  const href = new URL(url).href;
+  if (mode === 'source') { const pos = cm.state.selection.main.head; cm.dispatch({ changes: { from: pos, insert: `\n\n[${title}](<${href}>)\n\n` } }); }
+  else milkdown.action((ctx) => { // eigener Absatz, nur aus dem Link (so erkennt der Server ein Video)
+    const view = ctx.get(editorViewCtx), { state } = view, { $from } = state.selection;
+    const pos = $from.depth >= 1 ? $from.after(1) : state.doc.content.size;
+    const text = state.schema.text(title, [state.schema.marks.link.create({ href, title: null })]);
+    view.dispatch(state.tr.insert(pos, state.schema.nodes.paragraph.create(null, text)).scrollIntoView());
+  });
+  $('#video-dialog').close(); queueSave();
+});
+$('#video-cancel').onclick = () => $('#video-dialog').close();
+
+async function initEditors() {
+  cm = new EditorView({ parent: $('#source'), state: EditorState.create({ doc: '', extensions: [markdown(), cmHistory(), keymap.of([...defaultKeymap, ...historyKeymap]), EditorView.lineWrapping, EditorView.contentAttributes.of({ 'aria-label': 'Markdown-Quelltext' }), EditorView.updateListener.of((u) => { if (u.docChanged && !syncing && draft) { syncing = true; const t = u.state.doc.toString(); draft.body = t; try { milkdown?.action(replaceAll(t, true)); } finally { syncing = false; } queueSave(); } })] }) });
+  milkdown = await Editor.make()
+    .config((ctx) => {
+      ctx.set(rootCtx, $('#wysiwyg'));
+      ctx.set(defaultValueCtx, '');
+      ctx.update(editorViewOptionsCtx, (o) => ({ ...o, attributes: { class: 'editor', 'aria-label': 'Artikeltext', spellcheck: 'true' } }));
+      ctx.get(listenerCtx).markdownUpdated((_c, md) => { if (syncing || !draft) return; draft.body = md; syncing = true; try { if (cm.state.doc.toString() !== md) cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: md } }); } finally { syncing = false; } queueSave(); });
+    })
+    .use(commonmark).use(gfm).use(history).use(listener).use(mediaView).create();
+  setMode('wysiwyg');
+}
+function setMode(m) {
+  mode = m; $('#panes').dataset.mode = m;
+  document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute?.('aria-selected', String(b.dataset.mode === m)));
+  $('#format').hidden = m === 'source';
+  document.querySelector('#wysiwyg .editor')?.setAttribute('contenteditable', m === 'preview' ? 'false' : 'true');
+}
+document.querySelectorAll('.modes [data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+$('#focus-mode').onclick = (e) => { const on = document.body.classList.toggle('focus'); e.currentTarget.setAttribute('aria-pressed', String(on)); };
+// .key wird von Milkdown erst beim Registrieren des Plugins gesetzt, deshalb erst beim Klick auflösen.
+const CMD = {
+  bold: () => [toggleStrongCommand.key], italic: () => [toggleEmphasisCommand.key], strike: () => [toggleStrikethroughCommand.key], code: () => [toggleInlineCodeCommand.key],
+  h2: () => [wrapInHeadingCommand.key, 2], h3: () => [wrapInHeadingCommand.key, 3], ul: () => [wrapInBulletListCommand.key], ol: () => [wrapInOrderedListCommand.key],
+  quote: () => [wrapInBlockquoteCommand.key], codeblock: () => [createCodeBlockCommand.key], hr: () => [insertHrCommand.key], table: () => [insertTableCommand.key], undo: () => [undoCommand.key], redo: () => [redoCommand.key],
+};
+$('#format').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-cmd]'); if (!b || !milkdown) return;
+  if (b.dataset.cmd === 'video') { openVideoDialog(); return; }
+  if (b.dataset.cmd === 'image') { $('#image-file').click(); return; }
+  if (b.dataset.cmd === 'task') { document.querySelector('#wysiwyg .editor')?.focus(); return; }
+  const [key, arg] = CMD[b.dataset.cmd](); milkdown.action(callCommand(key, arg));
+});
+
+/* ---------- Import / Export ---------- */
+$('#import-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    checkImportSize(f);
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (bytes[0] === 0x50 && bytes[1] === 0x4B) {
+      const b = await importZip(bytes); const { meta, body } = parse(b.markdown);
+      newDraft(meta, body); draft.media = b.media; refreshMediaUrls(); setBody(body, true); await save(); return;
+    }
+    const text = isAge(bytes) ? await vault.decryptText(bytes) : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    let media = [], md = text;
+    if (text.trimStart().startsWith('{')) { const b = await parseBundle(text); md = b.markdown; media = b.media; }
+    const { meta, body } = parse(md);
+    newDraft(meta, body); draft.media = media; refreshMediaUrls(); setBody(body, true); await save();
+  } catch (err) { alert('Import nicht möglich: ' + err.message); }
+});
+// Leerer Slug = automatisch aus dem Titel; so bleibt er beim Tippen des Titels aktuell.
+function currentMarkdown() { readFields(); return serialize({ ...draft.meta, slug: draft.meta.slug || slugify(draft.meta.title) }, draft.body); }
+/** Text für Prüfung/Veröffentlichung: reines Markdown oder, mit Bildern, ein Paket samt Medien. Nicht verwendete Bilder bleiben draußen. */
+function payload() {
+  const md = currentMarkdown();
+  const paths = new Set(usedMediaPaths(draft.body));
+  const used = (draft.media || []).filter((m) => paths.has(m.path));
+  return { md, used, text: used.length ? buildBundle(md, used) : canonical(md), ext: used.length ? 'json' : 'md' };
+}
+$('#export-md').onclick = () => {
+  if (!confirm('Dieser Export enthält den Entwurf im Klartext. Bewahre ihn nicht in einem Sync-Ordner auf. Fortfahren?')) return;
+  { const p = payload(); download(safeName(draft.meta.title, p.used.length ? 'blogsite.json' : 'md'), new TextEncoder().encode(p.text), p.used.length ? 'application/json' : 'text/markdown'); }
+};
+$('#export-upload').onclick = async () => { await save(); readFields(); const bad = draft.recipients.find((r) => !RECIPIENT_RE.test(r)); if (bad) return alert('Ungültiger Prüfer-Schlüssel: ' + bad.slice(0, 20)); download(`entwurf-${draft.id}.age`, await vault.encrypt(payload().text, draft.recipients)); }; // neutraler Name: kein Titel im Dateinamen
+$('#copy-hash').onclick = async () => { await navigator.clipboard?.writeText($('#f-hash').value); $('#save-state').textContent = 'Prüfsumme kopiert'; };
+$('#export-package').onclick = () => {
+  if (!confirm('Das Veröffentlichungspaket enthält den Text im Klartext und wird vom Publisher hochgeladen. Es muss der freigegebenen Fassung entsprechen. Fortfahren?')) return;
+  { const p = payload(); download(`paket-${draft.id}.${p.ext}`, new TextEncoder().encode(p.text), p.ext === 'json' ? 'application/json' : 'text/markdown'); }
+};
+$('#export-zip').onclick = () => {
+  if (!confirm('Das ZIP enthält den Entwurf im Klartext. Bewahre es nicht in einem Sync-Ordner auf. Fortfahren?')) return;
+  const p = payload(); download(safeName(draft.meta.title, 'zip'), exportZip(p.md, p.used), 'application/zip');
+};
+$('#export-html').onclick = () => {
+  if (!confirm('Die HTML-Datei enthält den Text im Klartext. Fortfahren?')) return;
+  const p = payload(); const root = document.querySelector('#wysiwyg .editor');
+  download(safeName(draft.meta.title, 'html'), new TextEncoder().encode(buildHtml(root, draft.meta.title || 'Artikel', p.used)), 'text/html');
+};
+$('#export-age').onclick = async () => { download(safeName(draft.meta.title, 'md.age'), await vault.encrypt(payload().text)); };
+
+window.addEventListener('beforeunload', () => { if (vault && draft) save(); });
+boot();

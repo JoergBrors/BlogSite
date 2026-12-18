@@ -1,0 +1,186 @@
+// E2E der lokalen Autoren-App: Schlüssel, Backup-Zwang, Editor-Roundtrip, Verschlüsselung im Speicher, kein Netzwerk.
+import { chromium } from 'playwright-core';
+
+
+import zlib from 'node:zlib';
+function crc32(buf) { let c, crc = ~0; for (const b of buf) { c = (crc ^ b) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crc = (crc >>> 8) ^ c; } return ~crc >>> 0; }
+function chunk(type, data) { const t = Buffer.from(type); const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, crc]); }
+function pngWithText(w, h) { // gültiges PNG mit tEXt-Metadaten (simulierte Kamera-/GPS-Angaben)
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 180)]);
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('tEXt', Buffer.from('Comment\0GPS 52.5200 N 13.4050 E GEHEIM-ORT')), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+const BASE = process.argv[2] || 'http://127.0.0.1:8780';
+const PASS = 'test-passphrase-lokal-1';
+let failed = 0;
+const external = [], errors = [];
+let lastErr = 0;
+const ok = (c, m) => { if (errors.length > lastErr) { console.log('  ! Fehler vor: ' + m + ' -> ' + errors.slice(lastErr).join(' | ').slice(0,200)); lastErr = errors.length; } console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed++; };
+
+const browser = await chromium.launch({ channel: 'msedge' });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+const page = await ctx.newPage();
+
+page.on('request', (r) => { if (!r.url().startsWith(BASE) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) external.push(r.url()); });
+page.on('pageerror', (e) => errors.push(e.message + ' @ ' + (e.stack||'').split('\n')[1]));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+await page.goto(BASE);
+await page.locator('#create-form').waitFor();
+ok(await page.locator('#create-form').isVisible(), 'Erststart zeigt Schlüsselanlage');
+
+await page.fill('#p1', PASS); await page.fill('#p2', 'abweichend-12345');
+await page.click('#create-form button');
+ok(/stimmen nicht/.test(await page.locator('#gate-msg').innerText()), 'Abweichende Passphrase wird abgelehnt');
+await page.fill('#p2', PASS);
+await page.click('#create-form button');
+await page.locator('#backup').waitFor({ timeout: 30000 });
+ok(await page.locator('#backup-go').isDisabled(), 'Weiter bleibt ohne Sicherung gesperrt');
+const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#backup-dl')]);
+ok(dl.suggestedFilename() === 'blogsite-schluessel.age', 'Schlüsseldatei wird angeboten');
+const keyFile = (await import('node:fs')).readFileSync(await dl.path());
+ok(!keyFile.includes('AGE-SECRET-KEY'), 'Schlüsseldatei enthält keinen Klartext-Schlüssel');
+ok(keyFile.subarray(0, 21).toString() === 'age-encryption.org/v1', 'Schlüsseldatei ist eine age-Datei');
+await page.check('#backup-ok');
+await page.click('#backup-go');
+await page.locator('#app').waitFor({ timeout: 30000 });
+ok(await page.locator('#app').isVisible(), 'Editor sichtbar nach Entsperren');
+
+await page.fill('#f-title', 'Geheimer Testentwurf');
+await page.fill('#f-topics', 'PHP, Sicherheit');
+await page.locator('#wysiwyg .editor').click();
+await page.keyboard.type('Vertraulicher Absatz mit Marker ZXQ-4711');
+await page.keyboard.press('Control+A');
+await page.click('[data-cmd="bold"]');
+await page.click('[data-mode="source"]');
+await page.waitForTimeout(300);
+const src = await page.locator('#source .cm-content').innerText();
+ok(src.includes('ZXQ-4711'), 'WYSIWYG-Text erscheint im Quelltext');
+ok(src.includes('**'), 'Fett-Schaltfläche erzeugt Markdown **');
+await page.locator('#source .cm-content').click();
+await page.keyboard.press('Control+End');
+await page.keyboard.type('\n\n## Quelltext-Abschnitt');
+await page.click('[data-mode="wysiwyg"]');
+await page.waitForTimeout(400);
+ok((await page.locator('#wysiwyg .editor h2').innerText()).includes('Quelltext-Abschnitt'), 'Quelltext-Änderung erscheint visuell als Überschrift');
+await page.click('[data-mode="split"]');
+ok(await page.locator('#wysiwyg').isVisible() && await page.locator('#source').isVisible(), 'Geteilte Ansicht zeigt beides');
+await page.click('[data-mode="preview"]');
+ok((await page.locator('#wysiwyg .editor').getAttribute('contenteditable')) === 'false', 'Vorschau ist schreibgeschützt');
+await page.click('[data-mode="wysiwyg"]');
+
+await page.waitForFunction(() => document.querySelector('#save-state').textContent.includes('Verschlüsselt'), null, { timeout: 15000 });
+const stored = await page.evaluate(() => new Promise((res) => {
+  const r = indexedDB.open('blogsite-author');
+  r.onsuccess = () => { const t = r.result.transaction(['drafts', 'vault']); const out = {}; t.objectStore('drafts').getAll().onsuccess = (e) => { out.drafts = e.target.result.map((d) => Array.from(new Uint8Array(d.cipher))); }; t.objectStore('vault').get('main').onsuccess = (e) => { out.vault = Array.from(new Uint8Array(e.target.result.wrapped)); }; t.oncomplete = () => res(out); };
+}));
+const asText = (a) => Buffer.from(a).toString('latin1');
+ok(stored.drafts.length === 1 && !asText(stored.drafts[0]).includes('ZXQ-4711') && !asText(stored.drafts[0]).includes('Geheimer'), 'IndexedDB-Entwurf enthält weder Text noch Titel im Klartext');
+ok(!asText(stored.vault).includes('AGE-SECRET-KEY'), 'IndexedDB-Schlüssel ist passphrase-verschlüsselt');
+
+page.once('dialog', (d) => d.dismiss());
+await page.click('#export-md');
+const [enc] = await Promise.all([page.waitForEvent('download'), page.click('#export-age')]);
+ok(enc.suggestedFilename().endsWith('.md.age'), 'Verschlüsselter Export liefert .md.age');
+ok(!(await import('node:fs')).readFileSync(await enc.path()).includes('ZXQ-4711'), 'Verschlüsselter Export enthält keinen Klartext');
+
+const [up] = await Promise.all([page.waitForEvent('download'), page.click('#export-upload')]);
+ok(/^entwurf-[0-9A-Z]{26}\.age$/.test(up.suggestedFilename()), 'Upload-Datei hat neutralen Namen (entwurf-ID.age, ohne Titel)');
+const upBytes = (await import('node:fs')).readFileSync(await up.path());
+ok(upBytes.subarray(0, 21).toString() === 'age-encryption.org/v1' && !upBytes.includes('ZXQ-4711'), 'Upload-Datei ist ein age-Chiffrat ohne Klartext');
+
+// --- Bilder ---
+const png = pngWithText(40, 30);
+ok(png.includes('GEHEIM-ORT'), 'Testbild enthält Metadaten (Ausgangslage)');
+await page.click('#wysiwyg .editor');
+await page.click('[data-cmd="image"]', { trial: false }).catch(() => {});
+await page.locator('#image-file').setInputFiles({ name: 'urlaub.png', mimeType: 'image/png', buffer: png });
+await page.locator('#media-dialog[open]').waitFor();
+await page.click('#media-ok');
+ok((await page.locator('#m-alt:invalid').count()) === 1 && (await page.locator('#m-creator:invalid').count()) === 1 && (await page.locator('#m-license:invalid').count()) === 1, 'Dialog verlangt Alt-Text, Urheber und Lizenz');
+await page.fill('#m-alt', 'Graue Fläche als Testbild'); await page.fill('#m-caption', 'Unterschrift'); await page.fill('#m-creator', 'Erika Muster'); await page.fill('#m-license', 'CC BY 4.0'); await page.fill('#m-source', 'https://example.com/foto');
+await page.click('#media-ok');
+await page.locator('#media-dialog').waitFor({ state: 'hidden', timeout: 15000 });
+await page.waitForTimeout(400);
+const imgSrc = await page.locator('#wysiwyg .editor img[data-path]').first().getAttribute('src');
+ok(imgSrc?.startsWith('blob:'), 'Bild wird im visuellen Editor angezeigt (lokale Blob-URL)');
+ok(await page.locator('#wysiwyg .editor img[data-path]').first().evaluate((i) => i.naturalWidth > 0), 'Bild lädt im Editor');
+// --- Videolink ---
+await page.click('[data-cmd="video"]');
+await page.locator('#video-dialog[open]').waitFor();
+await page.fill('#v-url', 'http://www.youtube.com/watch?v=dQw4w9WgXcQ');
+ok(/Nur https/.test(await page.locator('#video-hint').innerText()), 'Video-Dialog weist http ab');
+await page.fill('#v-url', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+ok(/Erkannt: YouTube/.test(await page.locator('#video-hint').innerText()), 'Video-Dialog erkennt YouTube');
+await page.fill('#v-title', 'Demo-Video zum Thema');
+await page.click('#video-form button[type=submit]');
+await page.locator('#video-dialog').waitFor({ state: 'hidden' });
+await page.waitForTimeout(300);
+await page.click('[data-mode="source"]'); await page.waitForTimeout(300);
+ok(/\[Demo-Video zum Thema\]\(https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ\)/.test(await page.locator('#source .cm-content').innerText()), 'Videolink steht als eigener Markdown-Link im Text');
+const src2 = await page.locator('#source .cm-content').innerText();
+ok(/!\[Graue Fläche als Testbild\]\(media\/[0-9a-f]{64}\.png\)/.test(src2), 'Markdown enthält portablen Medienverweis media/<sha>.png');
+await page.click('[data-mode="wysiwyg"]'); await page.waitForTimeout(300);
+await page.waitForFunction(() => /^[0-9a-f]{64}$/.test(document.querySelector('#f-hash').value));
+await page.waitForTimeout(500);
+const hashShown = await page.locator('#f-hash').inputValue();
+ok(/^[0-9a-f]{64}$/.test(hashShown), 'Prüfsumme wird angezeigt');
+page.once('dialog', (d) => d.accept());
+const [pkg] = await Promise.all([page.waitForEvent('download'), page.click('#export-package')]);
+const pkgBytes = (await import('node:fs')).readFileSync(await pkg.path());
+ok(pkg.suggestedFilename().endsWith('.json'), 'Mit Bildern entsteht ein Paket mit Medien (.json)');
+const bundle = JSON.parse(pkgBytes.toString());
+ok(bundle.v === 1 && bundle.media.length === 1, 'Paket enthält genau ein Bild');
+const outImg = Buffer.from(bundle.media[0].data, 'base64');
+ok(!outImg.includes('GEHEIM-ORT') && !outImg.includes('tEXt'), 'Metadaten wurden aus dem Bild entfernt');
+ok((await import('node:crypto')).createHash('sha256').update(outImg).digest('hex') === bundle.media[0].sha256 && bundle.media[0].path === `media/${bundle.media[0].sha256}.png`, 'Medienpfad entspricht dem SHA-256 des bereinigten Bildes');
+ok(/slug: geheimer-testentwurf/.test(bundle.markdown) && /title: "?Geheimer Testentwurf"?/.test(bundle.markdown), 'Paket enthält Titel und automatischen Slug');
+(await import('node:fs')).mkdirSync('out', { recursive: true });
+
+// ZIP-/HTML-Export und Re-Import
+page.once('dialog', (d) => d.accept());
+const [zdl] = await Promise.all([page.waitForEvent('download'), page.click('#export-zip')]);
+const zbytes = (await import('node:fs')).readFileSync(await zdl.path());
+ok(zdl.suggestedFilename().endsWith('.zip') && zbytes.subarray(0, 2).toString() === 'PK', 'ZIP-Export liefert ein ZIP');
+ok(zbytes.includes('artikel.md') && zbytes.includes('media.json') && zbytes.includes(bundle.media[0].path), 'ZIP enthält artikel.md, media.json und das Bild');
+page.once('dialog', (d) => d.accept());
+const [hdl] = await Promise.all([page.waitForEvent('download'), page.click('#export-html')]);
+const html = (await import('node:fs')).readFileSync(await hdl.path(), 'utf8');
+ok(/<img src="data:image\/png;base64,/.test(html) && /Content-Security-Policy/.test(html) && !/<script|onerror|onclick|https?:\/\/[^"' ]*\.(png|jpg)/i.test(html), 'HTML-Export ist eigenständig: Bild als data:-URI, CSP, keine Skripte');
+ok(html.includes('ZXQ-4711'), 'HTML-Export enthält den Artikeltext');
+(await import('node:fs')).writeFileSync('out/export.zip', zbytes);
+await page.locator('#import-file').setInputFiles('out/export.zip');
+await page.waitForTimeout(1500);
+ok(await page.locator('#f-title').inputValue() === 'Geheimer Testentwurf' && (await page.locator('#wysiwyg .editor').innerText()).includes('ZXQ-4711'), 'ZIP-Import stellt Titel und Text wieder her');
+ok(await page.locator('#wysiwyg .editor img[data-path]').count() === 1, 'ZIP-Import stellt das Bild wieder her');
+
+(await import('node:fs')).writeFileSync('out/paket.json', pkgBytes);
+(await import('node:fs')).writeFileSync('out/paket.sha256', hashShown);
+
+await page.click('#lock');
+await page.locator('#unlock-form').waitFor();
+ok((await page.locator('#wysiwyg').innerHTML()) === '' && (await page.locator('#f-title').inputValue()) === '', 'Sperren leert Editor und Felder');
+await page.fill('#p0', 'falsche-passphrase!');
+await page.click('#unlock-form button[type=submit]');
+await page.waitForFunction(() => /falsch/.test(document.querySelector('#gate-msg').textContent), null, { timeout: 30000 });
+ok(true, 'Falsche Passphrase wird abgelehnt');
+await page.fill('#p0', PASS);
+await page.click('#unlock-form button[type=submit]');
+await page.locator('#app').waitFor({ timeout: 30000 });
+await page.waitForFunction(() => document.querySelector('#f-title').value === 'Geheimer Testentwurf', null, { timeout: 15000 });
+ok(true, 'Entwurf nach erneutem Entsperren vorhanden');
+await page.waitForTimeout(500);
+ok((await page.locator('#wysiwyg .editor').innerText()).includes('ZXQ-4711'), 'Text nach Entsperren wiederhergestellt');
+
+await page.locator('#wysiwyg .editor').click();
+for (const c of ['italic', 'strike', 'h3', 'ul', 'ol', 'quote', 'codeblock', 'table', 'hr', 'undo', 'redo']) { await page.click(`[data-cmd="${c}"]`); }
+ok(true, 'Alle Formatierungs-Schaltflächen laufen ohne Fehler');
+
+ok(external.length === 0, 'Keine externen Netzwerkanfragen' + (external.length ? ': ' + external.join(', ') : ''));
+ok(errors.length === 0, 'Keine Konsolenfehler' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+await page.screenshot({ path: 'out/author.png' });
+await browser.close();
+console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
+process.exit(failed ? 1 : 0);

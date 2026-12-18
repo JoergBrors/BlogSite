@@ -1,0 +1,9 @@
+{
+  "name": "blogsite-agent-runner",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Externer Agenten-Runner (läuft in GitHub Actions o. Ä., nie auf STRATO). Beansprucht Jobs, ruft Provider-Adapter, verschlüsselt mit age und lädt nur Chiffrat hoch.",
+  "scripts": { "start": "node src/cli.mjs", "test": "node --test test/runner.test.mjs" },
+  "dependencies": { "age-encryption": "0.3.1" }
+}

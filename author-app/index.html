@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="de" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>BlogSite Autoren-App (lokal)</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="gate" class="gate" hidden>
+  <h1>Autoren-App</h1>
+  <p class="meta">Lokal und offline nutzbar. Entwürfe werden mit age verschlüsselt gespeichert. Diese Anwendung lädt nichts vom Webspace.</p>
+  <form id="create-form" class="stack" hidden autocomplete="off">
+    <h2>Neuen Schlüssel anlegen</h2>
+    <label for="p1">Passphrase (mindestens 12 Zeichen)</label>
+    <input id="p1" class="field" type="password" minlength="12" required autocomplete="new-password">
+    <label for="p2">Passphrase wiederholen</label>
+    <input id="p2" class="field" type="password" minlength="12" required autocomplete="new-password">
+    <button class="btn btn-primary" type="submit">Schlüssel erzeugen</button>
+  </form>
+  <section id="backup" class="stack" hidden>
+    <h2>Offline-Sicherung</h2>
+    <p>Ohne diese Schlüsseldatei und die Passphrase sind alle Entwürfe unwiederbringlich verloren. Speichere die Datei auf einem Offline-Medium, nicht in einem Sync-Ordner.</p>
+    <p>Öffentlicher Schlüssel für das Setup (Schritt 08): <code id="recipient"></code></p>
+    <button id="backup-dl" class="btn btn-primary" type="button">Schlüsseldatei herunterladen</button>
+    <label class="check"><input id="backup-ok" type="checkbox" disabled> Ich habe die Schlüsseldatei offline gesichert.</label>
+    <button id="backup-go" class="btn" type="button" disabled>Weiter</button>
+  </section>
+  <form id="unlock-form" class="stack" hidden autocomplete="off">
+    <h2>Entsperren</h2>
+    <label for="p0">Passphrase</label>
+    <input id="p0" class="field" type="password" required autocomplete="current-password">
+    <button class="btn btn-primary" type="submit">Entsperren</button>
+    <details><summary>Schlüsseldatei wiederherstellen</summary>
+      <label for="restore-file">Gesicherte Schlüsseldatei (.age)</label>
+      <input id="restore-file" type="file" accept=".age">
+    </details>
+  </form>
+  <p id="gate-msg" class="notice" role="alert" hidden></p>
+</main>
+
+<div id="app" class="author" hidden>
+  <header class="bar">
+    <strong>BlogSite Autor</strong>
+    <button class="tool" id="new-draft" type="button">Neu</button>
+    <label class="tool">Import<input id="import-file" type="file" accept=".md,.markdown,.age,.zip,.json,text/markdown" hidden></label>
+    <button class="tool" id="export-md" type="button">Markdown exportieren</button>
+    <button class="tool" id="export-zip" type="button" title="ZIP mit artikel.md, media.json und Bildern (Klartext)">ZIP exportieren</button>
+    <button class="tool" id="export-html" type="button" title="Eigenständige HTML-Datei ohne Skripte (Klartext)">HTML exportieren</button>
+    <button class="tool" id="export-age" type="button">Verschlüsselt exportieren</button>
+    <button class="tool" id="export-package" type="button" title="Klartext-Paket für den Publisher (nur nach Freigabe)">Veröffentlichungspaket</button>
+    <button class="tool" id="export-upload" type="button" title="Neutraler Dateiname entwurf-ID.age für den Upload im Arbeitsbereich">Chiffrat für Upload</button>
+    <span class="spacer"></span>
+    <span id="save-state" class="meta" role="status" aria-live="polite"></span>
+    <button class="tool" id="lock" type="button">Sperren</button>
+  </header>
+  <div class="cols">
+    <nav class="drafts" aria-label="Entwürfe"><ul id="draft-list"></ul></nav>
+    <section class="work" aria-label="Editor">
+      <div class="meta-fields">
+        <label for="f-title">Titel</label><input id="f-title" class="field" maxlength="140">
+        <label for="f-slug">Slug (URL, leer = aus Titel)</label><input id="f-slug" class="field" maxlength="120" pattern="[a-z0-9]+(-[a-z0-9]+)*">
+        <label for="f-area">Bereich</label>
+        <select id="f-area" class="field"><option value="blog">Technischer Blog</option><option value="recherche">KI-Recherche</option></select>
+        <label for="f-topics">Themen (Komma getrennt)</label><input id="f-topics" class="field">
+        <label for="f-summary">Zusammenfassung</label><input id="f-summary" class="field" maxlength="300">
+        <label for="f-sources">Quellen (je Zeile: Titel | https://…)</label><textarea id="f-sources" class="field" rows="2"></textarea>
+        <label class="check"><input id="f-ai" type="checkbox"> KI-unterstützt (wird gekennzeichnet)</label>
+        <label for="f-recipients">Prüfer-Schlüssel (age1…, je Zeile)</label><textarea id="f-recipients" class="field" rows="2" spellcheck="false" placeholder="Öffentliche Schlüssel der Reviewer, damit sie das Chiffrat lesen können"></textarea>
+        <label for="f-hash">Prüfsumme (SHA-256)</label>
+        <div class="hashrow"><input id="f-hash" class="field" readonly aria-live="polite"><button id="copy-hash" class="tool" type="button">Kopieren</button></div>
+      </div>
+      <div class="modes" role="tablist" aria-label="Ansicht">
+        <button role="tab" data-mode="wysiwyg" class="tool" type="button">Visuell</button>
+        <button role="tab" data-mode="source" class="tool" type="button">Markdown</button>
+        <button role="tab" data-mode="split" class="tool" type="button">Geteilt</button>
+        <button role="tab" data-mode="preview" class="tool" type="button">Vorschau</button>
+        <button id="focus-mode" class="tool" type="button" aria-pressed="false">Fokus</button>
+      </div>
+      <div id="format" class="format" role="toolbar" aria-label="Formatierung">
+        <button data-cmd="bold" type="button" aria-label="Fett"><b>B</b></button>
+        <button data-cmd="italic" type="button" aria-label="Kursiv"><i>I</i></button>
+        <button data-cmd="strike" type="button" aria-label="Durchgestrichen"><s>S</s></button>
+        <button data-cmd="h2" type="button">H2</button>
+        <button data-cmd="h3" type="button">H3</button>
+        <button data-cmd="ul" type="button">Liste</button>
+        <button data-cmd="ol" type="button">1. Liste</button>
+        <button data-cmd="task" type="button">Checkliste</button>
+        <button data-cmd="quote" type="button">Zitat</button>
+        <button data-cmd="code" type="button">Code</button>
+        <button data-cmd="codeblock" type="button">Codeblock</button>
+        <button data-cmd="table" type="button">Tabelle</button>
+        <button data-cmd="hr" type="button">Linie</button>
+        <button data-cmd="image" type="button">Bild</button>
+        <button data-cmd="video" type="button">Video</button>
+        <button data-cmd="undo" type="button">Zurück</button>
+        <button data-cmd="redo" type="button">Wiederholen</button>
+      </div>
+      <div id="panes" class="panes" data-mode="wysiwyg">
+        <div id="wysiwyg" class="pane"></div>
+        <div id="source" class="pane"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<input id="image-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+<dialog id="media-dialog" aria-labelledby="media-title">
+  <form method="dialog" id="media-form" class="stack">
+    <h2 id="media-title">Bild einfügen</h2>
+    <p class="meta">Metadaten (EXIF, GPS) werden lokal entfernt. Das Bild wird bei Bedarf verkleinert. Nur JPEG, PNG, WebP.</p>
+    <img id="media-preview" alt="" class="media-preview">
+    <label for="m-alt">Alternativtext (Pflicht, beschreibt das Bild)</label><input id="m-alt" class="field" maxlength="200" required>
+    <label for="m-caption">Bildunterschrift (optional)</label><input id="m-caption" class="field" maxlength="300">
+    <label for="m-creator">Urheber (Pflicht)</label><input id="m-creator" class="field" maxlength="120" required>
+    <label for="m-license">Lizenz (Pflicht, z. B. CC BY 4.0, eigenes Werk)</label><input id="m-license" class="field" maxlength="120" required>
+    <label for="m-source">Quelle (optional, https://… oder Text)</label><input id="m-source" class="field" maxlength="300">
+    <p id="media-msg" class="notice" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" id="media-ok" type="submit" value="ok">Einfügen</button><button class="btn" id="media-cancel" type="button">Abbrechen</button></div>
+  </form>
+</dialog>
+<dialog id="video-dialog" aria-labelledby="video-title">
+  <form method="dialog" id="video-form" class="stack">
+    <h2 id="video-title">Videolink einfügen</h2>
+    <p class="meta">YouTube und Vimeo werden auf der Webseite als Zwei-Klick-Einbettung angezeigt: Erst nach dem Klick wird eine Verbindung zum Anbieter hergestellt. Andere HTTPS-Links (z. B. Microsoft Stream) bleiben normale Links.</p>
+    <label for="v-url">Adresse (https://…)</label><input id="v-url" class="field" type="url" required maxlength="300" placeholder="https://www.youtube.com/watch?v=…">
+    <label for="v-title">Titel (Pflicht, wird als Beschriftung und für Screenreader genutzt)</label><input id="v-title" class="field" maxlength="200" required>
+    <p id="video-hint" class="meta" role="status"></p>
+    <div class="row"><button class="btn btn-primary" type="submit">Einfügen</button><button class="btn" id="video-cancel" type="button">Abbrechen</button></div>
+  </form>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

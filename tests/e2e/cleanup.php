@@ -1,0 +1,10 @@
+<?php
+// Räumt Testdaten der Abnahme-Skripte auf (nur synthetische Kennungen "test-…").
+declare(strict_types=1);
+require dirname(__DIR__, 2) . '/vendor/autoload.php';
+BlogSite\Env::load(dirname(__DIR__, 2) . '/config');
+$p = BlogSite\Db::pdo();
+$p->exec('SET FOREIGN_KEY_CHECKS = 0');
+foreach ($p->query("SHOW TABLES LIKE 'rt\\_%'")->fetchAll(PDO::FETCH_COLUMN) as $t) { $p->exec("DROP TABLE `{$t}`"); } // Restore-Übung
+$p->exec('SET FOREIGN_KEY_CHECKS = 1');
+echo $p->exec("DELETE FROM drafts WHERE author_oid LIKE 'test-%'") . ' drafts, ' . $p->exec("DELETE FROM audit_events WHERE actor_oid LIKE 'test-%'") . ' audit, ' . $p->exec("DELETE FROM agents WHERE agent_key LIKE 'test-%'") . " agents\n";
