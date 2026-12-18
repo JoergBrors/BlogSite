@@ -56,6 +56,12 @@ try {
   ok(!/offene Prüfaufgabe/.test(await (await page('/workspace', au)).text()), 'Autor sieht den Hinweis nicht');
   ok((await post(`/workspace/agenten/${tid}/uebernehmen`, au)).status === 403, 'Autor kann nichts übernehmen (403)');
   ok((await fetch(`${WS}/workspace/agenten/${tid}/uebernehmen`, { method: 'POST', redirect: 'manual', headers: { cookie: 'blogsite_dev=' + ed.sid } })).status === 403, 'Übernahme ohne CSRF-Token abgelehnt');
+  const ed2 = mk('test-contract-editor2', 'BlogSite.Editor');
+  ok((await post(`/workspace/agenten/${tid}/zuweisen`, au)).status === 403, 'Autor kann nichts zuweisen (403)');
+  ok((await post(`/workspace/agenten/${tid}/zuweisen`, ed)).status === 302, 'Redakteur weist sich die Aufgabe zu');
+  await post(`/workspace/agenten/${tid}/uebernehmen`, ed2);
+  ok(!/<code>[0-9A-Z]{26}<\/code>/.test(await (await page('/workspace/entwuerfe', ed2)).text()), 'Zweiter Redakteur kann eine fremd zugewiesene Aufgabe nicht übernehmen');
+  ok(/einer anderen Person zugewiesen/.test(await (await page('/workspace/agenten', ed2)).text()), 'Zuweisung ist für den zweiten Redakteur sichtbar');
   ok((await post(`/workspace/agenten/${tid}/uebernehmen`, ed)).status === 302, 'Redakteur übernimmt das Ergebnis');
   const list = await (await page('/workspace/entwuerfe', ed)).text();
   const draftId = (list.match(/<code>([0-9A-Z]{26})<\/code>/) || [])[1];

@@ -154,4 +154,42 @@ final class ReviewTasksTest extends TestCase
         $this->pdo->exec("UPDATE review_tasks SET state = 'dismissed' WHERE id = {$tid}");
         $this->assertSame($before['open'] - 1, $mon->reviewSummary()['open']);
     }
+
+    public function testAssignmentIsExclusiveExpiresAndOnlyAssigneeCanReleaseOrResolve(): void
+    {
+        [$svc, $tid] = $this->task('assign');
+        $svc->assign($this->ed, $tid);
+        $svc->assign($this->ed, $tid); // erneut zuweisen an sich selbst ist harmlos
+        foreach ([fn() => $svc->assign($this->ed2, $tid), fn() => $svc->adopt($this->ed2, $tid), fn() => $svc->dismiss($this->ed2, $tid, 'duplikat'), fn() => $svc->release($this->ed2, $tid)] as $call) {
+            try {
+                $call();
+                $this->fail('fremde Zuweisung umgangen');
+            } catch (DraftRejected) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame('test-rt-ed1', $this->pdo->query("SELECT assigned_to FROM review_tasks WHERE id = {$tid}")->fetchColumn());
+        $svc->release($this->ed, $tid);
+        $this->assertNull($this->pdo->query("SELECT assigned_to FROM review_tasks WHERE id = {$tid}")->fetchColumn());
+        $svc->assign($this->ed2, $tid);
+        // abgelaufene Zuweisung: andere Person darf übernehmen
+        $this->pdo->exec("UPDATE review_tasks SET assigned_at = '2000-01-01 00:00:00' WHERE id = {$tid}");
+        $this->assertNotSame('', $svc->adopt($this->ed, $tid));
+    }
+
+    public function testAssignmentNeedsEditorRoleAndOpenTask(): void
+    {
+        [$svc, $tid] = $this->task('assign2');
+        foreach ([new Identity('t', 'test-rt-a', 'A', [A::AUTHOR]), new Identity('t', 'test-rt-m', 'M', [A::ADMIN]), new Identity('t', 'test-rt-g', 'G', [A::EDITOR, A::AGENT])] as $who) {
+            try {
+                $svc->assign($who, $tid);
+                $this->fail('Rolle ' . implode(',', $who->roles));
+            } catch (WorkflowDenied) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $svc->dismiss($this->ed, $tid, 'ungenau');
+        $this->expectException(DraftRejected::class);
+        $svc->assign($this->ed2, $tid); // erledigte Aufgabe
+    }
 }

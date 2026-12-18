@@ -3,6 +3,9 @@ use BlogSite\Agents\ReviewTasks;
 use BlogSite\View as V;
 
 $label = ['open' => 'offen', 'adopted' => 'als Entwurf übernommen', 'dismissed' => 'verworfen'];
+$limit = gmdate('Y-m-d H:i:s', time() - ReviewTasks::ASSIGNMENT_HOURS * 3600);
+$mine = static fn($t) => $t['assigned_to'] === $identity->oid;
+$active = static fn($t) => $t['assigned_to'] && $t['assigned_at'] >= $limit;
 ?>
 <h1>Agenten-Ergebnisse</h1>
 <p class="lead">Ergebnisse externer Agenten liegen als age-Chiffrat vor; der Server kann sie nicht lesen. <strong>Als Entwurf übernehmen</strong> legt eine Kopie des Chiffrats als dein Entwurf an (du bist dann Autor, die Prüfung übernimmt eine andere Person). Lokal öffnest du ihn mit deinem Schlüssel in der Autoren-App. Veröffentlicht wird erst nach Prüfung, Freigabe und Veröffentlichung durch Menschen.</p>
@@ -14,10 +17,16 @@ $label = ['open' => 'offen', 'adopted' => 'als Entwurf übernommen', 'dismissed'
   <?php foreach ($tasks as $t): ?>
     <tr>
       <td><code><?= (int) $t['id'] ?></code></td><td><?= V::e($t['agent_key']) ?></td><td><?= V::e(V::dateTime($t['created_at'])) ?></td><td><?= number_format((int) $t['bytes'] / 1024, 1, ',', '.') ?> KB</td>
-      <td><?= V::e($label[$t['state']] ?? $t['state']) ?><?= $t['draft_id'] ? ' <code>' . V::e($t['draft_id']) . '</code>' : '' ?><?= $t['dismiss_code'] ? ' (' . V::e($t['dismiss_code']) . ')' : '' ?></td>
+      <td><?= V::e($label[$t['state']] ?? $t['state']) ?><?= $t['draft_id'] ? ' <code>' . V::e($t['draft_id']) . '</code>' : '' ?><?= $t['dismiss_code'] ? ' (' . V::e($t['dismiss_code']) . ')' : '' ?>
+        <?php if ($t['state'] === 'open' && $t['assigned_to']): ?><br><span class="meta"><?= $mine($t) ? 'dir zugewiesen' : ($active($t) ? 'einer anderen Person zugewiesen' : 'Zuweisung abgelaufen') ?></span><?php endif; ?></td>
       <td>
         <a href="/workspace/agenten/<?= (int) $t['result_id'] ?>/chiffrat">Chiffrat laden</a>
-        <?php if ($t['state'] === 'open'): ?>
+        <?php if ($t['state'] === 'open' && $mine($t)): ?>
+        <form method="post" action="/workspace/agenten/<?= (int) $t['id'] ?>/freigeben" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Zuweisung zurückgeben</button></form>
+        <?php elseif ($t['state'] === 'open' && !$active($t)): ?>
+        <form method="post" action="/workspace/agenten/<?= (int) $t['id'] ?>/zuweisen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Mir zuweisen</button></form>
+        <?php endif; ?>
+        <?php if ($t['state'] === 'open' && ($mine($t) || !$active($t))): ?>
         <form method="post" action="/workspace/agenten/<?= (int) $t['id'] ?>/uebernehmen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn btn-primary" type="submit">Als Entwurf übernehmen</button></form>
         <form method="post" action="/workspace/agenten/<?= (int) $t['id'] ?>/verwerfen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
           <select class="field" name="code" aria-label="Grund"><?php foreach (ReviewTasks::DISMISS_CODES as $c): ?><option><?= V::e($c) ?></option><?php endforeach; ?></select>

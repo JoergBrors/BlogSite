@@ -14,6 +14,8 @@ use PDO;
  */
 final class ReviewTasks
 {
+    /** Eine Zuweisung gilt so lange exklusiv; danach darf jeder Redakteur die Aufgabe übernehmen (verhindert liegengebliebene Aufgaben). */
+    public const ASSIGNMENT_HOURS = 48;
     public const DISMISS_CODES = ['unbrauchbar', 'duplikat', 'ungenau', 'sonstiges'];
 
     public function __construct(private readonly PDO $pdo, private readonly DraftRepository $drafts, private readonly \Closure $now)
@@ -32,11 +34,46 @@ final class ReviewTasks
         }
     }
 
+    /** SQL-Bedingung: Aufgabe ist frei oder dem Akteur zugewiesen oder die fremde Zuweisung ist abgelaufen. @return array{0:string,1:list<string>} */
+    private function free(Identity $a): array
+    {
+        $limit = ($this->now)()->setTimezone(new \DateTimeZone('UTC'))->modify('-' . self::ASSIGNMENT_HOURS . ' hours')->format('Y-m-d H:i:s');
+        return ['(assigned_to IS NULL OR assigned_to = ? OR assigned_at < ?)', [$a->oid, $limit]];
+    }
+
+    /** Weist die Aufgabe dem Akteur zu (atomar; nur eine Person gewinnt). @throws WorkflowDenied|DraftRejected */
+    public function assign(Identity $actor, int $taskId): void
+    {
+        $this->guard($actor);
+        [$cond, $args] = $this->free($actor);
+        $u = $this->pdo->prepare("UPDATE review_tasks SET assigned_to = ?, assigned_at = ? WHERE id = ? AND state = 'open' AND {$cond}");
+        $u->execute([$actor->oid, $this->ts(), $taskId, ...$args]);
+        if ($u->rowCount() !== 1) {
+            $own = $this->pdo->prepare("SELECT COUNT(*) FROM review_tasks WHERE id = ? AND state = 'open' AND assigned_to = ?"); // unverändert (gleiche Sekunde) zählt nicht als Änderung
+            $own->execute([$taskId, $actor->oid]);
+            if ((int) $own->fetchColumn() === 1) {
+                return;
+            }
+            throw new DraftRejected('Die Aufgabe ist nicht offen oder bereits jemand anderem zugewiesen.');
+        }
+    }
+
+    /** Gibt die eigene Zuweisung zurück. @throws WorkflowDenied|DraftRejected */
+    public function release(Identity $actor, int $taskId): void
+    {
+        $this->guard($actor);
+        $u = $this->pdo->prepare("UPDATE review_tasks SET assigned_to = NULL, assigned_at = NULL WHERE id = ? AND state = 'open' AND assigned_to = ?");
+        $u->execute([$taskId, $actor->oid]);
+        if ($u->rowCount() !== 1) {
+            throw new DraftRejected('Die Aufgabe ist dir nicht zugewiesen.');
+        }
+    }
+
     /** @return list<array<string,mixed>> */
     public function list(Identity $actor, int $limit = 50): array
     {
         $this->guard($actor);
-        return $this->pdo->query('SELECT t.id, t.result_id, t.state, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256
+        return $this->pdo->query('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256
             FROM review_tasks t JOIN agent_results r ON r.id = t.result_id JOIN agents a ON a.id = t.agent_id ORDER BY t.state = \'open\' DESC, t.id DESC LIMIT ' . (int) $limit)->fetchAll();
     }
 
@@ -44,10 +81,11 @@ final class ReviewTasks
     public function adopt(Identity $actor, int $taskId): string
     {
         $this->guard($actor);
-        $claim = $this->pdo->prepare("UPDATE review_tasks SET state = 'adopted', resolved_by = ?, resolved_at = ? WHERE id = ? AND state = 'open'");
-        $claim->execute([$actor->oid, $this->ts(), $taskId]);
+        [$cond, $args] = $this->free($actor);
+        $claim = $this->pdo->prepare("UPDATE review_tasks SET state = 'adopted', resolved_by = ?, resolved_at = ? WHERE id = ? AND state = 'open' AND {$cond}");
+        $claim->execute([$actor->oid, $this->ts(), $taskId, ...$args]);
         if ($claim->rowCount() !== 1) { // unbekannt oder bereits bearbeitet (auch bei gleichzeitigem Zugriff nur ein Gewinner)
-            throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen.');
+            throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen oder jemand anderem zugewiesen.');
         }
         try {
             $c = $this->pdo->prepare('SELECT r.ciphertext FROM review_tasks t JOIN agent_results r ON r.id = t.result_id WHERE t.id = ?');
@@ -68,10 +106,11 @@ final class ReviewTasks
         if (!in_array($code, self::DISMISS_CODES, true)) {
             throw new DraftRejected('Ungültiger Grund.');
         }
-        $u = $this->pdo->prepare("UPDATE review_tasks SET state = 'dismissed', resolved_by = ?, resolved_at = ?, dismiss_code = ? WHERE id = ? AND state = 'open'");
-        $u->execute([$actor->oid, $this->ts(), $code, $taskId]);
+        [$cond, $args] = $this->free($actor);
+        $u = $this->pdo->prepare("UPDATE review_tasks SET state = 'dismissed', resolved_by = ?, resolved_at = ?, dismiss_code = ? WHERE id = ? AND state = 'open' AND {$cond}");
+        $u->execute([$actor->oid, $this->ts(), $code, $taskId, ...$args]);
         if ($u->rowCount() !== 1) {
-            throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen.');
+            throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen oder jemand anderem zugewiesen.');
         }
     }
 

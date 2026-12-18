@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen)|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -62,7 +62,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/admin/agenten/jobs/(\d{1,18})/abbrechen$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('abbrechen:' . $m[1], $method),
             $path === '/admin/agenten/mcp' && $method === 'POST' => $this->agentsAdmin('mcp:save', $method),
             (bool) preg_match('#^/admin/agenten/mcp/(\d{1,9})/(aktiv|loeschen)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('mcp' . $m[2] . ':' . $m[1], $method),
-            (bool) preg_match('#^/workspace/agenten/(\d{1,18})/(uebernehmen|verwerfen)$#', $path, $m) && $method === 'POST' => $this->taskPost((int) $m[1], $m[2]),
+            (bool) preg_match('#^/workspace/agenten/(\d{1,18})/(uebernehmen|verwerfen|zuweisen|freigeben)$#', $path, $m) && $method === 'POST' => $this->taskPost((int) $m[1], $m[2]),
             $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             default => $this->notFound(),
@@ -202,7 +202,11 @@ final class ProtectedRoutes
         }
         $tasks = new \BlogSite\Agents\ReviewTasks(Db::pdo(), new DraftRepository(Db::pdo()), $this->clock());
         try {
-            if ($action === 'uebernehmen') {
+            if ($action === 'zuweisen' || $action === 'freigeben') {
+                $action === 'zuweisen' ? $tasks->assign($id, $taskId) : $tasks->release($id, $taskId);
+                $this->audit()->log('review_task.' . $action, 'success', $id->oid, (string) $taskId, null);
+                $_SESSION['flash'] = ['message' => $action === 'zuweisen' ? 'Aufgabe dir zugewiesen (für ' . \BlogSite\Agents\ReviewTasks::ASSIGNMENT_HOURS . ' Stunden exklusiv).' : 'Zuweisung zurückgegeben.', 'ok' => true];
+            } elseif ($action === 'uebernehmen') {
                 $draft = $tasks->adopt($id, $taskId);
                 $this->audit()->log('review_task.adopt', 'success', $id->oid, (string) $taskId, $draft);
                 $_SESSION['flash'] = ['message' => 'Als Entwurf übernommen: ' . $draft . '. Lade ihn unter „Entwürfe“, öffne ihn lokal in der Autoren-App und reiche ihn zur Prüfung ein.', 'ok' => true];

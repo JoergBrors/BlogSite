@@ -139,7 +139,8 @@ Konkreter STRATO-Tarif, native Cron-Unterstützung, exakte Runtime-Versionen, AP
 - Tests: `tests/Unit/ReviewTasksTest.php`, `tests/e2e/agent-contract.mjs`.
 - Admin-Dashboard (`/admin/agenten`) zeigt Anzahl offener Aufgaben und warnt, wenn die älteste länger als 3 Tage offen ist (nur Zahlen, keine Inhalte).
 - Benachrichtigung: Redakteure sehen im Arbeitsbereich einen Hinweis (`role=status`) mit Anzahl und Alterswarnung; bewusst keine E-Mail (keine Adressen und keine Inhalte bei Dritten, kein Dauerprozess).
-- Offen: E-Mail/Push nur nach eigener Entscheidung, Zuweisung an Personen.
+- Zuweisung (Migration 008): Redakteure weisen sich Aufgaben selbst zu (atomar, nur eine Person gewinnt) und können sie zurückgeben. Eine Zuweisung gilt 48 Stunden exklusiv (nur der Zugewiesene darf übernehmen/verwerfen), danach darf jeder Redakteur. Gespeichert wird nur die oid, kein Name. Es gibt bewusst keine Zuweisung an Dritte, weil es kein Benutzerverzeichnis auf dem Host gibt.
+- Offen: E-Mail/Push nur nach eigener Entscheidung.
 
 ## MCP-Client im Runner
 
