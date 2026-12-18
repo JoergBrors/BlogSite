@@ -1,0 +1,57 @@
+# Lokaler Nachbau eines STRATO-ähnlichen Webspace. Start: powershell -File docker\up.ps1  (erzeugt docker\.env mit Zufallspasswörtern)
+name: blogsite-webspace
+services:
+  web:
+    build:
+      context: ./web
+      args: { PHP_VERSION: "${PHP_VERSION:-8.3}", WEBSPACE_UID: "1001" }
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:80"
+      - "127.0.0.1:${HTTPS_PORT:-8443}:443"
+    volumes:
+      - webspace:/var/www/webspace
+      - certs:/etc/ssl/local
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+  # SFTP wie beim Hoster: nur Datei-Zugriff auf den Webspace, keine Shell.
+  sftp:
+    image: atmoz/sftp:alpine
+    command: "blogsite:${SFTP_PASSWORD:?docker/.env fehlt, zuerst docker\\up.ps1 ausführen}:1001:1001:webspace"
+    ports:
+      - "127.0.0.1:${SFTP_PORT:-2222}:22"
+    volumes:
+      - webspace:/home/blogsite/webspace
+    restart: unless-stopped
+
+  # Datenbank wie auf dem Webspace: nur im Container-Netz, nicht öffentlich. Host-Zugriff nur lokal für Prüfungen.
+  db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: blogsite
+      MARIADB_USER: blogsite
+      MARIADB_PASSWORD: ${DB_PASSWORD:?docker/.env fehlt}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--innodb-ft-min-token-size=3"]
+    ports:
+      - "127.0.0.1:${DB_PORT:-3307}:3306"
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Fängt jede ausgehende Mail ab (Weboberfläche http://localhost:8025). Es wird nie echt gesendet.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:${MAIL_UI_PORT:-8025}:8025"
+    restart: unless-stopped
+
+volumes:
+  webspace:
+  dbdata:
+  certs:

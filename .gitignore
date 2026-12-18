@@ -50,3 +50,4 @@ Thumbs.db
 author-app/out/
 /out/
 /build/
+/docker/.env

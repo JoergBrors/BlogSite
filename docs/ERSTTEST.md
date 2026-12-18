@@ -12,6 +12,8 @@ Stand: 2026-12-18. Dieses Dokument beschreibt, wie BlogSite zum ersten Mal auf e
 | Runner-Tests | 23 grün; Autoren-App 26 grün; `npm audit` 0; `composer audit` 0; Token-Lint ok; Secret-Scan 0 Funde |
 | Browser | Smoke, Sicherheit, Admin/Audit, Agentenvertrag, Autoren-App (Desktop und Mobil), Restore (20 Prüfungen), Abnahme in Edge/Firefox/WebKit |
 
+**Probelauf ohne Hoster:** `docker/` bildet einen STRATO-ähnlichen Webspace nach (nur SFTP, Apache + PHP, MariaDB, Mail-Fang). Anleitung: [docker/README.md](../docker/README.md). Dort ist geprüft: Upload des Pakets per SFTP, Frischinstallation (503, `/setup` erreichbar), Bootstrap-Token per SFTP-Datei, Wizard-Schritte 01 und 02, alle 10 Migrationen auf MariaDB 10.11, Mailabfangung. **Nicht** geprüft sind Entra-Schritte und alles danach.
+
 ## 2. Was nicht getestet ist (erster Test soll genau das klären)
 
 Echter Entra-Login (Code + PKCE, App Roles, stille Neubestätigung `prompt=none`), Zertifikats-Client-Assertion, echter Mailversand (php/Graph/SMTP, SPF/DKIM), echte Provider-API-Aufrufe der Agenten, STRATO-Umgebung (PHP-Limits, FULLTEXT, Cron, `open_basedir`, Dokumentenwurzel), Restore auf einem zweiten Host (SEC-T22), echte Mobilgeräte (iOS/Android, Tastatur, Safe Areas), Screenreader, Core Web Vitals im Feld.
@@ -32,7 +34,7 @@ Echter Entra-Login (Code + PKCE, App Roles, stille Neubestätigung `prompt=none`
 
 **Installieren (nur nach deiner Freigabe)**
 3. Paket auf dem Host entpacken (Ordner enthält `public/`, `src/`, `config/` …). Dokumentenwurzel auf `…/public`. Dateirechte: `config/` nur für den Webserver-Benutzer.
-4. Per SSH/Konsole `php tools/bootstrap-token.php`: gibt den einmaligen Bootstrap-Token aus (60 Minuten, serverseitig nur Hash).
+4. Bootstrap-Token: mit Shell-Zugang `php tools/bootstrap-token.php`; **ohne Shell (nur SFTP)** lokal `php tools/bootstrap-token.php --out=<Datei> --minutes=120` erzeugen und die Datei per SFTP als `config/bootstrap.json` hochladen. Der Token steht nur in der Ausgabe, in der Datei nur sein Hash.
 5. `https://<domain>/setup` öffnen, Token eingeben, die Schritte des Wizards durchlaufen (Systemprüfung, Datenbank, Entra, Zertifikat, Sicherheitsprüfung). Geheimnisse nur in den Wizard-Feldern, nie in Chat oder Repository.
 6. Entra-Checkliste im Wizard abarbeiten (Redirect-URI **exakt**, App-Rollen, Zertifikat hochladen, Admin-Zustimmung falls nötig). Danach Admin-Anmeldung; erst dann schließt der Wizard ab, der Token wird ungültig und `/setup` ist gesperrt.
 

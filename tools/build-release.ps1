@@ -1,4 +1,4 @@
-# Baut das Paket für den Webspace (Erstinstallation und Updates). Ändert nichts am Repository, lädt nichts hoch.
+﻿# Baut das Paket für den Webspace (Erstinstallation und Updates). Ändert nichts am Repository, lädt nichts hoch.
 # Aufruf: powershell -File tools\build-release.ps1 [-Out build]
 # Enthalten: public (ohne router.php), src, templates, migrations, tools (Betrieb), config/.env.example, Produktions-vendor.
 # Nie enthalten: .env, Zertifikate, Schlüssel, installed.lock, Sitzungen, Tests, Autoren-App, Runner, Entwicklungswerkzeuge.
