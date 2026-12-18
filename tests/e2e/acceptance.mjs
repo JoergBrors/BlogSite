@@ -1,6 +1,6 @@
 // Design-Abnahme (automatisierbarer Teil) gegen den lokalen Dev-Server, Chromium (Edge). Synthetische Daten.
 // Aufruf: node acceptance.mjs [baseUrl]. Schreibt out/results-acceptance.json.
-import { chromium } from 'playwright-core';
+import { chromium, firefox, webkit } from 'playwright-core';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -12,7 +12,9 @@ const results = []; let failed = 0;
 const ok = (id, cond, msg) => { results.push({ id, ok: !!cond, msg }); console.log((cond ? 'PASS ' : 'FAIL ') + id + ' ' + msg); if (!cond) failed++; };
 const info = (id, msg) => { results.push({ id, ok: null, msg }); console.log('INFO ' + id + ' ' + msg); };
 
-const browser = await chromium.launch({ channel: 'msedge' });
+const BROWSER = process.env.BROWSER || 'edge';
+const browser = await ({ edge: () => chromium.launch({ channel: 'msedge' }), chromium: () => chromium.launch(), firefox: () => firefox.launch(), webkit: () => webkit.launch() })[BROWSER]();
+const MOBILE = BROWSER === 'firefox' ? { hasTouch: true } : { hasTouch: true, isMobile: true }; // Firefox kennt isMobile nicht
 const newPage = async (vp, opt = {}) => { const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', ...opt }); return [await ctx.newPage(), ctx]; };
 const art = async (page) => { await page.goto(BASE + '/blog'); await page.locator('#list-hits a.hit').first().click(); await page.waitForSelector('#shell.has-article'); };
 
@@ -86,15 +88,20 @@ for (const [vp, tag, scheme] of [[{ width: 1440, height: 900 }, 'Desktop hell', 
 {
   const [p, ctx] = await newPage({ width: 1440, height: 900 });
   await p.goto(BASE + '/');
-  await p.keyboard.press('Tab');
-  const first = await p.evaluate(() => { const e = document.activeElement; const c = getComputedStyle(e); return { txt: (e.textContent || '').trim().slice(0, 40), outline: parseFloat(c.outlineWidth) > 0 || c.boxShadow !== 'none' }; });
-  ok('ADR-014', /Inhalt|Navigation|Sprung/i.test(first.txt), `Erster Tab-Stopp ist ein Sprunglink („${first.txt}“)`);
-  ok('ADR-014', first.outline, 'Sichtbarer Fokusindikator am ersten Fokusziel');
-  let reach = new Set();
-  for (let i = 0; i < 25; i++) { await p.keyboard.press('Tab'); reach.add(await p.evaluate(() => document.activeElement?.tagName + ':' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '').trim().slice(0, 20))); }
-  ok('ADR-005', reach.size >= 8, `Per Tab erreichbar: ${reach.size} verschiedene Bedienelemente`);
-  const noTrap = await p.evaluate(() => document.activeElement !== document.body || true);
-  ok('ADR-005', noTrap, 'Keine Fokusfalle auf der Startseite');
+  if (BROWSER === 'webkit') {
+    info('ADR-014', 'Tab-Reihenfolge/Sprunglink in Playwright-WebKit nicht automatisierbar (Safari erreicht Links/Buttons nur mit Option+Tab, Playwright kann das nicht senden) – manuell in Safari prüfen');
+  } else {
+    const TAB = 'Tab';
+    await p.keyboard.press(TAB);
+    const first = await p.evaluate(() => { const e = document.activeElement; const c = getComputedStyle(e); return { txt: (e.textContent || '').trim().slice(0, 40), outline: parseFloat(c.outlineWidth) > 0 || c.boxShadow !== 'none' }; });
+    ok('ADR-014', /Inhalt|Navigation|Sprung/i.test(first.txt), `Erster Tab-Stopp ist ein Sprunglink („${first.txt}“)`);
+    ok('ADR-014', first.outline, 'Sichtbarer Fokusindikator am ersten Fokusziel');
+    let reach = new Set();
+    for (let i = 0; i < 25; i++) { await p.keyboard.press(TAB); reach.add(await p.evaluate(() => document.activeElement?.tagName + ':' + (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '').trim().slice(0, 20))); }
+    ok('ADR-005', reach.size >= 8, `Per Tab erreichbar: ${reach.size} verschiedene Bedienelemente`);
+    const noTrap = await p.evaluate(() => document.activeElement !== document.body || true);
+    ok('ADR-005', noTrap, 'Keine Fokusfalle auf der Startseite');
+  }
   await p.keyboard.press('Control+k'); await p.waitForSelector('#search[open]'); await p.keyboard.type('backup'); await p.waitForSelector('#search-hits a.hit');
   await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForSelector('#shell.has-article');
   ok('ADR-005', true, 'Hauptpfad nur per Tastatur: Strg+K → Suchen → ↓ → Enter öffnet Artikel');
@@ -113,7 +120,7 @@ for (const [w, label] of [[320, '320 px (entspricht 400 % Zoom bei 1280)'], [640
   await ctx.close();
 }
 {
-  const [p, ctx] = await newPage({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+  const [p, ctx] = await newPage({ width: 390, height: 844 }, MOBILE);
   await p.goto(BASE + '/'); await art(p);
   const small = await p.evaluate(() => [...document.querySelectorAll('a, button, input, select, summary')].filter((e) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && !e.closest('[hidden]') && (r.width < 24 || r.height < 24) && !(c.display === 'inline'); }).map((e) => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 25)));
   ok('ADR-014', small.length === 0, `Zielgröße ≥ 24 px (WCAG 2.5.8): ${small.length ? 'zu klein: ' + small.slice(0, 5).join(' | ') : 'alle'}`);
@@ -125,15 +132,24 @@ for (const [w, label] of [[320, '320 px (entspricht 400 % Zoom bei 1280)'], [640
 /* ---------- ADR-015: Core Web Vitals (Labor) ---------- */
 const measure = async (label, throttle) => {
   const [p, ctx] = await newPage({ width: 1440, height: 900 }, { serviceWorkers: 'block' });
-  const cdp = await ctx.newCDPSession(p);
+  const cdp = throttle && ['edge', 'chromium'].includes(BROWSER) ? await ctx.newCDPSession(p) : null;
+  if (throttle && !cdp) { await ctx.close(); info('ADR-015', `${label}: Drosselung nur in Chromium möglich – übersprungen`); return; }
   if (throttle) { await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6 * 1024 * 1024 / 8, uploadThroughput: 750 * 1024 / 8 }); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 }); }
-  await p.addInitScript(() => { window.__v = { lcp: 0, cls: 0, inp: 0 }; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__v.lcp = e.startTime; }).observe({ type: 'largest-contentful-paint', buffered: true }); new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__v.cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.interactionId) window.__v.inp = Math.max(window.__v.inp, e.duration); }).observe({ type: 'event', durationThreshold: 16, buffered: true }); });
+  await p.addInitScript(() => {
+    window.__v = { lcp: null, cls: null, inp: null };
+    const obs = (type, fn, extra = {}) => { try { new PerformanceObserver(fn).observe({ type, buffered: true, ...extra }); } catch { /* in diesem Browser nicht unterstützt */ } };
+    obs('largest-contentful-paint', (l) => { for (const e of l.getEntries()) window.__v.lcp = e.startTime; });
+    obs('layout-shift', (l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__v.cls = (window.__v.cls ?? 0) + e.value; });
+    obs('event', (l) => { for (const e of l.getEntries()) if (e.interactionId) window.__v.inp = Math.max(window.__v.inp ?? 0, e.duration); }, { durationThreshold: 16 });
+  });
   await p.goto(BASE + '/blog', { waitUntil: 'load' }); await p.waitForTimeout(1500);
   await p.locator('#list-hits a.hit').first().click(); await p.waitForSelector('#shell.has-article'); await p.waitForTimeout(800);
   await p.locator('#list-hits a.hit').nth(1).click(); await p.waitForTimeout(800);
   await p.keyboard.press('Control+k'); await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
   const v = await p.evaluate(() => window.__v);
-  ok('ADR-015', v.lcp <= 2500 && v.cls <= 0.1 && v.inp <= 200, `${label}: LCP ${v.lcp.toFixed(0)} ms (≤2500), CLS ${v.cls.toFixed(3)} (≤0,1), INP ${v.inp.toFixed(0)} ms (≤200)`);
+  const fmt = (x, d = 0) => (x === null ? 'n/a' : x.toFixed(d));
+  const bad = (v.lcp !== null && v.lcp > 2500) || (v.cls !== null && v.cls > 0.1) || (v.inp !== null && v.inp > 200);
+  ok('ADR-015', !bad, `${label} [${BROWSER}]: LCP ${fmt(v.lcp)} ms (≤2500), CLS ${fmt(v.cls, 3)} (≤0,1), INP ${fmt(v.inp)} ms (≤200)${[v.lcp, v.cls, v.inp].includes(null) ? ' – n/a: Metrik in diesem Browser nicht verfügbar' : ''}`);
   await ctx.close();
 };
 await measure('CWV Labor ohne Drosselung', false);
@@ -154,16 +170,18 @@ await measure('CWV Labor, 4× CPU + 1,6 Mbit/s, 150 ms', true);
   ok('ADR-016', st.cache.length > 0 && priv.length === 0, `Cache Storage nach privatem Zugriff: ${st.cache.length} öffentliche Einträge, ${priv.length} private${priv.length ? ' (' + priv.join(', ') + ')' : ''}`);
   const cookieVisible = await p.evaluate(() => document.cookie);
   ok('SEC-T10', !/blogsite/.test(cookieVisible) && st.local.every((k) => /theme|list|bds/i.test(k)) && st.session.length === 0 && st.idb.length === 0, `Browser-Speicher: keine Sitzung per JS lesbar, localStorage nur Einstellungen (${st.local.join(',') || '–'}), sessionStorage/IndexedDB leer`);
+  if (BROWSER === 'firefox') { info('ADR-016', 'Offline-Prüfung privater Seite in Playwright-Firefox nicht möglich (setOffline erreicht den Service Worker nicht)'); } else {
   await p.context().setOffline(true);
   const r = await p.goto(BASE + '/workspace/entwuerfe').then((x) => x?.status(), () => 'offline-fehler');
   await p.waitForTimeout(500);
   const body = await p.content().catch(() => '');
   ok('ADR-016', !/Entwürfe|Chiffrat laden/.test(body) || r === 'offline-fehler', 'Offline: private Seite wird nicht aus dem Cache geliefert');
+  }
   await ctx.close();
   execFileSync('powershell', ['-File', '../../tools/php.ps1', 'cleanup.php'], { encoding: 'utf8' });
 }
 
 await browser.close();
-writeFileSync('out/results-acceptance.json', JSON.stringify({ at: new Date().toISOString(), results }, null, 1));
+writeFileSync(BROWSER === 'edge' ? 'out/results-acceptance.json' : `out/results-acceptance-${BROWSER}.json`, JSON.stringify({ at: new Date().toISOString(), results }, null, 1));
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
 process.exit(failed ? 1 : 0);

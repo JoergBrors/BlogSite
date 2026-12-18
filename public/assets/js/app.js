@@ -1,4 +1,6 @@
 // BlogSite – progressive Erweiterung der serverseitig gerenderten Seiten.
+// Seitenwechsel-Überblendung nur, wo sie getestet ist: Playwright-WebKit 27.2 stürzt bei Mobilbreite (390 px) in startViewTransition ab; bis zur Prüfung in echtem Safari bleibt sie dort aus (reine Zusatzanimation, ADR-015).
+const VIEW_TRANSITIONS = !/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
 // Ohne JavaScript bleiben alle Seiten, Links und Formulare (GET) funktionsfähig.
 // Verantwortlich für: Navigation ohne Neuladen (ADR-010), Suchfenster (ADR-009), Sheet (ADR-007),
 // Tastatur (ADR-005), Theme (ADR-013), Offline-Hinweis (ADR-016).
@@ -162,7 +164,7 @@ async function navigate(url, { push = true, replace = false, restore = null } = 
   if (token !== navToken) return;
   const sameListArticle = $('#shell.has-article') && $('#shell.has-article', doc) && $('#view').dataset.listKey === $('#view', doc).dataset.listKey;
   const apply = () => { swapView($('#view', doc)); $('#view')?.removeAttribute('aria-busy'); };
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) await document.startViewTransition(apply).updateCallbackDone;
+  if (VIEW_TRANSITIONS && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) await document.startViewTransition(apply).updateCallbackDone;
   else apply();
   const u = new URL(url, location.href);
   if (replace || (push && sameListArticle)) history.replaceState({ nav: true }, '', u.pathname + u.search);

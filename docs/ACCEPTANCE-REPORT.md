@@ -220,6 +220,16 @@ Erzeugt von `tests/e2e/report.mjs` aus den Ergebnissen der Abnahmeskripte. **Die
 | SEC-T10 | bestanden | Browser-Speicher: keine Sitzung per JS lesbar, localStorage nur Einstellungen (–), sessionStorage/IndexedDB leer |
 | ADR-016 | bestanden | Offline: private Seite wird nicht aus dem Cache geliefert |
 
+## Browsermatrix (automatisiert, Desktop-Engines)
+
+| Engine | Läufe | Stand | Grenzen des Werkzeugs |
+|---|---|---|---|
+| Chromium (Edge) | 52/52 | bestanden | volle Abdeckung inkl. CPU-/Netz-Drosselung |
+| Firefox 162.0 (Playwright) | 50/50 | bestanden | Offline-Prüfungen nicht möglich (setOffline erreicht den Service Worker nicht); keine Drosselung; kein Layout-Shift-Timing |
+| WebKit 27.2 (Playwright, Windows) | 47/47 | bestanden | Tab-Reihenfolge nicht automatisierbar (Safari: Option+Tab); keine Drosselung; kein echtes Safari/iOS |
+
+Zusätzlich: smoke.mjs (Suche, Navigation, Sheet, Theme, Service Worker) läuft in allen drei Engines (`BROWSER=edge|firefox|webkit`). **Gefunden:** Playwright-WebKit stürzte bei 390 px Breite in `document.startViewTransition` ab; die Seitenüberblendung ist deshalb in Safari-Browsern abgeschaltet, bis sie in echtem Safari geprüft ist.
+
 ## Offen (manuell oder nur mit Freigabe)
 
 - Screenreader (VoiceOver, NVDA, TalkBack) und manuelle Tastaturdurchgänge (ADR-014, MUSS)

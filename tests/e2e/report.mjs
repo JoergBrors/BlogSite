@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 const load = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : { at: null, results: [] });
 const sec0 = load('out/results-security.json'), res = load('out/results-restore.json'), acc = load('out/results-acceptance.json');
 const sec = { at: sec0.at, results: [...sec0.results, ...res.results] };
+const accFx = load('out/results-acceptance-firefox.json'), accWk = load('out/results-acceptance-webkit.json');
 const status = (r) => (r.ok === null ? 'Info' : r.ok ? 'bestanden' : 'FEHLGESCHLAGEN');
 const group = (rs) => { const g = {}; for (const r of rs) (g[r.id] ??= []).push(r); return g; };
 const sum = (rs) => `${rs.filter((r) => r.ok === true).length}/${rs.filter((r) => r.ok !== null).length}`;
@@ -45,6 +46,9 @@ md += `\n## Design (DESIGN-ACCEPTANCE, ADR-001…016)\n\n| ADR | Automatisiert |
 const ag = group(acc.results);
 for (const [id, note] of Object.entries(ADR)) md += `| ${id} | ${ag[id] ? sum(ag[id]) : 'smoke.mjs / –'} | ${note} |\n`;
 md += `\n### Einzelergebnisse Design\n\n| ID | Ergebnis | Prüfung |\n|---|---|---|\n` + acc.results.map((r) => `| ${r.id} | ${status(r)} | ${r.msg.replace(/\|/g, '/')} |\n`).join('');
+md += `\n## Browsermatrix (automatisiert, Desktop-Engines)\n\n| Engine | Läufe | Stand | Grenzen des Werkzeugs |\n|---|---|---|---|\n`;
+for (const [name, a, note] of [['Chromium (Edge)', acc, 'volle Abdeckung inkl. CPU-/Netz-Drosselung'], ['Firefox 162.0 (Playwright)', accFx, 'Offline-Prüfungen nicht möglich (setOffline erreicht den Service Worker nicht); keine Drosselung; kein Layout-Shift-Timing'], ['WebKit 27.2 (Playwright, Windows)', accWk, 'Tab-Reihenfolge nicht automatisierbar (Safari: Option+Tab); keine Drosselung; kein echtes Safari/iOS']]) md += `| ${name} | ${a.at ? sum(a.results) : 'nicht gelaufen'} | ${a.at ? (a.results.some((r) => r.ok === false) ? 'FEHLER' : 'bestanden') : '–'} | ${note} |\n`;
+md += `\nZusätzlich: smoke.mjs (Suche, Navigation, Sheet, Theme, Service Worker) läuft in allen drei Engines (\`BROWSER=edge|firefox|webkit\`). **Gefunden:** Playwright-WebKit stürzte bei 390 px Breite in \`document.startViewTransition\` ab; die Seitenüberblendung ist deshalb in Safari-Browsern abgeschaltet, bis sie in echtem Safari geprüft ist.\n`;
 md += `\n## Offen (manuell oder nur mit Freigabe)\n\n- Screenreader (VoiceOver, NVDA, TalkBack) und manuelle Tastaturdurchgänge (ADR-014, MUSS)\n- Safari, Firefox, iOS-Safari/PWA, Android Chrome (Testmatrix; lokal ist nur Chromium/Edge installiert)\n- Designreview gegen Apple HIG (ADR-001) und Sichtprüfung reduzierter Transparenz\n- Core Web Vitals als Felddaten (75. Perzentil) – erst im Livebetrieb möglich\n- Echte Entra-Anmeldung, Maschinenidentität, MFA (nur mit Tenant und ausdrücklicher Freigabe)\n- Restore auf einem anderen Host/einer zweiten Datenbank (SEC-T22; lokal nur in Präfix-Tabellen geübt, siehe docs/BACKUP-RESTORE.md)\n- STRATO-Tarifprüfung (PHP-/MariaDB-Version, Limits, Cron, ausgehendes HTTPS)\n- Kein Live-Deployment ohne ausdrückliche Freigabe\n`;
 writeFileSync('../../docs/ACCEPTANCE-REPORT.md', md);
 console.log('docs/ACCEPTANCE-REPORT.md geschrieben');
