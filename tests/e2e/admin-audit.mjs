@@ -38,6 +38,7 @@ try {
   const adm = await get('/admin', admin);
   const ah = await adm.text();
   ok(adm.status === 200 && /Systemzustand/.test(ah) && /keine ausstehend/.test(ah), 'Admin sieht Systemzustand ohne ausstehende Migrationen');
+  ok(/<h2>Geheimnisse<\/h2>/.test(ah) && /APP_SECRET/.test(ah) && !/PRIVATE KEY|DB_PASS=/.test(ah), 'Administration zeigt den Zustand der Geheimnisse, nie Werte');
   ok(!/audit_events|ciphertext/.test(ah), 'Administration zeigt keine Audit- oder Chiffrat-Inhalte');
   const wsEd = await (await get('/workspace', admin)).text();
   ok(/href="\/admin"/.test(wsEd) && !/href="\/audit"/.test(wsEd), 'Arbeitsbereich verlinkt nur erlaubte Bereiche');

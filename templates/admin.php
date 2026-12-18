@@ -17,6 +17,17 @@ use BlogSite\View as V;
   </tbody>
 </table>
 
+<h2>Geheimnisse</h2>
+<p class="meta">Nur Zustand, nie Werte. Ablauf und Rotation: <code>docs/SECRET-ROTATION.md</code>, Prüfung auch per <code>tools/secret-check.php</code>.</p>
+<table class="checks">
+  <thead><tr><th>Geheimnis</th><th>Status</th><th>Detail</th></tr></thead>
+  <tbody>
+  <?php $st = ['ok' => 'in Ordnung', 'warn' => 'bald handeln', 'critical' => 'KRITISCH', 'missing' => 'fehlt', 'error' => 'FEHLER']; foreach ($secrets as $s): ?>
+    <tr><th scope="row"><?= V::e($s['name']) ?></th><td><?= $s['status'] === 'ok' ? '' : '<span class="notice" role="alert">' ?><?= V::e($st[$s['status']] ?? $s['status']) ?><?= $s['status'] === 'ok' ? '' : '</span>' ?></td><td><?= V::e($s['detail']) ?></td></tr>
+  <?php endforeach; ?>
+  </tbody>
+</table>
+
 <h2>Bereiche</h2>
 <ul class="app-list">
   <li><a href="/admin/benutzer">Benutzerübersicht (nur lesen)</a></li>
