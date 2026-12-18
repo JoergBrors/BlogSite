@@ -4,10 +4,12 @@ import { Encrypter, Decrypter, generateIdentity, identityToRecipient } from 'age
 
 const enc = new TextEncoder();
 
-export const MIN_PASSPHRASE = 12;
+import { checkPassphrase } from './passphrase.js';
+export { MIN_PASSPHRASE } from './passphrase.js';
 
 export async function createVault(passphrase) {
-  if (typeof passphrase !== 'string' || passphrase.length < MIN_PASSPHRASE) throw new Error(`Passphrase: mindestens ${MIN_PASSPHRASE} Zeichen`);
+  const c = checkPassphrase(passphrase);
+  if (!c.ok) throw new Error('Passphrase: ' + c.errors[0]);
   const identity = await generateIdentity();
   const recipient = await identityToRecipient(identity);
   const e = new Encrypter();

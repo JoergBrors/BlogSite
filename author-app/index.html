@@ -16,7 +16,8 @@
   <form id="create-form" class="stack" hidden autocomplete="off">
     <h2>Neuen Schlüssel anlegen</h2>
     <label for="p1">Passphrase (mindestens 12 Zeichen)</label>
-    <input id="p1" class="field" type="password" minlength="12" required autocomplete="new-password">
+    <input id="p1" class="field" type="password" minlength="12" required autocomplete="new-password" aria-describedby="p1-hint">
+    <p id="p1-hint" class="meta" role="status" aria-live="polite">Empfehlung: mindestens 20 Zeichen oder 4 zufällige Wörter, die du nirgends sonst verwendest.</p>
     <label for="p2">Passphrase wiederholen</label>
     <input id="p2" class="field" type="password" minlength="12" required autocomplete="new-password">
     <button class="btn btn-primary" type="submit">Schlüssel erzeugen</button>

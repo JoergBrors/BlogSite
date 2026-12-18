@@ -32,6 +32,12 @@ await page.goto(BASE);
 await page.locator('#create-form').waitFor();
 ok(await page.locator('#create-form').isVisible(), 'Erststart zeigt Schlüsselanlage');
 
+await page.fill('#p1', 'passwortpasswort'); await page.fill('#p2', 'passwortpasswort');
+ok(/Noch nicht zulässig/.test(await page.locator('#p1-hint').innerText()), 'Passphrase-Hinweis zeigt sofort, dass ein vorhersehbares Muster nicht zulässig ist');
+await page.click('#create-form button');
+ok(/Passphrase: zu vorhersehbar|Passphrase: besteht nur/.test(await page.locator('#gate-msg').innerText()) && await page.locator('#backup').isHidden(), 'Schwache Passphrase legt keinen Schlüssel an');
+await page.fill('#p1', 'pferd-batterie-heftklammer');
+ok(/Stark/.test(await page.locator('#p1-hint').innerText()), 'Lange Wortfolge wird als stark angezeigt');
 await page.fill('#p1', PASS); await page.fill('#p2', 'abweichend-12345');
 await page.click('#create-form button');
 ok(/stimmen nicht/.test(await page.locator('#gate-msg').innerText()), 'Abweichende Passphrase wird abgelehnt');

@@ -4,6 +4,7 @@ import { parse, serialize, slugify } from '../src/frontmatter.js';
 import { canonical, manifestHash, manifestHashWithMedia, buildBundle, parseBundle, usedMediaPaths } from '../src/manifest.js';
 import { parseVideo } from '../src/video.js';
 import { validateMeta, updateAltInMarkdown, removeFromMarkdown, referenceCount, applyMeta } from '../src/mediameta.js';
+import { checkPassphrase, effectiveCharacters } from '../src/passphrase.js';
 import { createVault, unlockVault, encryptTo } from '../src/vault.js';
 
 test('Frontmatter-Roundtrip erhält Felder und unbekannte Schlüssel', () => {
@@ -136,4 +137,24 @@ test('Bildangaben: nur das passende Bild wird geändert, Bytes und Pfad bleiben'
   const out = applyMeta(media, P, { alt: 'neu', creator: 'c' });
   assert.deepEqual([out[0].alt, out[0].creator, out[0].data, out[0].path, out[1].alt], ['neu', 'c', 'AAAA', P, 'b']);
   assert.deepEqual(applyMeta(media, 'media/x', { alt: 'q' }), media);
+});
+
+test('Passphrase: Mindestlänge, Muster und Empfehlung', () => {
+  const bad = ['kurz', '12345678901234', 'aaaaaaaaaaaaaaaa', 'abababababababab', 'passwortpasswort', 'Passwort12345!!', 'qwertzqwertz123', 'abcdefghijklmnop', 'ääääääääääääääää', '            ', 'WillkommenAdmin2026'];
+  for (const p of bad) assert.equal(checkPassphrase(p).ok, false, p);
+  assert.match(checkPassphrase('kurz').errors[0], /mindestens 12/);
+  assert.equal(checkPassphrase('korrekte-pass-phrase').ok, true);
+  assert.equal(checkPassphrase('Restore-Übung-Passphrase-2026').ok, true);
+  assert.equal(checkPassphrase('test-passphrase-lokal-1').ok, true);
+  assert.equal(checkPassphrase('zwoelf-zeich').level, 'ausreichend');
+  assert.equal(checkPassphrase('sechzehn-zeichen!').level, 'gut');
+  assert.equal(checkPassphrase('pferd-batterie-heftklammer-korrekt').level, 'stark');
+  assert.equal(checkPassphrase('ein sehr langer satz aus vielen woertern').level, 'stark', 'Leerzeichen erlaubt');
+  assert.ok(effectiveCharacters('Passwort-1234-xyzabcd-aaaa').length < 12);
+  assert.equal(checkPassphrase(12345).ok, false);
+});
+test('Passphrase: createVault erzwingt die Regeln', async () => {
+  await assert.rejects(createVault('passwortpasswort'), /vorhersehbar|Muster/);
+  await assert.rejects(createVault('kurz'), /mindestens 12/);
+  await createVault('pferd-batterie-heftklammer');
 });

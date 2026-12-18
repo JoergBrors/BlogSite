@@ -9,7 +9,7 @@ Die Autoren-App ist eine eigenständige, statische Web-App unter `author-app/`. 
 - **Metadaten**: YAML-Frontmatter in einer strikten Teilmenge (title, slug, area, summary, topics, sources, ai_generated). Unbekannte Schlüssel bleiben unverändert erhalten.
 - **Verschlüsselung**: ausschließlich `age-encryption` (keine eigene Kryptografie). Der private Schlüssel wird lokal erzeugt und liegt nur passphrase-verschlüsselt (age/scrypt) in IndexedDB; im Klartext existiert er nur im Arbeitsspeicher der entsperrten Sitzung. Entwürfe und Metadaten (auch der Titel) werden vor dem Speichern an den eigenen Empfänger verschlüsselt (gleiches Schutzniveau für die lokale Zwischenspeicherung). Die Schlüsseldatei muss vor der ersten Nutzung heruntergeladen und als offline gesichert bestätigt werden.
 - **Export/Import**: Verschlüsselter Export (`.md.age`) jederzeit; Klartext-Markdown nur nach ausdrücklicher Bestätigung. Import `.md` und `.md.age`, maximal 5 MB, UTF-8 strikt.
-- **Passphrase**: mindestens 12 Zeichen (Vorschlag, braucht Freigabe).
+- **Passphrase**: mindestens 12 Zeichen (Vorschlag, braucht Freigabe); Regeln und Empfehlung siehe Abschnitt „Passphrase-Regeln“.
 
 ## Upload der Chiffrate (umgesetzt)
 Der Upload läuft bewusst über die serverseitige Seite `/workspace/entwuerfe` (Entra-Sitzung, CSRF, Rolle Author oder Editor) und nicht per Aufruf aus der lokalen App. So braucht die App keine Zugangsdaten, keine Cross-Origin-Anfragen und lädt keinen Code vom Webspace. Ablauf: In der App „Chiffrat für Upload“ wählen (Datei `entwurf-<ID>.age`, kein Titel im Namen), dann im Arbeitsbereich hochladen.
@@ -85,3 +85,13 @@ Grenzen: Die Prüfsumme belegt, dass Reviewer und Publisher dieselbe Fassung ges
 
 - `tests/e2e/author.mjs` läuft mit `BROWSER=edge|firefox|webkit` komplett durch, einschließlich Einfügen, Bearbeiten, Validierung und Rückänderung der Bildangaben. Ein echtes Safari, iOS und Android sind weiterhin ungeprüft.
 - Gefundener Fehler (Firefox und WebKit, nicht durch den Mediendialog verursacht): Nach dem Entsperren legte die späte Initialisierung den ersten Entwurf an und überschrieb dabei bereits getippte Felder (Titel verschwand). Die Oberfläche ist jetzt bis zum Laden des ersten Entwurfs nicht bedienbar (`inert`).
+
+
+## Passphrase-Regeln
+
+- **Warum:** Der private age-Schlüssel liegt nur passphrase-verschlüsselt (scrypt). Wer die Schlüsseldatei oder die lokale IndexedDB-Kopie hat, kann offline unbegrenzt raten; die Passphrase ist die einzige Hürde.
+- **Untergrenze (erzwungen bei der Schlüsselanlage, `author-app/src/passphrase.js`):** mindestens 12 Zeichen (Unicode-Zeichen, nicht Bytes); mindestens 6 verschiedene Zeichen; kein wiederholtes Muster; nicht nur Ziffern; nach Abzug bekannter Wörter (z. B. „passwort“, „qwertz“, „willkommen“, „blogsite“) und Läufen (aaaa, 1234, dcba) müssen mindestens 8 Zeichen übrig bleiben. Leerzeichen sind erlaubt.
+- **Empfehlung (nur Hinweis, live unter dem Feld):** mindestens 20 Zeichen oder 4 zufällige Wörter, nirgends sonst verwendet. Stufen: unzureichend, ausreichend, gut (≥ 16), stark (≥ 20 oder ≥ 4 Wörter bei ≥ 16 Zeichen).
+- **Entsperren** erzwingt die Regeln nicht (bestehende Schlüsseldateien bleiben nutzbar).
+- **Grenzen:** keine Wörterbuchprüfung gegen große Leaklisten (offline, ohne Abhängigkeit); die Regeln sind eine Untergrenze und kein Stärkenachweis. Die Mindestlänge ist weiterhin ein Vorschlag und braucht Freigabe. Eine Passphrase-Änderung (Neuverpacken der Schlüsseldatei) ist noch nicht umgesetzt.
+- **Tests:** `author-app/test/core.test.js`, `tests/e2e/author.mjs` (Hinweis live, schwache Passphrase legt keinen Schlüssel an; Edge, Firefox, WebKit).

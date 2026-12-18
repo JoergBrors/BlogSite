@@ -13,6 +13,7 @@ import { createVault, unlockVault } from './vault.js';
 import * as store from './store.js';
 import { canonical, manifestHashWithMedia, buildBundle, parseBundle, usedMediaPaths, RECIPIENT_RE, MAX_MEDIA, MAX_MEDIA_TOTAL } from './manifest.js';
 import { processImage } from './media.js';
+import { checkPassphrase } from './passphrase.js';
 import { validateMeta, updateAltInMarkdown, removeFromMarkdown, referenceCount, applyMeta } from './mediameta.js';
 import { parseVideo, isHttps } from './video.js';
 import { exportZip, importZip } from './archive.js';
@@ -32,6 +33,7 @@ async function boot() {
   show($('#unlock-form'), !!v);
   wrapped = v?.wrapped || null;
 }
+$('#p1').addEventListener('input', () => { const v = $('#p1').value; $('#p1-hint').textContent = v ? checkPassphrase(v).hint : 'Empfehlung: mindestens 20 Zeichen oder 4 zufällige Wörter, die du nirgends sonst verwendest.'; });
 $('#create-form').addEventListener('submit', async (e) => {
   e.preventDefault(); gateMsg('');
   if ($('#p1').value !== $('#p2').value) return gateMsg('Die Passphrasen stimmen nicht überein.');
