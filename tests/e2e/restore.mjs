@@ -29,6 +29,7 @@ try {
   const up = await fetch(BASE + '/workspace/entwuerfe', { method: 'POST', body: fd, redirect: 'manual', headers: { cookie: 'blogsite_dev=' + sid } });
   ok('SEC-T22', up.status === 302, 'Chiffrat auf den Server hochgeladen');
 
+  const taskId = php('restore-seed.php', recipient); // Prüfaufgabe (zugewiesen), bekannter Benutzer, Benachrichtigungsprotokoll, MCP-Server // zuerst: es darf noch kein anderer Job wartend sein
   php('agent-prep.php', recipient); // aktiver Agent mit wartendem Job, damit die Sperre nach dem Restore echt geprüft wird
   /* 2) Backup */
   const b = JSON.parse(php('../../tools/backup.php', BACKUP));
@@ -36,6 +37,7 @@ try {
   const raw = readFileSync(BACKUP, 'latin1');
   ok('SEC-T14', !raw.includes(MARKER) && !raw.includes(Buffer.from(MARKER).toString('hex')) && !raw.includes(Buffer.from(MARKER).toString('base64')), 'Backup enthält den Klartextmarker nicht (auch nicht hex/base64)');
   ok('SEC-T14', !/AGE-SECRET-KEY-1/.test(raw) && !raw.includes(Buffer.from('AGE-SECRET-KEY-1').toString('hex')), 'Backup enthält keinen privaten age-Schlüssel');
+  ok('SEC-T14', !raw.includes('Mustermann') && !/@[a-z0-9-]+\.(org|net|com)/i.test(raw.replace(/https:\/\/mcp\.example\.org\/rpc/g, '')), 'Backup enthält keine Namen oder E-Mail-Adressen (Benutzerübersicht speichert nur Kennungen)');
   ok('SEC-T14', !/(DB_PASS|APP_SECRET|PRIVATE KEY)/.test(raw), 'Backup enthält keine Konfigurationsgeheimnisse');
 
   /* 3) Manipuliertes Backup wird vor jedem Schreibzugriff abgelehnt */
@@ -55,6 +57,8 @@ try {
   const cmp = JSON.parse(php('restore-compare.php', 'rt_'));
   ok('SEC-T22', cmp.mismatch.length === 0, `Inhalt identisch (Prüfsummen je Tabelle): ${cmp.checked} Tabellen verglichen${cmp.mismatch.length ? ', abweichend: ' + cmp.mismatch.join(',') : ''}`);
   ok('SEC-T22', cmp.fk === true && cmp.agentsDisabled === true, 'Fremdschlüssel wiederhergestellt; aktiver Agent ist nach dem Restore deaktiviert (Abgleich externer Läufe vor Neustart)');
+  ok('SEC-T22', ['review_tasks', 'known_users', 'notification_log', 'mcp_servers', 'agent_results'].every((t) => (b.tables[t] ?? 0) >= 1) && cmp.mismatch.length === 0, `Auch Prüfaufgaben, Benutzerübersicht, Benachrichtigungsprotokoll, MCP-Server und Ergebnisse sind gesichert und identisch (Aufgabe ${taskId}, zugewiesen: ${cmp.taskAssigned})`);
+  ok('SEC-T22', cmp.taskAssigned === 'test-restore-editor' && cmp.taskOpen === true, 'Wiederhergestellte Prüfaufgabe ist offen und dem Redakteur zugewiesen (Zuweisung bleibt erhalten)');
   ok('SEC-T22', cmp.publicSearch >= 1, 'Öffentliche Artikel und Volltextindex funktionieren in der Wiederherstellung (FULLTEXT-Suche liefert Treffer)');
 
   /* 5) Entschlüsseln NUR mit der Offline-Kopie */

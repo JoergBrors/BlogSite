@@ -25,4 +25,5 @@ $live = (int) $p->query('SELECT COUNT(*) FROM agents WHERE enabled = 1')->fetchC
 $dis = $live >= 1 && (int) $p->query("SELECT COUNT(*) FROM `{$pre}agents` WHERE enabled = 1")->fetchColumn() === 0;
 $ft = (int) $p->query("SELECT COUNT(*) FROM `{$pre}articles` WHERE MATCH(title, summary, body_text) AGAINST ('backup' IN BOOLEAN MODE)")->fetchColumn();
 $c = $p->query("SELECT ciphertext FROM `{$pre}drafts` WHERE author_oid = 'test-restore-author' LIMIT 1")->fetchColumn();
-echo json_encode(['checked' => count($tables) - 1, 'mismatch' => $mismatch, 'fk' => $fk, 'agentsDisabled' => $dis, 'publicSearch' => $ft, 'draftCipherB64' => base64_encode((string) $c)]);
+$ta = $p->query("SELECT assigned_to, state FROM `{$pre}review_tasks` WHERE assigned_to = 'test-restore-editor' LIMIT 1")->fetch();
+echo json_encode(['taskAssigned' => $ta['assigned_to'] ?? null, 'taskOpen' => ($ta['state'] ?? '') === 'open', 'checked' => count($tables) - 1, 'mismatch' => $mismatch, 'fk' => $fk, 'agentsDisabled' => $dis, 'publicSearch' => $ft, 'draftCipherB64' => base64_encode((string) $c)]);

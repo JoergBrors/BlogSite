@@ -24,7 +24,7 @@ Erzeugt von `tests/e2e/report.mjs` aus den Ergebnissen der Abnahmeskripte. **Die
 | SEC-T11 | automatisiert | security.mjs (XSS, SQL, CSRF, Upload, Methoden, Pfade) | 35/35 |
 | SEC-T12 | Unit + Vertragstest | AgentsTest, agent-contract.mjs | – |
 | SEC-T13 | Unit-Test | PublishingTest (Hash, Medien, Rückzug) | – |
-| SEC-T14 | automatisiert (Logs, Temp, Backup-Datei) | security.mjs, restore.mjs | 3/3 |
+| SEC-T14 | automatisiert (Logs, Temp, Backup-Datei) | security.mjs, restore.mjs | 4/4 |
 | SEC-T15 | Unit-Test | OidcClientTest (Tenant, Nonce, Signatur); echte Entra-Prüfung offen | – |
 | SEC-T16 | Unit-Test | PublishingTest::testOlderPublicVersionCanBeRestoredWithoutNewApproval | – |
 | SEC-T17 | automatisiert | security.mjs, AgentsTest | – |
@@ -32,7 +32,7 @@ Erzeugt von `tests/e2e/report.mjs` aus den Ergebnissen der Abnahmeskripte. **Die
 | SEC-T19 | automatisiert | security.mjs | 1/1 |
 | SEC-T20 | automatisiert | author.mjs (keine externen Anfragen, connect-src none) | – |
 | SEC-T21 | teilweise | Ablauf getestet; Rollenwiderruf wirkt erst nach der absoluten Sitzungsfrist (dokumentiert) | 2/2 |
-| SEC-T22 | teilweise | restore.mjs: Backup/Restore in leere Tabellen mit Prüfsumme, Vergleich, Agentensperre; ECHTER Hostwechsel (zweite DB/Server) bleibt manuell offen | 10/10 |
+| SEC-T22 | teilweise | restore.mjs: Backup/Restore in leere Tabellen mit Prüfsumme, Vergleich, Agentensperre; ECHTER Hostwechsel (zweite DB/Server) bleibt manuell offen | 12/12 |
 
 ### Einzelergebnisse Sicherheit
 
@@ -124,17 +124,20 @@ Erzeugt von `tests/e2e/report.mjs` aus den Ergebnissen der Abnahmeskripte. **Die
 | SEC-HDR | bestanden | Geschützt: no-store + noindex: /admin/agenten |
 | SEC-HDR | Info | Session-Cookie-Flags nicht prüfbar: Entra ist lokal nicht konfiguriert (Login 503). Flags stehen in Session::start (HttpOnly, SameSite=Lax, Secure/__Host- unter HTTPS). |
 | SEC-T22 | bestanden | Chiffrat auf den Server hochgeladen |
-| SEC-T22 | bestanden | Backup erzeugt: 13 Tabellen, 1 Entwurf(würfe), 6 öffentliche Artikel |
+| SEC-T22 | bestanden | Backup erzeugt: 17 Tabellen, 1 Entwurf(würfe), 6 öffentliche Artikel |
 | SEC-T14 | bestanden | Backup enthält den Klartextmarker nicht (auch nicht hex/base64) |
 | SEC-T14 | bestanden | Backup enthält keinen privaten age-Schlüssel |
+| SEC-T14 | bestanden | Backup enthält keine Namen oder E-Mail-Adressen (Benutzerübersicht speichert nur Kennungen) |
 | SEC-T14 | bestanden | Backup enthält keine Konfigurationsgeheimnisse |
 | SEC-T22 | bestanden | Verändertes Backup wird abgelehnt (Prüfsumme) |
 | SEC-T22 | bestanden | Fehlende Datei wird abgelehnt |
 | SEC-T22 | bestanden | Abgeschnittenes Backup wird abgelehnt |
 | SEC-T22 | bestanden | Zeilenzahlen aller Tabellen entsprechen dem Backup |
 | SEC-T22 | bestanden | Zweiter Restore überschreibt nichts (Abbruch bei vorhandenen Tabellen) |
-| SEC-T22 | bestanden | Inhalt identisch (Prüfsummen je Tabelle): 12 Tabellen verglichen |
+| SEC-T22 | bestanden | Inhalt identisch (Prüfsummen je Tabelle): 16 Tabellen verglichen |
 | SEC-T22 | bestanden | Fremdschlüssel wiederhergestellt; aktiver Agent ist nach dem Restore deaktiviert (Abgleich externer Läufe vor Neustart) |
+| SEC-T22 | bestanden | Auch Prüfaufgaben, Benutzerübersicht, Benachrichtigungsprotokoll, MCP-Server und Ergebnisse sind gesichert und identisch (Aufgabe 229, zugewiesen: test-restore-editor) |
+| SEC-T22 | bestanden | Wiederhergestellte Prüfaufgabe ist offen und dem Redakteur zugewiesen (Zuweisung bleibt erhalten) |
 | SEC-T22 | bestanden | Öffentliche Artikel und Volltextindex funktionieren in der Wiederherstellung (FULLTEXT-Suche liefert Treffer) |
 | SEC-T09 | bestanden | Wiederhergestellter Entwurf lässt sich mit der Offline-Schlüsselkopie entschlüsseln |
 | SEC-T09 | bestanden | Falsche Passphrase entsperrt die Schlüsseldatei nicht |

@@ -9,4 +9,5 @@ foreach ($p->query("SHOW TABLES LIKE 'rt\\_%'")->fetchAll(PDO::FETCH_COLUMN) as 
 $p->exec('SET FOREIGN_KEY_CHECKS = 1');
 $p->exec("DELETE FROM mcp_servers WHERE name LIKE 'test-%'");
 try { $p->exec("DELETE FROM known_users WHERE oid LIKE 'test-%'"); } catch (Throwable $e) { }
+try { $p->exec('DELETE FROM notification_log WHERE ref NOT IN (SELECT id FROM review_tasks)'); } catch (Throwable $e) { }
 echo $p->exec("DELETE FROM drafts WHERE author_oid LIKE 'test-%'") . ' drafts, ' . $p->exec("DELETE FROM audit_events WHERE actor_oid LIKE 'test-%'") . ' audit, ' . $p->exec("DELETE FROM agents WHERE agent_key LIKE 'test-%'") . " agents\n";
