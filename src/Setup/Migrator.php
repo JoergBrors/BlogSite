@@ -8,6 +8,28 @@ use PDO;
 /** Wiederholbare Migrationen: bereits angewendete Dateien werden übersprungen. */
 final class Migrator
 {
+    /** Automatisch beim Seitenaufruf: nur wenn etwas aussteht, serialisiert per DB-Sperre (mehrere Anfragen gleichzeitig). @return list<string> */
+    public static function runIfPending(PDO $pdo, string $dir): array
+    {
+        $files = glob($dir . '/*.sql') ?: [];
+        try {
+            $done = $pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn();
+        } catch (\PDOException) {
+            $done = -1; // Tabelle fehlt
+        }
+        if ((int) $done >= count($files)) {
+            return [];
+        }
+        if (!(int) $pdo->query("SELECT GET_LOCK('blogsite_migrate', 20)")->fetchColumn()) {
+            return [];
+        }
+        try {
+            return self::run($pdo, $dir);
+        } finally {
+            $pdo->query("SELECT RELEASE_LOCK('blogsite_migrate')");
+        }
+    }
+
     /** @return list<string> neu angewendete Dateien */
     public static function run(PDO $pdo, string $dir): array
     {

@@ -33,6 +33,9 @@ final class App
         // Installationsmarker liegt außerhalb des Webroots (ADR Bootstrap & Setup-Wizard, Abschnitt 8).
         // Entscheidend ist der Marker, nicht die Datenbank: ein DB-Ausfall öffnet das Setup nie erneut.
         $installed = is_file(dirname(__DIR__) . '/config/installed.lock');
+        if ($installed) {
+            $this->autoMigrate();
+        }
         try {
             if ($routes->isProtectedPath($path)) {
                 $routes->dispatch($path, $method, $installed);
@@ -74,6 +77,19 @@ final class App
             http_response_code(500);
             header('Cache-Control: no-store');
             echo View::render('layout', ['title' => I18n::t('err.title'), 'type' => 'plain', 'area' => '', 'ctx' => [], 'content' => '<main class="plain" id="reader"><h1 data-focus tabindex="-1">' . View::e(I18n::t('err.text')) . '</h1></main>', 'topics' => [], 'searchOpen' => false, 'searchItems' => []]);
+        }
+    }
+
+    /** Fehlende Datenbankmigrationen werden nach einem Deploy automatisch eingespielt (Fehler werden nur protokolliert). */
+    private function autoMigrate(): void
+    {
+        try {
+            $n = Setup\Migrator::runIfPending(Db::pdo(), dirname(__DIR__) . '/migrations');
+            if ($n) {
+                error_log('BlogSite: Migrationen angewendet: ' . implode(', ', $n));
+            }
+        } catch (\Throwable $e) {
+            error_log('BlogSite migrate: ' . $e::class);
         }
     }
 

@@ -99,3 +99,5 @@ Alternative zum Zertifikats-Versand: Einstellungen → „OAuth-Anmeldung für d
 - Besucher: Sprache automatisch per Browser, Umschalter DE/EN oben bzw. in der Navigation (Cookie `bs_lang`, nur Sprachcode).
 - Artikel: im Frontmatter `lang: en` und optional `translation: <schlüssel>` (gleicher Schlüssel in beiden Sprachen verknüpft die Fassungen). Die Autoren-App hat dafür zwei Felder. Slugs sind je Sprache eindeutig.
 - Nicht übersetzte Artikel erscheinen in der anderen Sprache mit Hinweis. Der Admin-/Workspace-Bereich bleibt deutsch (siehe ADR-I18N-001).
+
+**Automatische Migrationen:** Nach einem Deploy spielt die Anwendung fehlende Migrationen beim ersten Seitenaufruf selbst ein (`Migrator::runIfPending`, per DB-Sperre `GET_LOCK` gegen Parallelläufe, Fehler nur im Log). Migrationen müssen wiederholbar sein (`IF [NOT] EXISTS`). Das DB-Konto braucht dafür DDL-Rechte (ADR-SEC-001, DB-Admin-Ausnahme).
