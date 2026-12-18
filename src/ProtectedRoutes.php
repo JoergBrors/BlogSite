@@ -513,7 +513,7 @@ final class ProtectedRoutes
                 try {
                     $sent = $mailer->send($to, $from, 'BlogSite Testmail', "Dies ist eine Testnachricht von BlogSite.\nVersandweg: {$transport}\nZeit: " . ($this->clock())()->format('Y-m-d H:i') . " UTC\nSie enthält keine Inhalte. Du musst nichts tun.");
                     $flash = $sent ? ['message' => 'Testmail an ' . count($to) . ' Adresse(n) übergeben (Versandweg ' . $transport . '). Bitte Postfach prüfen.', 'ok' => true]
-                        : ['message' => "Versand über „{$transport}“ fehlgeschlagen.", 'ok' => false];
+                        : ['message' => "Versand über „{$transport}“ fehlgeschlagen" . (method_exists($mailer, 'lastError') && $mailer->lastError() ? ': ' . $mailer->lastError() : '.'), 'ok' => false];
                 } catch (\Throwable $e) {
                     $flash = ['message' => "Versand über „{$transport}“ fehlgeschlagen: " . ($e instanceof \RuntimeException ? mb_substr($e->getMessage(), 0, 120) : 'Fehler ' . $e::class), 'ok' => false];
                 }

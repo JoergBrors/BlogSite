@@ -13,15 +13,26 @@ use BlogSite\Auth\AppTokenProvider;
  */
 final class GraphMailer implements Mailer
 {
+    /** Letzter Fehler zur Diagnose (Stufe, HTTP-Status, Graph-/Entra-Fehlercode) – nie Token, Zertifikate oder Inhalte. */
+    private ?string $lastError = null;
+    private static ?string $lastGraphCode = null;
+
     /** @param \Closure(string,string,string):int $post (url, bearer, json) → HTTP-Status */
     public function __construct(private readonly AppTokenProvider $tokens, private readonly \Closure $post, private readonly string $base = 'https://graph.microsoft.com/v1.0')
     {
     }
 
+    public function lastError(): ?string
+    {
+        return $this->lastError;
+    }
+
     public function send(array $to, string $from, string $subject, string $body): bool
     {
+        $this->lastError = null;
         $ok = static fn(string $v): bool => !preg_match('/[\r\n\x00,<>]/', $v) && filter_var($v, FILTER_VALIDATE_EMAIL) !== false;
         if (!$to || !$ok($from) || count(array_filter($to, $ok)) !== count($to) || preg_match('/[\r\n\x00]/', $subject)) {
+            $this->lastError = 'Absender oder Empfänger ungültig';
             return false;
         }
         try {
@@ -29,10 +40,17 @@ final class GraphMailer implements Mailer
                 'message' => ['subject' => $subject, 'body' => ['contentType' => 'Text', 'content' => $body], 'toRecipients' => array_map(static fn($a) => ['emailAddress' => ['address' => $a]], $to)],
                 'saveToSentItems' => false,
             ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-            $status = ($this->post)($this->base . '/users/' . rawurlencode($from) . '/sendMail', $this->tokens->token('https://graph.microsoft.com/.default'), $json);
+            $token = $this->tokens->token('https://graph.microsoft.com/.default');
+            self::$lastGraphCode = null;
+            $status = ($this->post)($this->base . '/users/' . rawurlencode($from) . '/sendMail', $token, $json);
+            if ($status !== 202) {
+                $this->lastError = 'Graph sendMail: HTTP ' . $status . (self::$lastGraphCode ? ' (' . self::$lastGraphCode . ')' : '');
+            }
             return $status === 202;
         } catch (\Throwable $e) {
             error_log('BlogSite graph mail failed: ' . $e::class);
+            $this->lastError = ($e instanceof \BlogSite\Auth\OidcException ? 'Token von Entra: ' . $e->getMessage() : 'Interner Fehler: ' . $e::class)
+                . ($e instanceof \Error || $e instanceof \ErrorException ? ' – ' . preg_replace('/[^\x20-\x7e]/', '?', mb_substr($e->getMessage(), 0, 100)) : '');
             return false;
         }
     }
@@ -48,7 +66,14 @@ final class GraphMailer implements Mailer
         curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $bearer, 'Content-Type: application/json']]);
-        curl_exec($ch);
-        return (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $out = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        if ($code >= 400 && is_string($out)) {
+            $c = json_decode($out, true)['error']['code'] ?? null;
+            self::$lastGraphCode = is_string($c) && preg_match('/^[A-Za-z0-9_.-]{1,60}$/', $c) ? $c : null;
+        } elseif ($out === false) {
+            self::$lastGraphCode = 'curl: ' . preg_replace('/[^\x20-\x7e]/', '?', mb_substr(curl_error($ch), 0, 80));
+        }
+        return $code;
     }
 }

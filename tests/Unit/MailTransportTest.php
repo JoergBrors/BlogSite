@@ -69,6 +69,11 @@ final class MailTransportTest extends TestCase
         $this->assertCount(1, $calls, 'bei ungültigen Eingaben wird nichts gesendet');
         $fail = new GraphMailer($this->tokens($posts), fn() => 403);
         $this->assertFalse($fail->send(['a@example.org'], 'shared@example.org', 's', 'b'));
+        $this->assertSame('Graph sendMail: HTTP 403', $fail->lastError());
+        $this->assertStringNotContainsString('TOK-SECRET', (string) $fail->lastError());
+        $badToken = new GraphMailer($this->tokens($posts, 'MAC'), fn() => 202);
+        $this->assertFalse($badToken->send(['a@example.org'], 'shared@example.org', 's', 'b'));
+        $this->assertStringStartsWith('Token von Entra:', (string) $badToken->lastError());
     }
 
     /** Skriptgesteuerter SMTP-Server. @return array{0:SmtpChannel,1:object} */

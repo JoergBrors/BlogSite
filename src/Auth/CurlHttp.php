@@ -44,7 +44,11 @@ final class CurlHttp implements HttpClient
         $out = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         if ($out === false || $code >= 400) {
-            throw new OidcException('Identity Provider nicht erreichbar oder lehnt ab');
+            // Diagnose ohne Geheimnisse: HTTP-Status, Entra-Fehlername und AADSTS-Nummer (keine Beschreibung, keine Tokens)
+            $j = is_string($out) ? json_decode($out, true) : null;
+            $err = is_array($j) && is_string($j['error'] ?? null) && preg_match('/^[a-z_]{1,40}$/', $j['error']) ? $j['error'] : null;
+            $aadsts = is_array($j) && is_string($j['error_description'] ?? null) && preg_match('/AADSTS\d{3,7}/', $j['error_description'], $m) ? $m[0] : null;
+            throw new OidcException('Identity Provider nicht erreichbar oder lehnt ab (' . ($out === false ? 'keine Verbindung: ' . preg_replace('/[^\x20-\x7e]/', '?', mb_substr(curl_error($ch), 0, 80)) : 'HTTP ' . $code) . ($err ? ', ' . $err : '') . ($aadsts ? ', ' . $aadsts : '') . ')');
         }
         return (string) $out;
     }
