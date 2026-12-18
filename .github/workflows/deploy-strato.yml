@@ -26,7 +26,7 @@ jobs:
       - name: Tests (PHP ohne Datenbank, DB-abhängige Tests werden übersprungen)
         run: composer install --no-interaction --no-progress && vendor/bin/phpunit
       - name: Paket bauen
-        run: tools/build-release.sh "$RUNNER_TEMP/blogsite-release"
+        run: bash tools/build-release.sh "$RUNNER_TEMP/blogsite-release"
       - name: Paket als Artefakt sichern (zum Nachvollziehen, 7 Tage)
         run: tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/blogsite-release.tgz" blogsite-release && sha256sum "$RUNNER_TEMP/blogsite-release.tgz" | tee "$RUNNER_TEMP/blogsite-release.sha256"
       - uses: actions/upload-artifact@v4
