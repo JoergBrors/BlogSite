@@ -106,4 +106,36 @@ final class NotifierTest extends TestCase
         $this->assertFalse($m->send(['a@example.org'], 'f@example.org', "Betreff\r\nBcc: x@example.org", 'b'));
         $this->assertFalse($m->send([], 'f@example.org', 's', 'b'));
     }
+
+    public function testCertificateExpiryOncePerStageAndNoSecrets(): void
+    {
+        $ref = random_int(1, 1 << 40);
+        $this->pdo->exec('DELETE FROM notification_log WHERE ref = ' . $ref);
+        $ok = $this->fake();
+        $n = new Notifier($this->pdo, $ok, ['team@example.org'], 'noreply@example.org', 'https://blog.example.org', $this->now);
+        $item = fn(string $st, int $days) => [['name' => 'Entra-Anmeldezertifikat', 'status' => $st, 'days' => $days, 'ref' => $ref, 'detail' => '/geheim/pfad/key.pem SHA-1 ABC']];
+        $this->assertSame(0, $n->notifySecrets($item('ok', 200)), 'gesunde Zertifikate lösen nichts aus');
+        $this->assertSame(1, $n->notifySecrets($item('warn', 50)));
+        $this->assertSame(0, $n->notifySecrets($item('warn', 49)), 'gleiche Stufe nur einmal');
+        $this->assertSame(1, $n->notifySecrets($item('critical', 10)));
+        $this->assertSame(1, $n->notifySecrets($item('critical', -2)), 'abgelaufen ist eine eigene Stufe');
+        $this->assertSame(0, $n->notifySecrets($item('critical', -3)));
+        $this->assertCount(3, $ok->sent);
+        $this->assertStringContainsString('läuft in 50 Tagen ab', $ok->sent[0]['body']);
+        $this->assertStringContainsString('ABGELAUFEN seit 2 Tagen', $ok->sent[2]['body']);
+        foreach ($ok->sent as $m) {
+            $this->assertStringNotContainsString('geheim', $m['body'] . $m['subject']);
+            $this->assertStringNotContainsString('SHA-1', $m['body']);
+        }
+        // Erneuertes Zertifikat (neue ref) meldet wieder
+        $ref2 = $ref + 1;
+        $this->pdo->exec('DELETE FROM notification_log WHERE ref = ' . $ref2);
+        $this->assertSame(1, $n->notifySecrets([['name' => 'Entra-Anmeldezertifikat', 'status' => 'warn', 'days' => 55, 'ref' => $ref2]]));
+        // Versandfehler: erneuter Versuch bleibt möglich
+        $ref3 = $ref + 2;
+        $bad = new Notifier($this->pdo, $this->fake(false), ['team@example.org'], 'noreply@example.org', 'https://x.example', $this->now);
+        $this->assertSame(0, $bad->notifySecrets([['name' => 'X', 'status' => 'warn', 'days' => 30, 'ref' => $ref3]]));
+        $this->assertSame(1, $n->notifySecrets([['name' => 'X', 'status' => 'warn', 'days' => 30, 'ref' => $ref3]]));
+        $this->pdo->exec("DELETE FROM notification_log WHERE ref IN ({$ref}, {$ref2}, {$ref3})");
+    }
 }

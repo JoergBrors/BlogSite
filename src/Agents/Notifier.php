@@ -66,6 +66,51 @@ final class Notifier
         return $this->run('task_overdue', "state = 'open' AND created_at < ?", [$this->ts(($this->now)()->modify("-{$days} days"))], 'Prüfaufgabe überfällig', '%d Prüfaufgabe(n) sind seit mehr als ' . $days . ' Tagen offen.');
     }
 
+    /**
+     * Meldet ablaufende oder abgelaufene Zertifikate (Ergebnis von SecretInventory::check). Je Zertifikat und Stufe (Warnung, kritisch, abgelaufen)
+     * höchstens eine Nachricht. Inhalt: Bezeichnung und Restlaufzeit, nie Pfade, Fingerabdrücke oder Schlüsselmaterial.
+     * @param list<array{name:string, status:string, days:?int, ref?:int}> $items
+     * @return int Anzahl gemeldeter Zertifikate
+     */
+    public function notifySecrets(array $items): int
+    {
+        if (!$this->to) {
+            return 0;
+        }
+        $lines = [];
+        $claimed = [];
+        $ins = $this->pdo->prepare('INSERT IGNORE INTO notification_log (kind, ref, sent_at) VALUES (?,?,?)');
+        foreach ($items as $i) {
+            if (!isset($i['ref'], $i['days']) || !in_array($i['status'], ['warn', 'critical'], true)) {
+                continue;
+            }
+            $kind = $i['days'] < 0 ? 'secret_exp' : ($i['status'] === 'critical' ? 'secret_crit' : 'secret_warn');
+            $ins->execute([$kind, $i['ref'], $this->ts(($this->now)())]);
+            if ($ins->rowCount() === 1) {
+                $claimed[] = [$kind, $i['ref']];
+                $lines[] = '- ' . $i['name'] . ': ' . ($i['days'] < 0 ? 'ABGELAUFEN seit ' . (-$i['days']) . ' Tagen' : 'läuft in ' . $i['days'] . ' Tagen ab');
+            }
+        }
+        if (!$claimed) {
+            return 0;
+        }
+        $body = "Zertifikate benötigen Aufmerksamkeit:\n" . implode("\n", $lines) . "\n\nAblauf: docs/SECRET-ROTATION.md (Abschnitt 3). Details unter " . rtrim($this->baseUrl, '/') . "/admin\n\nDiese Nachricht enthält bewusst keine Geheimnisse.\n";
+        $sent = false;
+        try {
+            $sent = $this->mailer->send($this->to, $this->from, '[BlogSite] Zertifikat läuft ab', $body);
+        } catch (\Throwable $e) {
+            error_log('BlogSite notify failed: ' . $e::class);
+        }
+        if (!$sent) {
+            $del = $this->pdo->prepare('DELETE FROM notification_log WHERE kind = ? AND ref = ?');
+            foreach ($claimed as [$k, $r]) {
+                $del->execute([$k, $r]);
+            }
+            return 0;
+        }
+        return count($claimed);
+    }
+
     private function run(string $kind, string $cond, array $args, string $subject, string $text): int
     {
         if (!$this->to) {

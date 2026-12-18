@@ -51,6 +51,7 @@ final class SecretInventoryTest extends TestCase
         $exp = $this->inv($env, 120)['Entra-Anmeldezertifikat'];
         $this->assertSame('critical', $exp['status']);
         $this->assertStringContainsString('abgelaufen', $exp['detail']);
+        $this->assertIsInt($this->inv($env)['Entra-Anmeldezertifikat']['ref']);
         $all = json_encode($this->inv($env));
         $this->assertStringNotContainsString('GEHEIM-PASSWORT', (string) $all);
         $this->assertStringNotContainsString(str_repeat('s', 40), (string) $all);

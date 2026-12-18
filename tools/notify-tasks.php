@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Benachrichtigung über offene Prüfaufgaben (Cron oder von Hand): neue Aufgaben nachholen und überfällige melden.
+// Benachrichtigung (Cron, täglich empfohlen): neue Prüfaufgaben nachholen, überfällige melden, ablaufende Zertifikate melden.
 // Aufruf: notify-tasks.php [--days=3] [--dry]. Ohne Konfiguration (NOTIFY_MAIL_TO, NOTIFY_MAIL_FROM, https APP_URL) passiert nichts.
 // Ohne --dry wird eine echte E-Mail an die konfigurierten Empfänger gesendet.
 require __DIR__ . '/../vendor/autoload.php';
@@ -18,4 +18,5 @@ $dry = new class implements Mailer {
 };
 $n = Notifier::fromEnv(BlogSite\Db::pdo(), $now, empty($opt['dry']) ? null : $dry);
 if (!$n) { echo "Benachrichtigung nicht konfiguriert. Nichts gesendet.\n"; exit(0); }
-echo 'Neu: ' . $n->notifyNew() . ', überfällig: ' . $n->notifyOverdue($days) . "\n";
+$inv = new BlogSite\Security\SecretInventory(static fn(string $k) => BlogSite\Env::get($k), dirname(__DIR__) . '/public', $now);
+echo 'Neu: ' . $n->notifyNew() . ', überfällig: ' . $n->notifyOverdue($days) . ', Zertifikate: ' . $n->notifySecrets($inv->check()) . "\n";

@@ -19,7 +19,7 @@ final class SecretInventory
     {
     }
 
-    /** @return list<array{name:string, status:string, detail:string, days:?int}> */
+    /** @return list<array{name:string, status:string, detail:string, days:?int, ref?:int}> */
     public function check(): array
     {
         $out = [];
@@ -69,6 +69,8 @@ final class SecretInventory
         if ($warn !== '' && $st === 'ok') {
             $st = 'warn';
         }
-        return $res($st, ($days < 0 ? 'abgelaufen seit ' . (-$days) . ' Tagen' : "läuft in {$days} Tagen ab") . ', Fingerabdruck SHA-1 ' . strtoupper(substr(sha1((string) base64_decode(preg_replace('/-----[^-]+-----|\s+/', '', $cert) ?? '')), 0, 12)) . '…' . $warn, $days);
+        $r = $res($st, ($days < 0 ? 'abgelaufen seit ' . (-$days) . ' Tagen' : "läuft in {$days} Tagen ab") . ', Fingerabdruck SHA-1 ' . strtoupper(substr(sha1((string) base64_decode(preg_replace('/-----[^-]+-----|\s+/', '', $cert) ?? '')), 0, 12)) . '…' . $warn, $days);
+        $r['ref'] = (int) hexdec(substr(sha1((string) base64_decode(preg_replace('/-----[^-]+-----|\s+/', '', $cert) ?? '')), 0, 12)); // stabil je Zertifikat; neues Zertifikat = neue Meldungen
+        return $r;
     }
 }

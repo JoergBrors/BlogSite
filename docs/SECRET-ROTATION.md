@@ -24,7 +24,7 @@ Nicht rotierbar im üblichen Sinn: Passphrase der Autoren-App (Person wählt sel
 
 - `php tools/secret-check.php` (monatlich per Cron oder von Hand, vor jedem Release): Ablauf in Tagen, Zertifikat passt zum Schlüssel, Schlüssel liegt nicht im Webroot, Dateirechte, Mindestlängen. Exitcode 1 bei Warnung.
 - `/admin` zeigt dieselbe Übersicht (nur Admin). Stufen: **Warnung ab 60 Tagen**, **kritisch ab 14 Tagen** vor Ablauf oder abgelaufen.
-- Offen: aktive Benachrichtigung bei Warnstufe (E-Mail-Weg ist vorhanden, Verdrahtung nicht).
+- **Benachrichtigung:** `tools/notify-tasks.php` (täglich per Cron empfohlen) meldet ablaufende Zertifikate per E-Mail an das konfigurierte Teampostfach, je Zertifikat und Stufe (Warnung ≤ 60 Tage, kritisch ≤ 14 Tage, abgelaufen) genau einmal. Ein erneuertes Zertifikat hat einen neuen Fingerabdruck und löst wieder Meldungen aus. Die Nachricht nennt nur Bezeichnung und Restlaufzeit, nie Pfade, Fingerabdrücke oder Schlüssel. Ohne konfigurierten E-Mail-Weg (`NOTIFY_MAIL_*`) gibt es keine Meldung; dann bleiben nur `/admin` und `tools/secret-check.php`. Nicht abgedeckt: Ablauf von Provider-Schlüsseln und Passwörtern (kein Ablaufdatum bekannt) – dafür Kalendererinnerung gemäß Frist in Abschnitt 1.
 
 ## 3. Abläufe
 
@@ -63,6 +63,6 @@ Rotation ist aufwändig, weil bestehende Chiffrate den alten Schlüssel brauchen
 
 ## 5. Nachweis und Tests
 
-- Automatisiert: `tests/Unit/SecretInventoryTest.php` (Ablaufstufen, falsches Schlüsselpaar, Webroot, schwache Werte, keine Werte in der Ausgabe). `tools/rotate-cert.php` wurde einmal von Hand geprüft (neues Paar erzeugt, zweiter Aufruf überschreibt nichts).
+- Automatisiert: `tests/Unit/SecretInventoryTest.php` (Ablaufstufen, falsches Schlüsselpaar, Webroot, schwache Werte, keine Werte in der Ausgabe) und `tests/Unit/NotifierTest.php` (Zertifikatsmeldungen: einmal je Stufe, keine Geheimnisse, Wiederholung nach Versandfehler, neue Meldung nach Erneuerung). `tools/rotate-cert.php` wurde einmal von Hand geprüft (neues Paar erzeugt, zweiter Aufruf überschreibt nichts).
 - **Nicht geprüft:** der komplette Rotationsablauf gegen einen echten Entra-Tenant (Upload, Umstellung, Rückfall) sowie die Datenbank-Passwortrotation auf STRATO. Beides ist vor Produktion zu üben und zu protokollieren (SETUP-010).
-- Offen: Entscheidung über die Fristen, aktive Benachrichtigung bei Warnstufe, Aufnahme in `docs/DESIGN-ACCEPTANCE.md`/Betriebsprotokoll.
+- Offen: Entscheidung über die Fristen, echter Mailtest, Aufnahme in `docs/DESIGN-ACCEPTANCE.md`/Betriebsprotokoll.
