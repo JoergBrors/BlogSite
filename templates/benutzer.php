@@ -2,6 +2,7 @@
 use BlogSite\View as V;
 ?>
 <h1>Benutzerübersicht</h1>
+<?= V::render('_admin-nav', ['active' => 'benutzer']) ?>
 <p class="lead">Schnappschuss aus tatsächlichen Anmeldungen: pseudonyme Kennung und die Rollen der letzten Anmeldung. Namen und E-Mail-Adressen speichert dieser Server nicht. <strong>Rollen werden ausschließlich in Microsoft Entra ID vergeben und entzogen</strong>; eine Änderung wirkt hier erst nach der nächsten Anmeldung der Person.</p>
 <form method="get" action="/admin/benutzer" class="inline-form">
   <label>Rolle <select class="field" name="rolle"><option value="">alle</option><?php foreach ($roles as $r): ?><option<?= $role === $r ? ' selected' : '' ?>><?= V::e($r) ?></option><?php endforeach; ?></select></label>

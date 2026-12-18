@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -60,6 +60,8 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/(entwuerfe|pruefungen|veroeffentlichen)/([0-9A-Z]{26})/(einreichen|zurueckziehen|neufassung|freigeben|ablehnen|publizieren|archivieren)$#', $path, $m) && $method === 'POST' => $this->workflowPost($m[1], $m[2], $m[3]),
             (bool) preg_match('#^/workspace/veroeffentlichen/artikel/(\d{1,9})/version/(\d{1,9})/wiederherstellen$#', $path, $m) && $method === 'POST' => $this->restorePost((int) $m[1], (int) $m[2]),
             str_starts_with($path, '/api/agent/') => $this->agentApi($path, $method),
+            $path === '/admin/einstellungen' && in_array($method, ['GET', 'POST'], true) => $this->settingsAdmin($method),
+            $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
             $path === '/admin/pool' && in_array($method, ['GET', 'POST'], true) => $this->poolAdmin(null, $method),
             (bool) preg_match('#^/admin/pool/(\d{1,9})/(aktiv|loeschen|bestaetigen|verwerfen)$#', $path, $m) && $method === 'POST' => $this->poolAdmin($m[2] . ':' . $m[1], $method),
             $path === '/admin/agenten' && in_array($method, ['GET', 'POST'], true) => $this->agentsAdmin(null, $method),
@@ -301,6 +303,70 @@ final class ProtectedRoutes
         $this->render('pool-admin', 'Agent-Pool', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'ready' => $svc !== null, 'agents' => $svc?->all() ?? []]);
     }
 
+    /** Einstellungen (zuvor nur im Setup). Nur Rolle Admin, CSRF, Audit (nur Schlüsselnamen, nie Werte); DB-Zugangsdaten werden vor dem Speichern getestet. */
+    private function settingsAdmin(string $method): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('admin')) {
+            $this->audit()->log('access.settings', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $writer = new \BlogSite\Setup\ConfigWriter($this->config . '/.env');
+        $file = $writer->read();
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('settings-admin', $id->oid, 10, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            $r = \BlogSite\Admin\Settings::validate($_POST, $file);
+            $flash = ['message' => 'Keine Änderungen.', 'ok' => true];
+            if ($r['errors']) {
+                $flash = ['message' => implode(' ', array_slice($r['errors'], 0, 3)), 'ok' => false];
+            } elseif ($r['values']) {
+                try {
+                    if (array_intersect($r['changed'], \BlogSite\Admin\Settings::RISKY) && ($_POST['confirm_risky'] ?? '') !== '1') {
+                        throw new \InvalidArgumentException('Anmeldung/URL ändern: bitte die Bestätigung ankreuzen – falsche Werte sperren die Anmeldung aus.');
+                    }
+                    if (array_filter($r['changed'], static fn($k) => str_starts_with($k, 'DB_'))) {
+                        $merged = $r['values'] + $file;
+                        try {
+                            Db::test($merged);
+                        } catch (\RuntimeException $e) {
+                            throw new \InvalidArgumentException($e->getMessage() . ' Nichts wurde gespeichert.');
+                        }
+                    }
+                    $writer->merge($r['values']);
+                    $this->audit()->log('settings.save', 'success', $id->oid, null, implode(',', $r['changed']));
+                    $flash = ['message' => count($r['values']) . ' Einstellung(en) gespeichert.', 'ok' => true];
+                } catch (\InvalidArgumentException $e) {
+                    $flash = ['message' => $e->getMessage(), 'ok' => false];
+                }
+            }
+            $_SESSION['flash'] = $flash;
+            $this->redirect('/admin/einstellungen');
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $local = is_file($this->config . '/.env.local') ? array_keys((new \BlogSite\Setup\ConfigWriter($this->config . '/.env.local'))->read()) : [];
+        $values = [];
+        foreach (array_keys(\BlogSite\Admin\Settings::FIELDS) as $k) {
+            $values[$k] = \BlogSite\Admin\Settings::FIELDS[$k][2] === 'secret' ? '' : (string) Env::get($k, '');
+        }
+        $secretSet = ['DB_PASS' => (Env::get('DB_PASS', '') ?? '') !== ''];
+        $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
+    }
+
     private function poolService(\PDO $pdo, \Closure $now): ?\BlogSite\Pool\PoolService
     {
         $ring = Env::get('POOL_CONFIG_KEYS');
@@ -341,7 +407,17 @@ final class ProtectedRoutes
             [$verb, $arg] = $action === null ? ['speichern', ''] : explode(':', $action);
             try {
                 if ($verb === 'speichern') {
-                    $r = $registry->save((string) ($_POST['agent_key'] ?? ''), (string) ($_POST['definition'] ?? ''), $id->oid);
+                    $lines = static fn(string $k): array => array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) ($_POST[$k] ?? '')) ?: [])));
+                    $kind = (string) ($_POST['schedule_kind'] ?? 'manual');
+                    $schedule = match ($kind) {
+                        'interval' => ['kind' => 'interval', 'minutes' => (int) ($_POST['schedule_minutes'] ?? 0)],
+                        'daily' => ['kind' => 'daily', 'time' => (string) ($_POST['schedule_time'] ?? '')],
+                        default => ['kind' => 'manual'],
+                    };
+                    $def = isset($_POST['definition']) ? (string) $_POST['definition'] : json_encode(['provider' => (string) ($_POST['provider'] ?? ''), 'model' => (string) ($_POST['model'] ?? ''),
+                        'instructions_ref' => (string) ($_POST['instructions_ref'] ?? ''), 'sources_allowlist' => $lines('sources'), 'mcp_servers' => $lines('mcp_servers'),
+                        'recipients' => $lines('recipients'), 'schedule' => $schedule], JSON_UNESCAPED_SLASHES);
+                    $r = $registry->save((string) ($_POST['agent_key'] ?? ''), $def, $id->oid);
                     $this->audit()->log('agent.save', 'success', $id->oid, (string) $r['id'], 'v' . $r['version']);
                     $flash = ['message' => 'Agent gespeichert (Version ' . $r['version'] . ').', 'ok' => true];
                 } elseif ($verb === 'ausloesen') {
@@ -373,11 +449,15 @@ final class ProtectedRoutes
                 $flash = ['message' => $e->getMessage(), 'ok' => false];
             }
             $_SESSION['flash'] = $flash;
-            $this->redirect('/admin/agenten');
+            $this->redirect(str_starts_with((string) $action, 'mcp') ? '/admin/agenten/mcp-quellen' : '/admin/agenten');
             return;
         }
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
+        if ($action === 'mcpseite') {
+            $this->render('mcp-quellen', 'MCP-Quellen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all()]);
+            return;
+        }
         $mon = new \BlogSite\Agents\Monitor($pdo, $now, $this->tz());
         $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'agents' => $mon->agents(), 'jobs' => $mon->recentJobs(), 'review' => $mon->reviewSummary(), 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all()]);
     }

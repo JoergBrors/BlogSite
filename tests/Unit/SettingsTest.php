@@ -1,0 +1,55 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests;
+
+use BlogSite\Admin\Settings;
+use BlogSite\Setup\ConfigWriter;
+use PHPUnit\Framework\TestCase;
+
+final class SettingsTest extends TestCase
+{
+    public function testEveryFieldIsWritable(): void
+    {
+        foreach (array_keys(Settings::FIELDS) as $k) {
+            self::assertContains($k, ConfigWriter::KEYS, $k);
+        }
+        self::assertNotContains('SMTP_PASS', array_keys(Settings::FIELDS)); // Passwort nur in .env.local
+        self::assertNotContains('ENTRA_KEY_PATH', array_keys(Settings::FIELDS));
+    }
+
+    public function testValidValuesAreAcceptedAndOnlyChangesReturned(): void
+    {
+        $r = Settings::validate(['DB_HOST' => 'rdbms.strato.de', 'DB_PORT' => '3306', 'APP_URL' => 'https://brors.org', 'DB_ADMIN_EXCEPTION' => '1', 'AUDIT_RETENTION_DAYS' => '180', 'NOTIFY_MAIL_TO' => 'a@example.org, b@example.org'],
+            ['DB_HOST' => 'rdbms.strato.de', 'DB_PORT' => '3306']);
+        self::assertSame([], $r['errors']);
+        self::assertSame(['APP_URL', 'AUDIT_RETENTION_DAYS', 'NOTIFY_MAIL_TO', 'DB_ADMIN_EXCEPTION'], array_values(array_intersect(['APP_URL', 'AUDIT_RETENTION_DAYS', 'NOTIFY_MAIL_TO', 'DB_ADMIN_EXCEPTION'], $r['changed'])));
+        self::assertArrayNotHasKey('DB_HOST', $r['values']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('bad')]
+    public function testInvalidValuesAreRejected(string $key, string $value): void
+    {
+        $r = Settings::validate([$key => $value], []);
+        self::assertArrayHasKey($key, $r['errors']);
+        self::assertArrayNotHasKey($key, $r['values']);
+    }
+
+    public static function bad(): array
+    {
+        return [['APP_URL', 'http://example.org'], ['APP_URL', 'https://a.org/pfad'], ['APP_URL', 'javascript:alert(1)'], ['DB_PORT', '0'], ['DB_PORT', 'abc'], ['DB_NAME', 'a;drop'],
+            ['DB_HOST', 'host name'], ['ENTRA_TENANT_ID', 'kaputt'], ['AUDIT_RETENTION_DAYS', '30'], ['AUDIT_ARCHIVE_RETENTION_DAYS', '100'], ['SESSION_REVALIDATE_SECONDS', '10'],
+            ['NOTIFY_MAIL_TO', 'a@example.org,b'], ['NOTIFY_MAIL_TRANSPORT', 'ftp'], ['APP_TIMEZONE', 'Mars/Base'], ['AGENT_API_AUDIENCE', 'ftp://x'], ['DB_USER', "a\nb"], ['DB_NAME', '']];
+    }
+
+    public function testSecretEmptyKeepsAndNewIsReturnedButNeverRequiredToMatch(): void
+    {
+        self::assertArrayNotHasKey('DB_PASS', Settings::validate(['DB_PASS' => ''], ['DB_PASS' => 'alt'])['values']);
+        self::assertSame('neu-geheim', Settings::validate(['DB_PASS' => 'neu-geheim'], ['DB_PASS' => 'alt'])['values']['DB_PASS']);
+    }
+
+    public function testUncheckedBoolClearsIt(): void
+    {
+        self::assertSame('', Settings::validate(['DB_ADMIN_EXCEPTION' => '0'], ['DB_ADMIN_EXCEPTION' => '1'])['values']['DB_ADMIN_EXCEPTION']);
+    }
+}

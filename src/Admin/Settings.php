@@ -1,0 +1,144 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Admin;
+
+/**
+ * Einstellungen, die im Admin-Bereich änderbar sind (zuvor nur im Setup). Streng validiert; Geheimnisse sind schreibgeschützt in der Anzeige
+ * (nie ausgegeben, leeres Feld = unverändert). Entra-Zertifikatspfade und SMTP-Passwort bleiben bewusst außen vor (Rotation bzw. .env.local).
+ */
+final class Settings
+{
+    public const GROUPS = [
+        'db' => 'Datenbank', 'app' => 'Anwendung', 'entra' => 'Anmeldung (Microsoft Entra ID)', 'retention' => 'Aufbewahrung',
+        'mail' => 'Benachrichtigung und E-Mail', 'security' => 'Sicherheit',
+    ];
+
+    /** key => [gruppe, label, typ, hilfe] – Typen: text|int|url|guid|bool|secret|enum:a,b|email-list */
+    public const FIELDS = [
+        'DB_HOST' => ['db', 'Datenbank-Server', 'text', 'Hostname oder IP, z. B. rdbms.strato.de'],
+        'DB_PORT' => ['db', 'Port', 'int', 'Standard 3306'],
+        'DB_NAME' => ['db', 'Datenbankname', 'text', ''],
+        'DB_USER' => ['db', 'Datenbankbenutzer', 'text', ''],
+        'DB_PASS' => ['db', 'Datenbankpasswort', 'secret', 'Wird nie angezeigt. Leer lassen = unverändert. Neue Zugangsdaten werden vor dem Speichern getestet.'],
+        'DB_SSL_CA' => ['db', 'TLS-Zertifikat der Datenbank (Pfad, optional)', 'text', ''],
+        'SITE_TITLE' => ['app', 'Titel der Website', 'text', ''],
+        'APP_URL' => ['app', 'Basis-URL', 'url', 'https://… (http nur für localhost)'],
+        'APP_LANG' => ['app', 'Sprache', 'enum:de,en', ''],
+        'APP_TIMEZONE' => ['app', 'Zeitzone', 'text', 'z. B. Europe/Berlin'],
+        'MEDIA_MAX_MB' => ['app', 'Maximale Mediengröße (MB)', 'int', '1–50'],
+        'ENTRA_TENANT_ID' => ['entra', 'Mandanten-ID (Tenant)', 'guid', 'Falsche Werte sperren die Anmeldung aus.'],
+        'ENTRA_CLIENT_ID' => ['entra', 'Anwendungs-ID (Client)', 'guid', 'Falsche Werte sperren die Anmeldung aus.'],
+        'AGENT_API_AUDIENCE' => ['entra', 'Zielgruppe der Maschinentokens (Agent-API)', 'text', 'api://<Client-ID> oder https://…'],
+        'AUDIT_RETENTION_DAYS' => ['retention', 'Audit-Aufbewahrung (Tage)', 'int-opt', 'Mindestens 90. Leer = nie löschen.'],
+        'AUDIT_ARCHIVE_RETENTION_DAYS' => ['retention', 'Aufbewahrung der Audit-Archive (Tage)', 'int-opt', 'Mindestens 365. Leer = nie löschen.'],
+        'NOTIFY_MAIL_TO' => ['mail', 'Teampostfach (bis zu 5 Adressen)', 'email-list', 'Kommagetrennt. Leer = keine E-Mails.'],
+        'NOTIFY_MAIL_FROM' => ['mail', 'Absenderadresse', 'email', ''],
+        'NOTIFY_MAIL_TRANSPORT' => ['mail', 'Versandweg', 'enum:php,graph,smtp', 'php = mail(), graph = Microsoft Graph, smtp'],
+        'MAIL_CLIENT_ID' => ['mail', 'Anwendungs-ID der Versand-App (Graph/SMTP-OAuth)', 'guid-opt', ''],
+        'SMTP_HOST' => ['mail', 'SMTP-Server', 'text', 'Office 365: smtp.office365.com'],
+        'SMTP_PORT' => ['mail', 'SMTP-Port', 'int', '587 (STARTTLS)'],
+        'SMTP_AUTH' => ['mail', 'SMTP-Anmeldung', 'enum:xoauth2,plain', 'Ein SMTP-Passwort gehört nur in config/.env.local – nicht hierher.'],
+        'SMTP_USER' => ['mail', 'SMTP-Benutzer / Absenderpostfach', 'text', ''],
+        'SESSION_REVALIDATE_SECONDS' => ['security', 'Rollen-Neubestätigung (Sekunden)', 'int-opt', '300–1800, Standard 600'],
+        'DB_ADMIN_EXCEPTION' => ['security', 'Ausnahme: Datenbankbenutzer mit erweiterten Rechten', 'bool', 'Setzt die Prüfung von Fehler auf Warnung (ADR-SEC-001). Ersetzt keine Rechtetrennung.'],
+        'SINGLE_PERSON_EXCEPTION' => ['security', 'Ausnahme: Ein-Personen-Freigabe (kein Vier-Augen-Prinzip)', 'bool', 'Nur mit ausdrücklicher Genehmigung.'],
+    ];
+
+    /** Schlüssel, bei denen eine falsche Eingabe die Anmeldung sperren kann → Bestätigung nötig. */
+    public const RISKY = ['ENTRA_TENANT_ID', 'ENTRA_CLIENT_ID', 'APP_URL'];
+
+    /**
+     * @param array<string,mixed> $post @param array<string,string> $current
+     * @return array{values:array<string,string>,errors:array<string,string>,changed:list<string>}
+     */
+    public static function validate(array $post, array $current): array
+    {
+        $values = [];
+        $errors = [];
+        foreach (self::FIELDS as $key => [, $label, $type]) {
+            $raw = $post[$key] ?? null;
+            if ($type === 'bool') {
+                $new = ($raw === '1') ? '1' : '';
+            } elseif (!is_string($raw)) {
+                continue; // nicht gesendet: unverändert
+            } else {
+                $new = trim($raw);
+            }
+            if ($type === 'secret' && $new === '') {
+                continue;
+            }
+            if (preg_match('/[\r\n\0]/', $new)) {
+                $errors[$key] = 'Ungültige Zeichen.';
+                continue;
+            }
+            $err = self::check($key, $type, $new);
+            if ($err !== null) {
+                $errors[$key] = "$label: $err";
+                continue;
+            }
+            if ($new !== ($current[$key] ?? '') || $type === 'secret') {
+                $values[$key] = $new;
+            }
+        }
+        return ['values' => $values, 'errors' => $errors, 'changed' => array_keys($values)];
+    }
+
+    private static function check(string $key, string $type, string $v): ?string
+    {
+        $optional = str_ends_with($type, '-opt') || $type === 'bool' || in_array($key, ['DB_SSL_CA', 'SITE_TITLE', 'NOTIFY_MAIL_TO', 'NOTIFY_MAIL_FROM', 'SMTP_USER', 'SMTP_HOST', 'AGENT_API_AUDIENCE', 'SMTP_PORT', 'NOTIFY_MAIL_TRANSPORT', 'SMTP_AUTH', 'MEDIA_MAX_MB'], true);
+        if ($v === '') {
+            return $optional ? null : 'darf nicht leer sein.';
+        }
+        $base = explode(':', $type)[0];
+        switch ($base) {
+            case 'secret':
+                return strlen($v) <= 200 ? null : 'zu lang.';
+            case 'int':
+            case 'int-opt':
+                if (preg_match('/^\d{1,6}$/', $v) !== 1) {
+                    return 'ganze Zahl erwartet.';
+                }
+                $n = (int) $v;
+                $range = match ($key) {
+                    'DB_PORT', 'SMTP_PORT' => [1, 65535], 'MEDIA_MAX_MB' => [1, 50], 'AUDIT_RETENTION_DAYS' => [90, 36500],
+                    'AUDIT_ARCHIVE_RETENTION_DAYS' => [365, 36500], 'SESSION_REVALIDATE_SECONDS' => [300, 1800], default => [0, 999999],
+                };
+                return $n >= $range[0] && $n <= $range[1] ? null : "Wert zwischen {$range[0]} und {$range[1]}.";
+            case 'url':
+                $u = parse_url($v);
+                $ok = $u !== false && isset($u['host']) && !isset($u['user'], $u['pass']) && (($u['scheme'] ?? '') === 'https' || (($u['scheme'] ?? '') === 'http' && in_array($u['host'], ['localhost', '127.0.0.1'], true)))
+                    && !isset($u['query'], $u['fragment']) && ($u['path'] ?? '') === '' && strlen($v) <= 200;
+                return $ok ? null : 'nur https://host (http nur für localhost), ohne Pfad.';
+            case 'guid':
+            case 'guid-opt':
+                return preg_match('/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i', $v) === 1 ? null : 'GUID erwartet.';
+            case 'email':
+                return filter_var($v, FILTER_VALIDATE_EMAIL) !== false && strlen($v) <= 120 ? null : 'ungültige Adresse.';
+            case 'email-list':
+                $list = array_filter(array_map('trim', explode(',', $v)));
+                if (count($list) > 5 || array_filter($list, static fn($a) => filter_var($a, FILTER_VALIDATE_EMAIL) === false)) {
+                    return 'bis zu 5 gültige Adressen, kommagetrennt.';
+                }
+                return null;
+            case 'bool':
+                return null;
+            case 'enum':
+                return in_array($v, explode(',', explode(':', $type)[1]), true) ? null : 'unzulässiger Wert.';
+            default: // text
+                if ($key === 'APP_TIMEZONE') {
+                    return in_array($v, \DateTimeZone::listIdentifiers(), true) ? null : 'unbekannte Zeitzone.';
+                }
+                if ($key === 'DB_HOST' || $key === 'SMTP_HOST') {
+                    return preg_match('/^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/', $v) === 1 ? null : 'Hostname ungültig.';
+                }
+                if ($key === 'DB_NAME' || $key === 'DB_USER') {
+                    return preg_match('/^[A-Za-z0-9_.@-]{1,64}$/', $v) === 1 ? null : 'nur Buchstaben, Ziffern, _ . @ -';
+                }
+                if ($key === 'AGENT_API_AUDIENCE') {
+                    return preg_match('#^(api://[A-Za-z0-9._-]{1,100}|https://[A-Za-z0-9._/-]{1,150})$#', $v) === 1 ? null : 'api://… oder https://…';
+                }
+                return mb_strlen($v) <= 200 ? null : 'zu lang.';
+        }
+    }
+}

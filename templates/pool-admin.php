@@ -3,7 +3,8 @@ use BlogSite\View as V;
 
 $kindLabel = ['research' => 'Recherche', 'mcp' => 'MCP-Server', 'crawler' => 'Crawler'];
 ?>
-<h1>KI-Agent-Pool</h1>
+<h1>Agent-Pool</h1>
+<?= V::render('_admin-nav', ['active' => 'pool']) ?>
 <p class="lead">Agenten, die als MCP-, Recherche- oder Crawler-Server laufen (Azure Function / Web App). Der Blog-Server hält ihre Konfiguration verschlüsselt und liefert sie nur age-verschlüsselt an den jeweiligen Agenten. Private Schlüssel liegen ausschließlich beim Agenten.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <?php if (!$ready): ?><p class="notice" role="alert">Der Pool ist nicht eingerichtet: <code>POOL_CONFIG_KEYS</code> fehlt in <code>config/.env</code> (Schlüssel mit <code>php tools/pool-key.php generate</code> erzeugen).</p><?php endif; ?>

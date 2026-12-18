@@ -223,3 +223,9 @@ form.inline { display: inline; }
 .table-scroll { overflow-x: auto; max-width: 100%; }
 .inline-form { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-block: var(--space-4); }
 .inline-form label { display: flex; flex-direction: column; gap: var(--space-1, 4px); font-size: 0.875rem; }
+
+/* Admin: Einstellungen und Formulargruppen als gleichmäßige Karten (BDS-Tokens) */
+.app-main form.stack fieldset { width: 100%; max-width: 46rem; margin: 0 0 var(--space-4); padding: var(--space-4) var(--space-5); border: 1px solid var(--glass-border); border-radius: var(--radius-m); background: var(--surface); }
+.app-main form.stack fieldset > legend { padding: 0 var(--space-2); }
+.app-main form.stack label { display: block; }
+.app-main form.stack .field { max-width: 100%; }

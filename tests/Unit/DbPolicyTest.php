@@ -61,7 +61,7 @@ final class DbPolicyTest extends TestCase
         }
         sort($hits);
         // Wizard.php prüft nur die im Setup eingegebenen Zugangsdaten (Verbindungstest), nie Anwendungsabfragen.
-        self::assertSame(['Db.php', 'Wizard.php'], $hits);
+        self::assertSame(['Db.php', 'Wizard.php'], $hits); // Db.php: Verbindung + Verbindungstest
         $db = (string) file_get_contents($root . '/src/Db.php');
         self::assertStringContainsString('ATTR_EMULATE_PREPARES => false', $db);
         self::assertStringContainsString('ERRMODE_EXCEPTION', $db);

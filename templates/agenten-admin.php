@@ -3,9 +3,9 @@ use BlogSite\View as V;
 
 $stateLabel = ['queued' => 'wartet', 'leased' => 'beansprucht', 'running' => 'läuft', 'retry_wait' => 'Wiederholung geplant', 'succeeded' => 'erfolgreich', 'failed' => 'fehlgeschlagen', 'cancelled' => 'abgebrochen'];
 $cost = static fn($c) => $c === null ? 'unbekannt' : number_format((int) $c / 100, 2, ',', '.') . ' €';
-$example = json_encode(['provider' => 'mock', 'model' => 'mock-1', 'instructions_ref' => 'agents/wochenrecherche.md', 'sources_allowlist' => ['example.org'], 'recipients' => ['age1…öffentlicher Schlüssel'], 'schedule' => ['kind' => 'daily', 'time' => '06:30', 'days' => [1, 2, 3, 4, 5]], 'budget' => ['max_runtime_seconds' => 900, 'max_cost_cents_per_run' => 50, 'max_cost_cents_per_day' => 200]], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 ?>
-<h1>Agenten und Scheduler</h1>
+<h1>Zeitpläne und Jobs</h1>
+<?= V::render('_admin-nav', ['active' => 'agenten']) ?>
 <p class="lead">Agenten laufen außerhalb von STRATO. Hier siehst du Zeitpläne, Jobs und Warnungen. Ergebnisse liegen nur als age-Chiffrat vor; veröffentlicht wird ausschließlich durch Menschen.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 
@@ -54,36 +54,22 @@ $example = json_encode(['provider' => 'mock', 'model' => 'mock-1', 'instructions
 </table>
 <?php endif; ?>
 
-<h2>MCP-Server (Freigabe-Liste)</h2>
-<p class="meta">Agenten dürfen nur hier freigegebene, aktive Server nennen – und nur die aufgeführten Werkzeuge. Hier stehen keine Zugangsdaten; sie bleiben in der externen Runtime. Ausgaben von MCP-Servern gelten als unvertrauenswürdig.</p>
-<?php if (empty($mcp)): ?><p class="meta">Keine MCP-Server freigegeben.</p><?php else: ?>
-<table class="checks">
-  <thead><tr><th>Name</th><th>URL</th><th>Erlaubte Werkzeuge</th><th>Status</th><th>Aktionen</th></tr></thead>
-  <tbody>
-  <?php foreach ($mcp as $m): ?>
-    <tr><td><strong><?= V::e($m['name']) ?></strong><br><span class="meta"><?= V::e($m['description']) ?></span></td><td><code><?= V::e($m['url']) ?></code></td><td><?= V::e(implode(', ', $m['tools'])) ?></td><td><?= $m['enabled'] ? 'aktiv' : 'deaktiviert' ?></td>
-      <td>
-        <form method="post" action="/admin/agenten/mcp/<?= (int) $m['id'] ?>/aktiv" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="on" value="<?= $m['enabled'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= $m['enabled'] ? 'Deaktivieren' : 'Aktivieren' ?></button></form>
-        <form method="post" action="/admin/agenten/mcp/<?= (int) $m['id'] ?>/loeschen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Löschen</button></form>
-      </td></tr>
-  <?php endforeach; ?>
-  </tbody>
-</table>
-<?php endif; ?>
-<form method="post" action="/admin/agenten/mcp">
+<h2>Zeitgesteuerten Agenten anlegen oder neue Version speichern</h2>
+<p class="meta">Diese Agenten laufen im externen Runner (GitHub Actions) und liefern Ergebnisse nur als age-Chiffrat. Für dauerhaft erreichbare MCP-/Recherche-Agenten siehe <a href="/admin/pool">Agent-Pool</a>. Jede Änderung erzeugt eine neue Version.</p>
+<form method="post" action="/admin/agenten" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <p><label>Name<br><input class="field" name="name" required pattern="[a-z0-9][a-z0-9-]{1,39}" size="24"></label></p>
-  <p><label>URL (https, öffentlicher Hostname)<br><input class="field" name="url" type="url" required size="50" placeholder="https://mcp.example.org/v1"></label></p>
-  <p><label>Beschreibung<br><input class="field" name="description" maxlength="200" size="50"></label></p>
-  <p><label>Erlaubte Werkzeuge (kommagetrennt, Pflicht)<br><input class="field" name="tools" required size="50" placeholder="search, fetch_page"></label></p>
-  <button class="btn btn-primary" type="submit">Server freigeben</button>
-</form>
-
-<h2>Agent anlegen oder neue Version speichern</h2>
-<form method="post" action="/admin/agenten">
-  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <p><label>Schlüssel (a–z, 0–9, Bindestrich)<br><input class="field" name="agent_key" required pattern="[a-z0-9][a-z0-9-]{2,39}" size="30"></label></p>
-  <p><label>Definition (JSON, ohne Zugangsdaten und ohne Instruktionstext – nur Verweis <code>instructions_ref</code>)<br><textarea class="field" name="definition" rows="16" cols="70" required spellcheck="false"><?= V::e($example) ?></textarea></label></p>
+  <label>Schlüssel (a–z, 0–9, Bindestrich) <input class="field" name="agent_key" required pattern="[a-z0-9][a-z0-9-]{2,39}" size="30"></label>
+  <label>Modell-Anbieter <select class="field" name="provider"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="mock">Mock (Test)</option></select></label>
+  <label>Modell <input class="field" name="model" required placeholder="z. B. claude-sonnet-5-5" size="30"></label>
+  <label>Anweisungsdatei im Runner-Repository <input class="field" name="instructions_ref" required placeholder="wochenrecherche.md" size="30"></label>
+  <label>Erlaubte Quell-Domains (eine je Zeile) <textarea class="field" name="sources" rows="3" spellcheck="false" placeholder="example.org"></textarea></label>
+  <label>Eingebundene MCP-Server (Namen, kommagetrennt; Liste siehe <a href="/admin/agenten/mcp-quellen">MCP-Quellen</a>) <input class="field" name="mcp_servers" size="40" autocomplete="off"></label>
+  <label>Öffentliche age-Schlüssel für das Ergebnis (einer je Zeile, age1…) <textarea class="field" name="recipients" rows="2" required spellcheck="false"></textarea></label>
+  <fieldset><legend>Zeitplan</legend>
+    <label><input type="radio" name="schedule_kind" value="manual" checked> nur manuell</label>
+    <label><input type="radio" name="schedule_kind" value="interval"> alle <input class="field" name="schedule_minutes" type="number" min="15" max="1440" value="60" style="width:6em"> Minuten</label>
+    <label><input type="radio" name="schedule_kind" value="daily"> täglich um <input class="field" name="schedule_time" type="time" value="06:00"></label>
+  </fieldset>
   <button class="btn btn-primary" type="submit">Speichern</button>
 </form>
 <p class="meta">Zeiten in <?= V::e((string) \BlogSite\Env::get('APP_TIMEZONE', 'Europe/Berlin')) ?>. Kosten „unbekannt“ werden nie als 0 gewertet. Jede Änderung erzeugt eine neue Version; laufende Jobs behalten ihre Version.</p>

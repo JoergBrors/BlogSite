@@ -2,6 +2,7 @@
 use BlogSite\View as V;
 ?>
 <h1>Administration</h1>
+<?= V::render('_admin-nav', ['active' => 'admin']) ?>
 <p class="lead">Betrieb und Konfiguration. Die Rolle Admin hat bewusst keine redaktionellen Rechte und kein Audit-Leserecht (Funktionstrennung).</p>
 
 <h2>Systemzustand</h2>
@@ -30,9 +31,11 @@ use BlogSite\View as V;
 
 <h2>Bereiche</h2>
 <ul class="app-list">
-  <li><a href="/admin/benutzer">Benutzerübersicht (nur lesen)</a></li>
-  <li><a href="/admin/agenten">Agenten, Scheduler und MCP-Server</a></li>
-  <li><a href="/admin/pool">KI-Agent-Pool (MCP-/Recherche-/Crawler-Agenten)</a></li>
+  <li><a href="/admin/einstellungen"><strong>Einstellungen</strong></a> – Datenbank, Anwendung, Anmeldung, Aufbewahrung, E-Mail, Sicherheit (zuvor nur im Setup)</li>
+  <li><a href="/admin/pool"><strong>Agent-Pool</strong></a> – MCP-, Recherche- und Crawler-Agenten, verschlüsselte Konfiguration, Schlüsselaustausch</li>
+  <li><a href="/admin/agenten"><strong>Zeitpläne und Jobs</strong></a> – zeitgesteuerte Runner-Agenten und ihre Läufe</li>
+  <li><a href="/admin/agenten/mcp-quellen"><strong>MCP-Quellen</strong></a> – freigegebene MCP-Server und Werkzeuge</li>
+  <li><a href="/admin/benutzer"><strong>Benutzer</strong></a> – Übersicht (nur lesen)</li>
 </ul>
 <p class="meta">Benutzer und Rollen werden ausschließlich in Microsoft Entra ID verwaltet. Dieser Server speichert nur pseudonyme Kennungen.</p>
 <p><a href="/workspace">← Arbeitsbereich</a></p>
