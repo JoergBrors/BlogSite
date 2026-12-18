@@ -9,6 +9,10 @@ $example = json_encode(['provider' => 'mock', 'model' => 'mock-1', 'instructions
 <p class="lead">Agenten laufen außerhalb von STRATO. Hier siehst du Zeitpläne, Jobs und Warnungen. Ergebnisse liegen nur als age-Chiffrat vor; veröffentlicht wird ausschließlich durch Menschen.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 
+<h2>Prüfaufgaben</h2>
+<p><strong><?= (int) $review['open'] ?></strong> Agenten-Ergebnisse warten auf einen Redakteur<?= $review['oldest'] ? ' (ältestes seit ' . V::e(V::dateTime($review['oldest'])) . ')' : '' ?>.
+  <?php if ($review['overdue']): ?><span class="notice" role="alert">Ältere Aufgabe seit mehr als 3 Tagen offen.</span><?php endif; ?></p>
+
 <h2>Agenten</h2>
 <?php if (!$agents): ?><p class="meta">Noch keine Agenten angelegt.</p><?php else: ?>
 <table class="checks">

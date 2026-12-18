@@ -42,6 +42,18 @@ final class Monitor
         return $out;
     }
 
+    /**
+     * Offene Prüfaufgaben (nur Zahlen und Alter, keine Inhalte). Warnung, wenn die älteste Aufgabe länger als $warnDays Tage offen ist.
+     * @return array{open:int, oldest:?string, overdue:bool}
+     */
+    public function reviewSummary(int $warnDays = 3): array
+    {
+        $row = $this->pdo->query("SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM review_tasks WHERE state = 'open'")->fetch();
+        $oldest = $row['oldest'] ?: null;
+        $overdue = $oldest !== null && $oldest < $this->ts(($this->now)()->modify("-{$warnDays} days"));
+        return ['open' => (int) $row['n'], 'oldest' => $oldest, 'overdue' => $overdue];
+    }
+
     /** @return list<array<string,mixed>> */
     public function recentJobs(int $limit = 25): array
     {

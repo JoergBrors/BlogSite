@@ -140,4 +140,18 @@ final class ReviewTasksTest extends TestCase
         $this->pdo->exec("DELETE FROM drafts WHERE author_oid = 'test-rt-ed1'");
         $this->assertNotSame('', $svc->adopt($this->ed2, $tid));
     }
+
+    public function testAdminSummaryCountsOpenTasksAndWarnsWhenOld(): void
+    {
+        [$svc, $tid] = $this->task();
+        $mon = new \BlogSite\Agents\Monitor($this->pdo, $this->now, new \DateTimeZone('Europe/Berlin'));
+        $before = $mon->reviewSummary();
+        $this->assertGreaterThanOrEqual(1, $before['open']);
+        $this->pdo->exec("UPDATE review_tasks SET created_at = '2000-01-01 00:00:00' WHERE id = {$tid}");
+        $s = $mon->reviewSummary();
+        $this->assertTrue($s['overdue']);
+        $this->assertSame('2000-01-01 00:00:00', $s['oldest']);
+        $this->pdo->exec("UPDATE review_tasks SET state = 'dismissed' WHERE id = {$tid}");
+        $this->assertSame($before['open'] - 1, $mon->reviewSummary()['open']);
+    }
 }

@@ -176,7 +176,7 @@ final class ProtectedRoutes
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         $mon = new \BlogSite\Agents\Monitor($pdo, $now, $this->tz());
-        $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'agents' => $mon->agents(), 'jobs' => $mon->recentJobs(), 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all()]);
+        $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'agents' => $mon->agents(), 'jobs' => $mon->recentJobs(), 'review' => $mon->reviewSummary(), 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all()]);
     }
 
     private function taskPost(int $taskId, string $action): void

@@ -137,7 +137,8 @@ Konkreter STRATO-Tarif, native Cron-Unterstützung, exakte Runtime-Versionen, AP
 - **Verwerfen** nur mit festen Codes `unbrauchbar`, `duplikat`, `ungenau`, `sonstiges` (kein Freitext, damit keine Inhalte im Klartext landen).
 - Der Server entschlüsselt nie; Autor, Reviewer, Publisher, Admin und Agent erhalten 403.
 - Tests: `tests/Unit/ReviewTasksTest.php`, `tests/e2e/agent-contract.mjs`.
-- Offen: Benachrichtigung/Alterungswarnung, Zuweisung an Personen, Anzahl offener Aufgaben im Admin-Dashboard.
+- Admin-Dashboard (`/admin/agenten`) zeigt Anzahl offener Aufgaben und warnt, wenn die älteste länger als 3 Tage offen ist (nur Zahlen, keine Inhalte).
+- Offen: aktive Benachrichtigung, Zuweisung an Personen.
 
 ## MCP-Client im Runner
 
