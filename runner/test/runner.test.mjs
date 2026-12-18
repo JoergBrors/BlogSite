@@ -99,3 +99,22 @@ test('API-Client verlangt HTTPS (außer lokal) und sendet das Token nur als Bear
   await api('/api/agent/jobs/claim');
   assert.equal(seen.o.headers.authorization, 'Bearer tok'); assert.equal(seen.u, 'https://blog.example/api/agent/jobs/claim');
 });
+
+import { checkMcp, isToolAllowed, guardedCall } from '../src/mcp.mjs';
+test('MCP: nicht (mehr) freigegebene Server führen zum Abbruch, Werkzeuge nur laut Liste', async () => {
+  const srv = [{ name: 'suche', url: 'https://mcp.example.org/v1', allowed_tools: ['search'] }];
+  assert.deepEqual(checkMcp({ mcp_servers: ['suche'] }, srv), { ok: true, missing: [] });
+  assert.deepEqual(checkMcp({ mcp_servers: ['suche', 'weg'] }, srv), { ok: false, missing: ['weg'] });
+  assert.deepEqual(checkMcp({}, undefined), { ok: true, missing: [] });
+  assert.equal(isToolAllowed(srv, 'suche', 'search'), true);
+  for (const [s, t] of [['suche', 'delete'], ['anderer', 'search'], ['suche', '*']]) assert.equal(isToolAllowed(srv, s, t), false);
+  assert.throws(() => guardedCall(srv, 'suche', 'delete', () => 1), (e) => e.code === 'runner_error' && e.retryable === false);
+  assert.equal(guardedCall(srv, 'suche', 'search', () => 42), 42);
+  let ran = false;
+  const f = fakeApi({ job: { ...J({ mcp_servers: ['suche'] }), mcp_servers: [] } });
+  assert.equal(await runOnce({ api: f.api, adapters: { mock: { run: async () => { ran = true; return { text: 'x' }; } } } }), 'failed');
+  assert.equal(ran, false, 'Provider wird ohne Freigabe nicht gestartet'); assert.equal(f.calls.at(-1).body.code, 'runner_error');
+  const g = fakeApi({ job: { ...J({ mcp_servers: ['suche'] }), mcp_servers: srv } });
+  const seen = []; await runOnce({ api: g.api, adapters: { mock: { run: async (a) => { seen.push(a.mcp); return { text: '---\ntitle: T\n---\nx' }; } } } });
+  assert.deepEqual(seen[0], srv);
+});

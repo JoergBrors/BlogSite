@@ -7,4 +7,5 @@ $p = BlogSite\Db::pdo();
 $p->exec('SET FOREIGN_KEY_CHECKS = 0');
 foreach ($p->query("SHOW TABLES LIKE 'rt\\_%'")->fetchAll(PDO::FETCH_COLUMN) as $t) { $p->exec("DROP TABLE `{$t}`"); } // Restore-Übung
 $p->exec('SET FOREIGN_KEY_CHECKS = 1');
+$p->exec("DELETE FROM mcp_servers WHERE name LIKE 'test-%'");
 echo $p->exec("DELETE FROM drafts WHERE author_oid LIKE 'test-%'") . ' drafts, ' . $p->exec("DELETE FROM audit_events WHERE actor_oid LIKE 'test-%'") . ' audit, ' . $p->exec("DELETE FROM agents WHERE agent_key LIKE 'test-%'") . " agents\n";

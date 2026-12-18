@@ -278,7 +278,7 @@ final class AgentsTest extends TestCase
         };
         $ver = new MachineTokenVerifier($tid, 'api://blogsite', $http);
         $limiter = new RateLimiter($this->pdo, str_repeat('s', 40));
-        $api = new AgentApi($this->queue(), new Scheduler($this->pdo, $this->now(), new Z('UTC')), new Registry($this->pdo, $this->now()), $ver, new AuditLog($this->pdo, 'hash'), $limiter);
+        $api = new AgentApi($this->queue(), new Scheduler($this->pdo, $this->now(), new Z('UTC')), new Registry($this->pdo, $this->now()), $ver, new AuditLog($this->pdo, 'hash'), $limiter, new \BlogSite\Agents\McpServers($this->pdo, $this->now()));
         $tok = function (array $over = []) use ($key, $tid): string {
             $c = $over + ['iss' => "https://login.microsoftonline.com/{$tid}/v2.0", 'tid' => $tid, 'aud' => 'api://blogsite', 'oid' => 'test-worker', 'roles' => [Authorization::AGENT], 'iat' => time(), 'exp' => time() + 600];
             return JWT::encode(array_filter($c, static fn($v) => $v !== null), $key, 'RS256', 'k1');
@@ -316,6 +316,7 @@ final class AgentsTest extends TestCase
         $job = $r['job'];
         $this->assertSame([self::RCPT], $job['definition']['recipients']);
         $this->assertArrayNotHasKey('api_key', $job['definition']);
+        $this->assertSame([], $job['mcp_servers']);
         $this->assertSame(200, $api->handle('POST', "/api/agent/jobs/{$job['id']}/heartbeat", $h, json_encode(['fence' => $job['fence']]))[0]);
         $this->assertSame(400, $api->handle('POST', "/api/agent/jobs/{$job['id']}/result", $h, json_encode(['fence' => $job['fence'], 'ciphertext_b64' => '***']))[0]);
         $this->assertSame(422, $api->handle('POST', "/api/agent/jobs/{$job['id']}/result", $h, json_encode(['fence' => $job['fence'], 'ciphertext_b64' => base64_encode('Klartext Klartext Klartext Klartext Klartext Klartext')]))[0]);

@@ -19,6 +19,7 @@ final class AgentApi
         private readonly MachineTokenVerifier $verifier,
         private readonly AuditLog $audit,
         private readonly RateLimiter $limiter,
+        private readonly ?McpServers $mcp = null,
     ) {
     }
 
@@ -70,7 +71,7 @@ final class AgentApi
             }
             $def = $this->registry->definition($job['agent_id'], $job['config_version']);
             $this->audit->log('agent.claim', 'success', $oid, (string) $job['id']);
-            return [200, ['job' => ['id' => $job['id'], 'fence' => $job['fence'], 'lease_until' => $job['lease_until'], 'attempt' => $job['attempt'], 'definition' => $def]]];
+            return [200, ['job' => ['id' => $job['id'], 'fence' => $job['fence'], 'lease_until' => $job['lease_until'], 'attempt' => $job['attempt'], 'definition' => $def, 'mcp_servers' => $this->mcp?->resolve($def['mcp_servers'] ?? []) ?? []]]];
         }
         preg_match('#^/api/agent/jobs/(\d+)/(heartbeat|fail|result)$#', $path, $p);
         $id = (int) $p[1];

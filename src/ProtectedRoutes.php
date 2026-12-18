@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen)?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -60,6 +60,8 @@ final class ProtectedRoutes
             $path === '/admin/agenten' && in_array($method, ['GET', 'POST'], true) => $this->agentsAdmin(null, $method),
             (bool) preg_match('#^/admin/agenten/(\d{1,9})/(ausloesen|aktiv)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin($m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/admin/agenten/jobs/(\d{1,18})/abbrechen$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('abbrechen:' . $m[1], $method),
+            $path === '/admin/agenten/mcp' && $method === 'POST' => $this->agentsAdmin('mcp:save', $method),
+            (bool) preg_match('#^/admin/agenten/mcp/(\d{1,9})/(aktiv|loeschen)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('mcp' . $m[2] . ':' . $m[1], $method),
             $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             default => $this->notFound(),
@@ -98,6 +100,7 @@ final class ProtectedRoutes
             new \BlogSite\Agents\MachineTokenVerifier($tenant, $aud, new CurlHttp()),
             $this->audit(),
             $this->limiter(),
+            new \BlogSite\Agents\McpServers($pdo, $now),
         );
         [$status, $body] = $api->handle($method, $path, $_SERVER['HTTP_AUTHORIZATION'] ?? null, (string) file_get_contents('php://input', false, null, 0, 13 * 1024 * 1024));
         http_response_code($status);
@@ -145,6 +148,18 @@ final class ProtectedRoutes
                     $registry->setEnabled((int) $arg, ($_POST['on'] ?? '') === '1');
                     $this->audit()->log('agent.toggle', 'success', $id->oid, $arg, ($_POST['on'] ?? '') === '1' ? 'on' : 'off');
                     $flash = ['message' => 'Status geändert.', 'ok' => true];
+                } elseif ($verb === 'mcp') {
+                    $sid = (new \BlogSite\Agents\McpServers($pdo, $now))->save((string) ($_POST['name'] ?? ''), (string) ($_POST['url'] ?? ''), (string) ($_POST['description'] ?? ''), (string) ($_POST['tools'] ?? ''), $id->oid);
+                    $this->audit()->log('mcp.save', 'success', $id->oid, (string) $sid);
+                    $flash = ['message' => 'MCP-Server gespeichert.', 'ok' => true];
+                } elseif ($verb === 'mcpaktiv') {
+                    (new \BlogSite\Agents\McpServers($pdo, $now))->setEnabled((int) $arg, ($_POST['on'] ?? '') === '1');
+                    $this->audit()->log('mcp.toggle', 'success', $id->oid, $arg, ($_POST['on'] ?? '') === '1' ? 'on' : 'off');
+                    $flash = ['message' => 'MCP-Status geändert.', 'ok' => true];
+                } elseif ($verb === 'mcploeschen') {
+                    (new \BlogSite\Agents\McpServers($pdo, $now))->delete((int) $arg);
+                    $this->audit()->log('mcp.delete', 'success', $id->oid, $arg);
+                    $flash = ['message' => 'MCP-Server gelöscht.', 'ok' => true];
                 } elseif ($verb === 'abbrechen') {
                     $ok = (new \BlogSite\Agents\JobQueue($pdo, $now))->cancel((int) $arg);
                     $this->audit()->log('agent.cancel', $ok ? 'success' : 'failure', $id->oid, $arg);
@@ -160,7 +175,7 @@ final class ProtectedRoutes
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         $mon = new \BlogSite\Agents\Monitor($pdo, $now, $this->tz());
-        $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'agents' => $mon->agents(), 'jobs' => $mon->recentJobs()]);
+        $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'agents' => $mon->agents(), 'jobs' => $mon->recentJobs(), 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all()]);
     }
 
     /** Ergebnisliste und Chiffrat-Download für Redakteure. Der Server kann nichts lesen; Entschlüsselung nur lokal. */

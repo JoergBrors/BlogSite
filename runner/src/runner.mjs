@@ -1,6 +1,7 @@
 // Kern des externen Runners. Keine Provider-Zugangsdaten und keine Klartexte verlassen diesen Prozess Richtung STRATO:
 // hochgeladen wird ausschließlich age-Chiffrat. Logs enthalten nur Job-IDs, Zustände und neutrale Codes.
 import { Encrypter } from 'age-encryption';
+import { checkMcp } from './mcp.mjs';
 
 const RECIPIENT = /^age1[02-9ac-hj-np-z]{58}$/;
 export const MAX_OUTPUT = 1024 * 1024;
@@ -42,7 +43,7 @@ export async function runOnce({ api, adapters, log = () => {}, heartbeatMs, encr
     return r.status === 409 ? 'stale' : (r.body?.state === 'retry' ? 'retry' : 'failed');
   };
   const adapter = adapters[definition.provider];
-  if (!adapter) return fail('runner_error', false);
+  if (!adapter || !checkMcp(definition, job.mcp_servers).ok) return fail('runner_error', false); // unbekannter Provider oder nicht (mehr) freigegebener MCP-Server
 
   const ac = new AbortController();
   let lost = false;
@@ -51,7 +52,7 @@ export async function runOnce({ api, adapters, log = () => {}, heartbeatMs, encr
     try { const r = await api(`/api/agent/jobs/${id}/heartbeat`, { fence }); if (r.status === 409) { lost = true; ac.abort(new Error('lease_lost')); } } catch { /* nächster Takt */ }
   }, heartbeatMs ?? Math.max(5, Math.floor(definition.lease_seconds / 3)) * 1000);
   try {
-    const out = await adapter.run({ definition, attempt: job.attempt, signal: ac.signal });
+    const out = await adapter.run({ definition, attempt: job.attempt, signal: ac.signal, mcp: job.mcp_servers ?? [] });
     if (lost) return 'aborted';
     if (typeof out?.text !== 'string' || out.text.trim() === '' || new TextEncoder().encode(out.text).length > MAX_OUTPUT) return await fail('invalid_output', false);
     const cost = Number.isInteger(out.costCents) && out.costCents >= 0 ? out.costCents : null;

@@ -19,6 +19,7 @@ final class Registry
             throw new \InvalidArgumentException('Agentenschlüssel: 3–40 Zeichen a–z, 0–9, Bindestrich.');
         }
         $def = AgentDefinition::validate($definitionJson);
+        (new McpServers($this->pdo, $this->now))->assertUsable($def['mcp_servers']); // nur freigegebene, aktive MCP-Server
         $json = json_encode($def, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $ts = ($this->now)()->format('Y-m-d H:i:s');
         $this->pdo->beginTransaction();
