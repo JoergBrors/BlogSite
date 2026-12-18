@@ -57,3 +57,4 @@ author-app/out/
 /config/pool.env.*
 !/config/pool.env.example
 /agent-pool/node_modules/
+/config/.htaccess
