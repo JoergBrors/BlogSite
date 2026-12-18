@@ -55,6 +55,7 @@ final class CertManager
                 $vals[$k . '_NEXT'] = $v;
             }
         }
+        \BlogSite\Setup\ConfigGuard::ensure($this->configDir);
         $this->writer->merge($vals);
         return ['activated' => $activated, 'thumbprint' => $cert['thumbprintSha1'], 'validTo' => $cert['validTo']];
     }

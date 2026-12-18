@@ -322,6 +322,7 @@ final class ProtectedRoutes
         }
         $writer = new \BlogSite\Setup\ConfigWriter($this->config . '/.env');
         $file = $writer->read();
+        $guard = \BlogSite\Setup\ConfigGuard::ensure($this->config); // fehlende .htaccess-Sperren selbst wiederherstellen
         if ($method === 'POST') {
             if (!Session::csrfValid($_POST['csrf'] ?? null)) {
                 $this->plain(403, 'Ungültige Anfrage.');
@@ -375,7 +376,7 @@ final class ProtectedRoutes
             }
         }
         $secretSet = ['DB_PASS' => (Env::get('DB_PASS', '') ?? '') !== '', 'SMTP_PASS' => (Env::get('SMTP_PASS', '') ?? '') !== ''];
-        $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'certs' => $this->certRows(), 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
+        $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'certs' => $this->certRows(), 'guard' => $guard, 'certDir' => realpath($this->config . '/certs') !== false, 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
     }
 
     /** @return list<array{key:string,info:?array,next:?array}> */

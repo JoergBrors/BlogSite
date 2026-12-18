@@ -73,6 +73,10 @@ jobs:
           set cmd:fail-exit yes
           mirror -R --verbose --parallel=2 --exclude '^config/' --exclude '^VERSION.txt$' "$src" "${SFTP_PATH:-/}"
           put -O "${SFTP_PATH:-/}" "$src/VERSION.txt"
+          # Zugriffssperren für config/ und config/certs/ (nur diese zwei Dateien; sonst bleibt config/ unangetastet)
+          mkdir -p -f "${SFTP_PATH:-/}config/certs"
+          put -O "${SFTP_PATH:-/}config" "$src/config/.htaccess"
+          put -O "${SFTP_PATH:-/}config/certs" "$src/config/certs/.htaccess"
           bye
           LFTP
       - name: Hinweis

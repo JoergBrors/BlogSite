@@ -46,6 +46,7 @@ final class CertificateGenerator
         if (!is_dir($dir)) {
             mkdir($dir, 0700, true);
         }
+        ConfigGuard::ensure(dirname($dir));
         file_put_contents("$dir/$basename.key", $cert['keyPem'], LOCK_EX);
         @chmod("$dir/$basename.key", 0600);
         file_put_contents("$dir/$basename.crt", $cert['certPem'], LOCK_EX);

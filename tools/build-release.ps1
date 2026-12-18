@@ -21,6 +21,8 @@ Copy-Item (Join-Path $root '.htaccess') "$stage\.htaccess"   # Absicherung bei f
 New-Item -ItemType Directory "$stage\tools" | Out-Null
 foreach ($t in 'bootstrap-token.php', 'migrate.php', 'backup.php', 'restore.php', 'secret-check.php', 'rotate-cert.php', 'audit-prune.php', 'audit-archive.php', 'notify-tasks.php') { Copy-Item (Join-Path $root "tools\$t") "$stage\tools\$t" }
 Copy-Item (Join-Path $root 'config\.env.example') "$stage\config\.env.example"
+New-Item -ItemType Directory "$stage\config\certs" -Force | Out-Null
+Copy-Item (Join-Path $root 'tools\deny.htaccess') "$stage\config\.htaccess"; Copy-Item (Join-Path $root 'tools\deny.htaccess') "$stage\config\certs\.htaccess"
 foreach ($f in 'composer.json', 'composer.lock', 'THIRD_PARTY_NOTICES.md') { Copy-Item (Join-Path $root $f) "$stage\$f" }
 Push-Location $stage
 $ErrorActionPreference = 'Continue'   # Composer schreibt Fortschritt nach stderr
