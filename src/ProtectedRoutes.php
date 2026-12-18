@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -60,7 +60,8 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/(entwuerfe|pruefungen|veroeffentlichen)/([0-9A-Z]{26})/(einreichen|zurueckziehen|neufassung|freigeben|ablehnen|publizieren|archivieren)$#', $path, $m) && $method === 'POST' => $this->workflowPost($m[1], $m[2], $m[3]),
             (bool) preg_match('#^/workspace/veroeffentlichen/artikel/(\d{1,9})/version/(\d{1,9})/wiederherstellen$#', $path, $m) && $method === 'POST' => $this->restorePost((int) $m[1], (int) $m[2]),
             str_starts_with($path, '/api/agent/') => $this->agentApi($path, $method),
-            (bool) preg_match('#^/admin/zertifikate/(entra|mail)\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1]),
+            (bool) preg_match('#^/admin/zertifikate/(entra|mail)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
+            (bool) preg_match('#^/admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
             $path === '/admin/einstellungen/testmail' && $method === 'POST' => $this->testMail(),
             $path === '/admin/einstellungen' && in_array($method, ['GET', 'POST'], true) => $this->settingsAdmin($method),
             $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
@@ -374,11 +375,25 @@ final class ProtectedRoutes
             }
         }
         $secretSet = ['DB_PASS' => (Env::get('DB_PASS', '') ?? '') !== '', 'SMTP_PASS' => (Env::get('SMTP_PASS', '') ?? '') !== ''];
-        $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'certs' => array_map(fn($w) => ['key' => $w, 'info' => ($p = (string) Env::get($w === 'mail' ? 'MAIL_CERT_PATH' : 'ENTRA_CERT_PATH', '')) === '' ? null : \BlogSite\Admin\CertFiles::publicInfo(\BlogSite\Admin\CertFiles::absolute($p, $this->root))], ['entra', 'mail']), 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
+        $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'certs' => $this->certRows(), 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
     }
 
-    /** Lädt ausschließlich das ÖFFENTLICHE Zertifikat herunter (DER, .cer). Admin, protokolliert, nie Schlüsselmaterial. */
-    private function certDownload(string $which): void
+    /** @return list<array{key:string,info:?array,next:?array}> */
+    private function certRows(): array
+    {
+        $w = new \BlogSite\Setup\ConfigWriter($this->config . '/.env');
+        $c = $w->read();
+        $rows = [];
+        foreach (\BlogSite\Admin\CertManager::WHICH as $which) {
+            $cur = (string) ($c[strtoupper($which) . '_CERT_PATH'] ?? Env::get(strtoupper($which) . '_CERT_PATH', ''));
+            $next = (string) ($c[strtoupper($which) . '_CERT_PATH_NEXT'] ?? '');
+            $rows[] = ['key' => $which, 'info' => $cur === '' ? null : \BlogSite\Admin\CertFiles::publicInfo(\BlogSite\Admin\CertFiles::absolute($cur, $this->root)), 'next' => $next === '' ? null : \BlogSite\Admin\CertFiles::publicInfo(\BlogSite\Admin\CertFiles::absolute($next, $this->root))];
+        }
+        return $rows;
+    }
+
+    /** Zertifikat erzeugen / aktivieren / verwerfen / alte Dateien entfernen. Admin, CSRF, begrenzt, Audit (nur Fingerabdruck-Anfang). */
+    private function certAction(string $which, string $action): void
     {
         $this->session();
         $id = Session::identity();
@@ -391,7 +406,65 @@ final class ProtectedRoutes
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;
         }
-        $path = (string) Env::get($which === 'mail' ? 'MAIL_CERT_PATH' : 'ENTRA_CERT_PATH', '');
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if (!$this->limiter()->allow('cert-admin', $id->oid, 6, 600)) {
+            $this->plain(429, 'Zu viele Aktionen.');
+            return;
+        }
+        $mgr = new \BlogSite\Admin\CertManager(new \BlogSite\Setup\ConfigWriter($this->config . '/.env'), $this->config, $this->root . '/public', getenv('OPENSSL_CONF') ?: null);
+        $flash = ['message' => 'Aktion nicht möglich.', 'ok' => false];
+        try {
+            if ($action === 'erzeugen') {
+                $r = $mgr->generate($which);
+                $this->audit()->log('cert.generate', 'success', $id->oid, $which, substr($r['thumbprint'], 0, 8));
+                $flash = ['message' => $r['activated'] ? 'Zertifikat erzeugt und aktiv. Lade das öffentliche .cer herunter und trage es in Entra ein.' : 'Neues Zertifikat liegt bereit (noch nicht aktiv). Lade das neue .cer herunter, trage es in Entra ein und aktiviere es danach.', 'ok' => true];
+            } elseif ($action === 'aktivieren') {
+                if (($_POST['confirm'] ?? '') !== '1') {
+                    throw new \InvalidArgumentException('Bitte bestätigen, dass das neue Zertifikat in Entra bereits hochgeladen ist – sonst ist die Anmeldung bzw. der Versand gesperrt.');
+                }
+                $mgr->activate($which);
+                $this->audit()->log('cert.activate', 'success', $id->oid, $which);
+                $flash = ['message' => 'Neues Zertifikat ist jetzt aktiv. Das alte kannst du nach einem erfolgreichen Test entfernen.', 'ok' => true];
+            } elseif ($action === 'verwerfen') {
+                $mgr->discardNext($which);
+                $this->audit()->log('cert.discard', 'success', $id->oid, $which);
+                $flash = ['message' => 'Neues Zertifikat verworfen.', 'ok' => true];
+            } else {
+                $n = $mgr->cleanup($which);
+                $this->audit()->log('cert.cleanup', 'success', $id->oid, $which, (string) $n);
+                $flash = ['message' => $n . ' alte Zertifikatsdatei(en) entfernt.', 'ok' => true];
+            }
+        } catch (\InvalidArgumentException $e) {
+            $flash = ['message' => $e->getMessage(), 'ok' => false];
+        } catch (\Throwable) {
+            $this->audit()->log('cert.' . $action, 'failure', $id->oid, $which);
+            $flash = ['message' => 'Das Zertifikat konnte nicht erzeugt oder geschrieben werden (OpenSSL-Erweiterung und Schreibrechte auf config/ prüfen).', 'ok' => false];
+        }
+        $_SESSION['flash'] = $flash;
+        $this->redirect('/admin/einstellungen');
+    }
+
+    /** Lädt ausschließlich das ÖFFENTLICHE Zertifikat herunter (DER, .cer). Admin, protokolliert, nie Schlüsselmaterial. */
+    private function certDownload(string $which, bool $next = false): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('admin')) {
+            $this->audit()->log('access.cert', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $path = (string) (new \BlogSite\Setup\ConfigWriter($this->config . '/.env'))->read()[strtoupper($which) . '_CERT_PATH' . ($next ? '_NEXT' : '')] ?? '';
+        if ($path === '' && !$next) {
+            $path = (string) Env::get($which === 'mail' ? 'MAIL_CERT_PATH' : 'ENTRA_CERT_PATH', '');
+        }
         $info = $path === '' ? null : \BlogSite\Admin\CertFiles::publicInfo(\BlogSite\Admin\CertFiles::absolute($path, $this->root));
         if ($info === null) {
             $this->audit()->log('cert.download', 'failure', $id->oid, $which);
@@ -400,7 +473,7 @@ final class ProtectedRoutes
         }
         $this->audit()->log('cert.download', 'success', $id->oid, $which, substr($info['sha1'], 0, 8));
         header('Content-Type: application/pkix-cert');
-        header('Content-Disposition: attachment; filename="blogsite-' . $which . '.cer"');
+        header('Content-Disposition: attachment; filename="blogsite-' . $which . ($next ? '-neu' : '') . '.cer"');
         header('Cache-Control: no-store');
         echo $info['der'];
     }

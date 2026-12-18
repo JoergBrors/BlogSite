@@ -42,13 +42,29 @@ foreach (Settings::FIELDS as $k => $f) {
   <button class="btn btn-primary" type="submit"<?= $writable ? '' : ' disabled' ?>>Speichern</button>
 </form>
 <h2>Zertifikate</h2>
-<p class="meta">Nur das öffentliche Zertifikat (.cer) ist herunterladbar – zum Hochladen in Entra. Der private Schlüssel wird nie angezeigt oder ausgeliefert.</p>
-<table class="checks"><thead><tr><th>Zertifikat</th><th>Fingerabdruck (SHA-1)</th><th>Gültig bis</th><th></th></tr></thead><tbody>
-<?php foreach ($certs as $c): $n = $c['key'] === 'mail' ? 'Mailversand-App' : 'Anmelde-App'; ?>
-  <tr><th scope="row"><?= V::e($n) ?></th>
-  <?php if ($c['info']): ?><td><code><?= V::e(implode(' ', str_split($c['info']['sha1'], 4))) ?></code></td><td><?= V::e(gmdate('d.m.Y', $c['info']['validTo'])) ?></td><td><a class="btn" href="/admin/zertifikate/<?= V::e($c['key']) ?>.cer" download>.cer herunterladen</a></td>
-  <?php else: ?><td colspan="3" class="meta">nicht konfiguriert oder Datei nicht lesbar</td><?php endif; ?></tr>
-<?php endforeach; ?></tbody></table>
+<p class="meta">Zertifikate erzeugst und erneuerst du hier (RSA 3072, 12 Monate, wie im Setup). Der private Schlüssel bleibt auf dem Server; nur das öffentliche Zertifikat (.cer) ist herunterladbar – zum Hochladen in Entra. Erneuern ohne Aussperren: neues erzeugen → .cer in Entra hochladen → aktivieren → altes entfernen.</p>
+<?php foreach ($certs as $c): $n = $c['key'] === 'mail' ? 'Mailversand-App' : 'Anmelde-App'; $k = V::e($c['key']); ?>
+  <h3><?= V::e($n) ?></h3>
+  <table class="checks"><tbody>
+    <tr><th scope="row">Aktiv</th>
+      <?php if ($c['info']): ?><td><code><?= V::e(implode(' ', str_split($c['info']['sha1'], 4))) ?></code> · gültig bis <?= V::e(gmdate('d.m.Y', $c['info']['validTo'])) ?></td>
+        <td><a class="btn" href="/admin/zertifikate/<?= $k ?>.cer" download>.cer herunterladen</a></td>
+      <?php else: ?><td class="meta">noch keines vorhanden</td><td></td><?php endif; ?></tr>
+    <?php if ($c['next']): ?>
+    <tr><th scope="row">Neu (bereit)</th><td><code><?= V::e(implode(' ', str_split($c['next']['sha1'], 4))) ?></code> · gültig bis <?= V::e(gmdate('d.m.Y', $c['next']['validTo'])) ?></td>
+      <td><a class="btn" href="/admin/zertifikate/<?= $k ?>-neu.cer" download>Neues .cer herunterladen</a></td></tr>
+    <?php endif; ?>
+  </tbody></table>
+  <div class="actions" style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-2) 0 var(--space-4)">
+    <form method="post" action="/admin/zertifikate/<?= $k ?>/erzeugen"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit"><?= $c['info'] ? ($c['next'] ? 'Noch ein neues erzeugen' : 'Erneuern (neues Zertifikat erzeugen)') : 'Zertifikat erzeugen' ?></button></form>
+    <?php if ($c['next']): ?>
+    <form method="post" action="/admin/zertifikate/<?= $k ?>/aktivieren"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+      <label><input type="checkbox" name="confirm" value="1"> Neues Zertifikat ist in Entra hochgeladen</label> <button class="btn btn-primary" type="submit">Neues aktivieren</button></form>
+    <form method="post" action="/admin/zertifikate/<?= $k ?>/verwerfen"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Neues verwerfen</button></form>
+    <?php endif; ?>
+    <form method="post" action="/admin/zertifikate/<?= $k ?>/bereinigen"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Alte Dateien entfernen</button></form>
+  </div>
+<?php endforeach; ?>
 
 <h2>Testmail</h2>
 <p class="meta">Sendet eine Nachricht ohne Inhalte an das gespeicherte Teampostfach – zuerst Einstellungen speichern.</p>

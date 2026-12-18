@@ -35,6 +35,11 @@ ok(/Testmail senden/.test(html), 'Testmail-Schaltfläche vorhanden');
 ok((await req('/admin/zertifikate/mail.cer', editor)).status === 403, 'Zertifikatsdownload für Redakteur → 403');
 ok((await fetch(WS + '/admin/zertifikate/mail.cer', { redirect: 'manual' })).status === 302, 'Zertifikatsdownload ohne Anmeldung → Login');
 ok([200, 404].includes((await req('/admin/zertifikate/mail.cer', admin)).status), 'Admin: Download oder 404 (nichts konfiguriert)');
-ok(/Nur das öffentliche Zertifikat/.test(html), 'Zertifikatsbereich vorhanden');
+ok(/Zertifikate erzeugst und erneuerst/.test(html), 'Zertifikatsbereich vorhanden');
+for (const a of ['erzeugen', 'aktivieren', 'verwerfen', 'bereinigen']) {
+  ok((await req(`/admin/zertifikate/mail/${a}`, admin, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'x=1' })).status === 403, `Zertifikat ${a} ohne CSRF → 403`);
+  ok((await req(`/admin/zertifikate/mail/${a}`, editor, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'csrf=' + editor.csrf })).status === 403, `Zertifikat ${a} für Redakteur → 403`);
+}
+ok(/Erneuern|Zertifikat erzeugen/.test(html) && /name="confirm"|Zertifikat erzeugen|Erneuern/.test(html), 'Zertifikat-Aktionen sichtbar');
 php('cleanup.php');
 console.log(failed ? `${failed} Prüfungen fehlgeschlagen` : 'Alle Prüfungen bestanden'); process.exit(failed ? 1 : 0);
