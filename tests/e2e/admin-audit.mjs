@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, rmSync } from 'node:fs';
 let failed = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed++; };
 const php = (...a) => execFileSync('powershell', ['-File', '../../tools/php.ps1', ...a], { encoding: 'utf8' }).trim();
-const WS = 'http://127.0.0.1:8765';
+const WS = process.env.WS || 'http://127.0.0.1:8765';
 const mk = (oid, roles) => { const [sid, csrf] = php('make-session.php', oid, roles).split(' '); return { sid, csrf }; };
 const get = (p, s) => fetch(WS + p, { headers: { cookie: 'blogsite_dev=' + s.sid }, redirect: 'manual' });
 const auditor = mk('test-aa-auditor', 'BlogSite.Auditor'), admin = mk('test-aa-admin', 'BlogSite.Admin'), editor = mk('test-aa-editor', 'BlogSite.Editor');
@@ -38,7 +38,7 @@ try {
   const adm = await get('/admin', admin);
   const ah = await adm.text();
   ok(adm.status === 200 && /Systemzustand/.test(ah) && /keine ausstehend/.test(ah), 'Admin sieht Systemzustand ohne ausstehende Migrationen');
-  ok(/<h2>Geheimnisse<\/h2>/.test(ah) && /APP_SECRET/.test(ah) && !/PRIVATE KEY|DB_PASS=/.test(ah), 'Administration zeigt den Zustand der Geheimnisse, nie Werte');
+  ok(/<h2>Geheimnisse<\/h2>/.test(ah) && /APP_SECRET/.test(ah) && !/PRIVATE KEY|DB_PASS=|<b>(Warning|Notice|Fatal)/.test(ah), 'Administration zeigt den Zustand der Geheimnisse, nie Werte');
   ok(!/audit_events|ciphertext/.test(ah), 'Administration zeigt keine Audit- oder Chiffrat-Inhalte');
   const wsEd = await (await get('/workspace', admin)).text();
   ok(/href="\/admin"/.test(wsEd) && !/href="\/audit"/.test(wsEd), 'Arbeitsbereich verlinkt nur erlaubte Bereiche');

@@ -22,7 +22,7 @@ use BlogSite\View as V;
 <table class="checks">
   <thead><tr><th>Geheimnis</th><th>Status</th><th>Detail</th></tr></thead>
   <tbody>
-  <?php $st = ['ok' => 'in Ordnung', 'warn' => 'bald handeln', 'critical' => 'KRITISCH', 'missing' => 'fehlt', 'error' => 'FEHLER']; foreach ($secrets as $s): ?>
+  <?php $st = ['ok' => 'in Ordnung', 'warn' => 'bald handeln', 'critical' => 'KRITISCH', 'missing' => 'fehlt', 'error' => 'FEHLER']; foreach ($system['secrets'] as $s): ?>
     <tr><th scope="row"><?= V::e($s['name']) ?></th><td><?= $s['status'] === 'ok' ? '' : '<span class="notice" role="alert">' ?><?= V::e($st[$s['status']] ?? $s['status']) ?><?= $s['status'] === 'ok' ? '' : '</span>' ?></td><td><?= V::e($s['detail']) ?></td></tr>
   <?php endforeach; ?>
   </tbody>
