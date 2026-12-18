@@ -1,0 +1,54 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Setup;
+
+/** Schreibt validierte Werte atomar in config/.env (außerhalb des Webroots, Rechte 0600). Nur erlaubte Schlüssel. */
+final class ConfigWriter
+{
+    public const KEYS = [
+        'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS', 'DB_SSL_CA',
+        'APP_URL', 'APP_SECRET', 'SITE_TITLE', 'APP_LANG', 'APP_TIMEZONE', 'MEDIA_MAX_MB',
+        'ENTRA_TENANT_ID', 'ENTRA_CLIENT_ID', 'ENTRA_CERT_PATH', 'ENTRA_KEY_PATH', 'ENTRA_CERT_THUMBPRINT',
+        'AGE_RECIPIENT',
+    ];
+
+    public function __construct(private readonly string $file)
+    {
+    }
+
+    /** @return array<string,string> */
+    public function read(): array
+    {
+        $out = [];
+        foreach (is_file($this->file) ? (file($this->file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []) : [] as $l) {
+            if ($l[0] !== '#' && str_contains($l, '=')) {
+                [$k, $v] = explode('=', $l, 2);
+                $out[trim($k)] = $v;
+            }
+        }
+        return $out;
+    }
+
+    /** @param array<string,string> $values */
+    public function merge(array $values): void
+    {
+        foreach ($values as $k => $v) {
+            if (!in_array($k, self::KEYS, true)) {
+                throw new \InvalidArgumentException("Schlüssel nicht erlaubt: $k");
+            }
+            if (preg_match('/[\r\n\0]/', (string) $v)) {
+                throw new \InvalidArgumentException("Ungültiger Wert für $k");
+            }
+        }
+        $all = $values + $this->read();
+        $lines = ['# Von BlogSite-Setup erzeugt. Enthält Geheimnisse, nie committen, nie im Webroot ablegen.'];
+        foreach ($all as $k => $v) {
+            $lines[] = "$k=$v";
+        }
+        $tmp = $this->file . '.tmp';
+        file_put_contents($tmp, implode("\n", $lines) . "\n", LOCK_EX);
+        @chmod($tmp, 0600);
+        rename($tmp, $this->file);
+    }
+}

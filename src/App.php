@@ -1,0 +1,264 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite;
+
+/** Öffentliche Anwendung: SSR-Seiten, kleine JSON-API, Service Worker. Geschützte Bereiche folgen in P2. */
+final class App
+{
+    private const AREAS = ['blog' => 'blog', 'recherche' => 'research'];
+
+    private ArticleRepository $repo;
+    /** @var list<array{name:string,n:int}> */
+    private array $topics = [];
+
+    public static function run(): void
+    {
+        Env::load(dirname(__DIR__) . '/config');
+        (new self())->handle();
+    }
+
+    private function handle(): void
+    {
+        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        $path = rtrim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/') ?: '/';
+        $this->securityHeaders();
+        $routes = new ProtectedRoutes(dirname(__DIR__));
+        if (!in_array($method, ['GET', 'HEAD'], true) && !($method === 'POST' && ProtectedRoutes::allowsPost($path))) {
+            http_response_code(405);
+            header('Allow: GET, HEAD');
+            return;
+        }
+        // Installationsmarker liegt außerhalb des Webroots (ADR Bootstrap & Setup-Wizard, Abschnitt 8).
+        // Entscheidend ist der Marker, nicht die Datenbank: ein DB-Ausfall öffnet das Setup nie erneut.
+        $installed = is_file(dirname(__DIR__) . '/config/installed.lock');
+        try {
+            if ($routes->isProtectedPath($path)) {
+                $routes->dispatch($path, $method, $installed);
+                return;
+            }
+        } catch (\Throwable $e) {
+            error_log('BlogSite protected: ' . $e::class . ' @ ' . basename($e->getFile()) . ':' . $e->getLine());
+            http_response_code(500);
+            header('Cache-Control: no-store');
+            echo 'Fehler';
+            return;
+        }
+        if (!$installed) {
+            $this->noStore();
+            http_response_code(503);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo 'BlogSite ist noch nicht eingerichtet.';
+            return;
+        }
+
+        try {
+            $this->repo = new ArticleRepository(Db::pdo());
+            $this->topics = $this->repo->topics();
+            match (true) {
+                $path === '/' => $this->home(),
+                $path === '/suche' => $this->home(true),
+                $path === '/offline' => $this->page('offline', ['title' => 'Offline', 'area' => '', 'type' => 'plain']),
+                $path === '/sw.js' => $this->serviceWorker(),
+                $path === '/api/public/search' => $this->apiSearch(),
+                $path === '/api/public/index.json' => $this->apiIndex(),
+                (bool) preg_match('#^/media/([0-9a-f]{64})\.(jpg|png|webp)$#', $path, $m) => $this->media($m[1], $m[2]),
+                isset(self::AREAS[ltrim($path, '/')]) => $this->list(ltrim($path, '/')),
+                (bool) preg_match('#^/(blog|recherche)/([a-z0-9][a-z0-9-]{0,118})$#', $path, $m) => $this->article($m[1], $m[2]),
+                default => $this->notFound(),
+            };
+        } catch (\Throwable $e) {
+            error_log('BlogSite: ' . $e::class . ' ' . $e->getMessage()); // keine Inhalte/Secrets loggen
+            http_response_code(500);
+            header('Cache-Control: no-store');
+            echo View::render('layout', ['title' => 'Fehler', 'type' => 'plain', 'area' => '', 'ctx' => [], 'content' => '<main class="plain" id="reader"><h1 data-focus tabindex="-1">Es ist ein Fehler aufgetreten</h1><p>Bitte versuche es später erneut.</p></main>', 'topics' => [], 'searchOpen' => false, 'searchItems' => []]);
+        }
+    }
+
+    private function securityHeaders(): void
+    {
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'");
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+        header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    }
+
+    private function noStore(): void
+    {
+        header('Cache-Control: no-store');
+    }
+
+    /** @return array{q:string,thema:string,bereich:string,in:string} */
+    private function ctx(): array
+    {
+        $q = trim(mb_substr((string) ($_GET['q'] ?? ''), 0, 120));
+        $thema = (string) ($_GET['thema'] ?? '');
+        $known = array_column($this->topics, 'name');
+        $bereich = (string) ($_GET['bereich'] ?? '');
+        $in = ($_GET['in'] ?? '') === 'suche' ? 'suche' : '';
+        return [
+            'q' => $q,
+            'thema' => in_array($thema, $known, true) ? $thema : '',
+            'bereich' => $in === 'suche' && isset(self::AREAS[$bereich]) ? $bereich : '', // nur im Suchkontext relevant
+            'in' => $in,
+        ];
+    }
+
+    /** @param array<string,string> $ctx */
+    public static function query(array $ctx): string
+    {
+        $parts = array_filter($ctx, static fn($v) => $v !== '');
+        return $parts ? '?' . http_build_query($parts) : '';
+    }
+
+    /** @param array<string,string> $ctx */
+    private function items(array $rows, array $ctx): array
+    {
+        $out = [];
+        foreach ($rows as $r) {
+            $section = $r['kind'] === 'research' ? 'recherche' : 'blog';
+            $out[] = [
+                'url' => '/' . $section . '/' . $r['slug'] . self::query($ctx),
+                'path' => '/' . $section . '/' . $r['slug'],
+                'title' => $r['title'],
+                'summary' => $r['summary'],
+                'kind' => $r['kind'],
+                'kindLabel' => View::kindLabel($r['kind']) . ($r['category'] ? ' · ' . $r['category'] : ''),
+                'meta' => $r['kind'] === 'research'
+                    ? ($r['checked_at'] ? 'Zuletzt geprüft: ' . View::date($r['checked_at'] . ' 00:00:00') : 'Noch nicht geprüft')
+                    : ($r['published_at'] ? 'Veröffentlicht: ' . View::date($r['published_at']) : ''),
+                'test' => (bool) $r['is_test_data'],
+            ];
+        }
+        return $out;
+    }
+
+    private function home(bool $searchOpen = false): void
+    {
+        $ctx = $this->ctx();
+        $searchItems = [];
+        if ($searchOpen) {
+            $searchItems = $this->items($this->repo->search(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => self::AREAS[$ctx['bereich']] ?? '']), ['in' => 'suche'] + $ctx);
+        }
+        $shelves = [
+            'blog' => $this->items($this->repo->search(['kind' => 'blog'], 3), []),
+            'research' => $this->items($this->repo->search(['kind' => 'research'], 3), []),
+        ];
+        $this->page('home', ['title' => $searchOpen ? 'Suche' : 'Start', 'type' => 'home', 'area' => $searchOpen ? 'suche' : 'home', 'ctx' => $ctx, 'shelves' => $shelves, 'searchOpen' => $searchOpen, 'searchItems' => $searchItems]);
+    }
+
+    private function list(string $area): void
+    {
+        $ctx = $this->ctx();
+        $items = $this->items($this->repo->search(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => self::AREAS[$area]]), $ctx);
+        $this->shell(['title' => $area === 'blog' ? 'Technischer Blog' : 'KI-Recherchen', 'area' => $area, 'ctx' => $ctx, 'items' => $items, 'article' => null]);
+    }
+
+    /** Öffentliche Bilder: nur Bilder der aktuellen Fassung veröffentlichter Artikel, unveränderlich cachebar (Inhalt ist hashbenannt). */
+    private function media(string $sha, string $ext): void
+    {
+        $st = Db::pdo()->prepare("SELECT m.mime, m.data FROM media m JOIN articles a ON a.id = m.article_id WHERE m.sha256 = ? AND m.ext = ? AND m.is_current = 1 AND a.status = 'published' LIMIT 1");
+        $st->execute([$sha, $ext]);
+        $row = $st->fetch();
+        if (!$row) {
+            $this->notFound();
+            return;
+        }
+        header('Content-Type: ' . $row['mime']);
+        header('Cache-Control: public, max-age=31536000, immutable');
+        header("Content-Security-Policy: default-src 'none'; sandbox");
+        header('Content-Length: ' . strlen($row['data']));
+        echo $row['data'];
+    }
+
+    private function article(string $section, string $slug): void
+    {
+        $ctx = $this->ctx();
+        $a = $this->repo->find(self::AREAS[$section], $slug);
+        if (!$a) {
+            $this->notFound();
+            return;
+        }
+        $inSearch = $ctx['in'] === 'suche';
+        $kind = $inSearch ? (self::AREAS[$ctx['bereich']] ?? '') : self::AREAS[$section];
+        $items = $this->items($this->repo->search(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]), $ctx);
+        $this->shell(['title' => $a['title'], 'area' => $inSearch ? 'suche' : $section, 'section' => $section, 'ctx' => $ctx, 'items' => $items, 'article' => $a, 'current' => '/' . $section . '/' . $slug]);
+    }
+
+    private function notFound(): void
+    {
+        http_response_code(404);
+        $this->page('notfound', ['title' => 'Nicht gefunden', 'type' => 'plain', 'area' => '', 'ctx' => []]);
+    }
+
+    /** @param array<string,mixed> $vars */
+    private function shell(array $vars): void
+    {
+        $vars['type'] = 'shell';
+        $vars += ['section' => $vars['area'], 'current' => ''];
+        $vars['listKey'] = implode('|', [$vars['area'], $vars['ctx']['thema'], $vars['ctx']['q'], $vars['ctx']['bereich']]);
+        $this->page('shell', $vars);
+    }
+
+    /** @param array<string,mixed> $vars */
+    private function page(string $template, array $vars): void
+    {
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-cache'); // öffentlich cachebar, aber immer revalidieren
+        $vars += ['topics' => $this->topics, 'ctx' => [], 'searchOpen' => false, 'searchItems' => []];
+        $vars['content'] = View::render($template, $vars);
+        echo View::render('layout', $vars);
+    }
+
+    private function apiSearch(): void
+    {
+        $rl = new Security\RateLimiter(Db::pdo(), (string) Env::get('APP_SECRET', ''));
+        if (!$rl->allow('search', $rl->subject(), 120, 60)) {
+            http_response_code(429);
+            header('Cache-Control: no-store');
+            header('Content-Type: application/json');
+            echo '{"count":0,"html":"<li class=\\"empty\\">Zu viele Anfragen. Bitte kurz warten.</li>"}';
+            return;
+        }
+        $ctx = $this->ctx();
+        $bereich = (string) ($_GET['bereich'] ?? '');
+        $kind = isset(self::AREAS[$bereich]) ? self::AREAS[$bereich] : '';
+        // Im Abschnitts-Kontext (kein in=suche) ist der Bereich durch den Abschnitt gegeben und kein Teil der Links.
+        $rows = $this->repo->search(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]);
+        $html = '';
+        foreach ($this->items($rows, $ctx) as $it) {
+            $html .= View::render('_hit', ['it' => $it, 'current' => '']);
+        }
+        if ($html === '') {
+            $html = '<li class="empty">Keine Treffer. Versuche einen kürzeren Begriff oder entferne den Filter.</li>';
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store'); // Suchanfragen werden nie gecacht (ADR-016)
+        echo json_encode(['count' => count($rows), 'html' => $html], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Kleine öffentliche Liste für die Offline-Anzeige (nur Titel und Pfade veröffentlichter Artikel). */
+    private function apiIndex(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-cache');
+        echo json_encode(['items' => array_map(static fn($i) => ['path' => $i['path'], 'title' => $i['title'], 'kind' => $i['kind']], $this->items($this->repo->search([], 500), []))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    private function serviceWorker(): void
+    {
+        $root = dirname(__DIR__);
+        $assets = [];
+        foreach (glob($root . '/public/assets/{css,js,icons}/*', GLOB_BRACE) ?: [] as $f) {
+            $assets[] = substr($f, strlen($root . '/public'));
+        }
+        sort($assets);
+        $precache = array_merge(['/offline', '/manifest.webmanifest'], array_map(static fn($p) => str_replace('\\', '/', $p), $assets));
+        $version = substr(md5(implode('|', array_map(static fn($p) => $p . filemtime($root . '/public' . $p) . filesize($root . '/public' . $p), $assets)) . filemtime($root . '/templates/sw.js')), 0, 12);
+        $js = str_replace(['__VERSION__', '__PRECACHE__'], [$version, json_encode($precache, JSON_UNESCAPED_SLASHES)], (string) file_get_contents($root . '/templates/sw.js'));
+        header('Content-Type: text/javascript; charset=utf-8');
+        header('Cache-Control: no-cache');
+        header('Service-Worker-Allowed: /');
+        echo $js;
+    }
+}

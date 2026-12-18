@@ -1,0 +1,31 @@
+<?php
+use BlogSite\View as V;
+?>
+<h1>Prüfungen</h1>
+<p class="lead">Eingereichte Entwürfe anderer Autoren. Der Server kann sie nicht lesen: Lade das Chiffrat, importiere es in deiner Autoren-App (der Autor muss für dich verschlüsselt haben), prüfe den Text und bestätige die dort angezeigte Prüfsumme.</p>
+<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?php if (!$items): ?><p class="meta">Keine Entwürfe zur Prüfung.</p><?php else: ?>
+<table class="checks">
+  <thead><tr><th>ID</th><th>Version</th><th>Eingereichte Prüfsumme</th><th>Aktionen</th></tr></thead>
+  <tbody>
+  <?php foreach ($items as $d): ?>
+    <tr>
+      <td><code><?= V::e($d['id']) ?></code></td><td><?= (int) $d['version_no'] ?></td><td><code><?= V::e(substr((string) $d['manifest_hash'], 0, 16)) ?>…</code></td>
+      <td>
+        <a href="/workspace/pruefungen/<?= V::e($d['id']) ?>/chiffrat">Chiffrat laden</a>
+        <form method="post" action="/workspace/pruefungen/<?= V::e($d['id']) ?>/freigeben" class="inline">
+          <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+          <input class="field" name="hash" placeholder="Geprüfte Prüfsumme (64 Hex)" size="20" required pattern="[0-9a-fA-F]{64}" aria-label="Prüfsumme aus der Autoren-App">
+          <button class="btn btn-primary" type="submit">Freigeben</button>
+        </form>
+        <form method="post" action="/workspace/pruefungen/<?= V::e($d['id']) ?>/ablehnen" class="inline">
+          <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Ablehnen</button>
+        </form>
+      </td>
+    </tr>
+  <?php endforeach; ?>
+  </tbody>
+</table>
+<?php endif; ?>
+<p class="meta">Eigene Entwürfe kannst du nicht prüfen (Vier-Augen-Prinzip). Jede Änderung nach der Einreichung macht eine Freigabe ungültig.</p>
+<p><a href="/workspace">← Arbeitsbereich</a></p>

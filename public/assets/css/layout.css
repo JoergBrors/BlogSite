@@ -1,0 +1,91 @@
+/* BDS Layout nach ADR-003 und ADR-008.
+   Breakpoints (Media Queries können keine Variablen nutzen; Werte = tokens.css --bp-*):
+   <768 Tab-Bar · 768–1023 kompakte Navigation · 1024–1279 zwei Spalten + einblendbare Sidebar · ≥1280 drei Spalten · ≥1920 begrenzte Breite */
+:root { --tabbar-h: 4rem; --rail-w: 4.5rem; }
+
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+
+/* ---------- Mobil (<768): eine Spalte, Tab-Bar unten ---------- */
+body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--space-4)); }
+.tabbar {
+  position: fixed; z-index: 20; left: var(--space-3); right: var(--space-3);
+  bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-1);
+  padding: var(--space-1); border-radius: var(--radius-l); box-shadow: var(--shadow);
+}
+.tabbar a {
+  display: grid; justify-items: center; align-content: center; gap: 2px;
+  min-height: var(--touch-min); padding: var(--space-1); border-radius: var(--radius-m);
+  font-size: 0.75rem; font-weight: 600; text-decoration: none; color: var(--ink-muted);
+}
+.tabbar a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
+
+.nav { display: none; }
+.shell:not(.has-article) .reader { display: none; }
+.shell.has-article .list { display: none; }
+.nav-show, .list-collapse { display: none; }
+
+.list { padding: var(--space-3) var(--space-3) var(--space-5); }
+.reader { min-width: 0; }
+.doc { padding: 0 var(--space-4) calc(var(--tabbar-h) + var(--space-7) + env(safe-area-inset-bottom, 0px)); font-size: var(--reader-size); max-width: var(--reader-measure); margin-inline: auto; }
+
+/* ---------- Tablet kompakt (768–1023): Navigationsleiste links ---------- */
+@media (min-width: 768px) {
+  body { padding-bottom: 0; }
+  .tabbar { display: none; }
+  .shell { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); height: 100dvh; }
+  .nav { display: flex; grid-column: 1; grid-row: 1; }
+  .list, .reader { grid-column: 2; grid-row: 1; height: 100dvh; overflow: auto; overscroll-behavior: contain; }
+  .doc { padding-bottom: var(--space-7); }
+  .theme-mobile { display: none; }
+  .nav .nav-label, .nav .count-pill, .nav-heading, .nav-topics { display: none; } /* nur Symbole */
+}
+
+/* ---------- Zwei Spalten (1024–1279): Liste + Reader, Sidebar einblendbar ---------- */
+@media (min-width: 1024px) {
+  .shell { grid-template-columns: var(--list-width) minmax(0, 1fr); }
+  .nav { position: fixed; z-index: 30; inset: var(--space-3) auto var(--space-3) var(--space-3); width: var(--nav-width); transform: translateX(calc(-100% - var(--space-5))); visibility: hidden; transition: transform var(--motion-window) var(--ease), visibility 0s linear var(--motion-window); }
+  .shell[data-pop="open"] .nav { transform: none; visibility: visible; transition-delay: 0s; }
+  .nav .nav-label, .nav .count-pill, .nav-heading, .nav-topics { display: revert; }
+  .nav .count-pill { display: inline-block; }
+  .list { grid-column: 1; }
+  .reader { grid-column: 2; }
+  .shell:not(.has-article) .reader, .shell.has-article .list { display: block; }
+  .shell[data-list="collapsed"] { grid-template-columns: 0 minmax(0, 1fr); }
+  .shell[data-list="collapsed"] .list { display: none; }
+  .shell[data-list="collapsed"] .reader { grid-column: 2; }
+  .list-collapse, .nav-show { display: inline-flex; }
+}
+
+/* ---------- Drei Spalten (≥1280): Navigation + Liste + Reader ---------- */
+@media (min-width: 1280px) {
+  .shell { grid-template-columns: var(--nav-width) var(--list-width) minmax(0, 1fr); }
+  .nav { position: static; transform: none; visibility: visible; grid-column: 1; margin: var(--space-3); border-radius: var(--radius-l); height: calc(100dvh - 2 * var(--space-3)); transition: none; }
+  .list { grid-column: 2; }
+  .reader { grid-column: 3; }
+  .shell[data-nav="collapsed"] { grid-template-columns: 0 var(--list-width) minmax(0, 1fr); }
+  .shell[data-nav="collapsed"] .nav { display: none; }
+  .shell[data-list="collapsed"] { grid-template-columns: var(--nav-width) 0 minmax(0, 1fr); }
+  .shell[data-nav="collapsed"][data-list="collapsed"] { grid-template-columns: 0 0 minmax(0, 1fr); }
+  .shell[data-list="collapsed"] .reader { grid-column: 3; }
+  .nav-show { display: none; }
+  .shell[data-nav="collapsed"] .nav-show { display: inline-flex; }
+}
+
+/* ---------- Große Monitore (≥1920): Breite begrenzen ---------- */
+@media (min-width: 1920px) {
+  .shell { max-width: 112rem; margin-inline: auto; }
+}
+
+/* Artikel wechseln: nur sichtbar, wenn die Liste nicht als Spalte erscheint (ADR-004: ≤2 Klicks).
+   Selektor mit .toolbar, damit die Komponentenregel .tool (display:inline-flex) nicht gewinnt. */
+.toolbar .switch-btn { display: inline-flex; }
+@media (min-width: 1024px) {
+  .toolbar .switch-btn { display: none; }
+  .shell[data-list="collapsed"] .toolbar .switch-btn { display: inline-flex; }
+}

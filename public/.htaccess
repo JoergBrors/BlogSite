@@ -1,0 +1,10 @@
+# STRATO/Apache: statische Dateien direkt, alles andere über index.php
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+</IfModule>
+<FilesMatch "\.(webmanifest)$">
+  ForceType application/manifest+json
+</FilesMatch>

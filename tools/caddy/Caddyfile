@@ -1,0 +1,28 @@
+# Lokaler Entwicklungsserver: Caddy + mehrere php-cgi-Worker (FastCGI). Gestartet über tools\dev-caddy.ps1.
+# Nur Loopback; kein TLS (APP_URL http://127.0.0.1:PORT ist nur im Setup für Loopback erlaubt).
+{
+	admin off
+	auto_https off
+}
+
+http://127.0.0.1:{$BLOGSITE_PORT:8765} {
+	bind 127.0.0.1
+	root * {$BLOGSITE_ROOT}/public
+	encode zstd gzip
+
+	# Nie ausliefern: Dotfiles und alles außerhalb des Webroots (liegt ohnehin nicht darunter)
+	@hidden path_regexp \/\.
+	respond @hidden 404
+
+	# Statische Assets: kurz revalidieren (Dev), Sicherheits-Header wie .htaccess
+	@assets path /assets/*
+	header @assets Cache-Control "no-cache"
+	header X-Content-Type-Options nosniff
+	@manifest path *.webmanifest
+	header @manifest Content-Type application/manifest+json
+
+	php_fastcgi {$BLOGSITE_UPSTREAMS:127.0.0.1:9101 127.0.0.1:9102 127.0.0.1:9103 127.0.0.1:9104} {
+		try_files {path} index.php
+	}
+	file_server
+}

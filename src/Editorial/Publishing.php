@@ -1,0 +1,327 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Editorial;
+
+use BlogSite\Auth\Identity;
+use BlogSite\Markdown;
+use PDO;
+
+/**
+ * Freigabe und Veröffentlichung privater Entwürfe (SEC-09, IAM-006).
+ * Der Server sieht Chiffrate nur als Bytes. Prüfung und Freigabe beziehen sich auf den Hash des kanonischen Manifests,
+ * den Autor und Reviewer lokal berechnen; Klartext erreicht den Host erst mit dem Veröffentlichungspaket des Publishers,
+ * dessen Hash exakt dem freigegebenen Hash entsprechen muss. Jede Zustandsänderung ist ein bedingtes UPDATE in einer Transaktion.
+ */
+final class Publishing
+{
+    public const MAX_PACKAGE = 12 * 1024 * 1024; // bis zu 8 MB Medien als Base64 plus Text (unter dem MariaDB-Standard max_allowed_packet von 16 MB)
+
+    public function __construct(private readonly PDO $pdo, private readonly Workflow $workflow)
+    {
+    }
+
+    /** Autor reicht die aktuelle Version zur Prüfung ein und nennt den lokal berechneten Hash. */
+    public function submit(Identity $actor, string $id, string $hash): void
+    {
+        $hash = strtolower(trim($hash));
+        if (!Manifest::validHash($hash)) {
+            throw new DraftRejected('Prüfsumme ungültig (64 Hex-Zeichen aus der Autoren-App).');
+        }
+        $this->transition($id, function (array $row) use ($actor, $hash) {
+            $this->ownerOnly($row, $actor);
+            $this->workflow->submitForReview($this->version($row), $actor);
+            return ['status' => 'IN_REVIEW', 'manifest_hash' => $hash, 'submitted_version' => $row['version_no'], 'approved_hash' => null, 'approved_by' => null, 'approved_version' => null];
+        }, 'DRAFT', 'draft.submit', $actor);
+    }
+
+    /** Reviewer bestätigt, dass die von ihm lokal entschlüsselte Fassung denselben Hash hat. */
+    public function approve(Identity $actor, string $id, string $claimedHash): void
+    {
+        $claimed = strtolower(trim($claimedHash));
+        $this->transition($id, function (array $row) use ($actor, $claimed) {
+            $v = $this->version($row);
+            $next = $this->workflow->approve($v, $actor); // Rolle, Zustand, Vier-Augen-Prinzip
+            if (!Manifest::validHash($claimed) || !hash_equals((string) $row['manifest_hash'], $claimed)) {
+                throw new WorkflowDenied('Die Prüfsumme stimmt nicht mit der eingereichten Fassung überein.');
+            }
+            return ['status' => $next->status->value, 'approved_hash' => $next->approvedHash, 'approved_by' => $next->approvedBy, 'approved_version' => $row['version_no']];
+        }, 'IN_REVIEW', 'draft.approve', $actor);
+    }
+
+    public function reject(Identity $actor, string $id): void
+    {
+        $this->transition($id, function (array $row) use ($actor) {
+            $this->workflow->reject($this->version($row), $actor);
+            return ['status' => 'DRAFT', 'manifest_hash' => null, 'approved_hash' => null, 'approved_by' => null, 'approved_version' => null];
+        }, 'IN_REVIEW', 'draft.reject', $actor);
+    }
+
+    /** Autor zieht eine eingereichte oder freigegebene Fassung zurück; die Freigabe erlischt. */
+    public function withdraw(Identity $actor, string $id): void
+    {
+        $this->transition($id, function (array $row) use ($actor) {
+            $this->ownerOnly($row, $actor);
+            if (!$actor->can('content.edit')) {
+                throw new WorkflowDenied('Berechtigung fehlt.');
+            }
+            return ['status' => 'DRAFT', 'manifest_hash' => null, 'approved_hash' => null, 'approved_by' => null, 'approved_version' => null];
+        }, ['IN_REVIEW', 'APPROVED'], 'draft.withdraw', $actor);
+    }
+
+    /** Autor beginnt eine neue Fassung eines veröffentlichten Artikels; die öffentliche Fassung bleibt bis zur nächsten Veröffentlichung unverändert. */
+    public function newVersion(Identity $actor, string $id): void
+    {
+        $this->transition($id, function (array $row) use ($actor) {
+            $this->ownerOnly($row, $actor);
+            if (!$actor->can('content.edit')) {
+                throw new WorkflowDenied('Berechtigung fehlt.');
+            }
+            return ['status' => 'DRAFT', 'manifest_hash' => null, 'approved_hash' => null, 'approved_by' => null, 'approved_version' => null];
+        }, 'PUBLISHED', 'draft.newversion', $actor);
+    }
+
+    /**
+     * Publisher lädt das Veröffentlichungspaket (Klartext) hoch. Erst jetzt entsteht eine öffentliche Fassung.
+     * @return array{slug:string,kind:string}
+     */
+    public function publish(Identity $actor, string $id, string $package): array
+    {
+        if (strlen($package) > self::MAX_PACKAGE || $package === '' || !mb_check_encoding($package, 'UTF-8')) {
+            throw new DraftRejected('Paket ungültig (UTF-8, höchstens 12 MB).');
+        }
+        $media = [];
+        $markdown = $package;
+        if (Bundle::isBundle($package)) {
+            $b = Bundle::parse($package);
+            $markdown = $b['markdown'];
+            $media = $b['media'];
+        } elseif (Bundle::imagePaths($package) !== []) {
+            throw new DraftRejected('Bilder sind nur in einem Paket mit Medien erlaubt (keine externen Bilder).');
+        }
+        $parsed = Frontmatter::parse($markdown);
+        $pub = Frontmatter::validatePublic($parsed['meta']);
+        $manifestHash = Manifest::hashWithMedia($markdown, $media);
+        $result = ['slug' => $pub['slug'], 'kind' => $pub['kind']];
+        $this->transition($id, function (array $row) use ($actor, $markdown, $media, $manifestHash, $pub, $parsed) {
+            $v = $this->version($row);
+            $this->workflow->publish($v, $actor); // Rolle Publisher, Zustand APPROVED, Freigabe == Inhalt
+            if (!hash_equals((string) $row['approved_hash'], $manifestHash)) {
+                throw new WorkflowDenied('Das Paket entspricht nicht der freigegebenen Fassung (Prüfsumme weicht ab).');
+            }
+            if ((int) $row['approved_version'] !== (int) $row['version_no']) {
+                throw new WorkflowDenied('Die Freigabe gilt nicht für die aktuelle Version.');
+            }
+            $articleId = $this->upsertArticle($row, $pub, $parsed['body'], $media);
+            $this->storeMedia($articleId, $media);
+            $this->pdo->prepare('UPDATE article_versions SET is_current = 0 WHERE article_id = ?')->execute([$articleId]);
+            $this->pdo->prepare('INSERT INTO article_versions (article_id, version_no, manifest_hash, body_md, approved_hash, approved_by, published_by, published_at, is_current) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(),1)')
+                ->execute([$articleId, $row['version_no'], $row['approved_hash'], Manifest::canonical($markdown), $row['approved_hash'], $row['approved_by'], $actor->oid]);
+            return ['status' => 'PUBLISHED', 'published_article_id' => $articleId, 'published_by' => $actor->oid];
+        }, 'APPROVED', 'draft.publish', $actor);
+        return $result;
+    }
+
+    /** @return list<array<string,mixed>> veröffentlichte Artikel mit ihren Versionen (neueste zuerst) */
+    public function articleVersions(Identity $actor): array
+    {
+        if (!$actor->can('publish')) {
+            throw new WorkflowDenied('Berechtigung fehlt.');
+        }
+        return $this->pdo->query("SELECT a.id AS article_id, a.slug, a.title, a.status, v.version_no, v.published_at, v.is_current FROM articles a JOIN article_versions v ON v.article_id = a.id WHERE a.status = 'published' ORDER BY a.id, v.id DESC")->fetchAll();
+    }
+
+    /**
+     * Stellt eine frühere, bereits geprüfte und veröffentlichte Fassung wieder her (USG-007, SEC-T16). Der Inhalt ist exakt der damals freigegebene
+     * (gleicher Manifest-Hash), deshalb braucht es keine neue Freigabe – aber die Publisher-Rolle. Archivierte Artikel bleiben archiviert.
+     */
+    public function restoreVersion(Identity $actor, int $articleId, int $versionNo): void
+    {
+        if (!$actor->can('publish') || in_array(\BlogSite\Auth\Authorization::AGENT, $actor->roles, true)) {
+            throw new WorkflowDenied('Berechtigung fehlt.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $a = $this->pdo->prepare('SELECT id, status FROM articles WHERE id = ? FOR UPDATE');
+            $a->execute([$articleId]);
+            $art = $a->fetch();
+            if (!$art || $art['status'] !== 'published') {
+                throw new DraftRejected('Nur veröffentlichte Artikel können wiederhergestellt werden.');
+            }
+            $v = $this->pdo->prepare('SELECT id, body_md, manifest_hash, is_current FROM article_versions WHERE article_id = ? AND version_no = ?');
+            $v->execute([$articleId, $versionNo]);
+            $ver = $v->fetch();
+            if (!$ver) {
+                throw new DraftRejected('Version nicht gefunden.');
+            }
+            if ((int) $ver['is_current'] === 1) {
+                throw new DraftRejected('Diese Version ist bereits die aktuelle.');
+            }
+            $parsed = Frontmatter::parse($ver['body_md']);
+            $pub = Frontmatter::validatePublic($parsed['meta']);
+            $paths = Bundle::imagePaths($ver['body_md']);
+            $media = [];
+            foreach ($paths as $path) {
+                $m = $this->pdo->prepare('SELECT sha256, ext, mime, width, height, alt, caption, creator, license, source FROM media WHERE article_id = ? AND sha256 = ? AND ext = ?');
+                preg_match('#^media/([0-9a-f]{64})\.(jpg|png|webp)$#', $path, $x);
+                $m->execute([$articleId, $x[1] ?? '', $x[2] ?? '']);
+                $row = $m->fetch();
+                if (!$row) {
+                    throw new DraftRejected('Ein Bild dieser Version ist nicht mehr gespeichert.');
+                }
+                $media[] = ['path' => $path] + $row;
+            }
+            $this->upsertArticle(['published_article_id' => $articleId], $pub, $parsed['body'], $media);
+            $this->pdo->prepare('UPDATE media SET is_current = 0 WHERE article_id = ?')->execute([$articleId]);
+            foreach ($media as $m) {
+                $this->pdo->prepare('UPDATE media SET is_current = 1 WHERE article_id = ? AND sha256 = ?')->execute([$articleId, $m['sha256']]);
+            }
+            $this->pdo->prepare('UPDATE article_versions SET is_current = 0 WHERE article_id = ?')->execute([$articleId]);
+            $this->pdo->prepare('UPDATE article_versions SET is_current = 1 WHERE id = ?')->execute([$ver['id']]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public function archive(Identity $actor, string $id): void
+    {
+        $this->transition($id, function (array $row) use ($actor) {
+            $this->workflow->archive($this->version($row), $actor);
+            $this->pdo->prepare("UPDATE articles SET status = 'archived' WHERE id = ?")->execute([$row['published_article_id']]);
+            return ['status' => 'ARCHIVED'];
+        }, 'PUBLISHED', 'draft.archive', $actor);
+    }
+
+    /** @return list<array<string,mixed>> eingereichte Entwürfe anderer Autoren (ohne Chiffrat) */
+    public function reviewQueue(Identity $actor): array
+    {
+        if (!$actor->can('review.perform')) {
+            throw new WorkflowDenied('Berechtigung fehlt.');
+        }
+        $s = $this->pdo->prepare("SELECT id, version_no, manifest_hash, LENGTH(ciphertext) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ? ORDER BY updated_at");
+        $s->execute([$actor->oid]);
+        return $s->fetchAll();
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function publishQueue(Identity $actor): array
+    {
+        if (!$actor->can('publish')) {
+            throw new WorkflowDenied('Berechtigung fehlt.');
+        }
+        return $this->pdo->query("SELECT id, version_no, approved_hash, status, published_article_id, updated_at FROM drafts WHERE status IN ('APPROVED','PUBLISHED') ORDER BY updated_at")->fetchAll();
+    }
+
+    /** Chiffrat zur lokalen Prüfung: nur für Reviewer, nur eingereichte Entwürfe anderer Autoren. */
+    public function reviewCiphertext(Identity $actor, string $id): ?string
+    {
+        if (!$actor->can('review.perform') || !DraftRepository::validId($id)) {
+            return null;
+        }
+        $s = $this->pdo->prepare("SELECT ciphertext FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND author_oid <> ?");
+        $s->execute([$id, $actor->oid]);
+        $c = $s->fetchColumn();
+        return $c === false ? null : (string) $c;
+    }
+
+    /* ---------------- intern ---------------- */
+
+    /**
+     * @param callable(array<string,mixed>):array<string,mixed> $apply liefert die zu setzenden Spalten oder wirft
+     * @param string|list<string> $from erlaubte Ausgangszustände
+     */
+    private function transition(string $id, callable $apply, string|array $from, string $auditType, Identity $actor): void
+    {
+        if (!DraftRepository::validId($id)) {
+            throw new DraftRejected('Entwurf nicht gefunden.');
+        }
+        $from = (array) $from;
+        $this->pdo->beginTransaction();
+        try {
+            $s = $this->pdo->prepare('SELECT id, author_oid, status, version_no, manifest_hash, approved_hash, approved_by, approved_version, published_article_id FROM drafts WHERE id = ? FOR UPDATE');
+            $s->execute([$id]);
+            $row = $s->fetch();
+            if (!$row) {
+                throw new DraftRejected('Entwurf nicht gefunden.');
+            }
+            if (!in_array($row['status'], $from, true)) {
+                throw new WorkflowDenied('Ungültiger Zustand: ' . $row['status'] . '.');
+            }
+            $set = $apply($row);
+            $cols = implode(', ', array_map(static fn($k) => "$k = ?", array_keys($set)));
+            $u = $this->pdo->prepare("UPDATE drafts SET $cols WHERE id = ? AND status = ? AND version_no = ?");
+            $u->execute([...array_values($set), $id, $row['status'], $row['version_no']]);
+            if ($u->rowCount() !== 1) {
+                throw new WorkflowDenied('Der Entwurf wurde zwischenzeitlich geändert.');
+            }
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** @param array<string,mixed> $row */
+    private function version(array $row): Version
+    {
+        return new Version(Status::from((string) $row['status']), (string) ($row['manifest_hash'] ?? ''), [(string) $row['author_oid']], $row['approved_hash'] ?? null, $row['approved_by'] ?? null);
+    }
+
+    /** @param array<string,mixed> $row */
+    private function ownerOnly(array $row, Identity $actor): void
+    {
+        if (!hash_equals((string) $row['author_oid'], $actor->oid)) {
+            throw new DraftRejected('Entwurf nicht gefunden.'); // keine Auskunft über fremde Entwürfe
+        }
+    }
+
+    /** @param array<string,mixed> $row @param array<string,mixed> $pub */
+    /** @param list<array<string,mixed>> $media Nur Bilder der aktuellen Fassung werden ausgeliefert. */
+    private function storeMedia(int $articleId, array $media): void
+    {
+        $this->pdo->prepare('UPDATE media SET is_current = 0 WHERE article_id = ?')->execute([$articleId]);
+        $ins = $this->pdo->prepare('INSERT INTO media (article_id, sha256, ext, mime, width, height, size_bytes, data, alt, caption, creator, license, source, is_current) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)
+            ON DUPLICATE KEY UPDATE alt = VALUES(alt), caption = VALUES(caption), creator = VALUES(creator), license = VALUES(license), source = VALUES(source), is_current = 1');
+        foreach ($media as $m) {
+            $ins->execute([$articleId, $m['sha256'], $m['ext'], $m['mime'], $m['width'], $m['height'], strlen($m['bytes']), $m['bytes'], $m['alt'], $m['caption'], $m['creator'], $m['license'], $m['source']]);
+        }
+    }
+
+    private function upsertArticle(array $row, array $pub, string $body, array $media = []): int
+    {
+        $html = VideoRenderer::apply(MediaRenderer::apply(Markdown::toHtml($body), $media));
+        $text = Markdown::toText($html);
+        $existing = $row['published_article_id'] !== null ? (int) $row['published_article_id'] : null;
+        $clash = $this->pdo->prepare('SELECT id FROM articles WHERE slug = ?');
+        $clash->execute([$pub['slug']]);
+        $other = $clash->fetchColumn();
+        if ($other !== false && (int) $other !== $existing) {
+            throw new DraftRejected('Dieser Slug wird bereits von einem anderen Artikel verwendet.');
+        }
+        $category = $pub['topics'][0] ?? '';
+        $args = [$pub['slug'], $pub['kind'], $pub['title'], $pub['summary'], $category, $body, $html, $text, $pub['ai'] ? 1 : 0];
+        if ($existing !== null) {
+            $this->pdo->prepare("UPDATE articles SET slug=?, kind=?, title=?, summary=?, category=?, body_md=?, body_html=?, body_text=?, ai_assisted=?, checked_at=UTC_DATE(), published_at=UTC_TIMESTAMP(), status='published', is_test_data=0 WHERE id=?")->execute([...$args, $existing]);
+            $id = $existing;
+        } else {
+            $this->pdo->prepare("INSERT INTO articles (slug, kind, title, summary, category, body_md, body_html, body_text, ai_assisted, checked_at, published_at, status, is_test_data) VALUES (?,?,?,?,?,?,?,?,?,UTC_DATE(),UTC_TIMESTAMP(),'published',0)")->execute($args);
+            $id = (int) $this->pdo->lastInsertId();
+        }
+        $this->pdo->prepare('DELETE FROM article_topics WHERE article_id = ?')->execute([$id]);
+        foreach ($pub['topics'] as $t) {
+            $this->pdo->prepare('INSERT IGNORE INTO topics (name) VALUES (?)')->execute([$t]);
+            $this->pdo->prepare('INSERT INTO article_topics (article_id, topic_id) SELECT ?, id FROM topics WHERE name = ?')->execute([$id, $t]);
+        }
+        $this->pdo->prepare('DELETE FROM article_sources WHERE article_id = ?')->execute([$id]);
+        foreach ($pub['sources'] as $i => $src) {
+            $this->pdo->prepare('INSERT INTO article_sources (article_id, position, title, url) VALUES (?,?,?,?)')->execute([$id, $i, $src['title'], $src['url']]);
+        }
+        return $id;
+    }
+}

@@ -1,0 +1,133 @@
+/* BlogSite Design System (BDS) – zentrale Tokens (ADR-012, ADR-013, ADR-002).
+   Rohwerte (Farben, Abstände) stehen nur hier; Komponenten nutzen ausschließlich var(--…). */
+
+:root {
+  color-scheme: light dark;
+
+  /* Abstände */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Rundungen */
+  --radius-s: 8px;
+  --radius-m: 16px;
+  --radius-l: 24px;
+  --radius-pill: 999px;
+
+  /* Typografie: Systemschrift, keine Webfonts (Legal-ADR) */
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --reader-size: 1.0625rem;      /* 17 px */
+  --reader-leading: 1.7;
+  --reader-measure: 72ch;
+
+  /* Bewegung */
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-slow: 250ms;
+  --motion-window: 300ms;        /* Obergrenze für Fensterübergänge */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Layout (ADR-003, ADR-008) */
+  --nav-width: 220px;
+  --list-width: 300px;
+  --bp-tablet: 768px;
+  --bp-compact-desktop: 1024px;
+  --bp-desktop: 1280px;
+  --bp-wide: 1920px;
+  --touch-min: 44px;
+
+  /* Farben hell (Standard bei System=hell) */
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --surface-2: #eef1f8;
+  --ink: #141a29;
+  --ink-muted: #4a5468;
+  --line: #d3d9e6;
+  --accent: #1a4fc4;             /* Blau primär */
+  --accent-ink: #ffffff;
+  --accent-soft: #dfe8ff;
+  --research: #6a3fb0;           /* Violett Recherche */
+  --research-soft: #ece3ff;
+  --focus: #1a4fc4;
+  --code-bg: #eef1f8;
+  --shadow: 0 8px 24px rgb(20 26 41 / 0.1);
+
+  /* Glas: deckender Fallback ist Standard (ADR-002) */
+  --glass-bg: #f8f9fd;
+  --glass-border: #d3d9e6;
+  --glass-filter: none;
+}
+
+/* Dunkel: System */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1220;
+    --surface: #171c2e;
+    --surface-2: #1f2540;
+    --ink: #eef1fa;
+    --ink-muted: #aab3c9;
+    --line: #313a59;
+    --accent: #7ea2ff;
+    --accent-ink: #0b1226;
+    --accent-soft: #24305a;
+    --research: #b79bff;
+    --research-soft: #302552;
+    --focus: #9db8ff;
+    --code-bg: #1f2540;
+    --shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+    --glass-bg: #1a2036;
+    --glass-border: #313a59;
+  }
+}
+
+/* Dunkel: manuell */
+:root[data-theme="dark"] {
+  --bg: #0e1220;
+  --surface: #171c2e;
+  --surface-2: #1f2540;
+  --ink: #eef1fa;
+  --ink-muted: #aab3c9;
+  --line: #313a59;
+  --accent: #7ea2ff;
+  --accent-ink: #0b1226;
+  --accent-soft: #24305a;
+  --research: #b79bff;
+  --research-soft: #302552;
+  --focus: #9db8ff;
+  --code-bg: #1f2540;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  --glass-bg: #1a2036;
+  --glass-border: #313a59;
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* Echtes Glas nur mit Unterstützung und ohne Nutzerwunsch nach weniger Transparenz */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+    :root {
+      --glass-bg: rgb(248 249 253 / 0.72);
+      --glass-filter: blur(20px) saturate(150%);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) { --glass-bg: rgb(26 32 54 / 0.72); }
+    }
+    :root[data-theme="dark"] { --glass-bg: rgb(26 32 54 / 0.72); }
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root { --line: currentColor; --glass-border: currentColor; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; --motion-window: 0ms; }
+  *, *::before, *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; scroll-behavior: auto !important; }
+}

@@ -1,0 +1,432 @@
+// BlogSite – progressive Erweiterung der serverseitig gerenderten Seiten.
+// Ohne JavaScript bleiben alle Seiten, Links und Formulare (GET) funktionsfähig.
+// Verantwortlich für: Navigation ohne Neuladen (ADR-010), Suchfenster (ADR-009), Sheet (ADR-007),
+// Tastatur (ADR-005), Theme (ADR-013), Offline-Hinweis (ADR-016).
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const wide = matchMedia('(min-width: 768px)');
+const desktop3 = matchMedia('(min-width: 1280px)');
+const desktop2 = matchMedia('(min-width: 1024px)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+const searchDlg = $('#search');
+const sheetDlg = $('#sheet');
+let lastFocus = null;
+let renderedUrl = location.pathname + location.search;
+let navToken = 0;
+
+history.scrollRestoration = 'manual';
+
+/* ---------- Theme (System → Hell → Dunkel) ---------- */
+const THEMES = ['system', 'light', 'dark'];
+const THEME_LABEL = { system: 'System', light: 'Hell', dark: 'Dunkel' };
+const readTheme = () => { try { return localStorage.getItem('bds-theme') || 'system'; } catch { return 'system'; } };
+function applyTheme(mode) {
+  if (mode === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = mode;
+  try { mode === 'system' ? localStorage.removeItem('bds-theme') : localStorage.setItem('bds-theme', mode); } catch { /* ignorieren */ }
+  const next = THEMES[(THEMES.indexOf(mode) + 1) % THEMES.length];
+  $$('[data-theme-toggle]').forEach((b) => {
+    b.setAttribute('aria-label', `Darstellung: ${THEME_LABEL[mode]}. Wechseln zu ${THEME_LABEL[next]}`);
+    const l = $('[data-theme-label]', b);
+    if (l) l.textContent = `Darstellung: ${THEME_LABEL[mode]}`;
+  });
+}
+
+/* ---------- Layout-Zustand (Spalten einklappen) ---------- */
+const readLayout = () => { try { return JSON.parse(localStorage.getItem('bds-layout') || '{}'); } catch { return {}; } };
+const writeLayout = (l) => { try { localStorage.setItem('bds-layout', JSON.stringify(l)); } catch { /* ignorieren */ } };
+function syncToggles() {
+  const shell = $('#shell');
+  if (!shell) return;
+  const navOpen = desktop3.matches ? shell.dataset.nav !== 'collapsed' : shell.dataset.pop === 'open';
+  $$('[data-nav-toggle]').forEach((b) => b.setAttribute('aria-expanded', String(navOpen)));
+  $$('[data-list-toggle]').forEach((b) => b.setAttribute('aria-expanded', String(shell.dataset.list !== 'collapsed')));
+}
+function applyLayout() {
+  const shell = $('#shell');
+  if (!shell) return;
+  const l = readLayout();
+  shell.dataset.nav = l.nav === 'collapsed' ? 'collapsed' : 'open';
+  shell.dataset.list = l.list === 'collapsed' ? 'collapsed' : 'open';
+  delete shell.dataset.pop;
+  syncToggles();
+}
+function toggleNav() {
+  const shell = $('#shell');
+  if (!shell) return;
+  if (desktop3.matches) {
+    const collapsed = shell.dataset.nav !== 'collapsed';
+    shell.dataset.nav = collapsed ? 'collapsed' : 'open';
+    writeLayout({ ...readLayout(), nav: shell.dataset.nav });
+  } else if (desktop2.matches) {
+    if (shell.dataset.pop === 'open') delete shell.dataset.pop; else shell.dataset.pop = 'open';
+  }
+  syncToggles();
+  (shell.dataset.pop === 'open' || shell.dataset.nav === 'open' ? $('#nav a') : $('.nav-show:not([hidden])', shell))?.focus({ preventScroll: true });
+}
+function toggleList() {
+  const shell = $('#shell');
+  if (!shell) return;
+  const collapsed = shell.dataset.list !== 'collapsed';
+  shell.dataset.list = collapsed ? 'collapsed' : 'open';
+  writeLayout({ ...readLayout(), list: shell.dataset.list });
+  syncToggles();
+  (collapsed ? ($('.switch-btn', shell) || $('[data-list-toggle]', shell)) : $('#list-q'))?.focus({ preventScroll: true });
+}
+
+/* ---------- Navigation ohne Neuladen ---------- */
+const scroller = () => (wide.matches ? $('.reader') : null);
+function saveScroll() {
+  const r = scroller();
+  history.replaceState({ ...(history.state || {}), nav: true, sy: r ? r.scrollTop : scrollY, ly: $('.list')?.scrollTop || 0 }, '');
+}
+function restoreScroll(s) {
+  const r = scroller();
+  if (r) r.scrollTop = s?.sy || 0; else scrollTo(0, s?.sy || 0);
+  const l = $('.list');
+  if (l && wide.matches) l.scrollTop = s?.ly || 0;
+}
+function markTabs(area) {
+  $$('.tabbar a').forEach((a) => {
+    const key = { '/': 'home', '/suche': 'suche', '/blog': 'blog', '/recherche': 'recherche' }[new URL(a.href).pathname];
+    if (key === area) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+}
+function closeOverlays() {
+  if (searchDlg.open) searchDlg.close();
+  if (sheetDlg.open) sheetDlg.close();
+}
+function swapView(next) {
+  const cur = $('#view');
+  const sameList = cur.dataset.listKey && cur.dataset.listKey === next.dataset.listKey && $('#shell') && $('#shell', next);
+  if (sameList) {
+    // Liste und ihre Scrollposition bleiben stehen; nur Treffer-Markierung und Reader wechseln (ADR-003).
+    const shell = $('#shell');
+    shell.classList.toggle('has-article', $('#shell', next).classList.contains('has-article'));
+    $('#list-hits').replaceChildren(...$('#list-hits', next).childNodes);
+    $('#reader').replaceWith($('#reader', next));
+  } else {
+    cur.replaceWith(next);
+    applyLayout();
+  }
+  const view = $('#view');
+  view.dataset.title = next.dataset.title;
+  view.dataset.listKey = next.dataset.listKey;
+  view.dataset.area = next.dataset.area;
+  document.body.dataset.area = next.dataset.area;
+  document.title = next.dataset.title;
+  markTabs(next.dataset.area);
+  applyTheme(readTheme());
+  syncToggles();
+}
+// Kurzlebiger Speicher für vorab geladene öffentliche Seiten (nur Arbeitsspeicher, nie persistent).
+const prefetched = new Map();
+const PUBLIC_PATH = /^\/(blog|recherche)(\/|$)|^\/suche$|^\/$/;
+function fetchPage(url) {
+  return fetch(url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' }).then(async (res) => {
+    if (res.status >= 500) throw new Error('server');
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    if (!$('#view', doc)) throw new Error('shape');
+    return doc;
+  });
+}
+function prefetch(a) {
+  if (!a || a.origin !== location.origin || !PUBLIC_PATH.test(a.pathname) || a.target || a.hasAttribute('download')) return;
+  const key = a.pathname + a.search;
+  if (key === renderedUrl || prefetched.has(key)) return;
+  const entry = { at: Date.now(), p: fetchPage(key) };
+  entry.p.catch(() => prefetched.delete(key));
+  prefetched.set(key, entry);
+  if (prefetched.size > 12) prefetched.delete(prefetched.keys().next().value);
+}
+['pointerover', 'focusin', 'touchstart'].forEach((t) => document.addEventListener(t, (e) => prefetch(e.target.closest?.('a')), { passive: true }));
+async function navigate(url, { push = true, replace = false, restore = null } = {}) {
+  const token = ++navToken;
+  closeOverlays();
+  if (push || replace) saveScroll();
+  let doc;
+  const view0 = $('#view');
+  view0?.setAttribute('aria-busy', 'true'); // sofortige Rückmeldung (gedimmter Reader)
+  try {
+    const u0 = new URL(url, location.href);
+    const hit = prefetched.get(u0.pathname + u0.search);
+    prefetched.delete(u0.pathname + u0.search);
+    doc = await (hit && Date.now() - hit.at < 30000 ? hit.p : fetchPage(url));
+  } catch {
+    view0?.removeAttribute('aria-busy');
+    location.href = url; // Servicearbeiter liefert gespeicherte Seite oder /offline
+    return;
+  }
+  if (token !== navToken) return;
+  const sameListArticle = $('#shell.has-article') && $('#shell.has-article', doc) && $('#view').dataset.listKey === $('#view', doc).dataset.listKey;
+  const apply = () => { swapView($('#view', doc)); $('#view')?.removeAttribute('aria-busy'); };
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) await document.startViewTransition(apply).updateCallbackDone;
+  else apply();
+  const u = new URL(url, location.href);
+  if (replace || (push && sameListArticle)) history.replaceState({ nav: true }, '', u.pathname + u.search);
+  else if (push) history.pushState({ nav: true }, '', u.pathname + u.search);
+  renderedUrl = u.pathname + u.search;
+  if (restore) restoreScroll(restore);
+  else { restoreScroll(null); }
+  if (!restore) ($('[data-focus]') || $('#reader'))?.focus({ preventScroll: true });
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  if (a.matches('[data-search-open]') && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && e.button === 0) {
+    e.preventDefault();
+    openSearch();
+    return;
+  }
+  if (a.matches('[data-search-close]')) { e.preventDefault(); closeSearch(); return; }
+  if (a.matches('[data-back]') && history.state?.nav && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && e.button === 0) {
+    e.preventDefault();
+    history.back();
+    return;
+  }
+  if (!a.matches('[data-nav], [data-back]')) return;
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.origin !== location.origin) return;
+  e.preventDefault();
+  navigate(a.pathname + a.search);
+});
+
+addEventListener('popstate', () => {
+  const s = history.state;
+  const url = location.pathname + location.search;
+  if (location.pathname === '/suche' && s?.search) {
+    const behind = s.behind || '/';
+    const open = () => openSearch({ push: false, q: new URLSearchParams(location.search).get('q') ?? '' });
+    if (renderedUrl !== behind) navigate(behind, { push: false }).then(open); else open();
+    return;
+  }
+  closeOverlays();
+  if (url !== renderedUrl) navigate(url, { push: false, restore: s });
+  else restoreScroll(s);
+});
+
+/* ---------- Suchfenster ---------- */
+let searchTimer = 0;
+const hitsOf = (root) => $$('a.hit', root);
+async function runSearch(box, { q, bereich = '', thema = '', inSearch = false }) {
+  const params = new URLSearchParams({ q });
+  if (bereich) params.set('bereich', bereich);
+  if (thema) params.set('thema', thema);
+  if (inSearch) params.set('in', 'suche');
+  try {
+    const res = await fetch('/api/public/search?' + params, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('api');
+    return await res.json();
+  } catch {
+    return offlineSearch(q, box);
+  }
+}
+async function offlineSearch(q, box) {
+  try {
+    const res = await fetch('/api/public/index.json');
+    const { items } = await res.json();
+    const t = q.toLowerCase();
+    const hits = items.filter((i) => i.title.toLowerCase().includes(t));
+    const li = hits.map((i) => `<li><a class="hit" href="${encodeURI(i.path)}" data-nav data-hit><span class="hit-text"><strong></strong></span></a></li>`);
+    const frag = document.createElement('ul');
+    frag.innerHTML = li.join('');
+    $$('strong', frag).forEach((s, i) => { s.textContent = hits[i].title; });
+    return { count: hits.length, html: frag.innerHTML, offline: true };
+  } catch {
+    return { count: 0, html: '<li class="empty">Offline: Die Suche ist nur online verfügbar.</li>', offline: true };
+  }
+}
+function paint(hitsEl, countEl, data) {
+  hitsEl.innerHTML = data.html;
+  countEl.textContent = (data.offline ? 'Offline, nur gespeicherte Artikel: ' : '') + (data.count === 1 ? '1 Artikel' : data.count + ' Artikel');
+  markCurrent(hitsEl);
+}
+function markCurrent(root) {
+  $$('a.hit', root).forEach((a) => { if (a.pathname === location.pathname) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+}
+function searchParams() {
+  const f = $('.search-form', searchDlg);
+  return { q: $('#q').value.trim(), bereich: $('input[name=bereich]:checked', f)?.value || '', thema: $('input[name=thema]', f)?.value || '', inSearch: true };
+}
+function updateSearchUrl() {
+  const p = searchParams();
+  const qs = new URLSearchParams({ in: 'suche' });
+  if (p.q) qs.set('q', p.q);
+  if (p.bereich) qs.set('bereich', p.bereich);
+  if (p.thema) qs.set('thema', p.thema);
+  history.replaceState({ ...(history.state || {}), search: true }, '', '/suche?' + qs);
+}
+async function refreshSearch() {
+  const p = searchParams();
+  const data = await runSearch(searchDlg, p);
+  paint($('#search-hits'), $('#search-count'), data);
+  updateSearchUrl();
+}
+function openSearch({ push = true, q = null } = {}) {
+  if (sheetDlg.open) sheetDlg.close();
+  lastFocus = document.activeElement;
+  if (q !== null) $('#q').value = q;
+  if (searchDlg.open) searchDlg.close(); // SSR-Zustand (ohne JS "open") in modalen Dialog überführen
+  searchDlg.showModal();
+  if (push) {
+    saveScroll();
+    history.pushState({ nav: true, search: true, pushed: true, behind: renderedUrl }, '', '/suche');
+    if (!$('#search-hits').children.length) refreshSearch();
+  }
+  $('#q').focus({ preventScroll: true });
+  $('#q').select();
+}
+function closeSearch() {
+  if (history.state?.search && history.state.pushed) { history.back(); return; }
+  // Direkt geladene /suche-Seite: zurück zur Startseite, ohne neuen Verlaufseintrag
+  searchDlg.close();
+  if (location.pathname === '/suche') history.replaceState({ nav: true }, '', '/');
+  renderedUrl = '/';
+  (lastFocus?.isConnected ? lastFocus : $('#reader'))?.focus({ preventScroll: true });
+}
+searchDlg.addEventListener('cancel', (e) => { e.preventDefault(); closeSearch(); });
+searchDlg.addEventListener('close', () => { if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true }); });
+searchDlg.addEventListener('click', (e) => { if (e.target === searchDlg && !e.target.closest('.overlay-head, form, ul')) { const r = searchDlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeSearch(); } });
+$('#q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(refreshSearch, 150); });
+$$('.search-form input[name=bereich]', searchDlg).forEach((r) => r.addEventListener('change', refreshSearch));
+$('.search-form', searchDlg).addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(searchTimer); refreshSearch().then(() => hitsOf(searchDlg)[0]?.focus()); });
+
+/* ---------- Liste: Live-Filter ---------- */
+document.addEventListener('input', (e) => {
+  const input = e.target.closest('#list-q');
+  if (!input) return;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(async () => {
+    const form = input.form;
+    const section = ['blog', 'recherche'].includes(form.dataset.area) ? form.dataset.area : '';
+    const data = await runSearch(form, { q: input.value.trim(), bereich: section || $('input[name=bereich]', form)?.value || '', thema: $('input[name=thema]', form)?.value || '', inSearch: !!$('input[name=in]', form) });
+    paint($('#list-hits'), $('#list-count'), data);
+    const u = new URL(location.href);
+    if (input.value.trim()) u.searchParams.set('q', input.value.trim()); else u.searchParams.delete('q');
+    history.replaceState(history.state, '', u.pathname + u.search);
+    renderedUrl = u.pathname + u.search;
+    const view = $('#view');
+    const parts = (view.dataset.listKey || '').split('|');
+    if (parts.length === 4) { parts[2] = input.value.trim(); view.dataset.listKey = parts.join('|'); }
+  }, 150);
+});
+document.addEventListener('submit', (e) => { if (e.target.matches('[data-list-search]')) { e.preventDefault(); hitsOf($('#list'))[0]?.focus(); } });
+
+/* ---------- Sheet "Artikel wechseln" (ADR-007) ---------- */
+function openSheet(trigger) {
+  const hits = $('#list-hits');
+  if (!hits) return;
+  lastFocus = trigger;
+  const q = $('#list-q')?.value.trim();
+  const thema = $('.active-filter strong')?.textContent;
+  $('#sheet-title').textContent = q || $('#shell')?.dataset.area === 'suche' || $('#list-title')?.textContent === 'Suchtreffer' ? 'Andere Treffer' : 'Artikel wechseln';
+  $('#sheet-context').textContent = [q && `Suche: „${q}“`, thema && `Thema: ${thema}`, $('#list-count')?.textContent].filter(Boolean).join(' · ');
+  $('#sheet-hits').replaceChildren(...hits.cloneNode(true).childNodes);
+  $('#sheet-filter').value = '';
+  markCurrent($('#sheet-hits'));
+  sheetDlg.showModal();
+}
+function closeSheet() { sheetDlg.close(); }
+sheetDlg.addEventListener('close', () => { if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true }); });
+sheetDlg.addEventListener('click', (e) => { if (e.target === sheetDlg) { const r = sheetDlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeSheet(); } });
+$('#sheet-filter').addEventListener('input', (e) => {
+  const t = e.target.value.trim().toLowerCase();
+  $$('#sheet-hits li').forEach((li) => { li.hidden = !!t && !li.textContent.toLowerCase().includes(t); });
+});
+
+/* ---------- Tastatur (ADR-005) ---------- */
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (searchDlg.open || sheetDlg.open)) {
+    // Escape schließt die oberste Überlagerung, auch wenn das Suchfeld sonst zuerst seinen Text leeren würde (ADR-005)
+    e.preventDefault();
+    if (sheetDlg.open) closeSheet(); else closeSearch();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (!searchDlg.open) openSearch(); else $('#q').focus();
+    return;
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const root = e.target.closest('#search, #sheet, #list');
+    if (!root) return;
+    const hits = hitsOf(root).filter((a) => !a.closest('li')?.hidden);
+    if (!hits.length) return;
+    const i = hits.indexOf(document.activeElement);
+    const input = $('input[type=search]', root);
+    if (e.key === 'ArrowDown') { e.preventDefault(); hits[Math.min(i + 1, hits.length - 1)].focus(); }
+    else if (i <= 0 && input) { e.preventDefault(); input.focus(); }
+    else if (i > 0) { e.preventDefault(); hits[i - 1].focus(); }
+    return;
+  }
+  if (e.key === 'Escape' && !searchDlg.open && !sheetDlg.open && !e.target.closest('input, textarea')) {
+    const back = $('#shell.has-article [data-back]');
+    if (back) { e.preventDefault(); back.click(); }
+  }
+});
+
+/* ---------- Sonstige Klicks ---------- */
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.matches('[data-theme-toggle]')) { applyTheme(THEMES[(THEMES.indexOf(readTheme()) + 1) % THEMES.length]); }
+  else if (t.matches('[data-nav-toggle]')) toggleNav();
+  else if (t.matches('[data-list-toggle]')) toggleList();
+  else if (t.matches('[data-sheet-open]')) openSheet(t);
+  else if (t.matches('[data-sheet-close]')) closeSheet();
+});
+desktop3.addEventListener('change', () => { const s = $('#shell'); if (s) { delete s.dataset.pop; syncToggles(); } });
+desktop2.addEventListener('change', () => { const s = $('#shell'); if (s) { delete s.dataset.pop; syncToggles(); } });
+document.addEventListener('click', (e) => {
+  const shell = $('#shell');
+  if (shell?.dataset.pop === 'open' && !e.target.closest('#nav, [data-nav-toggle]')) { delete shell.dataset.pop; syncToggles(); }
+});
+
+/* ---------- Offline-Hinweis und Service Worker ---------- */
+const offlineNote = $('#offline');
+const connection = () => { offlineNote.hidden = navigator.onLine; };
+addEventListener('online', connection);
+addEventListener('offline', connection);
+connection();
+if ('serviceWorker' in navigator && isSecureContext) {
+  addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
+/* ---------- Start ---------- */
+applyTheme(readTheme());
+applyLayout();
+if (searchDlg.open) {
+  // Direkt geladene /suche-Seite: als modales Fenster öffnen, Verlaufseintrag markieren
+  history.replaceState({ nav: true, search: true, pushed: false, behind: '/' }, '', location.pathname + location.search);
+  renderedUrl = '/';
+  openSearch({ push: false });
+} else if (history.state && (history.state.sy || history.state.ly)) {
+  restoreScroll(history.state);
+}
+
+/* ---------- Videos: Zwei-Klick-Einbettung (ADR-GENERAL, ADR-016) ----------
+   Bis zum Klick besteht keine Verbindung zum Anbieter. Die iframe-Adresse entsteht nur aus Anbieter und geprüfter ID. */
+const VIDEO_SRC = {
+  youtube: (id, start) => `https://www.youtube-nocookie.com/embed/${id}?rel=0${start ? '&start=' + start : ''}`,
+  vimeo: (id) => `https://player.vimeo.com/video/${id}?dnt=1`,
+};
+const VIDEO_ID = { youtube: /^[A-Za-z0-9_-]{11}$/, vimeo: /^\d{6,12}$/ };
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('.video-load');
+  if (!btn) return;
+  const fig = btn.closest('figure.video-embed');
+  const { provider, id, title } = fig?.dataset || {};
+  if (!VIDEO_SRC[provider] || !VIDEO_ID[provider].test(id || '')) return;
+  if (!navigator.onLine) { btn.textContent = 'Offline: Video nicht verfügbar'; return; }
+  const frame = document.createElement('iframe');
+  frame.src = VIDEO_SRC[provider](id, Math.min(86400, parseInt(fig.dataset.start, 10) || 0));
+  frame.title = title || 'Video';
+  frame.allow = 'fullscreen; picture-in-picture';
+  frame.allowFullscreen = true;
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+  fig.querySelector('.video-stage').replaceChildren(frame);
+  frame.focus();
+});

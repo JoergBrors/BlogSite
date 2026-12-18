@@ -1,0 +1,791 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite;
+
+use BlogSite\Auth\{Authorization, CurlHttp, OidcClient, OidcException, Session};
+use BlogSite\Editorial\{DraftRejected, DraftRepository, Publishing, Workflow, WorkflowDenied};
+use BlogSite\Security\{AuditLog, FileRateLimiter, RateLimiter};
+use BlogSite\Setup\{BootstrapToken, SetupState, SystemCheck, Wizard};
+
+/**
+ * Anmeldung, Arbeitsbereich und Einrichtung. Alle Antworten: Cache-Control: no-store und noindex (ADR-016, IAM-005).
+ * Zugriff wird serverseitig geprüft; ausgeblendete Menüs sind keine Sicherheitsmaßnahme.
+ */
+final class ProtectedRoutes
+{
+    private string $config;
+
+    public function __construct(private readonly string $root)
+    {
+        $this->config = $root . '/config';
+    }
+
+    public function isProtectedPath(string $path): bool
+    {
+        return (bool) preg_match('#^/(setup|auth|workspace|admin|audit|api/agent)(/|$)#', $path);
+    }
+
+    public static function allowsPost(string $path): bool
+    {
+        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen)?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+    }
+
+    public function dispatch(string $path, string $method, bool $installed): void
+    {
+        header('Cache-Control: no-store');
+        header('X-Robots-Tag: noindex, nofollow');
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'"); // Arbeitsbereich: keine Einbettungen
+        if (str_starts_with($path, '/setup')) {
+            $installed ? $this->notFound() : $this->setup($path, $method);
+            return;
+        }
+        if (!$installed) {
+            str_starts_with($path, '/auth/') ? $this->setupAuth($path, $method) : $this->notFound();
+            return;
+        }
+        match (true) {
+            $path === '/auth/login' && $method === 'GET' => $this->login(),
+            $path === '/auth/callback' && $method === 'GET' => $this->callback(),
+            $path === '/auth/logout' && $method === 'POST' => $this->logout(),
+            $path === '/workspace' && $method === 'GET' => $this->workspace(),
+            $path === '/workspace/entwuerfe' && in_array($method, ['GET', 'POST'], true) => $this->drafts($method),
+            (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/(chiffrat|loeschen)$#', $path, $m) => $this->draftItem($m[1], $m[2], $method),
+            $path === '/workspace/pruefungen' && $method === 'GET' => $this->queuePage('pruefungen'),
+            $path === '/workspace/veroeffentlichen' && $method === 'GET' => $this->queuePage('veroeffentlichen'),
+            (bool) preg_match('#^/workspace/pruefungen/([0-9A-Z]{26})/chiffrat$#', $path, $m) && $method === 'GET' => $this->reviewCipher($m[1]),
+            (bool) preg_match('#^/workspace/(entwuerfe|pruefungen|veroeffentlichen)/([0-9A-Z]{26})/(einreichen|zurueckziehen|neufassung|freigeben|ablehnen|publizieren|archivieren)$#', $path, $m) && $method === 'POST' => $this->workflowPost($m[1], $m[2], $m[3]),
+            (bool) preg_match('#^/workspace/veroeffentlichen/artikel/(\d{1,9})/version/(\d{1,9})/wiederherstellen$#', $path, $m) && $method === 'POST' => $this->restorePost((int) $m[1], (int) $m[2]),
+            str_starts_with($path, '/api/agent/') => $this->agentApi($path, $method),
+            $path === '/admin/agenten' && in_array($method, ['GET', 'POST'], true) => $this->agentsAdmin(null, $method),
+            (bool) preg_match('#^/admin/agenten/(\d{1,9})/(ausloesen|aktiv)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin($m[2] . ':' . $m[1], $method),
+            (bool) preg_match('#^/admin/agenten/jobs/(\d{1,18})/abbrechen$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('abbrechen:' . $m[1], $method),
+            $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
+            (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
+            default => $this->notFound(),
+        };
+    }
+
+    /* ---------------- Agenten (P4) ---------------- */
+
+    private function clock(): \Closure
+    {
+        return static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
+    private function tz(): \DateTimeZone
+    {
+        return new \DateTimeZone((string) Env::get('APP_TIMEZONE', 'Europe/Berlin'));
+    }
+
+    /** Maschinen-API: nur Bearer-Access-Token, keine Sitzung. Antwort JSON, nie gecacht. */
+    private function agentApi(string $path, string $method): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $tenant = Env::get('ENTRA_TENANT_ID');
+        $aud = Env::get('AGENT_API_AUDIENCE');
+        if (!$tenant || !$aud) {
+            http_response_code(503);
+            echo '{"error":"not_configured"}';
+            return;
+        }
+        $pdo = Db::pdo();
+        $now = $this->clock();
+        $api = new \BlogSite\Agents\AgentApi(
+            new \BlogSite\Agents\JobQueue($pdo, $now),
+            new \BlogSite\Agents\Scheduler($pdo, $now, $this->tz()),
+            new \BlogSite\Agents\Registry($pdo, $now),
+            new \BlogSite\Agents\MachineTokenVerifier($tenant, $aud, new CurlHttp()),
+            $this->audit(),
+            $this->limiter(),
+        );
+        [$status, $body] = $api->handle($method, $path, $_SERVER['HTTP_AUTHORIZATION'] ?? null, (string) file_get_contents('php://input', false, null, 0, 13 * 1024 * 1024));
+        http_response_code($status);
+        echo json_encode($body, JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Admin-Dashboard und Verwaltung. $action: null | 'ausloesen:ID' | 'aktiv:ID' | 'abbrechen:JOBID'. */
+    private function agentsAdmin(?string $action, string $method): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agent.manage')) {
+            $this->audit()->log('access.agents', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $pdo = Db::pdo();
+        $now = $this->clock();
+        $registry = new \BlogSite\Agents\Registry($pdo, $now);
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('agent-admin', $id->oid, 30, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            $flash = ['message' => 'Aktion nicht möglich.', 'ok' => false];
+            [$verb, $arg] = $action === null ? ['speichern', ''] : explode(':', $action);
+            try {
+                if ($verb === 'speichern') {
+                    $r = $registry->save((string) ($_POST['agent_key'] ?? ''), (string) ($_POST['definition'] ?? ''), $id->oid);
+                    $this->audit()->log('agent.save', 'success', $id->oid, (string) $r['id'], 'v' . $r['version']);
+                    $flash = ['message' => 'Agent gespeichert (Version ' . $r['version'] . ').', 'ok' => true];
+                } elseif ($verb === 'ausloesen') {
+                    $job = (new \BlogSite\Agents\Scheduler($pdo, $now, $this->tz()))->trigger((int) $arg);
+                    $this->audit()->log('agent.trigger', $job ? 'success' : 'failure', $id->oid, $arg);
+                    $flash = $job ? ['message' => 'Job ' . $job . ' eingereiht.', 'ok' => true] : $flash;
+                } elseif ($verb === 'aktiv') {
+                    $registry->setEnabled((int) $arg, ($_POST['on'] ?? '') === '1');
+                    $this->audit()->log('agent.toggle', 'success', $id->oid, $arg, ($_POST['on'] ?? '') === '1' ? 'on' : 'off');
+                    $flash = ['message' => 'Status geändert.', 'ok' => true];
+                } elseif ($verb === 'abbrechen') {
+                    $ok = (new \BlogSite\Agents\JobQueue($pdo, $now))->cancel((int) $arg);
+                    $this->audit()->log('agent.cancel', $ok ? 'success' : 'failure', $id->oid, $arg);
+                    $flash = ['message' => $ok ? 'Job abgebrochen.' : 'Job lässt sich nicht mehr abbrechen.', 'ok' => $ok];
+                }
+            } catch (\InvalidArgumentException $e) {
+                $flash = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            $_SESSION['flash'] = $flash;
+            $this->redirect('/admin/agenten');
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $mon = new \BlogSite\Agents\Monitor($pdo, $now, $this->tz());
+        $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'agents' => $mon->agents(), 'jobs' => $mon->recentJobs()]);
+    }
+
+    /** Ergebnisliste und Chiffrat-Download für Redakteure. Der Server kann nichts lesen; Entschlüsselung nur lokal. */
+    private function agentResults(?int $resultId): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agent.results.read')) {
+            $this->audit()->log('access.agent_results', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $mon = new \BlogSite\Agents\Monitor(Db::pdo(), $this->clock(), $this->tz());
+        if ($resultId === null) {
+            $this->render('agenten-ergebnisse', 'Agenten-Ergebnisse', ['identity' => $id, 'csrf' => Session::csrfToken(), 'results' => $mon->results()]);
+            return;
+        }
+        $bytes = $mon->resultCiphertext($resultId);
+        if ($bytes === null) {
+            $this->notFound();
+            return;
+        }
+        $this->audit()->log('agent.result_download', 'success', $id->oid, (string) $resultId);
+        header('Content-Type: application/octet-stream');
+        header('Content-Disposition: attachment; filename="agent-ergebnis-' . $resultId . '.age"');
+        header('X-Content-Type-Options: nosniff');
+        echo $bytes;
+    }
+
+    /* ---------------- Anmeldung ---------------- */
+
+    private function login(): void
+    {
+        if (!$this->limiter()->allow('login', $this->limiter()->subject(), 10, 60)) {
+            $this->plain(429, 'Zu viele Anfragen. Bitte warte einen Moment.');
+            return;
+        }
+        $oidc = $this->oidc();
+        if (!$oidc) {
+            $this->plain(503, 'Die Anmeldung ist noch nicht konfiguriert.');
+            return;
+        }
+        $this->session();
+        try {
+            $req = $oidc->startAuthorization();
+        } catch (OidcException) {
+            $this->plain(502, 'Der Identity Provider ist nicht erreichbar.');
+            return;
+        }
+        $_SESSION['oidc'] = ['state' => $req['state'], 'nonce' => $req['nonce'], 'verifier' => $req['verifier']];
+        $this->redirect($req['url']);
+    }
+
+    private function callback(): void
+    {
+        $this->session();
+        $audit = $this->audit();
+        $stored = $_SESSION['oidc'] ?? null;
+        unset($_SESSION['oidc']); // einmalig verwendbar (Replay-Schutz)
+        $oidc = $this->oidc();
+        if (!$oidc || !is_array($stored)) {
+            $audit->log('auth.login', 'failure', null, null, 'no_flow');
+            $this->plain(400, 'Anmeldung nicht möglich. Bitte starte sie erneut.');
+            return;
+        }
+        try {
+            $identity = $oidc->completeAuthorization($_GET, $stored);
+        } catch (OidcException) {
+            $audit->log('auth.login', 'failure', null, null, 'oidc_rejected');
+            $this->plain(403, 'Anmeldung abgelehnt.');
+            return;
+        }
+        Session::login($identity);
+        $audit->log('auth.login', 'success', $identity->oid);
+        $this->redirect('/workspace');
+    }
+
+    private function logout(): void
+    {
+        $this->session();
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->audit()->log('auth.logout', 'denied', Session::identity()?->oid, null, 'csrf');
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        $this->audit()->log('auth.logout', 'success', Session::identity()?->oid);
+        Session::destroy();
+        $this->redirect('/');
+    }
+
+    private function workspace(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('personal.area')) { // Anmeldung allein gewährt keine Rechte
+            $this->audit()->log('access.workspace', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Für diesen Bereich fehlt dir eine Rolle.');
+            return;
+        }
+        $this->render('workspace', 'Arbeitsbereich', ['identity' => $id, 'csrf' => Session::csrfToken()]);
+    }
+
+    /* ---------------- Verschlüsselte Entwürfe ---------------- */
+
+    /** Gemeinsame Prüfung: angemeldet, Rolle mit draft.create. Sonst null (Antwort ist bereits gesendet). */
+    private function authorOrDeny(string $object): ?\BlogSite\Auth\Identity
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return null;
+        }
+        if (!$id->can('draft.create')) {
+            $this->audit()->log('access.drafts', 'denied', $id->oid, null, $object);
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return null;
+        }
+        return $id;
+    }
+
+    private function drafts(string $method): void
+    {
+        $id = $this->authorOrDeny('list');
+        if (!$id) {
+            return;
+        }
+        $repo = new DraftRepository(Db::pdo());
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('draft-upload', $id->oid, 30, 60)) {
+                $this->plain(429, 'Zu viele Uploads. Bitte warte einen Moment.');
+                return;
+            }
+            $f = $_FILES['draft'] ?? null;
+            $flash = ['message' => 'Upload fehlgeschlagen.', 'ok' => false];
+            if (is_array($f) && ($f['error'] ?? 1) === UPLOAD_ERR_OK && is_uploaded_file((string) $f['tmp_name'])) {
+                $targetId = preg_match('/^entwurf-([0-9A-Z]{26})\.age$/', (string) ($f['name'] ?? ''), $m) ? $m[1] : null;
+                try {
+                    $r = $repo->save($id->oid, $targetId, (string) file_get_contents($f['tmp_name']));
+                    $this->audit()->log($r['created'] ? 'draft.create' : 'draft.update', 'success', $id->oid, $r['id']);
+                    $flash = ['message' => ($r['created'] ? 'Neuer Entwurf ' : 'Entwurf aktualisiert: ') . $r['id'] . ' (Version ' . $r['version'] . ').', 'ok' => true];
+                } catch (DraftRejected $e) {
+                    $this->audit()->log('draft.upload', 'denied', $id->oid, $targetId, 'rejected');
+                    $flash = ['message' => $e->getMessage(), 'ok' => false];
+                }
+            } elseif (is_array($f) && in_array($f['error'] ?? 0, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+                $flash = ['message' => 'Datei zu groß.', 'ok' => false];
+            }
+            $_SESSION['flash'] = $flash;
+            $this->redirect('/workspace/entwuerfe');
+            return;
+        }
+        $this->render('drafts', 'Entwürfe', ['identity' => $id, 'csrf' => Session::csrfToken(), 'drafts' => $repo->listFor($id->oid), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
+    }
+
+    private function publishing(): Publishing
+    {
+        return new Publishing(Db::pdo(), new Workflow(Env::get('SINGLE_PERSON_EXCEPTION') === '1'));
+    }
+
+    private function queuePage(string $area): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        $perm = $area === 'pruefungen' ? 'review.perform' : 'publish';
+        if (!$id->can($perm) || in_array(Authorization::AGENT, $id->roles, true)) {
+            $this->audit()->log('access.' . $area, 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $pub = $this->publishing();
+        $this->render($area, $area === 'pruefungen' ? 'Prüfungen' : 'Veröffentlichung', [
+            'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true,
+            'items' => $area === 'pruefungen' ? $pub->reviewQueue($id) : $pub->publishQueue($id),
+            'versions' => $area === 'veroeffentlichen' ? $pub->articleVersions($id) : [],
+        ]);
+    }
+
+    private function reviewCipher(string $draftId): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        $bytes = $this->publishing()->reviewCiphertext($id, $draftId);
+        if ($bytes === null) {
+            $this->audit()->log('draft.review_download', 'denied', $id->oid, $draftId);
+            $this->notFound();
+            return;
+        }
+        $this->audit()->log('draft.review_download', 'success', $id->oid, $draftId);
+        header('Content-Type: application/octet-stream');
+        header('Content-Disposition: attachment; filename="entwurf-' . $draftId . '.age"');
+        header('X-Content-Type-Options: nosniff');
+        echo $bytes;
+    }
+
+    /** Zustandswechsel per POST: CSRF, Rate-Limit, Fachregeln im Publishing-Service, Audit mit neutraler Kennung. */
+    private function workflowPost(string $area, string $draftId, string $action): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if (!$this->limiter()->allow('workflow', $id->oid, 60, 60)) {
+            $this->plain(429, 'Zu viele Anfragen.');
+            return;
+        }
+        $pub = $this->publishing();
+        $msg = ['einreichen' => 'Zur Prüfung eingereicht.', 'zurueckziehen' => 'Zurückgezogen. Eine Freigabe gilt nicht mehr.', 'neufassung' => 'Neue Fassung begonnen. Die öffentliche Fassung bleibt bis zur nächsten Veröffentlichung bestehen.', 'freigeben' => 'Freigegeben.', 'ablehnen' => 'Abgelehnt und an den Autor zurückgegeben.', 'publizieren' => 'Veröffentlicht.', 'archivieren' => 'Archiviert.'][$action];
+        try {
+            match ($action) {
+                'einreichen' => $pub->submit($id, $draftId, (string) ($_POST['hash'] ?? '')),
+                'zurueckziehen' => $pub->withdraw($id, $draftId),
+                'neufassung' => $pub->newVersion($id, $draftId),
+                'freigeben' => $pub->approve($id, $draftId, (string) ($_POST['hash'] ?? '')),
+                'ablehnen' => $pub->reject($id, $draftId),
+                'archivieren' => $pub->archive($id, $draftId),
+                'publizieren' => $this->doPublish($pub, $id, $draftId),
+            };
+            $this->audit()->log('workflow.' . $action, 'success', $id->oid, $draftId);
+            $flash = ['message' => $msg, 'ok' => true];
+        } catch (WorkflowDenied | DraftRejected $e) {
+            $this->audit()->log('workflow.' . $action, 'denied', $id->oid, $draftId, 'rule');
+            $flash = ['message' => $e->getMessage(), 'ok' => false];
+        }
+        $_SESSION['flash'] = $flash;
+        $this->redirect('/workspace/' . $area);
+    }
+
+    private function restorePost(int $articleId, int $versionNo): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if (!$this->limiter()->allow('workflow', $id->oid, 60, 60)) {
+            $this->plain(429, 'Zu viele Anfragen.');
+            return;
+        }
+        try {
+            $this->publishing()->restoreVersion($id, $articleId, $versionNo);
+            $this->audit()->log('article.restore', 'success', $id->oid, $articleId . ':v' . $versionNo);
+            $_SESSION['flash'] = ['message' => 'Version ' . $versionNo . ' wiederhergestellt und veröffentlicht.', 'ok' => true];
+        } catch (WorkflowDenied | DraftRejected $e) {
+            $this->audit()->log('article.restore', 'denied', $id->oid, (string) $articleId, 'rule');
+            $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+        }
+        $this->redirect('/workspace/veroeffentlichen');
+    }
+
+    private function doPublish(Publishing $pub, \BlogSite\Auth\Identity $id, string $draftId): void
+    {
+        $f = $_FILES['package'] ?? null;
+        if (!is_array($f) || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $f['tmp_name']) || ($f['size'] ?? 0) > Publishing::MAX_PACKAGE) {
+            throw new DraftRejected('Veröffentlichungspaket fehlt oder ist zu groß (max. 12 MB).');
+        }
+        $pub->publish($id, $draftId, (string) file_get_contents($f['tmp_name']));
+    }
+
+    private function draftItem(string $draftId, string $action, string $method): void
+    {
+        $id = $this->authorOrDeny($action);
+        if (!$id) {
+            return;
+        }
+        $repo = new DraftRepository(Db::pdo());
+        if ($action === 'chiffrat' && $method === 'GET') {
+            $d = $repo->find($draftId, $id->oid);
+            if (!$d) {
+                $this->notFound(); // fremde und unbekannte IDs sind nicht unterscheidbar
+                return;
+            }
+            $this->audit()->log('draft.download', 'success', $id->oid, $draftId);
+            header('Content-Type: application/octet-stream');
+            header('Content-Disposition: attachment; filename="entwurf-' . $draftId . '.age"');
+            header('X-Content-Type-Options: nosniff');
+            echo $d['ciphertext'];
+            return;
+        }
+        if ($action === 'loeschen' && $method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            $done = $repo->delete($draftId, $id->oid);
+            $this->audit()->log('draft.delete', $done ? 'success' : 'denied', $id->oid, $draftId);
+            $_SESSION['flash'] = ['message' => $done ? 'Entwurf gelöscht.' : 'Entwurf nicht gefunden oder nicht löschbar.', 'ok' => $done];
+            $this->redirect('/workspace/entwuerfe');
+            return;
+        }
+        $this->notFound();
+    }
+
+    /* ---------------- Einrichtung ---------------- */
+
+    private function setup(string $path, string $method): void
+    {
+        $secret = $this->setupSecret();
+        $sub = new FileRateLimiter($this->config . '/rate', $secret);
+        $subject = substr(hash_hmac('sha256', (string) ($_SERVER['REMOTE_ADDR'] ?? ''), $secret), 0, 16);
+        if (!$sub->allow('setup', $subject, 60, 60)) {
+            $this->plain(429, 'Zu viele Anfragen.');
+            return;
+        }
+        $this->session();
+        $token = new BootstrapToken($this->config . '/bootstrap.json');
+        $authorized = $this->setupAuthorized();
+
+        if ($path === '/setup/token' && $method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$sub->allow('setup-token', $subject, 5, 60) || !$token->verify((string) ($_POST['token'] ?? ''))) {
+                $this->setupPage('token', null, 'Token ungültig, abgelaufen oder zu viele Versuche.', 403);
+                return;
+            }
+            session_regenerate_id(true);
+            $_SESSION['setup_ok'] = time();
+            $this->redirect('/setup');
+            return;
+        }
+        if (!$authorized) {
+            $this->setupPage('token', null, null, $path === '/setup' ? 200 : 403);
+            return;
+        }
+        $_SESSION['setup_ok'] = time(); // gleitende Frist, 30 Minuten Inaktivität
+        $wizard = new Wizard($this->root, $this->config, new SetupState($this->config . '/setup-state.json'));
+
+        if ($path === '/setup/cert.cer' && $method === 'GET') {
+            // Ausschließlich das öffentliche Zertifikat ist herunterladbar (SETUP-005).
+            $file = $this->config . '/certs/blogsite-entra.cer';
+            if (!is_file($file)) {
+                $this->notFound();
+                return;
+            }
+            header('Content-Type: application/pkix-cert');
+            header('Content-Disposition: attachment; filename="blogsite-entra.cer"');
+            readfile($file);
+            return;
+        }
+        if ($path === '/setup' && $method === 'GET') {
+            $this->setupPage('overview', $wizard, $this->flash());
+            return;
+        }
+        if (!preg_match('#^/setup/step/(0[1-9]|1[0-2])$#', $path, $m)) {
+            $this->notFound();
+            return;
+        }
+        $step = $m[1];
+        if ($method === 'GET') {
+            if (!$wizard->unlocked($step)) {
+                $this->flash('Zuerst die vorherigen Schritte abschließen.', false);
+                $this->redirect('/setup');
+                return;
+            }
+            $this->setupPage('step', $wizard, $this->flash(), 200, $step);
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if ($step === '12') {
+            $this->finishSetup($wizard, $token);
+            return;
+        }
+        $pdo = null;
+        if ($step === '11') {
+            try {
+                $pdo = Db::pdo();
+                $pdo->query('SELECT 1');
+            } catch (\Throwable) {
+                $pdo = null;
+            }
+        }
+        $r = $wizard->submit($step, $_POST, $pdo);
+        $this->flash($r['message'], $r['ok']);
+        $leave = $r['ok'] && (!in_array($step, ['05', '09', '10'], true) || in_array($_POST['action'] ?? '', ['skip', 'finish'], true));
+        $this->redirect($leave ? '/setup' : '/setup/step/' . $step);
+    }
+
+    private function finishSetup(Wizard $wizard, BootstrapToken $token): void
+    {
+        $r = $wizard->finish();
+        if (!$r['ok']) {
+            $this->flash($r['message'], false);
+            $this->redirect('/setup/step/12');
+            return;
+        }
+        try {
+            $this->audit()->log('setup.completed', 'success', (new SetupState($this->config . '/setup-state.json'))->all()['admin']['oid'] ?? null);
+        } catch (\Throwable) {
+            error_log('BlogSite setup audit unavailable');
+        }
+        $token->invalidate();
+        (new SetupState($this->config . '/setup-state.json'))->clear();
+        unset($_SESSION['setup_ok']);
+        $this->redirect('/');
+    }
+
+    private function setupAuthorized(): bool
+    {
+        return isset($_SESSION['setup_ok']) && time() - (int) $_SESSION['setup_ok'] < 1800;
+    }
+
+    /** Setzt (mit Argumenten) oder liest und löscht die einmalige Statusmeldung. @return array{message:string,ok:bool}|null */
+    private function flash(?string $message = null, bool $ok = true): ?array
+    {
+        if ($message !== null) {
+            $_SESSION['flash'] = ['message' => $message, 'ok' => $ok];
+            return null;
+        }
+        $f = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        return is_array($f) ? $f : null;
+    }
+
+    /** Anmeldung im Setup-Modus (Schritt 07): nur mit autorisierter Setup-Sitzung, ohne Datenbank. */
+    private function setupAuth(string $path, string $method): void
+    {
+        $secret = $this->setupSecret();
+        $sub = new FileRateLimiter($this->config . '/rate', $secret);
+        $subject = substr(hash_hmac('sha256', (string) ($_SERVER['REMOTE_ADDR'] ?? ''), $secret), 0, 16);
+        $this->session();
+        if ($method !== 'GET' || !$this->setupAuthorized() || !in_array($path, ['/auth/login', '/auth/callback'], true) || !$sub->allow('setup-auth', $subject, 20, 60)) {
+            $this->notFound();
+            return;
+        }
+        $state = new SetupState($this->config . '/setup-state.json');
+        $oidc = $this->oidc();
+        if (!$oidc) {
+            $this->plain(503, 'Die Anmeldung ist noch nicht vollständig konfiguriert (Schritte 03 bis 05).');
+            return;
+        }
+        if ($path === '/auth/login') {
+            try {
+                $req = $oidc->startAuthorization();
+            } catch (OidcException) {
+                $this->plain(502, 'Der Identity Provider ist nicht erreichbar.');
+                return;
+            }
+            $_SESSION['oidc'] = ['state' => $req['state'], 'nonce' => $req['nonce'], 'verifier' => $req['verifier']];
+            $this->redirect($req['url']);
+            return;
+        }
+        $stored = $_SESSION['oidc'] ?? null;
+        unset($_SESSION['oidc']);
+        try {
+            if (!is_array($stored)) {
+                throw new OidcException('kein Ablauf');
+            }
+            $identity = $oidc->completeAuthorization($_GET, $stored);
+        } catch (OidcException) {
+            $this->flash('Anmeldung abgelehnt. Prüfe Redirect-URI, Zertifikat und Tenant.', false);
+            $this->redirect('/setup/step/07');
+            return;
+        }
+        // Keine regulaere Sitzung im Setup-Modus: nur die Administratorrolle wird bestaetigt.
+        if (!in_array(Authorization::ADMIN, $identity->roles, true)) {
+            $state->update(static function (array $s) use ($identity) {
+                $s['admin_denied'] = ['roles' => $identity->roles, 'at' => time()];
+                unset($s['admin']);
+                return $s;
+            });
+            $this->flash('Anmeldung erfolgreich, aber die Rolle BlogSite.Admin fehlt. Weise sie in Entra zu und melde dich erneut an.', false);
+            $this->redirect('/setup/step/07');
+            return;
+        }
+        $state->update(static function (array $s) use ($identity) {
+            $s['admin'] = ['oid' => $identity->oid, 'tid' => $identity->tid, 'name' => $identity->name, 'at' => time()];
+            unset($s['admin_denied']);
+            return $s;
+        });
+        $state->done('07');
+        $this->flash('Anmeldung und Administratorrolle bestätigt.', true);
+        $this->redirect('/setup/step/07');
+    }
+
+    /** @param Wizard|string|null $data */
+    private function setupPage(string $mode, Wizard|string|null $data = null, ?array $flash = null, int $status = 200, string $step = ''): void
+    {
+        $vars = ['mode' => $mode, 'csrf' => Session::csrfToken(), 'flash' => $flash];
+        if ($mode === 'token') {
+            $vars['flash'] = $data !== null ? ['message' => (string) $data, 'ok' => false] : null;
+        } elseif ($mode === 'overview') {
+            $vars['steps'] = $data->overview();
+        } else {
+            $vars['step'] = $step;
+            $vars['label'] = Wizard::STEPS[$step][0];
+            $vars['optional'] = Wizard::STEPS[$step][1];
+            $vars['status'] = $step === '01' ? 'always' : (new SetupState($this->config . '/setup-state.json'))->status($step);
+            $vars['d'] = $data->view($step);
+            if ($step === '01') {
+                $pdo = null;
+                try {
+                    $pdo = Db::pdo();
+                    $pdo->query('SELECT 1');
+                } catch (\Throwable) {
+                    $pdo = null;
+                }
+                $https = ($_SERVER['HTTPS'] ?? '') === 'on' || in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true); // Loopback nur für die Entwicklung
+                $vars['checks'] = (new SystemCheck())->run($this->config, $this->root . '/public', $https, $pdo);
+                $vars['blocked'] = SystemCheck::blocks($vars['checks']);
+                (new SetupState($this->config . '/setup-state.json'))->done('01');
+            }
+        }
+        http_response_code($status);
+        $this->render('setup', 'Einrichtung', $vars);
+    }
+
+    /** Vor der Konfiguration existiert kein APP_SECRET: ein eigener, nur lokal gespeicherter Zufallswert (0600) für die Limits. */
+    private function setupSecret(): string
+    {
+        $s = Env::get('APP_SECRET');
+        if ($s && strlen($s) >= 32) {
+            return $s;
+        }
+        $f = $this->config . '/setup.secret';
+        if (!is_file($f)) {
+            if (!is_dir($this->config)) {
+                mkdir($this->config, 0700, true);
+            }
+            file_put_contents($f, bin2hex(random_bytes(32)), LOCK_EX);
+            @chmod($f, 0600);
+        }
+        return (string) file_get_contents($f);
+    }
+
+    /* ---------------- Hilfen ---------------- */
+
+    private function session(): void
+    {
+        Session::start($this->config . '/sessions', str_starts_with((string) Env::get('APP_URL', ''), 'https://'));
+    }
+
+    private function secret(): string
+    {
+        $s = Env::get('APP_SECRET');
+        if (!$s || strlen($s) < 32) {
+            throw new \RuntimeException('APP_SECRET fehlt');
+        }
+        return $s;
+    }
+
+    private function limiter(): RateLimiter
+    {
+        return new RateLimiter(Db::pdo(), $this->secret());
+    }
+
+    private function audit(): AuditLog
+    {
+        return new AuditLog(Db::pdo(), $this->limiter()->subject());
+    }
+
+    private function oidc(): ?OidcClient
+    {
+        $tenant = Env::get('ENTRA_TENANT_ID');
+        $client = Env::get('ENTRA_CLIENT_ID');
+        $base = rtrim((string) Env::get('APP_URL', ''), '/');
+        $cert = Env::get('ENTRA_CERT_PATH');
+        $key = Env::get('ENTRA_KEY_PATH');
+        if (!$tenant || !$client || !str_starts_with($base, 'http') || !$cert || !$key || !is_file($cert) || !is_file($key)) {
+            return null;
+        }
+        // Redirect-URI aus der konfigurierten Basis-URL, nie aus dem Host-Header
+        return new OidcClient($tenant, $client, $base . '/auth/callback', (string) file_get_contents($cert), (string) file_get_contents($key), new CurlHttp());
+    }
+
+    private function redirect(string $to): void
+    {
+        http_response_code(302);
+        header('Location: ' . $to);
+    }
+
+    private function notFound(): void
+    {
+        $this->plain(404, 'Nicht gefunden');
+    }
+
+    private function plain(int $status, string $text): void
+    {
+        http_response_code($status);
+        $this->render('plainmsg', 'Hinweis', ['text' => $text]);
+    }
+
+    /** @param array<string,mixed> $vars */
+    private function render(string $template, string $title, array $vars): void
+    {
+        header('Content-Type: text/html; charset=utf-8');
+        echo View::render('layout-app', ['title' => $title, 'identity' => $vars['identity'] ?? null, 'csrf' => $vars['csrf'] ?? '', 'content' => View::render($template, $vars)]);
+    }
+}
