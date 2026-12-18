@@ -1,0 +1,49 @@
+# --- Geheimnisse und Schlüssel (nie committen) ---
+.env
+.env.*
+!.env.example
+*.key
+*.age
+*.pem
+*.pfx
+*.p12
+*.crt
+*.cer
+/private/
+
+# --- Laufzeitdaten der Anwendung (config/ enthält nur Vorlagen im Repo) ---
+/config/.env
+/config/.env.*
+!/config/.env.example
+/config/installed.lock
+/config/certs/
+/config/sessions/
+/config/rate/
+/config/bootstrap.json
+/config/setup-state.json
+/config/setup-state.json.lock
+/config/setup.secret
+/config/mcp.json
+/config/agents.json
+/config/*.tmp
+
+# --- Abhängigkeiten und Build-Ausgaben ---
+/vendor/
+node_modules/
+/author-app/dist/
+
+# --- Tests und Werkzeuge ---
+.phpunit.result.cache
+.phpunit.cache/
+/tests/e2e/out/
+/tests/e2e/playwright-report/
+coverage/
+*.log
+
+# --- Editor und Betriebssystem ---
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+*.tmp

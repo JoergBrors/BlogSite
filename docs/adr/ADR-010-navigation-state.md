@@ -19,3 +19,5 @@ Home und Zurück getrennt aus Lesemodus testen; Direktlink, Reload und Browser-H
 ## Konsequenzen
 
 Abweichungen erfordern eine ausdrücklich genehmigte Folge-ADR; Abnahme vor Freigabe dokumentieren.
+
+Rechtlicher Rahmen: [ADR Design-IP und Legal Compliance](ADR-Design-IP-and-Legal-Compliance.md) hat bei Konflikten Vorrang.

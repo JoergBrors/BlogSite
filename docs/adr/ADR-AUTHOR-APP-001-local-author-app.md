@@ -1,0 +1,74 @@
+# ADR-AUTHOR-APP-001 – Lokale Autoren-App (PoC-Ergebnis)
+
+Status: umgesetzt als PoC, Annahme durch den Eigentümer offen. Bezug: ADR-GENERAL-USAGE (Editor, Sicherheit, Import/Export), ADR-SEC-001, ADR-Design-IP-and-Legal-Compliance.
+
+## Entscheidung
+Die Autoren-App ist eine eigenständige, statische Web-App unter `author-app/`. Sie wird lokal gebaut (`npm run build`) und lokal ausgeliefert (`npm run serve`, nur 127.0.0.1) und lädt keinen Code vom STRATO-Webspace. Das Bundle sendet keine Netzwerkanfragen (CSP `connect-src 'none'`, per e2e geprüft).
+
+- **Editor**: Milkdown (WYSIWYG, commonmark + GFM) und CodeMirror 6 (Quelltext) teilen sich ein Markdown-Dokument. Modi: Visuell, Markdown, Geteilt, Vorschau (schreibgeschützt), Fokus. Der PoC erfüllt Roundtrip WYSIWYG ↔ Quelltext für die unterstützte Teilmenge; Hinweisboxen, Mermaid, Fußnoten und Slash-Kommandos sind noch offen.
+- **Metadaten**: YAML-Frontmatter in einer strikten Teilmenge (title, slug, area, summary, topics, sources, ai_generated). Unbekannte Schlüssel bleiben unverändert erhalten.
+- **Verschlüsselung**: ausschließlich `age-encryption` (keine eigene Kryptografie). Der private Schlüssel wird lokal erzeugt und liegt nur passphrase-verschlüsselt (age/scrypt) in IndexedDB; im Klartext existiert er nur im Arbeitsspeicher der entsperrten Sitzung. Entwürfe und Metadaten (auch der Titel) werden vor dem Speichern an den eigenen Empfänger verschlüsselt (gleiches Schutzniveau für die lokale Zwischenspeicherung). Die Schlüsseldatei muss vor der ersten Nutzung heruntergeladen und als offline gesichert bestätigt werden.
+- **Export/Import**: Verschlüsselter Export (`.md.age`) jederzeit; Klartext-Markdown nur nach ausdrücklicher Bestätigung. Import `.md` und `.md.age`, maximal 5 MB, UTF-8 strikt.
+- **Passphrase**: mindestens 12 Zeichen (Vorschlag, braucht Freigabe).
+
+## Upload der Chiffrate (umgesetzt)
+Der Upload läuft bewusst über die serverseitige Seite `/workspace/entwuerfe` (Entra-Sitzung, CSRF, Rolle Author oder Editor) und nicht per Aufruf aus der lokalen App. So braucht die App keine Zugangsdaten, keine Cross-Origin-Anfragen und lädt keinen Code vom Webspace. Ablauf: In der App „Chiffrat für Upload“ wählen (Datei `entwurf-<ID>.age`, kein Titel im Namen), dann im Arbeitsbereich hochladen.
+
+- Der Server akzeptiert nur binäre age-Dateien (Header-Prüfung), höchstens 2 MB, höchstens 200 Entwürfe je Autor, 30 Uploads je Minute. Klartext und ASCII-Armor werden abgewiesen.
+- Gespeichert wird nur das Chiffrat mit neutraler 26-stelliger ID, SHA-256 und Versionsnummer; der Server kennt weder Titel noch Inhalt und entschlüsselt nie. Ein Upload mit gleicher ID erhöht die Version, solange der Status DRAFT ist.
+- Autoren sehen, laden und löschen nur eigene Entwürfe. Fremde und unbekannte IDs sind nicht unterscheidbar (404). Antworten sind `no-store`; der Service Worker schließt `/workspace` aus.
+- Audit-Ereignisse `draft.create/update/download/delete` enthalten nur die ID, keine Inhalte.
+- Tests: `tests/Unit/DraftRepositoryTest.php` (Datenbank, wird ohne Verbindung übersprungen) und ein manueller HTTP-Durchlauf mit simulierten Sitzungen (Anonym, Rolle User, zwei Autoren). Der Entra-Login selbst ist weiterhin nicht gegen einen echten Tenant getestet.
+
+## Freigabe und Veröffentlichung (umgesetzt)
+Grundsatz (SEC-09): Der Server sieht privaten Text nie. Prüfung und Freigabe beziehen sich auf eine **Prüfsumme** (SHA-256 des kanonischen Manifests: UTF-8, LF, ein abschließender Zeilenumbruch, inklusive Frontmatter). Die Autoren-App und `src/Editorial/Manifest.php` berechnen sie identisch (gemeinsamer Testvektor).
+
+1. **Einreichen** (`/workspace/entwuerfe`): Der Autor verschlüsselt in der App für sich und die eingetragenen Prüfer-Schlüssel, lädt das Chiffrat hoch und reicht es mit der in der App angezeigten Prüfsumme ein (DRAFT → IN_REVIEW). Neuer Upload ist nur im Status DRAFT möglich.
+2. **Prüfen** (`/workspace/pruefungen`, Rolle Reviewer): Der Reviewer lädt das Chiffrat fremder Entwürfe, entschlüsselt es lokal in seiner App und gibt die dort berechnete Prüfsumme ein. Der Server gibt nur frei, wenn sie mit der eingereichten übereinstimmt (IN_REVIEW → APPROVED). Eigene Entwürfe sind ausgeschlossen (Vier-Augen-Prinzip). Ablehnen führt zurück zu DRAFT.
+3. **Veröffentlichen** (`/workspace/veroeffentlichen`, Rolle Publisher): Der Publisher lädt das Veröffentlichungspaket (Klartext, aus der App) hoch. Der Server berechnet dessen Prüfsumme und veröffentlicht nur, wenn sie der freigegebenen entspricht und die freigegebene Version noch die aktuelle ist. Erst jetzt entstehen Artikel (HTML sicher gerendert), Themen, Quellen (nur HTTPS) und ein Eintrag in `article_versions`. Archivieren nimmt den Artikel aus der öffentlichen Ansicht.
+4. **Zurückziehen / Neue Fassung**: Der Autor kann IN_REVIEW/APPROVED zurückziehen (Freigabe erlischt) und von PUBLISHED eine neue Fassung beginnen; die öffentliche Fassung bleibt bis zur nächsten Veröffentlichung unverändert.
+
+Alle Übergänge laufen als Transaktion mit Zeilensperre und bedingtem UPDATE (Status und Version); Agenten dürfen weder prüfen noch veröffentlichen. Audit-Ereignisse `workflow.*` und `draft.*` tragen nur Kennungen. Migration `003_publishing.sql`. Die Ein-Personen-Ausnahme existiert als Schalter `SINGLE_PERSON_EXCEPTION=1` und ist standardmäßig aus; sie braucht eine ausdrückliche Genehmigung.
+
+Tests: `tests/Unit/PublishingTest.php` (11 Fälle: Ablauf, Vier-Augen, falsche Prüfsumme, geändertes Paket, Rollen, Agent, Zurückziehen, Slug-Konflikt, neue Fassung, XSS im Paket, Manifest-Stabilität), `author-app/test/core.test.js` (Hash-Vektor, Mehrfach-Empfänger), `tests/e2e/author.mjs` (App-Prüfsumme = SHA-256 des Pakets) sowie ein HTTP-Durchlauf mit simulierten Sitzungen für Autor, Reviewer, Publisher und Selbst-Reviewer.
+
+Grenzen: Die Prüfsumme belegt, dass Reviewer und Publisher dieselbe Fassung gesehen haben, nicht, dass der Reviewer sie sorgfältig geprüft hat. Der Server kann nicht prüfen, ob das hochgeladene Chiffrat zur eingereichten Prüfsumme passt; ein böswilliger Autor könnte ein abweichendes Chiffrat hochladen, der Reviewer würde dann eine andere Prüfsumme errechnen und nicht freigeben können. Medien sind noch nicht Teil des Manifests. Reviewer-Schlüssel werden manuell eingetragen (kein Verzeichnis).
+
+## Medien (umgesetzt)
+- **Formate**: JPEG, PNG, WebP. SVG, GIF und AVIF werden bewusst nicht angenommen (SVG braucht eine eigene Sicherheitsprüfung; GIF/AVIF eine eigene Metadatenbereinigung). Das ist eine Einschränkung gegenüber ADR-GENERAL-USAGE und braucht Freigabe oder eine Folgeentscheidung.
+- **Lokale Aufbereitung** (`author-app/src/media.js`): Typ per Inhalt, Neu-Kodierung über Canvas (entfernt EXIF/GPS/XMP/ICC/Textchunks), längste Seite höchstens 1920 px, höchstens 2,5 MB je Bild, höchstens 20 Bilder und 8 MB je Artikel. Pflichtangaben: Alternativtext, Urheber, Lizenz; optional Bildunterschrift und Quelle. Einfügen per Schaltfläche, Drag-and-drop oder Zwischenablage; das Bild steht als eigener Absatz mit portablem Verweis `media/<sha256>.<ext>`.
+- **Paketformat statt ZIP**: Mit Bildern wird das Chiffrat bzw. das Veröffentlichungspaket ein JSON-Paket (`{"v":1,"markdown","media":[…base64…]}`). Ein Archivparser wäre eine zusätzliche Angriffsfläche (Pfadtraversal, Zip-Bomben) auf Server und Client; ZIP-Import/-Export bleibt als reine Komfortfunktion offen. Grenzen: Chiffrat und Paket höchstens 12 MB (unter dem MariaDB-Standard `max_allowed_packet` von 16 MB; PHP braucht `upload_max_filesize`/`post_max_size` ≥ 12 MB, in der Dev-ini gesetzt, für STRATO zu prüfen).
+- **Manifest**: Ohne Bilder unverändert der Hash des kanonischen Markdown. Mit Bildern `BLOGSITE-MANIFEST-1`: Hash des Markdown plus je Bild (sortiert nach Pfad) eine JSON-Zeile mit Pfad, SHA-256, Alt-Text, Unterschrift, Urheber, Lizenz, Quelle. Bild, Alt-Text, Urheber oder Lizenz zu ändern macht die Freigabe ungültig. PHP und App rechnen identisch (gemeinsamer Testvektor; der e2e-Durchlauf bestätigt es mit echter App-Ausgabe).
+- **Serverprüfung beim Veröffentlichen** (`Bundle`, `MediaValidator`): Pfad = SHA-256 der Bytes; Typ, Abmessungen (≤ 4096 px), Dekodierbarkeit; Ablehnung von JPEG mit APP1/APP13/COM, PNG mit eXIf/tEXt/zTXt/iTXt/tIME und WebP mit EXIF/XMP/Animation; jedes Bild im Text muss im Paket liegen und umgekehrt; externe Bilder sind verboten (kein Nachladen von Drittseiten, ADR-016); Bilder nur als eigener Absatz auf oberster Ebene.
+- **Auslieferung**: Bilder liegen in der Tabelle `media` (kein beschreibbares Webroot, Migration `004_media.sql`) und werden über `/media/<sha256>.<ext>` ausgeliefert, nur solange der Artikel veröffentlicht und das Bild Teil der aktuellen Fassung ist (`Cache-Control: immutable`, `nosniff`, `CSP: default-src 'none'; sandbox`). Das Rendering erzeugt `<figure>` mit Breite/Höhe (kein Layoutsprung), `loading="lazy"`, Unterschrift, Urheber, Lizenz und Quelle. Der Service Worker cached nur diese hashbenannten öffentlichen Bilder.
+- **Tests**: `tests/Unit/MediaTest.php` (Validator, Paketregeln, Manifest-Vektor, Renderer inkl. Escaping), `PublishingTest` (Veröffentlichung mit Bild, Austausch/Lizenzänderung wird abgewiesen, Bild entfällt in neuer Fassung), `author-app/test/core.test.js` (Vektor, Paket), `tests/e2e/author.mjs` (Metadaten werden entfernt, Pfad = SHA-256) sowie ein HTTP-Durchlauf mit echter App-Ausgabe (Bild lädt unter CSP, ist offline verfügbar, nach Archivierung 404).
+- **Offen**: ZIP-Import/-Export, GIF/AVIF/SVG, Bild nachträglich bearbeiten (Metadaten ändern), Videolinks mit Zwei-Klick-Einbettung, responsive Bildgrößen (`srcset`), Screenreader-Prüfung des Bilddialogs.
+
+## Offene Punkte (nicht Teil dieses PoC)
+- Bearbeiten fremder Entwürfe durch Editor-Rollen, Verzeichnis der Reviewer-Schlüssel, Medien im Manifest.
+- ZIP-Import/-Export, HTML-Export, Videolinks mit Zwei-Klick-Einbettung (Medien siehe oben).
+- Mobile Bedienung und Screenreader-Prüfung des Editors; Prüfung der Alternativen Tiptap/Toast UI nur bei Bedarf.
+- `style-src 'unsafe-inline'` ist nötig, weil ProseMirror und CodeMirror Styles zur Laufzeit einfügen. Das gilt nur für diese lokale App.
+- Restrisiko: Der Schlüssel liegt zur Laufzeit im Browser-Speicher. Browser-Erweiterungen und kompromittierte Rechner bleiben außerhalb des Schutzumfangs.
+
+## Tests
+`author-app/test/core.test.js` (Frontmatter-Roundtrip, age-Roundtrip, falsche Passphrase, fremder Schlüssel = SEC-T07, kein Klartextschlüssel in der Schlüsseldatei) und `tests/e2e/author.mjs` (Schlüsselanlage, Backup-Zwang, Editor-Roundtrip, kein Klartext in IndexedDB und im verschlüsselten Export, Sperren, Entsperren, keine externen Anfragen).
+
+## Videolinks (Umsetzungsstand)
+
+- **Regel:** Ein Video entsteht nur aus einem Absatz, der ausschließlich einen Link auf YouTube oder Vimeo enthält. Alle anderen HTTPS-Links (auch Microsoft Stream) bleiben normale Links. Externe MP4-Einbettung ist nicht umgesetzt.
+- **Erlaubt:** nur `https`, ohne Benutzerinfo und Port; Hosts youtube.com, www/m.youtube.com, youtube-nocookie.com, youtu.be, vimeo.com, player.vimeo.com. Die Embed-URL wird ausschließlich aus Anbieter und validierter ID gebaut (`VideoLink`, `VideoRenderer`, `app.js`).
+- **Zwei-Klick:** Vor der Aktivierung gibt es weder iframe noch Vorschaubild noch Anfrage an den Anbieter. Nach Klick oder Enter lädt ein iframe von `youtube-nocookie.com` bzw. `player.vimeo.com` (`dnt=1`), mit `sandbox`, `referrerpolicy=strict-origin-when-cross-origin`. Der Originallink bleibt in der Bildunterschrift; offline erscheint ein Hinweis.
+- **CSP:** Öffentliche Seiten erlauben `frame-src` nur für diese beiden Player-Hosts (nötig, weil die progressive Navigation die CSP des Erstdokuments behält). Workspace-Seiten setzen `frame-src 'none'`.
+- **Tests:** `tests/Unit/VideoTest.php`, gemeinsame Vektoren in `author-app/test/core.test.js`, `tests/e2e/author.mjs` (Dialog) sowie ein Browserlauf gegen die Dev-Instanz: 0 externe Anfragen vor dem Klick, danach nur `www.youtube-nocookie.com`.
+- **Offen:** Screenreader-Prüfung, Startzeit-/Vimeo-Hash-Links, keine dauerhafte Speicherung der Einwilligung.
+
+## Import und Export (Umsetzungsstand)
+
+- **Import:** Markdown mit YAML-Frontmatter (strikte Teilmenge), Medienpaket (`.json`), age-Chiffrat und ZIP. HTML wird bewusst nicht importiert (nicht vertrauenswürdige Eingabe).
+- **Export:** Markdown (bzw. Paket mit Bildern), ZIP, eigenständiges HTML, age-Chiffrat, Chiffrat für Upload, Veröffentlichungspaket. Klartextexporte erfordern eine ausdrückliche Bestätigung; es werden nur im Text verwendete Bilder exportiert.
+- **ZIP-Format:** `artikel.md`, `media.json` (Metadaten je Bild), `media/<sha256>.<jpg|png|webp>`. Eigener Leser/Schreiber ohne Abhängigkeit (`src/zip.js`). Schreiben nur „stored“, Lesen stored und deflate.
+- **Härtung beim Lesen:** kein ZIP64, keine Verschlüsselung, keine Mehrteil-Archive; max. 64 Einträge und 12 MB entpackt; Entpacken bricht ab, sobald ein Eintrag größer ist als angegeben (Zip-Bomben); CRC und Größen müssen stimmen; Namen ohne `..`, absolute Pfade, Backslash, Steuerzeichen; unbekannte Einträge und Bilder ohne Metadaten werden abgelehnt; Bilder durchlaufen dieselbe Validierung wie Pakete (Pfadmuster, SHA-256).
+- **HTML-Export:** Allowlist von Elementen und Attributen, `href` nur http(s), Bilder als `data:`-URI, CSP-Meta `default-src 'none'`, keine Skripte.
+- **Tests:** `author-app/test/zip.test.js` (Traversal, CRC, deflate, Bomben, Metadaten, href), `tests/e2e/author.mjs` (ZIP/HTML-Export, ZIP-Re-Import mit Bild).
+- **Offen:** Import eines Ordners/mehrerer Dateien, Medien-Metadaten nach dem Einfügen bearbeiten, HTML-Export mit Veröffentlichungs-Stylesheet.

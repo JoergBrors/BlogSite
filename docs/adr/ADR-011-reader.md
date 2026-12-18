@@ -19,3 +19,5 @@ Lange Artikel, Code und Tabellen auf Desktop/Mobile sowie bei Zoom prüfen.
 ## Konsequenzen
 
 Abweichungen erfordern eine ausdrücklich genehmigte Folge-ADR; Abnahme vor Freigabe dokumentieren.
+
+Rechtlicher Rahmen: [ADR Design-IP und Legal Compliance](ADR-Design-IP-and-Legal-Compliance.md) hat bei Konflikten Vorrang.

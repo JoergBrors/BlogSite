@@ -19,3 +19,5 @@ Manuelle Tastatur- und Screenreader-Tests, Kontrastprüfung, Zoom und Reflow gem
 ## Konsequenzen
 
 Abweichungen erfordern eine ausdrücklich genehmigte Folge-ADR; Abnahme vor Freigabe dokumentieren.
+
+Rechtlicher Rahmen: [ADR Design-IP und Legal Compliance](ADR-Design-IP-and-Legal-Compliance.md) hat bei Konflikten Vorrang.

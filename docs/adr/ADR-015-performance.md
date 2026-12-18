@@ -19,3 +19,5 @@ Core Web Vitals unter dokumentierten Bedingungen messen; reale Felddaten wenn ve
 ## Konsequenzen
 
 Abweichungen erfordern eine ausdrücklich genehmigte Folge-ADR; Abnahme vor Freigabe dokumentieren.
+
+Rechtlicher Rahmen: [ADR Design-IP und Legal Compliance](ADR-Design-IP-and-Legal-Compliance.md) hat bei Konflikten Vorrang.

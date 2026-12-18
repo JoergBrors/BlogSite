@@ -18,3 +18,17 @@ Stand: 2026-12-17. Alle Entscheidungen verbindlich; Änderungen nur per genehmig
 - [ADR-014 – Barrierefreiheit](ADR-014-accessibility.md)
 - [ADR-015 – Performance vor Effekten](ADR-015-performance.md)
 - [ADR-016 – PWA und Datenschutz](ADR-016-pwa-privacy.md)
+
+## Weitere verbindliche ADRs
+
+- [ADR Design-IP und Legal Compliance](ADR-Design-IP-and-Legal-Compliance.md) – Vorrang bei Konflikten
+- [ADR-GENERAL-USAGE – Redaktion und Artikelerstellung](ADR-GENERAL-USAGE.md)
+- [ADR-IAM-001–010 – Identity und Access Management](ADR-IAM-001-010-identity-and-access-management.md)
+- [ADR-SEC-001 – Security-Architektur](ADR-SEC-001-Security-Architecture.md)
+- [ADR Application Bootstrap und Setup-Wizard](ADR-Application-Bootstrap-and-Setup-Wizard.md) (Status: vorgeschlagen)
+- [ADR-INFRA-005 – STRATO-Hosting und Agenten-Scheduling](ADR-INFRA-005-strato-hosting-and-agent-scheduling.md) (zuvor ADR-005; Umbenennung wegen doppelter Nummer mit ADR-005 Tastaturbedienung)
+- [ADR-AUTHOR-APP-001 – Lokale Autoren-App (PoC-Ergebnis)](ADR-AUTHOR-APP-001-local-author-app.md)
+
+## Klarstellung ADR-006
+
+Die mobile Tab-Bar bleibt auch im Lesemodus sichtbar; „Artikel wechseln“ sitzt als Aktion über der Tab-Bar. Das Technikjournal-Verhalten (Tab-Bar im Lesemodus ausgeblendet) wird nicht übernommen. Keine Folge-ADR nötig.

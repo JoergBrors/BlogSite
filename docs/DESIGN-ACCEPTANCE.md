@@ -1,6 +1,6 @@
 # Verbindliche Design-Abnahme
 
-Vor Freigabe alle relevanten Kriterien nachweisen. Noch nicht ausgeführt.
+Vor Freigabe alle relevanten Kriterien nachweisen. Der automatisierbare Teil läuft lokal in Chromium (`tests/e2e/acceptance.mjs`, `security.mjs`, `smoke.mjs`); Ergebnisse und offene manuelle Punkte stehen in [ACCEPTANCE-REPORT.md](ACCEPTANCE-REPORT.md). Die Kästchen unten bleiben **ungeprüft**, bis auch der manuelle Teil (Screenreader, Safari/Firefox, echte Geräte, Designreview) erledigt ist.
 
 - [ ] ADR-001 Apple Human Interface Guidelines: Designreview gegen https://developer.apple.com/design/human-interface-guidelines/
 - [ ] ADR-002 Liquid Glass: Kontrast in hell/dunkel, ohne Blur und bei reduzierter Transparenz prüfen. https://developer.apple.com/design/human-interface-guidelines/materials
@@ -19,4 +19,4 @@ Vor Freigabe alle relevanten Kriterien nachweisen. Noch nicht ausgeführt.
 - [ ] ADR-015 Performance vor Effekten: Core Web Vitals unter dokumentierten Bedingungen messen; reale Felddaten wenn verfügbar (75. Perzentil).
 - [ ] ADR-016 PWA und Datenschutz: Cache Storage online/offline nach öffentlichen und privaten Zugriffen prüfen; keine privaten Routen in Cache-Allowlist.
 
-Testmatrix: Safari, Chromium und Firefox auf Desktop sowie iOS Safari/PWA und Android Chrome; schmale Fenster, große Monitore, Touch, Maus, Tastatur, hell/dunkel, Offline. Ergebnisse und Abweichungen im PR dokumentieren. Keine Freigabe bei unerfüllten MUSS-Kriterien. Automatische CI-Prüfung ist noch einzurichten.
+Testmatrix: Safari, Chromium und Firefox auf Desktop sowie iOS Safari/PWA und Android Chrome; schmale Fenster, große Monitore, Touch, Maus, Tastatur, hell/dunkel, Offline. Ergebnisse und Abweichungen im PR dokumentieren. Keine Freigabe bei unerfüllten MUSS-Kriterien. Automatische CI-Prüfung ist noch einzurichten (Skripte laufen bisher lokal: `npm run smoke|author|security|acceptance|agent|report` in `tests/e2e`).
