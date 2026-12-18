@@ -3,8 +3,8 @@
 Erzeugt von `tests/e2e/report.mjs` aus den Ergebnissen der Abnahmeskripte. **Dies ist kein Freigabenachweis:** manuelle Prüfungen (Screenreader, Safari/Firefox, echte Geräte, Designreview, Felddaten, Restore) stehen unten als offen. Keine Freigabe, solange MUSS-Kriterien offen sind.
 
 - Umgebung: lokaler Dev-Server (PHP 8.5, MariaDB 12.3), Chromium (Microsoft Edge), synthetische Testdaten, simulierte Sitzungen (kein Entra)
-- Sicherheitsläufe: 2026-12-18T00:02:45.524Z
-- Design-Läufe: 2026-12-18T00:03:20.329Z
+- Sicherheitsläufe: 2026-12-18T10:03:52.891Z
+- Design-Läufe: 2026-12-18T10:06:09.218Z
 - Zusätzlich (separat, siehe unten): PHPUnit, Autoren-App-Tests, Runner-Tests, smoke.mjs, author.mjs, agent-contract.mjs, Token-Lint
 
 ## Sicherheit (ADR-SEC-001, SEC-T01…T22)
@@ -214,8 +214,8 @@ Erzeugt von `tests/e2e/report.mjs` aus den Ergebnissen der Abnahmeskripte. **Die
 | ADR-014 | bestanden | Reflow 640 px (200 % Zoom bei 1280): Artikel ohne horizontales Scrollen der Seite (Überstand 0px) |
 | ADR-014 | bestanden | Zielgröße ≥ 24 px (WCAG 2.5.8): alle |
 | ADR-006 | bestanden | Tab-Bar: Home, Suche, Blog, Recherche (je ≥ 44 px) |
-| ADR-015 | bestanden | CWV Labor ohne Drosselung: LCP 92 ms (≤2500), CLS 0.000 (≤0,1), INP 32 ms (≤200) |
-| ADR-015 | bestanden | CWV Labor, 4× CPU + 1,6 Mbit/s, 150 ms: LCP 880 ms (≤2500), CLS 0.000 (≤0,1), INP 88 ms (≤200) |
+| ADR-015 | bestanden | CWV Labor ohne Drosselung [edge]: LCP 112 ms (≤2500), CLS 0.000 (≤0,1), INP 32 ms (≤200) |
+| ADR-015 | bestanden | CWV Labor, 4× CPU + 1,6 Mbit/s, 150 ms [edge]: LCP 908 ms (≤2500), CLS 0.000 (≤0,1), INP 88 ms (≤200) |
 | ADR-016 | bestanden | Cache Storage nach privatem Zugriff: 15 öffentliche Einträge, 0 private |
 | SEC-T10 | bestanden | Browser-Speicher: keine Sitzung per JS lesbar, localStorage nur Einstellungen (–), sessionStorage/IndexedDB leer |
 | ADR-016 | bestanden | Offline: private Seite wird nicht aus dem Cache geliefert |
@@ -225,7 +225,7 @@ Erzeugt von `tests/e2e/report.mjs` aus den Ergebnissen der Abnahmeskripte. **Die
 | Engine | Läufe | Stand | Grenzen des Werkzeugs |
 |---|---|---|---|
 | Chromium (Edge) | 52/52 | bestanden | volle Abdeckung inkl. CPU-/Netz-Drosselung |
-| Firefox 162.0 (Playwright) | 50/50 | bestanden | Offline-Prüfungen nicht möglich (setOffline erreicht den Service Worker nicht); keine Drosselung; kein Layout-Shift-Timing |
+| Firefox 162.0 (Playwright) | 50/50 | bestanden | Offline über eigenen Testserver (smoke.mjs; setOffline erreicht den Service Worker nicht); keine Drosselung; kein Layout-Shift-Timing |
 | WebKit 27.2 (Playwright, Windows) | 47/47 | bestanden | Tab-Reihenfolge nicht automatisierbar (Safari: Option+Tab); keine Drosselung; kein echtes Safari/iOS |
 
 Zusätzlich: smoke.mjs (Suche, Navigation, Sheet, Theme, Service Worker) läuft in allen drei Engines (`BROWSER=edge|firefox|webkit`). **Gefunden:** Playwright-WebKit stürzte bei 390 px Breite in `document.startViewTransition` ab; die Seitenüberblendung ist deshalb in Safari-Browsern abgeschaltet, bis sie in echtem Safari geprüft ist.

@@ -139,7 +139,9 @@ const measure = async (label, throttle) => {
     window.__v = { lcp: null, cls: null, inp: null };
     const obs = (type, fn, extra = {}) => { try { new PerformanceObserver(fn).observe({ type, buffered: true, ...extra }); } catch { /* in diesem Browser nicht unterstützt */ } };
     obs('largest-contentful-paint', (l) => { for (const e of l.getEntries()) window.__v.lcp = e.startTime; });
+    if (PerformanceObserver.supportedEntryTypes?.includes('layout-shift')) window.__v.cls = 0; // unterstützt, aber keine Verschiebung = 0 (nicht "nicht verfügbar")
     obs('layout-shift', (l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__v.cls = (window.__v.cls ?? 0) + e.value; });
+    if (PerformanceObserver.supportedEntryTypes?.includes('event')) window.__v.inp = 0;
     obs('event', (l) => { for (const e of l.getEntries()) if (e.interactionId) window.__v.inp = Math.max(window.__v.inp ?? 0, e.duration); }, { durationThreshold: 16 });
   });
   await p.goto(BASE + '/blog', { waitUntil: 'load' }); await p.waitForTimeout(1500);
