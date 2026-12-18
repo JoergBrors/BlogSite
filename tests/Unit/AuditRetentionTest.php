@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 final class AuditRetentionTest extends TestCase
 {
     private ?\PDO $pdo = null;
-    private string $file;
+    private string $file = "";
 
     protected function setUp(): void
     {
@@ -28,7 +28,9 @@ final class AuditRetentionTest extends TestCase
     protected function tearDown(): void
     {
         $this->pdo?->exec("DELETE FROM audit_events WHERE type LIKE 'test.%'");
-        @unlink($this->file);
+        if ($this->file !== "") {
+            @unlink($this->file);
+        }
     }
 
     public function testDaysValidation(): void
