@@ -138,3 +138,12 @@ Konkreter STRATO-Tarif, native Cron-Unterstützung, exakte Runtime-Versionen, AP
 - Der Server entschlüsselt nie; Autor, Reviewer, Publisher, Admin und Agent erhalten 403.
 - Tests: `tests/Unit/ReviewTasksTest.php`, `tests/e2e/agent-contract.mjs`.
 - Offen: Benachrichtigung/Alterungswarnung, Zuweisung an Personen, Anzahl offener Aufgaben im Admin-Dashboard.
+
+## MCP-Client im Runner
+
+- `runner/src/mcp-client.mjs`: minimaler MCP-Client (Streamable HTTP, JSON-RPC: `initialize`, `notifications/initialized`, `tools/call`; Antwort als JSON oder SSE). Ohne Zugangsdaten, nur https/443/öffentlicher Hostname, keine Weiterleitungen, Antwort ≤ 1 MB, nur Inhaltstyp `text`.
+- Werkzeuge legt der Betreiber in der Anweisungsdatei fest (`@tool <server> <werkzeug> {json-args}`, höchstens 5). Das Modell wählt und ruft **nie** selbst Werkzeuge; es erhält keine Tool-Definitionen.
+- Ein Aufruf erfolgt nur, wenn der Server in der Agentendefinition genannt ist **und** das Werkzeug in der vom Server gelieferten Freigabeliste steht (Deny by Default, Abbruch ohne Provider-Aufruf, nicht wiederholbar).
+- Ergebnisse gehen wie Quellen als abgegrenzte, unvertrauenswürdige Daten (`<<<QUELLE n: mcp:server/werkzeug>>>`) an das Modell.
+- Offen: Authentifizierung gegenüber MCP-Servern (Registry kennt bewusst keine Zugangsdaten), DNS-Rebinding-Schutz durch Pinning der aufgelösten IP, modellgesteuerte Tool-Schleifen (würden eine eigene ADR brauchen).
+- Tests: `runner/test/mcp-client.test.mjs` (gegen simulierte Server; kein echter MCP-Server getestet).
