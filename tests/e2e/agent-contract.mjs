@@ -52,6 +52,8 @@ try {
   const html = await (await page('/workspace/agenten', ed)).text();
   const tid = (html.match(/\/workspace\/agenten\/(\d+)\/uebernehmen/) || [])[1];
   ok(!!tid && /Als Entwurf übernehmen/.test(html), 'Redakteur sieht die offene Prüfaufgabe');
+  ok(/offene Prüfaufgabe/.test(await (await page('/workspace', ed)).text()), 'Redakteur sieht den Hinweis auf offene Prüfaufgaben im Arbeitsbereich');
+  ok(!/offene Prüfaufgabe/.test(await (await page('/workspace', au)).text()), 'Autor sieht den Hinweis nicht');
   ok((await post(`/workspace/agenten/${tid}/uebernehmen`, au)).status === 403, 'Autor kann nichts übernehmen (403)');
   ok((await fetch(`${WS}/workspace/agenten/${tid}/uebernehmen`, { method: 'POST', redirect: 'manual', headers: { cookie: 'blogsite_dev=' + ed.sid } })).status === 403, 'Übernahme ohne CSRF-Token abgelehnt');
   ok((await post(`/workspace/agenten/${tid}/uebernehmen`, ed)).status === 302, 'Redakteur übernimmt das Ergebnis');

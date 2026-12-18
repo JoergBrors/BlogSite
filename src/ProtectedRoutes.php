@@ -325,7 +325,11 @@ final class ProtectedRoutes
             $this->plain(403, 'Für diesen Bereich fehlt dir eine Rolle.');
             return;
         }
-        $this->render('workspace', 'Arbeitsbereich', ['identity' => $id, 'csrf' => Session::csrfToken()]);
+        $review = null; // Hinweis auf offene Prüfaufgaben nur für Redakteure (Zahl und Alter, keine Inhalte)
+        if ($id->can('agent.results.read')) {
+            $review = (new \BlogSite\Agents\Monitor(Db::pdo(), $this->clock(), $this->tz()))->reviewSummary();
+        }
+        $this->render('workspace', 'Arbeitsbereich', ['identity' => $id, 'csrf' => Session::csrfToken(), 'review' => $review]);
     }
 
     /* ---------------- Verschlüsselte Entwürfe ---------------- */
