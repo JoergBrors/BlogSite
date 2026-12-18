@@ -511,7 +511,7 @@ final class ProtectedRoutes
                 $flash['message'] = "Versandweg „{$transport}“ ist nicht vollständig eingerichtet (Versand-App, Zertifikat bzw. SMTP-Angaben prüfen).";
             } else {
                 try {
-                    $sent = $mailer->send($to, $from, 'BlogSite Testmail', "Dies ist eine Testnachricht von BlogSite.\nVersandweg: {$transport}\nZeit: " . $this->clock()->format('Y-m-d H:i') . " UTC\nSie enthält keine Inhalte. Du musst nichts tun.");
+                    $sent = $mailer->send($to, $from, 'BlogSite Testmail', "Dies ist eine Testnachricht von BlogSite.\nVersandweg: {$transport}\nZeit: " . ($this->clock())()->format('Y-m-d H:i') . " UTC\nSie enthält keine Inhalte. Du musst nichts tun.");
                     $flash = $sent ? ['message' => 'Testmail an ' . count($to) . ' Adresse(n) übergeben (Versandweg ' . $transport . '). Bitte Postfach prüfen.', 'ok' => true]
                         : ['message' => "Versand über „{$transport}“ fehlgeschlagen.", 'ok' => false];
                 } catch (\Throwable $e) {
