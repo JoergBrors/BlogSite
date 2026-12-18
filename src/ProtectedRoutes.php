@@ -44,6 +44,9 @@ final class ProtectedRoutes
             str_starts_with($path, '/auth/') ? $this->setupAuth($path, $method) : $this->notFound();
             return;
         }
+        if ($this->revalidate($path, $method)) {
+            return;
+        }
         match (true) {
             $path === '/auth/login' && $method === 'GET' => $this->login(),
             $path === '/auth/callback' && $method === 'GET' => $this->callback(),
@@ -382,13 +385,15 @@ final class ProtectedRoutes
             return;
         }
         $this->session();
+        $silent = ($_GET['r'] ?? '') === '1' && Session::identity() !== null; // stille Neubestätigung nur für bestehende Sitzungen
         try {
-            $req = $oidc->startAuthorization();
+            $req = $oidc->startAuthorization($silent);
         } catch (OidcException) {
             $this->plain(502, 'Der Identity Provider ist nicht erreichbar.');
             return;
         }
-        $_SESSION['oidc'] = ['state' => $req['state'], 'nonce' => $req['nonce'], 'verifier' => $req['verifier']];
+        $_SESSION['oidc'] = ['state' => $req['state'], 'nonce' => $req['nonce'], 'verifier' => $req['verifier']]
+            + ($silent ? ['silent' => true, 'return' => \BlogSite\Auth\SessionRevalidation::safeReturn(is_string($_GET['to'] ?? null) ? $_GET['to'] : null)] : []);
         $this->redirect($req['url']);
     }
 
@@ -404,6 +409,10 @@ final class ProtectedRoutes
             $this->plain(400, 'Anmeldung nicht möglich. Bitte starte sie erneut.');
             return;
         }
+        if (($stored['silent'] ?? false) === true) {
+            $this->finishRevalidation($oidc, $stored, $audit);
+            return;
+        }
         try {
             $identity = $oidc->completeAuthorization($_GET, $stored);
         } catch (OidcException) {
@@ -415,6 +424,28 @@ final class ProtectedRoutes
         (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->touch($identity);
         $audit->log('auth.login', 'success', $identity->oid);
         $this->redirect('/workspace');
+    }
+
+    /** Ergebnis der stillen Neubestätigung: bei jedem Fehler wird die Sitzung beendet (fail closed) und eine normale Anmeldung verlangt. */
+    private function finishRevalidation(OidcClient $oidc, array $stored, AuditLog $audit): void
+    {
+        $oid = (string) ($_SESSION['oid'] ?? '');
+        try {
+            $identity = $oidc->completeAuthorization($_GET, $stored);
+            $changed = Session::refresh($identity);
+        } catch (OidcException) {
+            $changed = null;
+            $why = 'idp_refused';
+        }
+        if ($changed === null) {
+            $audit->log('auth.revalidate', 'failure', $oid !== '' ? $oid : null, null, $why ?? 'subject_mismatch');
+            Session::destroy();
+            $this->redirect('/auth/login');
+            return;
+        }
+        (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->touch($identity, false);
+        $audit->log('auth.revalidate', 'success', $identity->oid, null, $changed ? 'roles_changed' : 'unchanged');
+        $this->redirect((string) ($stored['return'] ?? '/workspace'));
     }
 
     private function logout(): void
@@ -908,7 +939,36 @@ final class ProtectedRoutes
 
     private function session(): void
     {
-        Session::start($this->config . '/sessions', str_starts_with((string) Env::get('APP_URL', ''), 'https://'));
+        Session::start($this->config . '/sessions', str_starts_with((string) Env::get('APP_URL', ''), 'https://'), $this->policy());
+    }
+
+    private function policy(): \BlogSite\Auth\SessionPolicy
+    {
+        return \BlogSite\Auth\SessionPolicy::fromEnv(Env::get('SESSION_REVALIDATE_SECONDS'));
+    }
+
+    /**
+     * Stille Neubestätigung der Rollen bei Entra. GET: Weiterleitung (prompt=none) und Rückkehr zur Seite; schreibende Anfragen werden
+     * nicht ausgeführt (kein Datenverlust durch Umleitung), die Person lädt die Seite neu. Ohne konfigurierte Anmeldung (Dev) nicht aktiv.
+     * @return bool true = Anfrage wurde hier beantwortet
+     */
+    private function revalidate(string $path, string $method): bool
+    {
+        if (!preg_match('#^/(workspace|admin|audit)(/|$)#', $path) || !$this->oidc()) {
+            return false;
+        }
+        $this->session();
+        $d = \BlogSite\Auth\SessionRevalidation::decide(Session::identity() !== null, Session::revalidatedAt(), $this->policy(), time(), $method);
+        if ($d === 'redirect') {
+            $q = (string) ($_SERVER['QUERY_STRING'] ?? '');
+            $this->redirect('/auth/login?r=1&to=' . rawurlencode($path . ($q !== '' ? '?' . $q : '')));
+            return true;
+        }
+        if ($d === 'deny') {
+            $this->plain(409, 'Deine Sitzung muss kurz bei Microsoft bestätigt werden. Die Aktion wurde nicht ausgeführt: Bitte lade die Seite neu und wiederhole sie.');
+            return true;
+        }
+        return false;
     }
 
     private function secret(): string

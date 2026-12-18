@@ -179,4 +179,14 @@ final class OidcClientTest extends TestCase
         $this->expectException(OidcException::class);
         $this->client($evil)->startAuthorization();
     }
+
+    public function testSilentAuthorizationAddsPromptNoneOnlyWhenRequested(): void
+    {
+        $c = $this->client(new FakeIdp(self::TID, $this->jwks));
+        parse_str(parse_url($c->startAuthorization()['url'], PHP_URL_QUERY), $normal);
+        parse_str(parse_url($c->startAuthorization(true)['url'], PHP_URL_QUERY), $silent);
+        $this->assertArrayNotHasKey('prompt', $normal);
+        $this->assertSame('none', $silent['prompt']);
+        $this->assertSame('S256', $silent['code_challenge_method'], 'PKCE, State und Nonce gelten auch still');
+    }
 }

@@ -29,7 +29,8 @@ final class OidcClient
     }
 
     /** @return array{url:string,state:string,nonce:string,verifier:string} */
-    public function startAuthorization(): array
+    /** @param bool $silent prompt=none: keine Oberfläche, nur Neubestätigung einer bestehenden Entra-Anmeldung (liefert aktuelle App Roles) */
+    public function startAuthorization(bool $silent = false): array
     {
         $state = self::random(32);
         $nonce = self::random(32);
@@ -45,7 +46,7 @@ final class OidcClient
             'nonce' => $nonce,
             'code_challenge' => $challenge,
             'code_challenge_method' => 'S256',
-        ], '', '&', PHP_QUERY_RFC3986);
+        ] + ($silent ? ['prompt' => 'none'] : []), '', '&', PHP_QUERY_RFC3986);
         return ['url' => $url, 'state' => $state, 'nonce' => $nonce, 'verifier' => $verifier];
     }
 

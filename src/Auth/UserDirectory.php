@@ -25,12 +25,12 @@ final class UserDirectory
     }
 
     /** Wird nach erfolgreicher Anmeldung aufgerufen; Fehler dürfen die Anmeldung nie verhindern. */
-    public function touch(Identity $id): void
+    public function touch(Identity $id, bool $login = true): void
     {
         try {
             $roles = implode(',', Authorization::filterRoles($id->roles));
             $this->pdo->prepare('INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES (?,?,?,?)
-                ON DUPLICATE KEY UPDATE roles = VALUES(roles), last_login = VALUES(last_login), logins = logins + 1')
+                ON DUPLICATE KEY UPDATE roles = VALUES(roles)' . ($login ? ', last_login = VALUES(last_login), logins = logins + 1' : '') . '')
                 ->execute([substr($id->oid, 0, 64), $roles, $this->ts(), $this->ts()]);
         } catch (\Throwable $e) {
             error_log('BlogSite user directory failed: ' . $e::class);

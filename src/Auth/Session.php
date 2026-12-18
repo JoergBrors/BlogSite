@@ -37,7 +37,33 @@ final class Session
     public static function login(Identity $id): void
     {
         session_regenerate_id(true); // Session-Fixation verhindern
-        $_SESSION = ['tid' => $id->tid, 'oid' => $id->oid, 'name' => $id->name, 'roles' => $id->roles, 'login_at' => time(), 'last_seen' => time(), 'csrf' => bin2hex(random_bytes(32))];
+        $_SESSION = ['tid' => $id->tid, 'oid' => $id->oid, 'name' => $id->name, 'roles' => $id->roles, 'login_at' => time(), 'revalidated_at' => time(), 'last_seen' => time(), 'csrf' => bin2hex(random_bytes(32))];
+    }
+
+    /**
+     * Übernimmt Rollen und Namen aus einer stillen Neubestätigung. Nur für dieselbe Person (tid und oid müssen übereinstimmen);
+     * login_at (absolute Obergrenze) und CSRF-Token bleiben unverändert, die Sitzungs-ID wird erneuert.
+     * @return ?bool null = andere Person/ungültig (Sitzung unverändert), true = Rollen haben sich geändert, false = unverändert
+     */
+    public static function refresh(Identity $new): ?bool
+    {
+        if (!isset($_SESSION['oid'], $_SESSION['tid']) || !hash_equals((string) $_SESSION['oid'], $new->oid) || !hash_equals((string) $_SESSION['tid'], $new->tid)) {
+            return null;
+        }
+        $old = (array) ($_SESSION['roles'] ?? []);
+        $changed = array_diff($old, $new->roles) !== [] || array_diff($new->roles, $old) !== [];
+        session_regenerate_id(true);
+        $_SESSION['roles'] = $new->roles;
+        $_SESSION['name'] = $new->name;
+        $_SESSION['revalidated_at'] = time();
+        $_SESSION['last_seen'] = time();
+        return $changed;
+    }
+
+    /** Wann wurden die Rollen zuletzt bei Entra bestätigt (Anmeldung oder stille Neubestätigung)? */
+    public static function revalidatedAt(): int
+    {
+        return (int) ($_SESSION['revalidated_at'] ?? $_SESSION['login_at'] ?? 0);
     }
 
     public static function identity(): ?Identity

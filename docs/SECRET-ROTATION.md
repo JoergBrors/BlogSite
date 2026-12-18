@@ -70,7 +70,7 @@ Rotation ist aufwändig, weil bestehende Chiffrate den alten Schlüssel brauchen
 
 ### 3.7 Sitzungen invalidieren
 
-Nach Verdacht auf Kompromittierung (oder Wechsel von `APP_SECRET`, falls gewünscht) erzwingt das Leeren von `config/sessions` eine Neuanmeldung aller Personen. Rollenentzug in Entra wirkt erst nach Ablauf bzw. Neuanmeldung (Session-Revalidierung ist offen, ADR-IAM).
+Nach Verdacht auf Kompromittierung (oder Wechsel von `APP_SECRET`, falls gewünscht) erzwingt das Leeren von `config/sessions` eine Neuanmeldung aller Personen. Rollenentzug in Entra wirkt nach der Revalidierungsfrist (Vorschlag 10 Minuten, `SESSION_REVALIDATE_SECONDS`; siehe ADR-IAM, Abschnitt Session-Revalidierung); für sofortige Wirkung die Sitzungen leeren.
 
 ## 4. Notfall (Verdacht auf Kompromittierung)
 
