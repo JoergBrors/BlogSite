@@ -72,3 +72,11 @@ Grenzen: Die Prüfsumme belegt, dass Reviewer und Publisher dieselbe Fassung ges
 - **HTML-Export:** Allowlist von Elementen und Attributen, `href` nur http(s), Bilder als `data:`-URI, CSP-Meta `default-src 'none'`, keine Skripte.
 - **Tests:** `author-app/test/zip.test.js` (Traversal, CRC, deflate, Bomben, Metadaten, href), `tests/e2e/author.mjs` (ZIP/HTML-Export, ZIP-Re-Import mit Bild).
 - **Offen:** Import eines Ordners/mehrerer Dateien, Medien-Metadaten nach dem Einfügen bearbeiten, HTML-Export mit Veröffentlichungs-Stylesheet.
+
+## Medien-Metadaten nachträglich bearbeiten
+
+- Unter dem Metadatenbereich listet „Bilder (n)“ alle Bilder des Entwurfs mit Alternativtext, Urheber, Lizenz und Verwendung im Text („im Text 2×“ oder „nicht im Text (wird nicht exportiert)“).
+- **Bearbeiten** öffnet denselben Dialog wie beim Einfügen, vorbefüllt. Pflichtfelder (Alternativtext, Urheber, Lizenz), Längenlimits, Entfernen von Steuerzeichen und die Quellenregel (`https://…` oder Text, keine anderen URL-Schemata) gelten wie beim Einfügen. Bytes, SHA-256 und Pfad des Bildes bleiben unverändert; der Alternativtext wird an allen Verweisen im Markdown mitgeführt.
+- **Entfernen** löscht das Bild und, nach Bestätigung, alle Verweise im Text.
+- Folge: Angaben sind Teil des Manifest-Hashs. Jede Änderung ändert die Prüfsumme, eine bereits erteilte Freigabe gilt nicht für die geänderte Fassung (gewollt, ADR-IAM).
+- Rein lokal und verschlüsselt gespeichert wie der übrige Entwurf. Tests: `author-app/test/core.test.js` (Logik), `tests/e2e/author.mjs` (Bearbeiten, Validierung, Prüfsumme, Rückänderung). Entfernen ist nur als Logik getestet, nicht im Browser.

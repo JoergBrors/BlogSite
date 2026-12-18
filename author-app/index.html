@@ -73,6 +73,11 @@
         <label for="f-hash">Prüfsumme (SHA-256)</label>
         <div class="hashrow"><input id="f-hash" class="field" readonly aria-live="polite"><button id="copy-hash" class="tool" type="button">Kopieren</button></div>
       </div>
+      <details id="media-panel" class="media-panel">
+        <summary id="media-summary">Bilder (0)</summary>
+        <p class="meta">Angaben nachträglich ändern oder ein Bild entfernen. Eine Änderung ändert die Prüfsumme; eine bereits erteilte Freigabe gilt dann nicht mehr für diese Fassung.</p>
+        <ul id="media-list" class="media-list"></ul>
+      </details>
       <div class="modes" role="tablist" aria-label="Ansicht">
         <button role="tab" data-mode="wysiwyg" class="tool" type="button">Visuell</button>
         <button role="tab" data-mode="source" class="tool" type="button">Markdown</button>

@@ -13,6 +13,7 @@ import { createVault, unlockVault } from './vault.js';
 import * as store from './store.js';
 import { canonical, manifestHashWithMedia, buildBundle, parseBundle, usedMediaPaths, RECIPIENT_RE, MAX_MEDIA, MAX_MEDIA_TOTAL } from './manifest.js';
 import { processImage } from './media.js';
+import { validateMeta, updateAltInMarkdown, removeFromMarkdown, referenceCount, applyMeta } from './mediameta.js';
 import { parseVideo, isHttps } from './video.js';
 import { exportZip, importZip } from './archive.js';
 import { buildHtml } from './htmlexport.js';
@@ -120,7 +121,7 @@ $('#new-draft').onclick = () => { newDraft(); loadList(); };
 let hashTimer = 0;
 function refreshHash() { clearTimeout(hashTimer); hashTimer = setTimeout(async () => { if (draft) { const p = payload(); $('#f-hash').value = await manifestHashWithMedia(p.md, p.used); } }, 250); }
 function queueSave(delay = 1500) {
-  refreshHash();
+  refreshHash(); renderMediaList();
   clearTimeout(saving); $('#save-state').textContent = 'Ungespeichert …';
   saving = setTimeout(save, delay);
 }
@@ -149,6 +150,50 @@ function refreshMediaUrls() {
   for (const u of mediaUrls.values()) URL.revokeObjectURL(u);
   mediaUrls.clear();
   for (const m of draft?.media || []) mediaUrls.set(m.path, URL.createObjectURL(new Blob([Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0))], { type: m.mime })));
+  renderMediaList();
+}
+/* Bilderliste: Angaben nachträglich bearbeiten, Bilder entfernen */
+function renderMediaList() {
+  const list = $('#media-list'); if (!list) return;
+  const media = draft?.media || [];
+  $('#media-summary').textContent = `Bilder (${media.length})`;
+  list.replaceChildren(...media.map((m) => {
+    const n = referenceCount(draft.body || '', m.path);
+    const li = document.createElement('li');
+    const img = document.createElement('img'); img.alt = ''; img.src = mediaUrls.get(m.path) || '';
+    const txt = document.createElement('div');
+    const t1 = document.createElement('strong'); t1.textContent = m.alt;
+    const t2 = document.createElement('div'); t2.className = 'meta'; t2.textContent = `${m.creator} · ${m.license} · ${n ? 'im Text ' + n + '×' : 'nicht im Text (wird nicht exportiert)'}`;
+    txt.append(t1, t2);
+    const row = document.createElement('div'); row.className = 'row';
+    const ed = document.createElement('button'); ed.type = 'button'; ed.className = 'tool'; ed.textContent = 'Bearbeiten'; ed.setAttribute('aria-label', 'Angaben zum Bild bearbeiten: ' + m.alt); ed.onclick = () => openMediaEdit(m.path);
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'tool'; rm.textContent = 'Entfernen'; rm.setAttribute('aria-label', 'Bild entfernen: ' + m.alt); rm.onclick = () => removeMedia(m.path);
+    row.append(ed, rm); li.append(img, txt, row); return li;
+  }));
+}
+let editingPath = null;
+function openMediaEdit(path) {
+  const m = (draft.media || []).find((x) => x.path === path); if (!m) return;
+  editingPath = path; pendingFile = null; show($('#media-msg'), false);
+  $('#media-title').textContent = 'Bildangaben bearbeiten'; $('#media-ok').textContent = 'Speichern';
+  $('#media-preview').src = mediaUrls.get(path) || '';
+  for (const [id, k] of [['alt', 'alt'], ['caption', 'caption'], ['creator', 'creator'], ['license', 'license'], ['source', 'source']]) $('#m-' + id).value = m[k] || '';
+  mdlg().showModal(); $('#m-alt').focus();
+}
+function saveMediaEdit() {
+  const r = validateMeta({ alt: $('#m-alt').value, caption: $('#m-caption').value, creator: $('#m-creator').value, license: $('#m-license').value, source: $('#m-source').value });
+  if (!r.ok) return showMediaMsg(r.error);
+  draft.media = applyMeta(draft.media, editingPath, r.value);
+  const md = updateAltInMarkdown(draft.body, editingPath, r.value.alt);
+  if (md !== draft.body) setBody(md, true);
+  editingPath = null; mdlg().close(); refreshMediaUrls(); queueSave();
+}
+function removeMedia(path) {
+  const n = referenceCount(draft.body, path);
+  if (!confirm(n ? `Das Bild wird auch an ${n} Stelle${n === 1 ? '' : 'n'} im Text entfernt. Fortfahren?` : 'Dieses Bild entfernen?')) return;
+  draft.media = draft.media.filter((m) => m.path !== path);
+  if (n) setBody(removeFromMarkdown(draft.body, path), true);
+  refreshMediaUrls(); queueSave();
 }
 // Zeigt lokale Bildverweise im visuellen Editor an, ohne das Markdown zu verändern.
 const mediaView = $view(imageSchema.node, () => (node) => {
@@ -162,7 +207,8 @@ const mdlg = () => $('#media-dialog');
 function openMediaDialog(file) {
   if (!draft) return;
   if ((draft.media || []).length >= MAX_MEDIA) return alert('Höchstens ' + MAX_MEDIA + ' Bilder je Artikel.');
-  pendingFile = file; $('#media-form').reset(); show($('#media-msg'), false);
+  pendingFile = file; editingPath = null; $('#media-form').reset(); show($('#media-msg'), false);
+  $('#media-title').textContent = 'Bild einfügen'; $('#media-ok').textContent = 'Einfügen';
   $('#media-preview').src = URL.createObjectURL(file);
   mdlg().showModal(); $('#m-alt').focus();
 }
@@ -187,8 +233,9 @@ async function insertImage() {
   } catch (err) { showMediaMsg(err.message); }
 }
 function showMediaMsg(t) { const m = $('#media-msg'); m.textContent = t; show(m, true); }
-$('#media-form').addEventListener('submit', (e) => { e.preventDefault(); insertImage(); });
-$('#media-cancel').onclick = () => { mdlg().close(); pendingFile = null; };
+$('#media-form').addEventListener('submit', (e) => { e.preventDefault(); if (editingPath) saveMediaEdit(); else insertImage(); });
+mdlg().addEventListener('close', () => { editingPath = null; });
+$('#media-cancel').onclick = () => { mdlg().close(); pendingFile = null; editingPath = null; };
 $('#image-file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) openMediaDialog(f); });
 const imageFrom = (dt) => [...(dt?.files || [])].find((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|svg|avif)$/i.test(f.name));
 for (const id of ['wysiwyg', 'source']) {

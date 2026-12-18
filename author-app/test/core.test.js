@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parse, serialize, slugify } from '../src/frontmatter.js';
 import { canonical, manifestHash, manifestHashWithMedia, buildBundle, parseBundle, usedMediaPaths } from '../src/manifest.js';
 import { parseVideo } from '../src/video.js';
+import { validateMeta, updateAltInMarkdown, removeFromMarkdown, referenceCount, applyMeta } from '../src/mediameta.js';
 import { createVault, unlockVault, encryptTo } from '../src/vault.js';
 
 test('Frontmatter-Roundtrip erhält Felder und unbekannte Schlüssel', () => {
@@ -107,4 +108,32 @@ test('Videolinks: gleiche Vektoren wie PHP (VideoTest)', () => {
   };
   for (const [url, [provider, id, start]] of Object.entries(valid)) assert.deepEqual(parseVideo(url), { provider, id, start }, url);
   for (const bad of ['http://www.youtube.com/watch?v=dQw4w9WgXcQ', 'javascript:alert(1)', 'https://www.youtube.com.evil.example/watch?v=dQw4w9WgXcQ', 'https://evil.example/https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://user:pw@www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://www.youtube.com:8443/watch?v=dQw4w9WgXcQ', 'https://www.youtube.com/watch?v=kurz', 'https://www.youtube.com/watch?v=\"><script>', 'https://youtu.be/dQw4w9WgXcQ/extra', 'https://vimeo.com/abc', 'https://vimeo.com/123', 'https://web.microsoftstream.com/video/11111111-2222-3333-4444-555555555555', 'https://example.com/video.mp4', '']) assert.equal(parseVideo(bad), null, bad);
+});
+
+const P = 'media/' + 'a'.repeat(64) + '.png';
+test('Bildangaben: Pflichtfelder, Längen, unsichere Quellen', () => {
+  const ok = validateMeta({ alt: ' Graue Fläche ', creator: 'Ich', license: 'CC BY 4.0', source: 'https://example.org/x', caption: '' });
+  assert.equal(ok.ok, true); assert.equal(ok.value.alt, 'Graue Fläche');
+  assert.equal(validateMeta({ alt: '', creator: 'a', license: 'b' }).ok, false);
+  assert.equal(validateMeta({ alt: 'a', creator: 'a', license: 'b', source: 'javascript:alert(1)' }).ok, false);
+  assert.equal(validateMeta({ alt: 'a', creator: 'a', license: 'b', source: 'http://x' }).ok, false);
+  assert.equal(validateMeta({ alt: 'a', creator: 'a', license: 'b', source: 'Eigenes Foto, Berlin' }).ok, true);
+  assert.equal(validateMeta({ alt: 'x'.repeat(201), creator: 'a', license: 'b' }).ok, false);
+  assert.equal(validateMeta({ alt: 'a\nb', creator: 'a', license: 'b' }).value.alt, 'a b');
+});
+test('Bildangaben: Alternativtext im Markdown aktualisieren, Verweise zählen und entfernen', () => {
+  const md = `Text\n\n![alt alt](${P})\n\nMehr\n\n![zweites](${P})\n\n![anderes](media/${'b'.repeat(64)}.png)\n`;
+  assert.equal(referenceCount(md, P), 2);
+  const u = updateAltInMarkdown(md, P, 'Neu [x] \\ ]');
+  assert.equal(referenceCount(u, P), 2);
+  assert.equal((u.match(/^!\[[^\]\\]*\]\(media\/a{64}\.png\)$/gm) || []).length, 2, 'Klammern und Rückstriche im Alt-Text brechen den Verweis nicht');
+  assert.ok(!u.includes('alt alt') && u.includes('![anderes]'), 'andere Bilder bleiben unberührt');
+  const r = removeFromMarkdown(md, P);
+  assert.equal(referenceCount(r, P), 0); assert.ok(r.includes('![anderes]') && !/\n{3,}/.test(r));
+});
+test('Bildangaben: nur das passende Bild wird geändert, Bytes und Pfad bleiben', () => {
+  const media = [{ path: P, sha256: 'a'.repeat(64), data: 'AAAA', alt: 'alt' }, { path: 'media/' + 'b'.repeat(64) + '.png', alt: 'b' }];
+  const out = applyMeta(media, P, { alt: 'neu', creator: 'c' });
+  assert.deepEqual([out[0].alt, out[0].creator, out[0].data, out[0].path, out[1].alt], ['neu', 'c', 'AAAA', P, 'b']);
+  assert.deepEqual(applyMeta(media, 'media/x', { alt: 'q' }), media);
 });
