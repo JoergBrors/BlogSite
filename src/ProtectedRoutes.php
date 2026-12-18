@@ -65,8 +65,61 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/(uebernehmen|verwerfen|zuweisen|freigeben)$#', $path, $m) && $method === 'POST' => $this->taskPost((int) $m[1], $m[2]),
             $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
+            $path === '/admin' && $method === 'GET' => $this->adminHome(),
+            $path === '/audit' && $method === 'GET' => $this->auditPage(),
             default => $this->notFound(),
         };
+    }
+
+    /* ---------------- Admin und Audit ---------------- */
+
+    private function adminHome(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('admin')) {
+            $this->audit()->log('access.admin', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $pdo = Db::pdo();
+        $applied = $pdo->query('SELECT name FROM schema_migrations')->fetchAll(\PDO::FETCH_COLUMN);
+        $files = array_map('basename', glob(dirname(__DIR__) . '/migrations/*.sql') ?: []);
+        $one = static fn(string $sql): array => $pdo->query($sql)->fetch();
+        $a = $one('SELECT COUNT(*) AS n, COALESCE(SUM(enabled), 0) AS on_ FROM agents');
+        $m = $one('SELECT COUNT(*) AS n, COALESCE(SUM(enabled), 0) AS on_ FROM mcp_servers');
+        $system = ['php' => PHP_VERSION, 'tz' => (string) Env::get('APP_TIMEZONE', 'Europe/Berlin'), 'applied' => count($applied), 'pending' => array_values(array_diff($files, $applied)),
+            'agents' => (int) $a['n'], 'agents_on' => (int) $a['on_'], 'mcp' => (int) $m['n'], 'mcp_on' => (int) $m['on_'],
+            'review' => (new \BlogSite\Agents\Monitor($pdo, $this->clock(), $this->tz()))->reviewSummary()];
+        $this->render('admin', 'Administration', ['identity' => $id, 'csrf' => Session::csrfToken(), 'system' => $system]);
+    }
+
+    private function auditPage(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('audit.read')) {
+            $this->audit()->log('access.audit', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $filter = [];
+        foreach (['type', 'outcome', 'actor', 'from', 'to'] as $k) {
+            $filter[$k] = is_string($_GET[$k] ?? null) ? trim($_GET[$k]) : '';
+        }
+        $before = isset($_GET['before']) && is_string($_GET['before']) && ctype_digit($_GET['before']) && strlen($_GET['before']) <= 18 ? (int) $_GET['before'] : null;
+        $reader = new \BlogSite\Security\AuditReader(Db::pdo());
+        $res = $reader->search($filter, $before);
+        $this->audit()->log('audit.view', 'success', $id->oid, null, null); // das Lesen des Audits wird selbst protokolliert
+        $this->render('audit', 'Audit', ['identity' => $id, 'csrf' => Session::csrfToken(), 'filter' => $filter, 'rows' => $res['rows'], 'next' => $res['next'], 'summary' => $reader->summary($this->clock()())]);
     }
 
     /* ---------------- Agenten (P4) ---------------- */

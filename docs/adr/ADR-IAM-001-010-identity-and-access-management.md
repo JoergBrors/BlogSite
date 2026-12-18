@@ -93,3 +93,11 @@ Anmeldungen, verweigerte Zugriffe, Reviews, Freigaben, Veröffentlichungen und a
 
 ## Offene Voraussetzungen und Grenzen
 Single Tenant, App Roles, Vier-Augen-Prinzip und getrennte Admin-/Publisher-Rollen sind zusätzliche Architekturentscheidungen. Entra-Lizenzvoraussetzungen, Conditional Access, konkrete Session-Fristen sowie STRATO-PHP-, HTTPS- und ausgehende HTTPS-Fähigkeiten sind vor Implementierung beziehungsweise Abnahme zu prüfen. Das Vier-Augen-Prinzip erfordert mindestens zwei geeignete menschliche Identitäten. Kein Live-Deployment, keine Entra-Konfiguration und keine Tests mit echten Zugangsdaten ohne ausdrückliche Freigabe. Diese ADRs definieren die Architektur; sie sind kein Nachweis implementierter oder getesteter Funktionen.
+
+## Umsetzungsstand: Admin- und Audit-Oberfläche
+
+- `/audit` (Berechtigung `audit.read`, nur Auditor): schreibgeschützte Ereignisliste mit Filtern (Typpräfix, Ergebnis, Kennung, Zeitraum), Seitenwechsel per ID, Auffälligkeiten der letzten 24 Stunden. Ungültige Filterwerte liefern bewusst keine Treffer. Es gibt keine schreibenden Aktionen; der Aufruf wird selbst als `audit.view` protokolliert. Das Audit enthält nur pseudonyme Kennungen, neutrale Objekt-IDs und gekürzte Adress-Hashes.
+- `/admin` (Berechtigung `admin`): Systemzustand (PHP, Migrationen angewendet/ausstehend, Agenten, MCP-Server, offene Prüfaufgaben) und Einstieg in `/admin/agenten`. Admin hat weiterhin weder redaktionelle noch Audit-Leserechte (Funktionstrennung); Benutzer und Rollen werden nur in Entra verwaltet.
+- Beide Seiten sind `no-store`, ohne Service-Worker-Cache und verweigern ohne Rolle mit 403 plus Audit-Eintrag.
+- Tests: `tests/Unit/AuditReaderTest.php`, `tests/e2e/admin-audit.mjs`.
+- Offen: Aufbewahrungsfrist und Löschkonzept für Audit-Ereignisse (ADR-Entscheidung), CSV-Export, Benutzerverwaltung.

@@ -1,0 +1,24 @@
+<?php
+use BlogSite\View as V;
+?>
+<h1>Administration</h1>
+<p class="lead">Betrieb und Konfiguration. Die Rolle Admin hat bewusst keine redaktionellen Rechte und kein Audit-Leserecht (Funktionstrennung).</p>
+
+<h2>Systemzustand</h2>
+<table class="checks">
+  <tbody>
+    <tr><th scope="row">PHP</th><td><?= V::e($system['php']) ?></td></tr>
+    <tr><th scope="row">Datenbankmigrationen</th><td><?= (int) $system['applied'] ?> angewendet<?= $system['pending'] ? ', <strong>' . count($system['pending']) . ' ausstehend</strong> (' . V::e(implode(', ', $system['pending'])) . ')' : ', keine ausstehend' ?></td></tr>
+    <tr><th scope="row">Zeitzone</th><td><?= V::e($system['tz']) ?></td></tr>
+    <tr><th scope="row">Agenten</th><td><?= (int) $system['agents_on'] ?> aktiv von <?= (int) $system['agents'] ?></td></tr>
+    <tr><th scope="row">MCP-Server</th><td><?= (int) $system['mcp_on'] ?> aktiv von <?= (int) $system['mcp'] ?></td></tr>
+    <tr><th scope="row">Offene Prüfaufgaben</th><td><?= (int) $system['review']['open'] ?><?= $system['review']['overdue'] ? ' – <span class="notice" role="alert">mindestens eine seit mehr als 3 Tagen</span>' : '' ?></td></tr>
+  </tbody>
+</table>
+
+<h2>Bereiche</h2>
+<ul class="app-list">
+  <li><a href="/admin/agenten">Agenten, Scheduler und MCP-Server</a></li>
+</ul>
+<p class="meta">Benutzer und Rollen werden ausschließlich in Microsoft Entra ID verwaltet. Dieser Server speichert nur pseudonyme Kennungen.</p>
+<p><a href="/workspace">← Arbeitsbereich</a></p>

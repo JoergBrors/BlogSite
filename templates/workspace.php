@@ -22,7 +22,7 @@ $areas = [
 <h2>Verfügbare Bereiche</h2>
 <ul class="app-list">
   <?php foreach ($areas as [$label, $perm]): if ($identity->can($perm)): ?>
-  <?php $links = ['draft.create' => '/workspace/entwuerfe', 'review.perform' => '/workspace/pruefungen', 'publish' => '/workspace/veroeffentlichen', 'agent.manage' => '/admin/agenten', 'agent.results.read' => '/workspace/agenten']; if (isset($links[$perm])): ?><li><a href="<?= V::e($links[$perm]) ?>"><?= V::e($label) ?><?= $perm === 'agent.results.read' && !empty($review) && $review['open'] > 0 ? ' (' . (int) $review['open'] . ' offen)' : '' ?></a></li><?php else: ?><li><?= V::e($label) ?> <span class="meta">(folgt in einer späteren Phase)</span></li><?php endif; ?>
+  <?php $links = ['draft.create' => '/workspace/entwuerfe', 'review.perform' => '/workspace/pruefungen', 'publish' => '/workspace/veroeffentlichen', 'admin' => '/admin', 'audit.read' => '/audit', 'agent.manage' => '/admin/agenten', 'agent.results.read' => '/workspace/agenten']; if (isset($links[$perm])): ?><li><a href="<?= V::e($links[$perm]) ?>"><?= V::e($label) ?><?= $perm === 'agent.results.read' && !empty($review) && $review['open'] > 0 ? ' (' . (int) $review['open'] . ' offen)' : '' ?></a></li><?php else: ?><li><?= V::e($label) ?> <span class="meta">(folgt in einer späteren Phase)</span></li><?php endif; ?>
   <?php endif; endforeach; ?>
   <li><a href="/">Öffentliche Seite</a></li>
 </ul>

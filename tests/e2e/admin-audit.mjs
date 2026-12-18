@@ -1,0 +1,35 @@
+// Admin- und Audit-Oberfläche gegen den Dev-Server (8765) mit simulierten Sitzungen (synthetische Identitäten).
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
+let failed = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed++; };
+const php = (...a) => execFileSync('powershell', ['-File', '../../tools/php.ps1', ...a], { encoding: 'utf8' }).trim();
+const WS = 'http://127.0.0.1:8765';
+const mk = (oid, roles) => { const [sid, csrf] = php('make-session.php', oid, roles).split(' '); return { sid, csrf }; };
+const get = (p, s) => fetch(WS + p, { headers: { cookie: 'blogsite_dev=' + s.sid }, redirect: 'manual' });
+const auditor = mk('test-aa-auditor', 'BlogSite.Auditor'), admin = mk('test-aa-admin', 'BlogSite.Admin'), editor = mk('test-aa-editor', 'BlogSite.Editor');
+try {
+  ok((await fetch(WS + '/audit', { redirect: 'manual' })).status === 302, 'Audit ohne Anmeldung → Login');
+  for (const [who, name] of [[admin, 'Admin'], [editor, 'Redakteur']]) ok((await get('/audit', who)).status === 403, `${name} darf das Audit nicht lesen (403)`);
+  for (const [who, name] of [[auditor, 'Auditor'], [editor, 'Redakteur']]) ok((await get('/admin', who)).status === 403, `${name} sieht die Administration nicht (403)`);
+  const a = await get('/audit', auditor);
+  const html = await a.text();
+  ok(a.status === 200 && /<h1>Audit<\/h1>/.test(html), 'Auditor sieht das Audit');
+  ok(/no-store/.test(a.headers.get('cache-control') ?? ''), 'Audit ist no-store');
+  ok(![...html.matchAll(/<form[^>]*method="post"[^>]*>/gi)].some((m) => !/\/auth\/logout/.test(m[0])), 'Audit enthält keine schreibenden Formulare (außer Abmelden)');
+  ok(/test-aa-editor|access\.audit/.test(await (await get('/audit?type=access.audit', auditor)).text()), 'Verweigerter Zugriff steht im Audit');
+  ok(/audit\.view/.test(await (await get('/audit?type=audit.view', auditor)).text()), 'Lesen des Audits wird selbst protokolliert');
+  ok(/Keine Ereignisse/.test(await (await get("/audit?type=x'%20OR%20'1'%3D'1", auditor)).text()), 'Ungültiger Filter liefert nichts');
+  ok((await get('/audit?before=abc&from=nope', auditor)).status === 200, 'Fehlerhafte Parameter führen nicht zu Fehlern');
+  const adm = await get('/admin', admin);
+  const ah = await adm.text();
+  ok(adm.status === 200 && /Systemzustand/.test(ah) && /keine ausstehend/.test(ah), 'Admin sieht Systemzustand ohne ausstehende Migrationen');
+  ok(!/audit_events|ciphertext/.test(ah), 'Administration zeigt keine Audit- oder Chiffrat-Inhalte');
+  const wsEd = await (await get('/workspace', admin)).text();
+  ok(/href="\/admin"/.test(wsEd) && !/href="\/audit"/.test(wsEd), 'Arbeitsbereich verlinkt nur erlaubte Bereiche');
+} finally {
+  php('cleanup.php');
+  for (const f of readdirSync('../../config/sessions')) { try { if (readFileSync('../../config/sessions/' + f, 'utf8').includes('test-aa-')) rmSync('../../config/sessions/' + f); } catch { /* */ } }
+}
+console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
+process.exit(failed ? 1 : 0);

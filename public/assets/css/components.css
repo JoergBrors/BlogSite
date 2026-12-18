@@ -218,3 +218,8 @@ form.inline { display: inline; }
 .video-stage { aspect-ratio: 16 / 9; display: grid; place-items: center; background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden; }
 .video-stage iframe { width: 100%; height: 100%; border: 0; }
 .video-embed figcaption { margin-top: var(--space-2); font-size: 0.875rem; }
+
+/* Admin/Audit: breite Tabellen scrollen horizontal, Filterformular bricht um */
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.inline-form { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-block: var(--space-4); }
+.inline-form label { display: flex; flex-direction: column; gap: var(--space-1, 4px); font-size: 0.875rem; }
