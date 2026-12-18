@@ -39,7 +39,7 @@ final class SettingsTest extends TestCase
     {
         return [['APP_URL', 'http://example.org'], ['APP_URL', 'https://a.org/pfad'], ['APP_URL', 'javascript:alert(1)'], ['DB_PORT', '0'], ['DB_PORT', 'abc'], ['DB_NAME', 'a;drop'],
             ['DB_HOST', 'host name'], ['ENTRA_TENANT_ID', 'kaputt'], ['AUDIT_RETENTION_DAYS', '30'], ['AUDIT_ARCHIVE_RETENTION_DAYS', '100'], ['SESSION_REVALIDATE_SECONDS', '10'],
-            ['NOTIFY_MAIL_TO', 'a@example.org,b'], ['NOTIFY_MAIL_TRANSPORT', 'ftp'], ['APP_TIMEZONE', 'Mars/Base'], ['AGENT_API_AUDIENCE', 'ftp://x'], ['DB_USER', "a\nb"], ['DB_NAME', '']];
+            ['NOTIFY_MAIL_TO', 'a@example.org,b'], ['NOTIFY_MAIL_TRANSPORT', 'ftp'], ['APP_TIMEZONE', 'Mars/Base'], ['AGENT_API_AUDIENCE', 'ftp://x'], ['DB_USER', "a\nb"]];
     }
 
     public function testSecretEmptyKeepsAndNewIsReturnedButNeverRequiredToMatch(): void
@@ -51,5 +51,16 @@ final class SettingsTest extends TestCase
     public function testUncheckedBoolClearsIt(): void
     {
         self::assertSame('', Settings::validate(['DB_ADMIN_EXCEPTION' => '0'], ['DB_ADMIN_EXCEPTION' => '1'])['values']['DB_ADMIN_EXCEPTION']);
+    }
+
+    /** Regression: Pflichtfelder, die leer abgeschickt werden und schon leer sind, dürfen das Speichern anderer Felder nicht verhindern. */
+    public function testEmptyUnchangedRequiredFieldsDoNotBlockOtherChanges(): void
+    {
+        $post = ['DB_HOST' => '', 'DB_NAME' => '', 'DB_USER' => '', 'APP_URL' => '', 'ENTRA_TENANT_ID' => '', 'NOTIFY_MAIL_TO' => 'a@example.org', 'SMTP_HOST' => 'smtp.office365.com'];
+        $r = Settings::validate($post, []);
+        self::assertSame([], $r['errors']);
+        self::assertSame(['NOTIFY_MAIL_TO', 'SMTP_HOST'], $r['changed']);
+        // Leeren eines vorhandenen Pflichtwerts bleibt verboten
+        self::assertArrayHasKey('DB_HOST', Settings::validate(['DB_HOST' => ''], ['DB_HOST' => 'x'])['errors']);
     }
 }

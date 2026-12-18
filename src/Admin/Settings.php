@@ -72,6 +72,9 @@ final class Settings
                 $errors[$key] = 'Ungültige Zeichen.';
                 continue;
             }
+            if ($new === ($current[$key] ?? '') && $type !== 'secret') {
+                continue; // unverändert (auch leer): nichts zu prüfen, nichts zu schreiben
+            }
             $err = self::check($key, $type, $new);
             if ($err !== null) {
                 $errors[$key] = "$label: $err";

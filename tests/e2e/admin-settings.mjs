@@ -28,5 +28,9 @@ const r2 = await post(admin, { csrf: admin.csrf, APP_URL: 'https://example.org' 
 await r2.text(); const after2 = await (await req('/admin/einstellungen', admin)).text();
 ok(/Bestätigung|bestätige/.test(after2) && envNow() === envBefore, 'Riskante Änderung ohne Bestätigung wird abgelehnt');
 for (const p of ['/admin', '/admin/pool', '/admin/agenten', '/admin/agenten/mcp-quellen', '/admin/benutzer']) { const x = await (await req(p, admin)).text(); ok(/aria-label="Administration"/.test(x) && /href="\/admin\/einstellungen"/.test(x), `Navigation auf ${p}`); }
+const tm = await req('/admin/einstellungen/testmail', admin, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'x=1' });
+ok(tm.status === 403, 'Testmail ohne CSRF → 403');
+ok((await req('/admin/einstellungen/testmail', editor, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'csrf=' + editor.csrf })).status === 403, 'Testmail für Redakteur → 403');
+ok(/Testmail senden/.test(html), 'Testmail-Schaltfläche vorhanden');
 php('cleanup.php');
 console.log(failed ? `${failed} Prüfungen fehlgeschlagen` : 'Alle Prüfungen bestanden'); process.exit(failed ? 1 : 0);

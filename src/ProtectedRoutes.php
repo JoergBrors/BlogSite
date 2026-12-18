@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -60,6 +60,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/(entwuerfe|pruefungen|veroeffentlichen)/([0-9A-Z]{26})/(einreichen|zurueckziehen|neufassung|freigeben|ablehnen|publizieren|archivieren)$#', $path, $m) && $method === 'POST' => $this->workflowPost($m[1], $m[2], $m[3]),
             (bool) preg_match('#^/workspace/veroeffentlichen/artikel/(\d{1,9})/version/(\d{1,9})/wiederherstellen$#', $path, $m) && $method === 'POST' => $this->restorePost((int) $m[1], (int) $m[2]),
             str_starts_with($path, '/api/agent/') => $this->agentApi($path, $method),
+            $path === '/admin/einstellungen/testmail' && $method === 'POST' => $this->testMail(),
             $path === '/admin/einstellungen' && in_array($method, ['GET', 'POST'], true) => $this->settingsAdmin($method),
             $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
             $path === '/admin/pool' && in_array($method, ['GET', 'POST'], true) => $this->poolAdmin(null, $method),
@@ -332,6 +333,7 @@ final class ProtectedRoutes
             $flash = ['message' => 'Keine Änderungen.', 'ok' => true];
             if ($r['errors']) {
                 $flash = ['message' => implode(' ', array_slice($r['errors'], 0, 3)), 'ok' => false];
+                $_SESSION['flash_input'] = array_diff_key(array_filter($_POST, 'is_string'), ['csrf' => 1, 'DB_PASS' => 1]); // Eingaben erhalten, nie das Passwort
             } elseif ($r['values']) {
                 try {
                     if (array_intersect($r['changed'], \BlogSite\Admin\Settings::RISKY) && ($_POST['confirm_risky'] ?? '') !== '1') {
@@ -363,8 +365,60 @@ final class ProtectedRoutes
         foreach (array_keys(\BlogSite\Admin\Settings::FIELDS) as $k) {
             $values[$k] = \BlogSite\Admin\Settings::FIELDS[$k][2] === 'secret' ? '' : (string) Env::get($k, '');
         }
+        $kept = $_SESSION['flash_input'] ?? [];
+        unset($_SESSION['flash_input']);
+        foreach ($kept as $k => $v) {
+            if (isset($values[$k]) && \BlogSite\Admin\Settings::FIELDS[$k][2] !== 'secret') {
+                $values[$k] = (string) $v;
+            }
+        }
         $secretSet = ['DB_PASS' => (Env::get('DB_PASS', '') ?? '') !== ''];
         $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
+    }
+
+    /** Sendet eine Testnachricht an das konfigurierte Teampostfach (gespeicherte Einstellungen). Nur Admin, CSRF, begrenzt; Inhalt ohne Geheimnisse. */
+    private function testMail(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('admin')) {
+            $this->audit()->log('access.settings', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if (!$this->limiter()->allow('settings-testmail', $id->oid, 3, 600)) {
+            $this->plain(429, 'Zu viele Testmails – bitte etwas warten.');
+            return;
+        }
+        $to = \BlogSite\Agents\Notifier::parseRecipients(Env::get('NOTIFY_MAIL_TO'));
+        $from = (string) Env::get('NOTIFY_MAIL_FROM');
+        $transport = (string) Env::get('NOTIFY_MAIL_TRANSPORT', 'php');
+        $flash = ['message' => 'Testmail nicht möglich: Teampostfach und eine gültige Absenderadresse müssen gespeichert sein.', 'ok' => false];
+        if ($to && filter_var($from, FILTER_VALIDATE_EMAIL)) {
+            $mailer = \BlogSite\Agents\MailerFactory::fromEnv();
+            if ($mailer === null) {
+                $flash['message'] = "Versandweg „{$transport}“ ist nicht vollständig eingerichtet (Versand-App, Zertifikat bzw. SMTP-Angaben prüfen).";
+            } else {
+                try {
+                    $sent = $mailer->send($to, $from, 'BlogSite Testmail', "Dies ist eine Testnachricht von BlogSite.\nVersandweg: {$transport}\nZeit: " . $this->clock()->format('Y-m-d H:i') . " UTC\nSie enthält keine Inhalte. Du musst nichts tun.");
+                    $flash = $sent ? ['message' => 'Testmail an ' . count($to) . ' Adresse(n) übergeben (Versandweg ' . $transport . '). Bitte Postfach prüfen.', 'ok' => true]
+                        : ['message' => "Versand über „{$transport}“ fehlgeschlagen.", 'ok' => false];
+                } catch (\Throwable $e) {
+                    $flash = ['message' => "Versand über „{$transport}“ fehlgeschlagen: " . ($e instanceof \RuntimeException ? mb_substr($e->getMessage(), 0, 120) : 'Fehler ' . $e::class), 'ok' => false];
+                }
+            }
+        }
+        $this->audit()->log('settings.testmail', $flash['ok'] ? 'success' : 'failure', $id->oid, null, $transport);
+        $_SESSION['flash'] = $flash;
+        $this->redirect('/admin/einstellungen');
     }
 
     private function poolService(\PDO $pdo, \Closure $now): ?\BlogSite\Pool\PoolService

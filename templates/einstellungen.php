@@ -41,5 +41,8 @@ foreach (Settings::FIELDS as $k => $f) {
   <p><label><input type="checkbox" name="confirm_risky" value="1"> Ich bestätige: Änderungen an Basis-URL oder Entra-Werten können die Anmeldung sperren; ich kann sie notfalls per SFTP in <code>config/.env</code> zurücksetzen.</label></p>
   <button class="btn btn-primary" type="submit"<?= $writable ? '' : ' disabled' ?>>Speichern</button>
 </form>
+<h2>Testmail</h2>
+<p class="meta">Sendet eine Nachricht ohne Inhalte an das gespeicherte Teampostfach – zuerst Einstellungen speichern.</p>
+<form method="post" action="/admin/einstellungen/testmail"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Testmail senden</button></form>
 <p class="meta">Nicht hier änderbar: Entra-Zertifikat und -Schlüssel (Rotation per <code>tools/rotate-cert.php</code>), SMTP-Passwort (nur <code>config/.env.local</code>), Anwendungsgeheimnis und age-Empfänger.</p>
 <p><a href="/admin">← Administration</a></p>
