@@ -187,7 +187,6 @@ ok(/<img src="data:image\/png;base64,/.test(html) && /Content-Security-Policy/.t
 ok(html.includes('ZXQ-4711'), 'HTML-Export enthält den Artikeltext');
 (await import('node:fs')).writeFileSync('out/export.zip', zbytes);
 await page.locator('#import-file').setInputFiles('out/export.zip');
-await page.waitForTimeout(1500);
 ok(await page.locator('#f-title').inputValue() === 'Geheimer Testentwurf' && (await page.locator('#wysiwyg .editor').innerText()).includes('ZXQ-4711'), 'ZIP-Import stellt Titel und Text wieder her');
 ok(await page.locator('#wysiwyg .editor img[data-path]').count() === 1, 'ZIP-Import stellt das Bild wieder her');
 
@@ -251,7 +250,39 @@ ok(true, 'Alte Passphrase entsperrt nach der Änderung nicht mehr');
 await page.fill('#p0', NEWPASS); await page.click('#unlock-form button[type=submit]');
 await page.locator('#app').waitFor({ timeout: 30000 });
 await page.waitForFunction(() => document.querySelector('#f-title').value === 'Geheimer Testentwurf', null, { timeout: 15000 });
-ok(true, 'Neue Passphrase entsperrt; bestehender Entwurf bleibt lesbar');
+await page.waitForTimeout(1500); ok(true, 'Neue Passphrase entsperrt; bestehender Entwurf bleibt lesbar');
+
+// Schlüsselrotation
+const ROTPASS = 'rotierte-passphrase-lokal-77-zq';
+const idbVault = () => page.evaluate(() => new Promise((res) => { const r = indexedDB.open('blogsite-author'); r.onsuccess = () => { const g = r.result.transaction('vault').objectStore('vault').get('main'); g.onsuccess = () => { r.result.close(); res(g.result.recipient); }; }; }));
+const recBefore = await idbVault();
+await page.click('#rotate-key');
+ok(await page.locator('#rc-go').isDisabled(), 'Rotieren erst nach Sicherung der alten Schlüsseldatei möglich');
+const [od] = await Promise.all([page.waitForEvent('download'), page.click('#rot-backup')]);
+ok(od.suggestedFilename() === 'blogsite-schluessel-alt.age', 'Alte Schlüsseldatei wird zum Sichern geladen');
+await page.check('#rot-ok');
+await page.fill('#rc-old', NEWPASS); await page.fill('#rc-new', NEWPASS); await page.fill('#rc-new2', NEWPASS);
+await page.click('#rc-go');
+await page.waitForFunction(() => /unterscheiden/.test(document.querySelector('#rc-msg').textContent), null, { timeout: 30000 });
+ok(await idbVault() === recBefore, 'Gleiche Passphrase wird abgelehnt, Schlüssel unverändert');
+await page.fill('#rc-old', NEWPASS); await page.fill('#rc-new', ROTPASS); await page.fill('#rc-new2', ROTPASS);
+const [nd] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#rc-go')]);
+ok(nd.suggestedFilename() === 'blogsite-schluessel.age', 'Neue Schlüsseldatei wird geladen');
+await page.waitForFunction(() => !document.querySelector('#rot-dialog').open);
+const recAfter = await idbVault();
+ok(recAfter && recAfter !== recBefore && /^age1/.test(recAfter), 'Neuer öffentlicher Schlüssel gespeichert');
+await page.waitForFunction(() => document.querySelector('#rot-state').textContent.length > 0, null, { timeout: 30000 });
+ok(/Schlüssel rotiert \(\d+ Entwürfe neu verschlüsselt/.test(await page.textContent('#rot-state')), 'Rotation meldet neu verschlüsselte Entwürfe');
+ok((await page.inputValue('#f-title')) === 'Geheimer Testentwurf', 'Aktueller Entwurf nach Rotation unverändert geöffnet');
+await page.click('#lock'); await page.locator('#unlock-form').waitFor();
+await page.fill('#p0', NEWPASS); await page.click('#unlock-form button[type=submit]');
+await page.waitForFunction(() => /falsch/.test(document.querySelector('#gate-msg').textContent), null, { timeout: 30000 });
+ok(true, 'Vorherige Passphrase entsperrt nach der Rotation nicht mehr');
+await page.fill('#p0', ROTPASS); await page.click('#unlock-form button[type=submit]');
+await page.locator('#app').waitFor({ timeout: 30000 });
+await page.waitForFunction(() => document.querySelector('#f-title').value === 'Geheimer Testentwurf', null, { timeout: 15000 });
+await page.waitForFunction(() => document.querySelector('#wysiwyg .editor')?.textContent.includes('ZXQ-4711'), null, { timeout: 15000 }).catch(() => {});
+ok((await page.locator('#wysiwyg .editor').textContent()).includes('ZXQ-4711'), 'Mit neuem Schlüssel entsperrt: Entwurfstext lesbar');
 
 await page.locator('#wysiwyg .editor').click();
 for (const c of ['italic', 'strike', 'h3', 'ul', 'ol', 'quote', 'codeblock', 'table', 'hr', 'undo', 'redo']) { await page.click(`[data-cmd="${c}"]`); }

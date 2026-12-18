@@ -36,6 +36,31 @@ export async function changePassphrase(wrappedIdentity, oldPass, newPass) {
   return { wrappedIdentity: wrapped, recipient: old.recipient };
 }
 
+/**
+ * Schlüsselrotation: neuer age-Schlüssel, neue Passphrase, alle Entwurfs-Chiffrate werden mit dem neuen Schlüssel neu verschlüsselt.
+ * Nichts wird gespeichert: Der Aufrufer schreibt das Ergebnis atomar. Jedes neue Chiffrat wird vor der Rückgabe entschlüsselt und
+ * mit dem Klartext verglichen. Nicht entschlüsselbare Einträge (anderer Schlüssel) bleiben unverändert und werden gemeldet.
+ * @param {{id:string,cipher:Uint8Array}[]} drafts
+ */
+export async function rotateVault(wrappedIdentity, oldPass, newPass, drafts) {
+  const old = await unlockVault(wrappedIdentity, oldPass);
+  if (oldPass === newPass) throw new Error('Die neue Passphrase muss sich von der alten unterscheiden.');
+  const c = checkPassphrase(newPass);
+  if (!c.ok) throw new Error('Passphrase: ' + c.errors[0]);
+  const fresh = await createVault(newPass);
+  const next = await unlockVault(fresh.wrappedIdentity, newPass);
+  const ciphers = [], skipped = [];
+  for (const d of drafts) {
+    let plain;
+    try { plain = await old.decryptBytes(d.cipher); } catch { skipped.push(d.id); continue; }
+    const cipher = await next.encrypt(plain);
+    const back = await next.decryptBytes(cipher);
+    if (back.length !== plain.length || back.some((b, i) => b !== plain[i])) throw new Error('Neuverschlüsselung fehlgeschlagen: Gegenprüfung weicht ab (Entwurf ' + d.id + ')');
+    ciphers.push({ id: d.id, cipher });
+  }
+  return { wrappedIdentity: fresh.wrappedIdentity, recipient: fresh.recipient, oldRecipient: old.recipient, ciphers, skipped };
+}
+
 /** Entsperrt den Schlüssel; falsche Passphrase wirft. Rückgabe-Objekt hält den Schlüssel nur im Closure-Speicher. */
 export async function unlockVault(wrappedIdentity, passphrase) {
   const d = new Decrypter();

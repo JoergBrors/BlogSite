@@ -5,7 +5,7 @@ import { canonical, manifestHash, manifestHashWithMedia, buildBundle, parseBundl
 import { parseVideo } from '../src/video.js';
 import { validateMeta, updateAltInMarkdown, removeFromMarkdown, referenceCount, applyMeta } from '../src/mediameta.js';
 import { checkPassphrase, effectiveCharacters } from '../src/passphrase.js';
-import { createVault, unlockVault, changePassphrase, encryptTo } from '../src/vault.js';
+import { createVault, unlockVault, changePassphrase, rotateVault, encryptTo } from '../src/vault.js';
 
 test('Frontmatter-Roundtrip erhält Felder und unbekannte Schlüssel', () => {
   const src = '---\ntitle: "Mit: Doppelpunkt"\nslug: test-artikel\narea: recherche\ntopics:\n  - "PHP"\n  - "Sicherheit"\nsources:\n  - "Quelle | https://example.com"\nai_generated: true\ncustom_key: wert\nnested:\n  a: 1\n---\n# Text\n\nAbsatz\n';
@@ -172,4 +172,25 @@ test('Passphrase ändern: gleicher Schlüssel, alte Chiffrate lesbar, alte Passp
   await assert.rejects(changePassphrase(v.wrappedIdentity, 'falsche-passphrase!', 'neue-lange-pass-phrase-7'), /Passphrase falsch/);
   await assert.rejects(changePassphrase(v.wrappedIdentity, 'korrekte-pass-phrase', 'korrekte-pass-phrase'), /unterscheiden/);
   await assert.rejects(changePassphrase(v.wrappedIdentity, 'korrekte-pass-phrase', 'kurz'), /Passphrase:/);
+});
+
+test('Schlüsselrotation: neuer Schlüssel, Entwürfe neu verschlüsselt, alter Schlüssel liest sie nicht mehr', async () => {
+  const v = await createVault('korrekte-pass-phrase');
+  const u = await unlockVault(v.wrappedIdentity, 'korrekte-pass-phrase');
+  const other = await createVault('fremde-pass-phrase-99');
+  const o = await unlockVault(other.wrappedIdentity, 'fremde-pass-phrase-99');
+  const drafts = [{ id: 'A', cipher: await u.encrypt('eins') }, { id: 'B', cipher: await u.encrypt('zwei') }, { id: 'X', cipher: await o.encrypt('fremd') }];
+  const r = await rotateVault(v.wrappedIdentity, 'korrekte-pass-phrase', 'neue-lange-pass-phrase-7', drafts);
+  assert.notEqual(r.recipient, v.recipient);
+  assert.equal(r.oldRecipient, v.recipient);
+  assert.deepEqual(r.skipped, ['X']);
+  assert.equal(r.ciphers.length, 2);
+  const n = await unlockVault(r.wrappedIdentity, 'neue-lange-pass-phrase-7');
+  assert.equal(await n.decryptText(r.ciphers[0].cipher), 'eins');
+  assert.equal(await n.decryptText(r.ciphers[1].cipher), 'zwei');
+  await assert.rejects(u.decryptText(r.ciphers[0].cipher));
+  assert.ok(!Buffer.from(r.wrappedIdentity).includes('AGE-SECRET-KEY'));
+  await assert.rejects(rotateVault(v.wrappedIdentity, 'falsche-passphrase!', 'neue-lange-pass-phrase-7', drafts), /Passphrase falsch/);
+  await assert.rejects(rotateVault(v.wrappedIdentity, 'korrekte-pass-phrase', 'korrekte-pass-phrase', drafts), /unterscheiden/);
+  await assert.rejects(rotateVault(v.wrappedIdentity, 'korrekte-pass-phrase', 'passwortpasswort', drafts), /Passphrase:/);
 });

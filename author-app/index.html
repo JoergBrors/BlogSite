@@ -55,8 +55,10 @@
     <button class="tool" id="export-package" type="button" title="Klartext-Paket für den Publisher (nur nach Freigabe)">Veröffentlichungspaket</button>
     <button class="tool" id="export-upload" type="button" title="Neutraler Dateiname entwurf-ID.age für den Upload im Arbeitsbereich">Chiffrat für Upload</button>
     <span class="spacer"></span>
+    <span id="rot-state" class="meta" role="status" aria-live="polite"></span>
     <span id="save-state" class="meta" role="status" aria-live="polite"></span>
     <button class="tool" id="change-pass" type="button">Passphrase ändern</button>
+    <button class="tool" id="rotate-key" type="button" title="Neuen Schlüssel erzeugen und alle Entwürfe neu verschlüsseln">Schlüssel rotieren</button>
     <button class="tool" id="lock" type="button">Sperren</button>
   </header>
   <div class="cols">
@@ -124,6 +126,20 @@
     <label for="pc-new2">Neue Passphrase wiederholen</label><input id="pc-new2" class="field" type="password" required autocomplete="new-password">
     <p id="pc-msg" class="notice" role="alert" hidden></p>
     <div class="row"><button class="btn btn-primary" id="pc-ok" type="submit" value="ok">Ändern</button><button class="btn" id="pc-cancel" type="button">Abbrechen</button></div>
+  </form>
+</dialog>
+<dialog id="rot-dialog" aria-labelledby="rot-title">
+  <form method="dialog" id="rot-form" class="stack" autocomplete="off">
+    <h2 id="rot-title">Schlüssel rotieren</h2>
+    <p class="meta">Es wird ein <strong>neuer</strong> age-Schlüssel erzeugt und alle lokalen Entwürfe werden damit neu verschlüsselt. Der alte Schlüssel wird danach nicht mehr gebraucht, außer für <strong>bereits exportierte oder hochgeladene Chiffrate</strong>: Diese bleiben an den alten Schlüssel gebunden. Lade sie nach der Rotation neu hoch und trage den neuen öffentlichen Schlüssel überall dort ein, wo der alte hinterlegt ist (z. B. Prüfer, Agenten-Ergebnisse).</p>
+    <p class="row"><button class="btn" id="rot-backup" type="button">Alte Schlüsseldatei sichern</button></p>
+    <label class="check"><input id="rot-ok" type="checkbox" disabled> Alte Schlüsseldatei ist an einem sicheren Ort abgelegt</label>
+    <label for="rc-old">Aktuelle Passphrase</label><input id="rc-old" class="field" type="password" required autocomplete="current-password">
+    <label for="rc-new">Neue Passphrase (mindestens 12 Zeichen, nicht die alte)</label><input id="rc-new" class="field" type="password" minlength="12" required autocomplete="new-password" aria-describedby="rc-hint">
+    <p id="rc-hint" class="meta" role="status" aria-live="polite"></p>
+    <label for="rc-new2">Neue Passphrase wiederholen</label><input id="rc-new2" class="field" type="password" required autocomplete="new-password">
+    <p id="rc-msg" class="notice" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" id="rc-go" type="submit" value="ok" disabled>Rotieren</button><button class="btn" id="rc-cancel" type="button">Abbrechen</button></div>
   </form>
 </dialog>
 <dialog id="media-dialog" aria-labelledby="media-title">

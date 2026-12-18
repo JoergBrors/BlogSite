@@ -22,3 +22,15 @@ export const putVault = (v) => tx('vault', 'readwrite', (s) => s.put(v, 'main'))
 export const listDrafts = () => tx('drafts', 'readonly', (s) => s.getAll());
 export const putDraft = (d) => tx('drafts', 'readwrite', (s) => s.put(d));
 export const deleteDraft = (id) => tx('drafts', 'readwrite', (s) => s.delete(id));
+/** Schlüsselrotation: neue Schlüsseldatei und neu verschlüsselte Entwürfe in EINER Transaktion (alles oder nichts). */
+export async function replaceVaultAndDrafts(vaultRec, drafts) {
+  const db = await open();
+  return new Promise((res, rej) => {
+    const t = db.transaction(['vault', 'drafts'], 'readwrite');
+    t.objectStore('vault').put(vaultRec, 'main');
+    for (const d of drafts) t.objectStore('drafts').put(d);
+    t.oncomplete = () => { db.close(); res(); };
+    t.onerror = () => { db.close(); rej(t.error); };
+    t.onabort = () => { db.close(); rej(t.error || new Error('Transaktion abgebrochen')); };
+  });
+}

@@ -9,7 +9,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { markdown } from '@codemirror/lang-markdown';
 import { defaultKeymap, history as cmHistory, historyKeymap } from '@codemirror/commands';
 import { parse, serialize, slugify } from './frontmatter.js';
-import { createVault, unlockVault, changePassphrase } from './vault.js';
+import { createVault, unlockVault, changePassphrase, rotateVault } from './vault.js';
 import * as store from './store.js';
 import { canonical, manifestHashWithMedia, buildBundle, parseBundle, usedMediaPaths, RECIPIENT_RE, MAX_MEDIA, MAX_MEDIA_TOTAL } from './manifest.js';
 import { processImage } from './media.js';
@@ -74,6 +74,29 @@ function lock() {
   show($('#app'), false); boot();
 }
 $('#lock').onclick = lock;
+const rdlg = () => $('#rot-dialog');
+const RC = ['rc-old', 'rc-new', 'rc-new2'];
+function rotMsg(t) { const m = $('#rc-msg'); m.textContent = t || ''; show(m, !!t); }
+$('#rotate-key').onclick = () => { for (const id of RC) $('#' + id).value = ''; $('#rc-hint').textContent = ''; $('#rot-ok').checked = false; $('#rot-ok').disabled = true; $('#rc-go').disabled = true; rotMsg(''); rdlg().showModal(); $('#rot-backup').focus(); };
+$('#rc-cancel').onclick = () => { for (const id of RC) $('#' + id).value = ''; rdlg().close(); };
+$('#rot-backup').onclick = () => { download('blogsite-schluessel-alt.age', wrapped); $('#rot-ok').disabled = false; };
+$('#rot-ok').onchange = (ev) => { $('#rc-go').disabled = !ev.target.checked; };
+$('#rc-new').addEventListener('input', () => { const v = $('#rc-new').value; $('#rc-hint').textContent = v ? checkPassphrase(v).hint : ''; });
+$('#rot-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); rotMsg('');
+  if ($('#rc-new').value !== $('#rc-new2').value) return rotMsg('Die neuen Passphrasen stimmen nicht überein.');
+  const btn = $('#rc-go'); btn.disabled = true; $('#app').inert = true; rotMsg('Schlüssel wird erzeugt und Entwürfe werden neu verschlüsselt … (kann etwas dauern)');
+  try {
+    clearTimeout(saving); await save();
+    const r = await rotateVault(wrapped, $('#rc-old').value, $('#rc-new').value, await store.listDrafts());
+    await store.replaceVaultAndDrafts({ wrapped: r.wrappedIdentity, recipient: r.recipient }, r.ciphers);
+    wrapped = r.wrappedIdentity; vault = await unlockVault(wrapped, $('#rc-new').value);
+    for (const id of RC) $('#' + id).value = '';
+    download('blogsite-schluessel.age', wrapped); rdlg().close();
+    $('#rot-state').textContent = `Schlüssel rotiert (${r.ciphers.length} Entwürfe neu verschlüsselt${r.skipped.length ? ', ' + r.skipped.length + ' fremde unverändert' : ''}). Neuer öffentlicher Schlüssel: ${r.recipient}`;
+    const keep = draft?.id; await loadList(); if (keep) await openDraft(keep);
+  } catch (err) { rotMsg(err.message); btn.disabled = false; } finally { $('#app').inert = false; }
+});
 const pdlg = () => $('#pass-dialog');
 function passMsg(t) { const m = $('#pc-msg'); m.textContent = t || ''; show(m, !!t); }
 $('#change-pass').onclick = () => { for (const id of ['pc-old', 'pc-new', 'pc-new2']) $('#' + id).value = ''; $('#pc-hint').textContent = ''; passMsg(''); pdlg().showModal(); $('#pc-old').focus(); };
