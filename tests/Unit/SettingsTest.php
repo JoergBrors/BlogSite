@@ -14,7 +14,7 @@ final class SettingsTest extends TestCase
         foreach (array_keys(Settings::FIELDS) as $k) {
             self::assertContains($k, ConfigWriter::KEYS, $k);
         }
-        self::assertNotContains('SMTP_PASS', array_keys(Settings::FIELDS)); // Passwort nur in .env.local
+        self::assertSame('secret', Settings::FIELDS['SMTP_PASS'][2]); // schreibgeschütztes Geheimnis, nie angezeigt
         self::assertNotContains('ENTRA_KEY_PATH', array_keys(Settings::FIELDS));
     }
 
@@ -45,6 +45,8 @@ final class SettingsTest extends TestCase
     public function testSecretEmptyKeepsAndNewIsReturnedButNeverRequiredToMatch(): void
     {
         self::assertArrayNotHasKey('DB_PASS', Settings::validate(['DB_PASS' => ''], ['DB_PASS' => 'alt'])['values']);
+        self::assertArrayNotHasKey('SMTP_PASS', Settings::validate(['SMTP_PASS' => ''], ['SMTP_PASS' => 'alt'])['values']);
+        self::assertSame('p!ss', Settings::validate(['SMTP_PASS' => 'p!ss'], [])['values']['SMTP_PASS']);
         self::assertSame('neu-geheim', Settings::validate(['DB_PASS' => 'neu-geheim'], ['DB_PASS' => 'alt'])['values']['DB_PASS']);
     }
 

@@ -44,5 +44,5 @@ foreach (Settings::FIELDS as $k => $f) {
 <h2>Testmail</h2>
 <p class="meta">Sendet eine Nachricht ohne Inhalte an das gespeicherte Teampostfach – zuerst Einstellungen speichern.</p>
 <form method="post" action="/admin/einstellungen/testmail"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Testmail senden</button></form>
-<p class="meta">Nicht hier änderbar: Entra-Zertifikat und -Schlüssel (Rotation per <code>tools/rotate-cert.php</code>), SMTP-Passwort (nur <code>config/.env.local</code>), Anwendungsgeheimnis und age-Empfänger.</p>
+<p class="meta">Nicht hier änderbar: Entra-Zertifikat und -Schlüssel (Rotation per <code>tools/rotate-cert.php</code>), Anwendungsgeheimnis und age-Empfänger.</p>
 <p><a href="/admin">← Administration</a></p>

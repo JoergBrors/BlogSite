@@ -15,7 +15,7 @@ ok((await fetch(WS + '/admin/einstellungen', { redirect: 'manual' })).status ===
 ok((await req('/admin/einstellungen', editor)).status === 403, 'Redakteur: 403');
 const g = await req('/admin/einstellungen', admin); const html = await g.text();
 ok(g.status === 200 && /<h1>Einstellungen<\/h1>/.test(html) && /no-store/.test(g.headers.get('cache-control') ?? ''), 'Admin sieht die Einstellungen (no-store)');
-ok(/Datenbank/.test(html) && /Aufbewahrung/.test(html) && /name="DB_PASS" type="password"/.test(html), 'Gruppen vorhanden, Passwortfeld ist ein Passwortfeld');
+ok(/Datenbank/.test(html) && /Aufbewahrung/.test(html) && /name="DB_PASS" type="password"/.test(html) && /name="SMTP_PASS" type="password"/.test(html), 'Gruppen vorhanden, Passwortfeld ist ein Passwortfeld');
 const pass = (envBefore.match(/^DB_PASS=(.+)$/m) ?? [])[1];
 ok(!pass || !html.includes(pass), 'Datenbankpasswort wird nie ausgegeben');
 ok((await post(admin, { DB_PORT: '1' })).status === 403, 'POST ohne CSRF → 403');

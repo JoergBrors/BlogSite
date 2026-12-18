@@ -333,7 +333,7 @@ final class ProtectedRoutes
             $flash = ['message' => 'Keine Änderungen.', 'ok' => true];
             if ($r['errors']) {
                 $flash = ['message' => implode(' ', array_slice($r['errors'], 0, 3)), 'ok' => false];
-                $_SESSION['flash_input'] = array_diff_key(array_filter($_POST, 'is_string'), ['csrf' => 1, 'DB_PASS' => 1]); // Eingaben erhalten, nie das Passwort
+                $_SESSION['flash_input'] = array_diff_key(array_filter($_POST, 'is_string'), ['csrf' => 1, 'DB_PASS' => 1, 'SMTP_PASS' => 1]); // Eingaben erhalten, nie das Passwort
             } elseif ($r['values']) {
                 try {
                     if (array_intersect($r['changed'], \BlogSite\Admin\Settings::RISKY) && ($_POST['confirm_risky'] ?? '') !== '1') {
@@ -372,7 +372,7 @@ final class ProtectedRoutes
                 $values[$k] = (string) $v;
             }
         }
-        $secretSet = ['DB_PASS' => (Env::get('DB_PASS', '') ?? '') !== ''];
+        $secretSet = ['DB_PASS' => (Env::get('DB_PASS', '') ?? '') !== '', 'SMTP_PASS' => (Env::get('SMTP_PASS', '') ?? '') !== ''];
         $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
     }
 

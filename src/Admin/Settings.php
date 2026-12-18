@@ -5,7 +5,7 @@ namespace BlogSite\Admin;
 
 /**
  * Einstellungen, die im Admin-Bereich änderbar sind (zuvor nur im Setup). Streng validiert; Geheimnisse sind schreibgeschützt in der Anzeige
- * (nie ausgegeben, leeres Feld = unverändert). Entra-Zertifikatspfade und SMTP-Passwort bleiben bewusst außen vor (Rotation bzw. .env.local).
+ * (nie ausgegeben, leeres Feld = unverändert). Entra-Zertifikatspfade bleiben bewusst außen vor (Rotation bzw. .env.local).
  */
 final class Settings
 {
@@ -38,7 +38,8 @@ final class Settings
         'MAIL_CLIENT_ID' => ['mail', 'Anwendungs-ID der Versand-App (Graph/SMTP-OAuth)', 'guid-opt', ''],
         'SMTP_HOST' => ['mail', 'SMTP-Server', 'text', 'Office 365: smtp.office365.com'],
         'SMTP_PORT' => ['mail', 'SMTP-Port', 'int', '587 (STARTTLS)'],
-        'SMTP_AUTH' => ['mail', 'SMTP-Anmeldung', 'enum:xoauth2,plain', 'Ein SMTP-Passwort gehört nur in config/.env.local – nicht hierher.'],
+        'SMTP_AUTH' => ['mail', 'SMTP-Anmeldung', 'enum:xoauth2,plain', 'plain = Benutzer und Passwort (STARTTLS), xoauth2 = Office 365 mit App-Token (kein Passwort)'],
+        'SMTP_PASS' => ['mail', 'SMTP-Passwort', 'secret', 'Wird nie angezeigt, nur in config/.env gespeichert. Leer lassen = unverändert.'],
         'SMTP_USER' => ['mail', 'SMTP-Benutzer / Absenderpostfach', 'text', ''],
         'SESSION_REVALIDATE_SECONDS' => ['security', 'Rollen-Neubestätigung (Sekunden)', 'int-opt', '300–1800, Standard 600'],
         'DB_ADMIN_EXCEPTION' => ['security', 'Ausnahme: Datenbankbenutzer mit erweiterten Rechten', 'bool', 'Setzt die Prüfung von Fehler auf Warnung (ADR-SEC-001). Ersetzt keine Rechtetrennung.'],
