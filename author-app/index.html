@@ -76,6 +76,9 @@
       <div class="meta-fields" id="meta-fields">
         <label for="f-title">Titel</label><input id="f-title" class="field" maxlength="140">
         <label for="f-slug">Slug (URL, leer = aus Titel)</label><input id="f-slug" class="field" maxlength="120" pattern="[a-z0-9]+(-[a-z0-9]+)*">
+        <label for="f-lang">Sprache des Artikels</label>
+        <select id="f-lang" class="field"><option value="de">Deutsch</option><option value="en">English</option></select>
+        <label for="f-translation">Übersetzungsschlüssel (gleicher Schlüssel in beiden Sprachen verknüpft die Fassungen, optional)</label><input id="f-translation" class="field" maxlength="120" pattern="[a-z0-9]+(-[a-z0-9]+)*">
         <label for="f-area">Bereich</label>
         <select id="f-area" class="field"><option value="blog">Technischer Blog</option><option value="recherche">KI-Recherche</option></select>
         <label for="f-topics">Themen (Komma getrennt)</label><input id="f-topics" class="field">

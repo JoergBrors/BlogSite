@@ -15,7 +15,7 @@ const info = (id, msg) => { results.push({ id, ok: null, msg }); console.log('IN
 const BROWSER = process.env.BROWSER || 'edge';
 const browser = await ({ edge: () => chromium.launch({ channel: 'msedge' }), chromium: () => chromium.launch(), firefox: () => firefox.launch(), webkit: () => webkit.launch() })[BROWSER]();
 const MOBILE = BROWSER === 'firefox' ? { hasTouch: true } : { hasTouch: true, isMobile: true }; // Firefox kennt isMobile nicht
-const newPage = async (vp, opt = {}) => { const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', ...opt }); return [await ctx.newPage(), ctx]; };
+const newPage = async (vp, opt = {}) => { const ctx = await browser.newContext({ locale: 'de-DE', viewport: vp, serviceWorkers: 'block', ...opt }); return [await ctx.newPage(), ctx]; };
 const art = async (page) => { await page.goto(BASE + '/blog'); await page.locator('#list-hits a.hit').first().click(); await page.waitForSelector('#shell.has-article'); };
 
 /* ---------- ADR-002: Kontrast der Tokens ---------- */
@@ -160,7 +160,7 @@ await measure('CWV Labor, 4× CPU + 1,6 Mbit/s, 150 ms', true);
 /* ---------- ADR-016/SEC-T10: Cache Storage und Browser-Speicher nach privatem Zugriff ---------- */
 {
   const sidCsrf = execFileSync('powershell', ['-File', '../../tools/php.ps1', 'make-session.php', 'test-acc-author', 'BlogSite.Author,BlogSite.Editor'], { encoding: 'utf8' }).trim().split(' ');
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctx = await browser.newContext({ locale: 'de-DE', viewport: { width: 1440, height: 900 } });
   await ctx.addCookies([{ name: 'blogsite_dev', value: sidCsrf[0], url: BASE, httpOnly: true }]);
   const p = await ctx.newPage();
   await p.goto(BASE + '/'); await p.waitForTimeout(1200);

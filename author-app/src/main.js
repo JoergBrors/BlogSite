@@ -142,7 +142,7 @@ async function loadList() {
   }
 }
 function newDraft(meta = {}, body = '') {
-  draft = { recipients: [], media: [], id: newId(), meta: { title: '', slug: '', area: 'blog', summary: '', topics: [], sources: [], ai_generated: false, extra: '', ...meta }, body, updated: now() };
+  draft = { recipients: [], media: [], id: newId(), meta: { title: '', slug: '', lang: 'de', translation: '', area: 'blog', summary: '', topics: [], sources: [], ai_generated: false, extra: '', ...meta }, body, updated: now() };
   fillFields(); refreshMediaUrls(); setBody(body, true); queueSave(0);
 }
 async function openDraft(id) {
@@ -153,7 +153,7 @@ async function openDraft(id) {
 }
 function fillFields() {
   const m = draft.meta;
-  $('#f-title').value = m.title; $('#f-slug').value = m.slug; $('#f-area').value = m.area; $('#f-topics').value = m.topics.join(', ');
+  $('#f-title').value = m.title; $('#f-slug').value = m.slug; $('#f-lang').value = m.lang || 'de'; $('#f-translation').value = m.translation || ''; $('#f-area').value = m.area; $('#f-topics').value = m.topics.join(', ');
   $('#f-summary').value = m.summary; $('#f-sources').value = m.sources.join('\n'); $('#f-ai').checked = !!m.ai_generated;
   $('#f-recipients').value = (draft.recipients || []).join('\n'); refreshHash(); metaBrief?.();
 }
@@ -162,10 +162,10 @@ function readFields() {
   m.title = $('#f-title').value.trim(); m.area = $('#f-area').value; m.summary = $('#f-summary').value.trim();
   m.topics = $('#f-topics').value.split(',').map((s) => s.trim()).filter(Boolean);
   m.sources = $('#f-sources').value.split('\n').map((s) => s.trim()).filter(Boolean);
-  m.ai_generated = $('#f-ai').checked; m.slug = $('#f-slug').value.trim();
+  m.ai_generated = $('#f-ai').checked; m.slug = $('#f-slug').value.trim(); m.lang = $('#f-lang').value; m.translation = $('#f-translation').value.trim();
   draft.recipients = $('#f-recipients').value.split('\n').map((x) => x.trim()).filter(Boolean);
 }
-for (const id of ['f-title', 'f-slug', 'f-area', 'f-topics', 'f-summary', 'f-sources', 'f-ai', 'f-recipients']) $('#' + id).addEventListener('input', () => { if (draft) { readFields(); queueSave(); } });
+for (const id of ['f-title', 'f-slug', 'f-lang', 'f-translation', 'f-area', 'f-topics', 'f-summary', 'f-sources', 'f-ai', 'f-recipients']) $('#' + id).addEventListener('input', () => { if (draft) { readFields(); queueSave(); } });
 $('#new-draft').onclick = () => { newDraft(); loadList(); };
 let hashTimer = 0;
 function refreshHash() { clearTimeout(hashTimer); hashTimer = setTimeout(async () => { if (draft) { const p = payload(); $('#f-hash').value = await manifestHashWithMedia(p.md, p.used); } }, 250); }

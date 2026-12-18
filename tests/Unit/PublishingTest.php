@@ -81,6 +81,19 @@ final class PublishingTest extends TestCase
         $this->assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM article_sources WHERE article_id = ' . (int) $a['id'])->fetchColumn());
     }
 
+    public function testSameSlugInOtherLanguageIsAllowedAndLanguageIsStored(): void
+    {
+        [$id1, $pkg1] = $this->approved(str_replace("area: recherche\n", "area: recherche\nlang: de\ntranslation: test-pub-grp\n", $this->package()));
+        $this->pub->publish($this->publisher, $id1, $pkg1);
+        [$id2, $pkg2] = $this->approved(str_replace("area: recherche\n", "area: recherche\nlang: en\ntranslation: test-pub-grp\n", $this->package()));
+        $this->pub->publish($this->publisher, $id2, $pkg2);
+        $rows = $this->pdo->query("SELECT lang, translation_group FROM articles WHERE slug = " . $this->pdo->quote($this->slug) . " ORDER BY lang")->fetchAll();
+        $this->assertSame([['lang' => 'de', 'translation_group' => 'test-pub-grp'], ['lang' => 'en', 'translation_group' => 'test-pub-grp']], $rows);
+        [$id3, $pkg3] = $this->approved($this->package());
+        $this->expectException(DraftRejected::class); // dieselbe Sprache (de) und derselbe Slug von einem anderen Artikel
+        $this->pub->publish($this->publisher, $id3, $pkg3);
+    }
+
     public function testFourEyesAuthorCannotApproveOwnDraft(): void
     {
         $both = new Identity('t', $this->author->oid, 'A', [A::AUTHOR, A::REVIEWER]);

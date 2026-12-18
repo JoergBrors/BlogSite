@@ -229,3 +229,9 @@ form.inline { display: inline; }
 .app-main form.stack fieldset > legend { padding: 0 var(--space-2); }
 .app-main form.stack label { display: block; }
 .app-main form.stack .field { max-width: 100%; }
+
+/* Sprachumschalter (ADR-I18N-001): Kapseln, Ziele ≥ 44 px */
+.lang-switch { display: inline-flex; gap: var(--space-1, 4px); padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+.lang-switch a { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0 var(--space-2); border-radius: 999px; font-weight: 600; font-size: 0.8125rem; color: var(--ink-muted); text-decoration: none; }
+.lang-switch a[aria-current="true"] { background: var(--accent-soft); color: var(--ink); }
+.lang-switch a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

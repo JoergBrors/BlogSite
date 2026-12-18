@@ -23,6 +23,7 @@ final class App
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $path = rtrim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/') ?: '/';
         $this->securityHeaders();
+        I18n::init();
         $routes = new ProtectedRoutes(dirname(__DIR__));
         if (!in_array($method, ['GET', 'HEAD'], true) && !($method === 'POST' && ProtectedRoutes::allowsPost($path))) {
             http_response_code(405);
@@ -54,11 +55,11 @@ final class App
 
         try {
             $this->repo = new ArticleRepository(Db::pdo());
-            $this->topics = $this->repo->topics();
+            $this->topics = $this->repo->topics(I18n::lang());
             match (true) {
                 $path === '/' => $this->home(),
                 $path === '/suche' => $this->home(true),
-                $path === '/offline' => $this->page('offline', ['title' => 'Offline', 'area' => '', 'type' => 'plain']),
+                $path === '/offline' => $this->page('offline', ['title' => I18n::t('offline.title'), 'area' => '', 'type' => 'plain']),
                 $path === '/sw.js' => $this->serviceWorker(),
                 $path === '/api/public/search' => $this->apiSearch(),
                 $path === '/api/public/index.json' => $this->apiIndex(),
@@ -72,7 +73,7 @@ final class App
             error_log('BlogSite: ' . $e::class . ' ' . $e->getMessage()); // keine Inhalte/Secrets loggen
             http_response_code(500);
             header('Cache-Control: no-store');
-            echo View::render('layout', ['title' => 'Fehler', 'type' => 'plain', 'area' => '', 'ctx' => [], 'content' => '<main class="plain" id="reader"><h1 data-focus tabindex="-1">Es ist ein Fehler aufgetreten</h1><p>Bitte versuche es später erneut.</p></main>', 'topics' => [], 'searchOpen' => false, 'searchItems' => []]);
+            echo View::render('layout', ['title' => I18n::t('err.title'), 'type' => 'plain', 'area' => '', 'ctx' => [], 'content' => '<main class="plain" id="reader"><h1 data-focus tabindex="-1">' . View::e(I18n::t('err.text')) . '</h1></main>', 'topics' => [], 'searchOpen' => false, 'searchItems' => []]);
         }
     }
 
@@ -82,6 +83,12 @@ final class App
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: strict-origin-when-cross-origin');
         header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    }
+
+    /** @param array<string,string> $f */
+    private function searchL(array $f, int $limit = 100): array
+    {
+        return $this->repo->search($f + ['lang' => I18n::lang()], $limit);
     }
 
     private function noStore(): void
@@ -124,10 +131,11 @@ final class App
                 'title' => $r['title'],
                 'summary' => $r['summary'],
                 'kind' => $r['kind'],
-                'kindLabel' => View::kindLabel($r['kind']) . ($r['category'] ? ' · ' . $r['category'] : ''),
+                'lang' => $r['lang'] ?? 'de',
+                'kindLabel' => View::kindLabel($r['kind']) . ($r['category'] ? ' · ' . $r['category'] : '') . (($r['lang'] ?? I18n::lang()) !== I18n::lang() ? ' · ' . strtoupper($r['lang']) : ''),
                 'meta' => $r['kind'] === 'research'
-                    ? ($r['checked_at'] ? 'Zuletzt geprüft: ' . View::date($r['checked_at'] . ' 00:00:00') : 'Noch nicht geprüft')
-                    : ($r['published_at'] ? 'Veröffentlicht: ' . View::date($r['published_at']) : ''),
+                    ? ($r['checked_at'] ? I18n::t('doc.checked', ['d' => View::date($r['checked_at'] . ' 00:00:00')]) : I18n::t('doc.unchecked'))
+                    : ($r['published_at'] ? I18n::t('doc.published', ['d' => View::date($r['published_at'])]) : ''),
                 'test' => (bool) $r['is_test_data'],
             ];
         }
@@ -139,20 +147,20 @@ final class App
         $ctx = $this->ctx();
         $searchItems = [];
         if ($searchOpen) {
-            $searchItems = $this->items($this->repo->search(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => self::AREAS[$ctx['bereich']] ?? '']), ['in' => 'suche'] + $ctx);
+            $searchItems = $this->items($this->searchL(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => self::AREAS[$ctx['bereich']] ?? '']), ['in' => 'suche'] + $ctx);
         }
         $shelves = [
-            'blog' => $this->items($this->repo->search(['kind' => 'blog'], 3), []),
-            'research' => $this->items($this->repo->search(['kind' => 'research'], 3), []),
+            'blog' => $this->items($this->searchL(['kind' => 'blog'], 3), []),
+            'research' => $this->items($this->searchL(['kind' => 'research'], 3), []),
         ];
-        $this->page('home', ['title' => $searchOpen ? 'Suche' : 'Start', 'type' => 'home', 'area' => $searchOpen ? 'suche' : 'home', 'ctx' => $ctx, 'shelves' => $shelves, 'searchOpen' => $searchOpen, 'searchItems' => $searchItems]);
+        $this->page('home', ['title' => $searchOpen ? I18n::t('nav.search') : I18n::t('nav.home'), 'type' => 'home', 'area' => $searchOpen ? 'suche' : 'home', 'ctx' => $ctx, 'shelves' => $shelves, 'searchOpen' => $searchOpen, 'searchItems' => $searchItems]);
     }
 
     private function list(string $area): void
     {
         $ctx = $this->ctx();
-        $items = $this->items($this->repo->search(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => self::AREAS[$area]]), $ctx);
-        $this->shell(['title' => $area === 'blog' ? 'Technischer Blog' : 'KI-Recherchen', 'area' => $area, 'ctx' => $ctx, 'items' => $items, 'article' => null]);
+        $items = $this->items($this->searchL(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => self::AREAS[$area]]), $ctx);
+        $this->shell(['title' => I18n::t($area === 'blog' ? 'area.blog' : 'area.research'), 'area' => $area, 'ctx' => $ctx, 'items' => $items, 'article' => null]);
     }
 
     /** Öffentliche Bilder: nur Bilder der aktuellen Fassung veröffentlichter Artikel, unveränderlich cachebar (Inhalt ist hashbenannt). */
@@ -175,21 +183,21 @@ final class App
     private function article(string $section, string $slug): void
     {
         $ctx = $this->ctx();
-        $a = $this->repo->find(self::AREAS[$section], $slug);
+        $a = $this->repo->find(self::AREAS[$section], $slug, I18n::lang());
         if (!$a) {
             $this->notFound();
             return;
         }
         $inSearch = $ctx['in'] === 'suche';
         $kind = $inSearch ? (self::AREAS[$ctx['bereich']] ?? '') : self::AREAS[$section];
-        $items = $this->items($this->repo->search(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]), $ctx);
-        $this->shell(['title' => $a['title'], 'area' => $inSearch ? 'suche' : $section, 'section' => $section, 'ctx' => $ctx, 'items' => $items, 'article' => $a, 'current' => '/' . $section . '/' . $slug]);
+        $items = $this->items($this->searchL(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]), $ctx);
+        $this->shell(['title' => $a['title'], 'area' => $inSearch ? 'suche' : $section, 'section' => $section, 'ctx' => $ctx, 'items' => $items, 'article' => $a, 'alternates' => $a['alternates'] ?? [], 'current' => '/' . $section . '/' . $slug]);
     }
 
     private function notFound(): void
     {
         http_response_code(404);
-        $this->page('notfound', ['title' => 'Nicht gefunden', 'type' => 'plain', 'area' => '', 'ctx' => []]);
+        $this->page('notfound', ['title' => I18n::t('nf.title'), 'type' => 'plain', 'area' => '', 'ctx' => []]);
     }
 
     /** @param array<string,mixed> $vars */
@@ -206,6 +214,9 @@ final class App
     {
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-cache'); // öffentlich cachebar, aber immer revalidieren
+        header('Vary: Accept-Language, Cookie');
+        header('Content-Language: ' . I18n::lang());
+        $vars += ['lang' => I18n::lang(), 'uri' => (string) ($_SERVER['REQUEST_URI'] ?? '/')];
         $vars += ['topics' => $this->topics, 'ctx' => [], 'searchOpen' => false, 'searchItems' => []];
         $vars['content'] = View::render($template, $vars);
         echo View::render('layout', $vars);
@@ -218,20 +229,20 @@ final class App
             http_response_code(429);
             header('Cache-Control: no-store');
             header('Content-Type: application/json');
-            echo '{"count":0,"html":"<li class=\\"empty\\">Zu viele Anfragen. Bitte kurz warten.</li>"}';
+            echo '{"count":0,"html":"<li class=\\"empty\\">' . View::e(I18n::t('list.rate')) . '</li>"}';
             return;
         }
         $ctx = $this->ctx();
         $bereich = (string) ($_GET['bereich'] ?? '');
         $kind = isset(self::AREAS[$bereich]) ? self::AREAS[$bereich] : '';
         // Im Abschnitts-Kontext (kein in=suche) ist der Bereich durch den Abschnitt gegeben und kein Teil der Links.
-        $rows = $this->repo->search(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]);
+        $rows = $this->searchL(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]);
         $html = '';
         foreach ($this->items($rows, $ctx) as $it) {
             $html .= View::render('_hit', ['it' => $it, 'current' => '']);
         }
         if ($html === '') {
-            $html = '<li class="empty">Keine Treffer. Versuche einen kürzeren Begriff oder entferne den Filter.</li>';
+            $html = '<li class="empty">' . View::e(I18n::t('list.none')) . '</li>';
         }
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store'); // Suchanfragen werden nie gecacht (ADR-016)
@@ -250,7 +261,7 @@ final class App
     {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-cache');
-        echo json_encode(['items' => array_map(static fn($i) => ['path' => $i['path'], 'title' => $i['title'], 'kind' => $i['kind']], $this->items($this->repo->search([], 500), []))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(['items' => array_map(static fn($i) => ['path' => $i['path'], 'title' => $i['title'], 'kind' => $i['kind']], $this->items($this->searchL([], 500), []))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     private function serviceWorker(): void

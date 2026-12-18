@@ -22,7 +22,7 @@ const box = (page, sel) => page.locator(sel).first().boundingBox();
 
 /* ---------- Desktop 1440 ---------- */
 {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ locale: 'de-DE', viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   const page = await ctx.newPage(); watch(page);
   await page.goto(BASE + '/');
   await page.screenshot({ path: 'out/home-desktop.png' });
@@ -111,7 +111,7 @@ const box = (page, sel) => page.locator(sel).first().boundingBox();
 
 /* ---------- Breakpoints ---------- */
 for (const w of [700, 800, 1000, 1100, 1300, 1950]) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ locale: 'de-DE', viewport: { width: w, height: 800 }, serviceWorkers: 'block' });
   const page = await ctx.newPage(); watch(page);
   await page.goto(BASE + '/blog/restore-test-in-der-praxis');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
@@ -130,7 +130,7 @@ for (const w of [700, 800, 1000, 1100, 1300, 1950]) {
 
 /* ---------- Mobil 390 ---------- */
 {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, ...MOBILE, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ locale: 'de-DE', viewport: { width: 390, height: 844 }, ...MOBILE, serviceWorkers: 'block' });
   const page = await ctx.newPage(); watch(page);
   await page.goto(BASE + '/');
   ok(await visible(page, '.tabbar'), 'Mobil: Tab-Bar auf Home');
@@ -167,7 +167,7 @@ const stopOwnServer = () => { try { execFileSync('powershell', ['-NoProfile', '-
     await new Promise((r) => setTimeout(r, 3000));
   }
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctx = await browser.newContext({ locale: 'de-DE', viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage(); watch(page);
     await page.goto(base + '/');
     await page.evaluate(() => navigator.serviceWorker.ready);

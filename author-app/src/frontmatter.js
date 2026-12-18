@@ -1,6 +1,6 @@
 // Kleine, bewusst strikte YAML-Teilmenge für Artikel-Metadaten. Unbekannte Schlüssel bleiben
 // unverändert in `extra` erhalten (ADR-GENERAL: nichts stillschweigend entfernen).
-const KNOWN = ['title', 'slug', 'area', 'summary', 'topics', 'sources', 'ai_generated'];
+const KNOWN = ['title', 'slug', 'lang', 'translation', 'area', 'summary', 'topics', 'sources', 'ai_generated'];
 const LISTS = new Set(['topics', 'sources']);
 
 function unq(v) {
@@ -14,7 +14,7 @@ function q(v) { return /^[\w][\w .,äöüÄÖÜß/@-]*$/.test(v) && !/^(true|fal
 
 export function parse(text) {
   const src = text.replace(/\r\n?/g, '\n');
-  const meta = { title: '', slug: '', area: 'blog', summary: '', topics: [], sources: [], ai_generated: false, extra: '' };
+  const meta = { title: '', slug: '', lang: 'de', translation: '', area: 'blog', summary: '', topics: [], sources: [], ai_generated: false, extra: '' };
   if (!src.startsWith('---\n')) return { meta, body: src };
   const end = src.indexOf('\n---\n', 3);
   const endEof = src.endsWith('\n---') ? src.length - 4 : -1;
@@ -39,6 +39,7 @@ export function parse(text) {
   }
   meta.extra = extra.join('\n');
   if (!['blog', 'recherche'].includes(meta.area)) meta.area = 'blog';
+  if (!['de', 'en'].includes(meta.lang)) meta.lang = 'de';
   return { meta, body };
 }
 function flow(raw) {
@@ -49,6 +50,8 @@ function flow(raw) {
 export function serialize(meta, body) {
   const out = ['---', `title: ${q(meta.title || '')}`];
   if (meta.slug) out.push(`slug: ${q(meta.slug)}`);
+  out.push(`lang: ${meta.lang === 'en' ? 'en' : 'de'}`);
+  if (meta.translation) out.push(`translation: ${q(meta.translation)}`);
   out.push(`area: ${meta.area === 'recherche' ? 'recherche' : 'blog'}`);
   if (meta.summary) out.push(`summary: ${JSON.stringify(meta.summary)}`);
   for (const k of ['topics', 'sources']) {

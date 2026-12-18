@@ -5,6 +5,7 @@ namespace BlogSite;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use BlogSite\I18n;
 
 final class View
 {
@@ -27,6 +28,12 @@ final class View
         return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
+    /** Übersetzter, escapter UI-Text. */
+    public static function t(string $key, array $vars = []): string
+    {
+        return self::e(I18n::t($key, $vars));
+    }
+
     public static function icon(string $name): string
     {
         return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
@@ -38,7 +45,7 @@ final class View
         if (!$utc) {
             return '';
         }
-        return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone((string) \BlogSite\Env::get('APP_TIMEZONE', 'Europe/Berlin')))->format('d.m.Y');
+        return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone((string) \BlogSite\Env::get('APP_TIMEZONE', 'Europe/Berlin')))->format(I18n::lang() === 'en' ? 'Y-m-d' : 'd.m.Y');
     }
 
     /** UTC-Zeitstempel (String oder DateTimeInterface) in der Anzeige-Zeitzone mit Uhrzeit. */
@@ -53,7 +60,7 @@ final class View
 
     public static function kindLabel(string $kind): string
     {
-        return $kind === 'research' ? 'KI-Recherche' : 'Blog';
+        return I18n::t($kind === 'research' ? 'kind.research' : 'kind.blog');
     }
 
     /** @param array<string,mixed> $vars */

@@ -298,19 +298,19 @@ final class Publishing
         $html = VideoRenderer::apply(MediaRenderer::apply(Markdown::toHtml($body), $media));
         $text = Markdown::toText($html);
         $existing = $row['published_article_id'] !== null ? (int) $row['published_article_id'] : null;
-        $clash = $this->pdo->prepare('SELECT id FROM articles WHERE slug = ?');
-        $clash->execute([$pub['slug']]);
+        $clash = $this->pdo->prepare('SELECT id FROM articles WHERE lang = ? AND slug = ?');
+        $clash->execute([$pub['lang'], $pub['slug']]);
         $other = $clash->fetchColumn();
         if ($other !== false && (int) $other !== $existing) {
-            throw new DraftRejected('Dieser Slug wird bereits von einem anderen Artikel verwendet.');
+            throw new DraftRejected('Dieser Slug wird in dieser Sprache bereits von einem anderen Artikel verwendet.');
         }
         $category = $pub['topics'][0] ?? '';
-        $args = [$pub['slug'], $pub['kind'], $pub['title'], $pub['summary'], $category, $body, $html, $text, $pub['ai'] ? 1 : 0];
+        $args = [$pub['slug'], $pub['lang'], $pub['translation'] !== '' ? $pub['translation'] : null, $pub['kind'], $pub['title'], $pub['summary'], $category, $body, $html, $text, $pub['ai'] ? 1 : 0];
         if ($existing !== null) {
-            $this->pdo->prepare("UPDATE articles SET slug=?, kind=?, title=?, summary=?, category=?, body_md=?, body_html=?, body_text=?, ai_assisted=?, checked_at=UTC_DATE(), published_at=UTC_TIMESTAMP(), status='published', is_test_data=0 WHERE id=?")->execute([...$args, $existing]);
+            $this->pdo->prepare("UPDATE articles SET slug=?, lang=?, translation_group=?, kind=?, title=?, summary=?, category=?, body_md=?, body_html=?, body_text=?, ai_assisted=?, checked_at=UTC_DATE(), published_at=UTC_TIMESTAMP(), status='published', is_test_data=0 WHERE id=?")->execute([...$args, $existing]);
             $id = $existing;
         } else {
-            $this->pdo->prepare("INSERT INTO articles (slug, kind, title, summary, category, body_md, body_html, body_text, ai_assisted, checked_at, published_at, status, is_test_data) VALUES (?,?,?,?,?,?,?,?,?,UTC_DATE(),UTC_TIMESTAMP(),'published',0)")->execute($args);
+            $this->pdo->prepare("INSERT INTO articles (slug, lang, translation_group, kind, title, summary, category, body_md, body_html, body_text, ai_assisted, checked_at, published_at, status, is_test_data) VALUES (?,?,?,?,?,?,?,?,?,?,?,UTC_DATE(),UTC_TIMESTAMP(),'published',0)")->execute($args);
             $id = (int) $this->pdo->lastInsertId();
         }
         $this->pdo->prepare('DELETE FROM article_topics WHERE article_id = ?')->execute([$id]);

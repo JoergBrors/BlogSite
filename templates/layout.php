@@ -9,19 +9,21 @@ $ctx = $ctx ?? [];
 $searchOpen = $searchOpen ?? false;
 $searchItems = $searchItems ?? [];
 $tabs = [
-    ['home', '/', 'Home', 'home'],
-    ['suche', '/suche', 'Suche', 'search'],
-    ['blog', '/blog', 'Blog', 'book'],
-    ['recherche', '/recherche', 'Recherche', 'radar'],
+    ['home', '/', V::t('nav.home'), 'home'],
+    ['suche', '/suche', V::t('nav.search'), 'search'],
+    ['blog', '/blog', V::t('nav.blog'), 'book'],
+    ['recherche', '/recherche', V::t('nav.research'), 'radar'],
 ];
 ?>
 <!doctype html>
-<html lang="de">
+<html lang="<?= V::e(\BlogSite\I18n::lang()) ?>" data-i18n="<?= V::e(json_encode(\BlogSite\I18n::forJs(), JSON_UNESCAPED_UNICODE)) ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title><?= V::e($title ?? 'BlogSite') ?> · BlogSite</title>
-<meta name="description" content="Technischer Blog und gekennzeichnete KI-Recherchen.">
+<meta name="description" content="<?= V::t('site.desc') ?>">
+<?php foreach ($alternates ?? [] as $alt): ?><link rel="alternate" hreflang="<?= V::e($alt['lang']) ?>" href="<?= V::e('/' . ($alt['kind'] === 'research' ? 'recherche' : 'blog') . '/' . $alt['slug'] . '?lang=' . $alt['lang']) ?>">
+<?php endforeach; ?>
 <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1220" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -35,14 +37,14 @@ $tabs = [
 <script type="module" src="/assets/js/app.js"></script>
 </head>
 <body data-type="<?= V::e($type) ?>" data-area="<?= V::e($area) ?>">
-<a class="skip" href="#reader">Zum Inhalt springen</a>
-<p id="offline" class="offline-note" role="status" hidden>Offline · Es sind nur zuvor geöffnete Artikel verfügbar.</p>
+<a class="skip" href="#reader"><?= V::t('skip') ?></a>
+<p id="offline" class="offline-note" role="status" hidden><?= V::t('offline.note') ?></p>
 
 <div id="view" data-title="<?= V::e(($title ?? 'BlogSite') . ' · BlogSite') ?>" data-type="<?= V::e($type) ?>" data-area="<?= V::e($area) ?>" data-list-key="<?= V::e($listKey ?? '') ?>">
 <?= $content ?>
 </div>
 
-<nav class="tabbar glass" aria-label="Hauptnavigation mobil">
+<nav class="tabbar glass" aria-label="<?= V::t('nav.mobile') ?>">
 <?php foreach ($tabs as [$key, $href, $label, $icon]): ?>
   <a href="<?= $href ?>" data-nav<?= $key === 'suche' ? ' data-search-open' : '' ?><?= $area === $key ? ' aria-current="page"' : '' ?>><?= V::icon($icon) ?><span><?= $label ?></span></a>
 <?php endforeach; ?>
@@ -50,18 +52,18 @@ $tabs = [
 
 <dialog id="search" class="overlay overlay-search glass" aria-labelledby="search-title"<?= $searchOpen ? ' open' : '' ?>>
   <div class="overlay-head">
-    <h2 id="search-title">BlogSite durchsuchen</h2>
-    <a class="icon-btn" href="/" data-search-close aria-label="Suche schließen"><?= V::icon('close') ?></a>
+    <h2 id="search-title"><?= V::t('search.title') ?></h2>
+    <a class="icon-btn" href="/" data-search-close aria-label="<?= V::t('search.close') ?>"><?= V::icon('close') ?></a>
   </div>
   <form class="search-form" action="/suche" method="get" role="search">
     <input type="hidden" name="in" value="suche">
-    <label class="sr-only" for="q">Suchbegriff</label>
-    <input id="q" name="q" type="search" value="<?= V::e($ctx['q'] ?? '') ?>" placeholder="Wonach suchst du?" maxlength="120" autocomplete="off" enterkeyhint="search">
-    <button class="btn btn-primary" type="submit"><?= V::icon('arrow') ?><span class="sr-only">Suchen</span></button>
+    <label class="sr-only" for="q"><?= V::t('search.term') ?></label>
+    <input id="q" name="q" type="search" value="<?= V::e($ctx['q'] ?? '') ?>" placeholder="<?= V::t('search.placeholder') ?>" maxlength="120" autocomplete="off" enterkeyhint="search">
+    <button class="btn btn-primary" type="submit"><?= V::icon('arrow') ?><span class="sr-only"><?= V::t('search.submit') ?></span></button>
     <?php if (!empty($ctx['thema'])): ?><input type="hidden" name="thema" value="<?= V::e($ctx['thema']) ?>"><?php endif; ?>
     <fieldset class="seg">
-      <legend class="sr-only">Bereich</legend>
-      <?php foreach (['' => 'Alle', 'blog' => 'Blog', 'recherche' => 'KI-Recherche'] as $val => $lab): ?>
+      <legend class="sr-only"><?= V::t('search.area') ?></legend>
+      <?php foreach (['' => V::t('search.all'), 'blog' => V::t('kind.blog'), 'recherche' => V::t('kind.research')] as $val => $lab): ?>
         <label><input type="radio" name="bereich" value="<?= $val ?>"<?= ($ctx['bereich'] ?? '') === $val ? ' checked' : '' ?>><span><?= $lab ?></span></label>
       <?php endforeach; ?>
     </fieldset>
@@ -74,11 +76,11 @@ $tabs = [
 
 <dialog id="sheet" class="overlay overlay-sheet glass" aria-labelledby="sheet-title">
   <div class="overlay-head">
-    <h2 id="sheet-title">Artikel wechseln</h2>
-    <button class="icon-btn" type="button" data-sheet-close aria-label="Liste schließen"><?= V::icon('close') ?></button>
+    <h2 id="sheet-title"><?= V::t('sheet.title') ?></h2>
+    <button class="icon-btn" type="button" data-sheet-close aria-label="<?= V::t('sheet.close') ?>"><?= V::icon('close') ?></button>
   </div>
-  <label class="sr-only" for="sheet-filter">Liste filtern</label>
-  <input id="sheet-filter" class="sheet-filter" type="search" placeholder="Liste filtern" autocomplete="off">
+  <label class="sr-only" for="sheet-filter"><?= V::t('sheet.filter') ?></label>
+  <input id="sheet-filter" class="sheet-filter" type="search" placeholder="<?= V::t('sheet.filter') ?>" autocomplete="off">
   <p id="sheet-context" class="count"></p>
   <ul class="hits" id="sheet-hits"></ul>
 </dialog>

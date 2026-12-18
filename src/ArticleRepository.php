@@ -15,13 +15,18 @@ final class ArticleRepository
     }
 
     /**
-     * @param array{q?:string,thema?:string,kind?:string} $f kind: blog|research|'' 
+     * @param array{q?:string,thema?:string,kind?:string,lang?:string} $f kind: blog|research|'' 
      * @return list<array<string,mixed>>
      */
     public function search(array $f, int $limit = 100): array
     {
         $where = ["a.status = 'published'"];
         $args = [];
+        if (($f['lang'] ?? '') !== '') {
+            [$vis, $visArgs] = self::visible($f['lang'], 'a');
+            $where[] = $vis;
+            $args = [...$args, ...$visArgs];
+        }
         if (($f['kind'] ?? '') !== '') {
             $where[] = 'a.kind = ?';
             $args[] = $f['kind'];
@@ -44,7 +49,7 @@ final class ArticleRepository
             $args[] = self::like($term);
             $args[] = self::like($term);
         }
-        $sql = 'SELECT a.id, a.slug, a.kind, a.title, a.summary, a.category, a.ai_assisted, a.checked_at, a.published_at, a.is_test_data
+        $sql = 'SELECT a.id, a.slug, a.lang, a.kind, a.title, a.summary, a.category, a.ai_assisted, a.checked_at, a.published_at, a.is_test_data
                 FROM articles a WHERE ' . implode(' AND ', $where) . '
                 ORDER BY a.published_at DESC, a.id DESC LIMIT ' . (int) $limit;
         $st = $this->pdo->prepare($sql);
@@ -53,10 +58,10 @@ final class ArticleRepository
     }
 
     /** @return array<string,mixed>|null */
-    public function find(string $kind, string $slug): ?array
+    public function find(string $kind, string $slug, string $lang = ''): ?array
     {
-        $st = $this->pdo->prepare("SELECT * FROM articles WHERE status = 'published' AND kind = ? AND slug = ?");
-        $st->execute([$kind, $slug]);
+        $st = $this->pdo->prepare("SELECT * FROM articles WHERE status = 'published' AND kind = ? AND slug = ? ORDER BY (lang = ?) DESC, id LIMIT 1");
+        $st->execute([$kind, $slug, $lang]);
         $row = $st->fetch();
         if (!$row) {
             return null;
@@ -65,15 +70,44 @@ final class ArticleRepository
         $src = $this->pdo->prepare('SELECT title, url FROM article_sources WHERE article_id = ? ORDER BY position');
         $src->execute([$row['id']]);
         $row['sources'] = $src->fetchAll();
+        $row['alternates'] = $this->alternates($row);
         return $row;
     }
 
     /** @return list<array{name:string,n:int}> */
-    public function topics(): array
+    public function topics(string $lang = ''): array
     {
-        return $this->pdo->query("SELECT t.name, COUNT(*) AS n FROM topics t
-            JOIN article_topics atp ON atp.topic_id = t.id JOIN articles a ON a.id = atp.article_id AND a.status = 'published'
-            GROUP BY t.id ORDER BY t.name")->fetchAll();
+        $vis = '1=1';
+        $args = [];
+        if ($lang !== '') {
+            [$vis, $args] = self::visible($lang, 'a');
+        }
+        $st = $this->pdo->prepare("SELECT t.name, COUNT(*) AS n FROM topics t
+            JOIN article_topics atp ON atp.topic_id = t.id JOIN articles a ON a.id = atp.article_id AND a.status = 'published' AND " . $vis . "
+            GROUP BY t.id ORDER BY t.name");
+        $st->execute($args);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Sichtbarkeit je Sprache: Fassungen in der Sprache selbst; Fassungen anderer Sprachen nur, wenn es keine
+     * Übersetzung in dieser Sprache gibt (Rückfall, ADR-I18N-001).
+     * @return array{0:string,1:list<string>}
+     */
+    public static function visible(string $lang, string $alias): array
+    {
+        return ["($alias.lang = ? OR NOT EXISTS (SELECT 1 FROM articles lb WHERE lb.status = 'published' AND lb.lang = ? AND lb.translation_group IS NOT NULL AND lb.translation_group = $alias.translation_group))", [$lang, $lang]];
+    }
+
+    /** Andere veröffentlichte Sprachfassungen desselben Artikels (für hreflang und Umschalter). @param array<string,mixed> $row @return list<array{lang:string,kind:string,slug:string}> */
+    private function alternates(array $row): array
+    {
+        if (empty($row['translation_group'])) {
+            return [];
+        }
+        $st = $this->pdo->prepare("SELECT lang, kind, slug FROM articles WHERE status = 'published' AND translation_group = ? AND id <> ? ORDER BY lang");
+        $st->execute([$row['translation_group'], $row['id']]);
+        return $st->fetchAll();
     }
 
     /** @return list<string> */

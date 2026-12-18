@@ -205,3 +205,15 @@ test('Tastatur-Höhe aus Visual Viewport', () => {
   assert.equal(keyboardInset(800, { height: NaN, offsetTop: 0 }), 0);
   assert.ok(!keyboardOpen(70) && keyboardOpen(300));
 });
+
+test('Frontmatter: Sprache und Übersetzungsschlüssel bleiben erhalten (ADR-I18N-001)', async () => {
+  const { parse, serialize } = await import('../src/frontmatter.js');
+  const text = serialize({ title: 'Hello', slug: 'hello', lang: 'en', translation: 'greeting', area: 'blog', summary: '', topics: [], sources: [], ai_generated: false, extra: '' }, 'Body');
+  assert.match(text, /^lang: en$/m);
+  assert.match(text, /^translation: greeting$/m);
+  const back = parse(text);
+  assert.equal(back.meta.lang, 'en');
+  assert.equal(back.meta.translation, 'greeting');
+  assert.equal(parse('---\ntitle: x\nlang: fr\n---\nB').meta.lang, 'de'); // unbekannte Sprache fällt auf de zurück
+  assert.equal(parse('---\ntitle: x\n---\nB').meta.lang, 'de');
+});

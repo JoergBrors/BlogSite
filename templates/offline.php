@@ -1,5 +1,6 @@
+<?php use BlogSite\View as V; ?>
 <main class="plain" id="reader" tabindex="-1">
-  <h1 data-focus tabindex="-1">Du bist offline</h1>
-  <p>Diese Seite wurde noch nicht gespeichert. Zuvor geöffnete Artikel bleiben verfügbar.</p>
-  <p><a href="/" data-nav>Zur Startseite</a></p>
+  <h1 data-focus tabindex="-1"><?= V::t('offline.title') ?></h1>
+  <p><?= V::t('offline.text') ?></p>
+  <p><a href="/" data-nav><?= V::t('home.go') ?></a></p>
 </main>

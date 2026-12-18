@@ -26,20 +26,25 @@ $articles = [
     ['blog', 'azure-betrieb-im-alltag', 'Azure-Betrieb im Alltag', 'Was im laufenden Betrieb wirklich zählt: Monitoring, Kosten, Zuständigkeiten.', 'Cloud', ['Azure', 'Betrieb'], "Ein Überblick über typische Betriebsaufgaben.\n\n1. Monitoring\n2. Kosten\n3. Zuständigkeiten\n", null, 0, []],
     ['research', 'powershell-radar', 'PowerShell-Radar', 'Laufender Überblick über Neuerungen, mit Quellen und Prüfdatum.', 'Automatisierung', ['PowerShell', 'Automatisierung'], "Dieser Testeintrag zeigt eine KI-unterstützte Recherche. Ankündigungen, Vorschauen und stabile Releases werden getrennt.\n\n## Einordnung\n\nSynthetische Aussage zu Testzwecken; keine reale Quelle bewertet.\n", '2026-12-01', 1, [['Beispielquelle 1 (synthetisch)', 'https://example.org/quelle-1'], ['Beispielquelle 2 (synthetisch)', 'https://example.org/quelle-2']]],
     ['research', 'm365-backup-radar', 'Microsoft-365-Backup-Radar', 'Was ist neu bei Backup und Wiederherstellung in Microsoft 365?', 'Cloud', ['Backup', 'Azure'], "Testeintrag einer Recherche. Der Inhalt ist erfunden und dient der Oberflächenprüfung.\n", '2026-11-20', 1, [['Beispielquelle (synthetisch)', 'https://example.org/m365']]],
+    ['blog', 'azure-operations-day-to-day', 'Azure operations, day to day', 'What really matters in running operations: monitoring, cost, ownership.', 'Cloud', ['Azure', 'Operations'], "An overview of typical operations tasks.\n\n1. Monitoring\n2. Cost control\n3. Ownership", null, 0, [], 'en', 'azure-ops'],
+    ['research', 'english-only-radar', 'English-only radar', 'Synthetic test entry that exists in English only.', 'Cloud', ['Azure'], "This test entry has no German version and shows the language fallback.", '2026-12-01', 1, [], 'en', null],
 ];
 
 $pdo->beginTransaction();
 $pdo->exec("DELETE FROM articles WHERE is_test_data = 1");
-$ins = $pdo->prepare("INSERT INTO articles (slug,kind,title,summary,category,body_md,body_html,body_text,ai_assisted,checked_at,published_at,status,is_test_data)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?, 'published', 1)");
+$ins = $pdo->prepare("INSERT INTO articles (slug,lang,translation_group,kind,title,summary,category,body_md,body_html,body_text,ai_assisted,checked_at,published_at,status,is_test_data)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'published', 1)");
 $topic = $pdo->prepare('INSERT INTO topics (name) VALUES (?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
 $link = $pdo->prepare('INSERT IGNORE INTO article_topics (article_id, topic_id) VALUES (?,?)');
 $src = $pdo->prepare('INSERT INTO article_sources (article_id, position, title, url) VALUES (?,?,?,?)');
 $day = 0;
-foreach ($articles as [$kind, $slug, $title, $summary, $cat, $tops, $md, $checked, $ai, $sources]) {
+foreach ($articles as $a) {
+    [$kind, $slug, $title, $summary, $cat, $tops, $md, $checked, $ai, $sources] = $a;
+    $lang = $a[10] ?? 'de';
+    $group = array_key_exists(11, $a) ? $a[11] : ($slug === 'azure-betrieb-im-alltag' ? 'azure-ops' : null);
     $html = Markdown::toHtml($md);
     $published = gmdate('Y-m-d H:i:s', strtotime('2026-12-10 08:00:00 UTC') - 86400 * $day++);
-    $ins->execute([$slug, $kind, $title, $summary, $cat, $md, $html, Markdown::toText($html), $ai, $checked, $published]);
+    $ins->execute([$slug, $lang, $group, $kind, $title, $summary, $cat, $md, $html, Markdown::toText($html), $ai, $checked, $published]);
     $id = (int) $pdo->lastInsertId();
     foreach ($tops as $t) {
         $topic->execute([$t]);

@@ -8,7 +8,7 @@ final class ConfigWriter
 {
     public const KEYS = [
         'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS', 'DB_SSL_CA',
-        'APP_URL', 'APP_SECRET', 'SITE_TITLE', 'APP_LANG', 'APP_TIMEZONE', 'MEDIA_MAX_MB',
+        'APP_URL', 'APP_SECRET', 'SITE_TITLE', 'APP_LANG', 'APP_LANGS', 'APP_TIMEZONE', 'MEDIA_MAX_MB',
         'ENTRA_TENANT_ID', 'ENTRA_CLIENT_ID', 'ENTRA_CERT_PATH', 'ENTRA_KEY_PATH', 'ENTRA_CERT_THUMBPRINT',
         'AGE_RECIPIENT',
         // Admin-Einstellungen (src/Admin/Settings.php)

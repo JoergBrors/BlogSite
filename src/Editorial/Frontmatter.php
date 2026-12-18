@@ -19,7 +19,7 @@ final class Frontmatter
         }
         $lines = explode("\n", substr($src, 4, $end - 4));
         $body = substr($src, $end + 5);
-        $meta = ['title' => '', 'slug' => '', 'area' => 'blog', 'summary' => '', 'topics' => [], 'sources' => [], 'ai_generated' => false];
+        $meta = ['title' => '', 'slug' => '', 'lang' => 'de', 'translation' => '', 'area' => 'blog', 'summary' => '', 'topics' => [], 'sources' => [], 'ai_generated' => false];
         for ($i = 0; $i < count($lines); $i++) {
             if (!preg_match('/^([A-Za-z_][\w-]*):(?:\s+(.*))?$/', $lines[$i], $m)) {
                 continue; // Fortsetzungs- und unbekannte Zeilen: für die Veröffentlichung ohne Bedeutung
@@ -72,13 +72,21 @@ final class Frontmatter
     /**
      * Validiert Metadaten für die Veröffentlichung.
      * @param array<string,mixed> $m
-     * @return array{slug:string,kind:string,title:string,summary:string,topics:list<string>,sources:list<array{title:string,url:string}>,ai:bool}
+     * @return array{slug:string,lang:string,translation:string,kind:string,title:string,summary:string,topics:list<string>,sources:list<array{title:string,url:string}>,ai:bool}
      */
     public static function validatePublic(array $m): array
     {
         $title = trim((string) $m['title']);
         if ($title === '' || mb_strlen($title) > 200 || preg_match('/[\x00-\x1F\x7F]/u', $title)) {
             throw new DraftRejected('Titel fehlt oder ist ungültig (1 bis 200 Zeichen).');
+        }
+        $lang = strtolower(trim((string) ($m['lang'] ?? 'de')));
+        if (!in_array($lang, \BlogSite\I18n::ALL, true)) {
+            throw new DraftRejected('Sprache ungültig (erlaubt: ' . implode(', ', \BlogSite\I18n::ALL) . ').');
+        }
+        $translation = trim((string) ($m['translation'] ?? ''));
+        if ($translation !== '' && (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $translation) || strlen($translation) > 120)) {
+            throw new DraftRejected('Übersetzungsschlüssel ungültig (Kleinbuchstaben, Ziffern, Bindestriche).');
         }
         $slug = (string) $m['slug'];
         if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug) || strlen($slug) > 120) {
@@ -113,6 +121,6 @@ final class Frontmatter
         if (count($sources) > 30) {
             throw new DraftRejected('Höchstens 30 Quellen.');
         }
-        return ['slug' => $slug, 'kind' => $m['area'] === 'recherche' ? 'research' : 'blog', 'title' => $title, 'summary' => $summary, 'topics' => array_map('strval', array_keys($topics)), 'sources' => $sources, 'ai' => (bool) $m['ai_generated']];
+        return ['slug' => $slug, 'lang' => $lang, 'translation' => $translation, 'kind' => $m['area'] === 'recherche' ? 'research' : 'blog', 'title' => $title, 'summary' => $summary, 'topics' => array_map('strval', array_keys($topics)), 'sources' => $sources, 'ai' => (bool) $m['ai_generated']];
     }
 }

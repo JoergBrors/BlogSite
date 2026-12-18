@@ -92,3 +92,10 @@ Workflow `.github/workflows/deploy-strato.yml` (nur manuell): baut mit `tools/bu
 
 ## 10. OAuth-Anmeldung für den Mailversand (Refresh-Token)
 Alternative zum Zertifikats-Versand: Einstellungen → „OAuth-Anmeldung für den Mailversand“ → „Mit Microsoft anmelden“ (Authorization Code + PKCE, Client-Authentifizierung per Zertifikat der Versand-App). Das **Refresh-Token** wird wie die Datenbankzugangsdaten in `config/.env` gespeichert (`MAIL_REFRESH_TOKEN`), nie angezeigt oder geloggt; Access-Tokens liegen nur im Speicher. Ein rotiertes Refresh-Token wird sofort neu gespeichert. Versandweg `graph_oauth` sendet über Graph `/me/sendMail` als angemeldeter Benutzer. Voraussetzung in Entra (Versand-App): Web-Umleitungs-URI `https://<domain>/admin/oauth/mail/callback`, delegierte Berechtigung `Mail.Send` (`pwsh tools/setup-mail-app.ps1 … -RedirectUri …`). Das Refresh-Token verfällt nach ca. 90 Tagen ohne Nutzung bzw. bei Kennwortänderung/Widerruf → erneut anmelden. „Verbindung trennen“ entfernt das Token.
+
+## 11. Mehrsprachigkeit (de, en)
+
+- Migration 012 anwenden (`tools/migrate.php` bzw. Setup). Danach unter **Admin → Einstellungen → Anwendung** *Standardsprache* und *Aktivierte Sprachen* prüfen.
+- Besucher: Sprache automatisch per Browser, Umschalter DE/EN oben bzw. in der Navigation (Cookie `bs_lang`, nur Sprachcode).
+- Artikel: im Frontmatter `lang: en` und optional `translation: <schlüssel>` (gleicher Schlüssel in beiden Sprachen verknüpft die Fassungen). Die Autoren-App hat dafür zwei Felder. Slugs sind je Sprache eindeutig.
+- Nicht übersetzte Artikel erscheinen in der anderen Sprache mit Hinweis. Der Admin-/Workspace-Bereich bleibt deutsch (siehe ADR-I18N-001).

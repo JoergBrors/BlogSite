@@ -22,7 +22,9 @@ history.scrollRestoration = 'manual';
 
 /* ---------- Theme (System → Hell → Dunkel) ---------- */
 const THEMES = ['system', 'light', 'dark'];
-const THEME_LABEL = { system: 'System', light: 'Hell', dark: 'Dunkel' };
+const L = (() => { try { return JSON.parse(document.documentElement.dataset.i18n || '{}'); } catch { return {}; } })();
+const tr = (k, fb) => L[k] || fb;
+const THEME_LABEL = { system: tr('theme.system', 'System'), light: tr('theme.light', 'Hell'), dark: tr('theme.dark', 'Dunkel') };
 const readTheme = () => { try { return localStorage.getItem('bds-theme') || 'system'; } catch { return 'system'; } };
 function applyTheme(mode) {
   if (mode === 'system') delete document.documentElement.dataset.theme;
@@ -30,9 +32,9 @@ function applyTheme(mode) {
   try { mode === 'system' ? localStorage.removeItem('bds-theme') : localStorage.setItem('bds-theme', mode); } catch { /* ignorieren */ }
   const next = THEMES[(THEMES.indexOf(mode) + 1) % THEMES.length];
   $$('[data-theme-toggle]').forEach((b) => {
-    b.setAttribute('aria-label', `Darstellung: ${THEME_LABEL[mode]}. Wechseln zu ${THEME_LABEL[next]}`);
+    b.setAttribute('aria-label', `${tr("theme.prefix", "Darstellung")}: ${THEME_LABEL[mode]}. ${tr("theme.switch_to", "Wechseln zu")} ${THEME_LABEL[next]}`);
     const l = $('[data-theme-label]', b);
-    if (l) l.textContent = `Darstellung: ${THEME_LABEL[mode]}`;
+    if (l) l.textContent = `${tr("theme.prefix", "Darstellung")}: ${THEME_LABEL[mode]}`;
   });
 }
 
@@ -237,12 +239,12 @@ async function offlineSearch(q, box) {
     $$('strong', frag).forEach((s, i) => { s.textContent = hits[i].title; });
     return { count: hits.length, html: frag.innerHTML, offline: true };
   } catch {
-    return { count: 0, html: '<li class="empty">Offline: Die Suche ist nur online verfügbar.</li>', offline: true };
+    return { count: 0, html: '<li class="empty">' + tr('js.search_offline', 'Offline: Die Suche ist nur online verfügbar.') + '</li>', offline: true };
   }
 }
 function paint(hitsEl, countEl, data) {
   hitsEl.innerHTML = data.html;
-  countEl.textContent = (data.offline ? 'Offline, nur gespeicherte Artikel: ' : '') + (data.count === 1 ? '1 Artikel' : data.count + ' Artikel');
+  countEl.textContent = (data.offline ? tr('js.offline_saved', 'Offline, nur gespeicherte Artikel: ') : '') + (data.count === 1 ? tr('count.one', '1 Artikel') : tr('count.n', '{n} Artikel').replace('{n}', data.count));
   markCurrent(hitsEl);
 }
 function markCurrent(root) {
@@ -323,7 +325,7 @@ function openSheet(trigger) {
   lastFocus = trigger;
   const q = $('#list-q')?.value.trim();
   const thema = $('.active-filter strong')?.textContent;
-  $('#sheet-title').textContent = q || $('#shell')?.dataset.area === 'suche' || $('#list-title')?.textContent === 'Suchtreffer' ? 'Andere Treffer' : 'Artikel wechseln';
+  $('#sheet-title').textContent = q || $('#shell')?.dataset.area === 'suche' || $('#list-title')?.textContent === tr('search.hits', 'Suchtreffer') ? tr('sheet.others', 'Andere Treffer') : tr('sheet.title', 'Artikel wechseln');
   $('#sheet-context').textContent = [q && `Suche: „${q}“`, thema && `Thema: ${thema}`, $('#list-count')?.textContent].filter(Boolean).join(' · ');
   $('#sheet-hits').replaceChildren(...hits.cloneNode(true).childNodes);
   $('#sheet-filter').value = '';
@@ -430,10 +432,10 @@ document.addEventListener('click', (e) => {
   const fig = btn.closest('figure.video-embed');
   const { provider, id, title } = fig?.dataset || {};
   if (!VIDEO_SRC[provider] || !VIDEO_ID[provider].test(id || '')) return;
-  if (!navigator.onLine) { btn.textContent = 'Offline: Video nicht verfügbar'; return; }
+  if (!navigator.onLine) { btn.textContent = tr('js.video_offline', 'Offline: Video nicht verfügbar'); return; }
   const frame = document.createElement('iframe');
   frame.src = VIDEO_SRC[provider](id, Math.min(86400, parseInt(fig.dataset.start, 10) || 0));
-  frame.title = title || 'Video';
+  frame.title = title || tr('js.video', 'Video');
   frame.allow = 'fullscreen; picture-in-picture';
   frame.allowFullscreen = true;
   frame.referrerPolicy = 'strict-origin-when-cross-origin';
