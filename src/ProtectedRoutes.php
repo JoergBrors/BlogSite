@@ -67,6 +67,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             $path === '/admin' && $method === 'GET' => $this->adminHome(),
             $path === '/audit' && $method === 'GET' => $this->auditPage(),
+            $path === '/audit/export.csv' && $method === 'GET' => $this->auditExport(),
             default => $this->notFound(),
         };
     }
@@ -98,6 +99,47 @@ final class ProtectedRoutes
         $this->render('admin', 'Administration', ['identity' => $id, 'csrf' => Session::csrfToken(), 'system' => $system]);
     }
 
+    private function auditFilter(): array
+    {
+        $filter = [];
+        foreach (['type', 'outcome', 'actor', 'from', 'to'] as $k) {
+            $filter[$k] = is_string($_GET[$k] ?? null) ? trim($_GET[$k]) : '';
+        }
+        return $filter;
+    }
+
+    private function auditExport(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('audit.read')) {
+            $this->audit()->log('access.audit_export', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        if (!$this->limiter()->allow('audit-export', $id->oid, 5, 60)) {
+            $this->plain(429, 'Zu viele Exporte.');
+            return;
+        }
+        $filter = $this->auditFilter();
+        $this->audit()->log('audit.export', 'success', $id->oid, null, substr(http_build_query(array_filter($filter, static fn($v) => $v !== '')), 0, 190));
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="audit-' . gmdate('Ymd-His') . '.csv"');
+        header('X-Content-Type-Options: nosniff');
+        $out = fopen('php://output', 'wb');
+        fwrite($out, "\xEF\xBB\xBF"); // BOM für Excel
+        $cols = ['id', 'at_utc', 'type', 'outcome', 'actor_oid', 'object_id', 'ip_hash', 'detail'];
+        fputcsv($out, $cols, ';', '"', '');
+        foreach ((new \BlogSite\Security\AuditReader(Db::pdo()))->export($filter) as $row) {
+            fputcsv($out, array_map(static fn($c) => \BlogSite\Security\AuditReader::csvCell($row[$c]), $cols), ';', '"', '');
+        }
+        fclose($out);
+    }
+
     private function auditPage(): void
     {
         $this->session();
@@ -111,10 +153,7 @@ final class ProtectedRoutes
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;
         }
-        $filter = [];
-        foreach (['type', 'outcome', 'actor', 'from', 'to'] as $k) {
-            $filter[$k] = is_string($_GET[$k] ?? null) ? trim($_GET[$k]) : '';
-        }
+        $filter = $this->auditFilter();
         $before = isset($_GET['before']) && is_string($_GET['before']) && ctype_digit($_GET['before']) && strlen($_GET['before']) <= 18 ? (int) $_GET['before'] : null;
         $reader = new \BlogSite\Security\AuditReader(Db::pdo());
         $res = $reader->search($filter, $before);

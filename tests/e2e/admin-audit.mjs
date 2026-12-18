@@ -21,6 +21,13 @@ try {
   ok(/audit\.view/.test(await (await get('/audit?type=audit.view', auditor)).text()), 'Lesen des Audits wird selbst protokolliert');
   ok(/Keine Ereignisse/.test(await (await get("/audit?type=x'%20OR%20'1'%3D'1", auditor)).text()), 'Ungültiger Filter liefert nichts');
   ok((await get('/audit?before=abc&from=nope', auditor)).status === 200, 'Fehlerhafte Parameter führen nicht zu Fehlern');
+  const csv = await get('/audit/export.csv?type=audit.view&outcome=success', auditor);
+  const body = await csv.text();
+  ok(csv.status === 200 && /text\/csv/.test(csv.headers.get('content-type')) && /attachment/.test(csv.headers.get('content-disposition')) && /no-store/.test(csv.headers.get('cache-control') ?? ''), 'CSV-Export: Anhang, no-store');
+  ok(/^\uFEFF?id;at_utc;type;outcome;actor_oid;object_id;ip_hash;detail/.test(body) && /audit\.view/.test(body), 'CSV-Export enthält Kopfzeile und gefilterte Ereignisse');
+  ok(!/^\d+;[^;]*;(?!audit\.view)/m.test(body.split('\n').slice(1).join('\n')), 'CSV-Export folgt dem Filter');
+  ok((await get('/audit/export.csv', admin)).status === 403 && (await get('/audit/export.csv', editor)).status === 403, 'Export nur für Auditor (403 sonst)');
+  ok(/audit\.export/.test(await (await get('/audit?type=audit.export', auditor)).text()), 'Export wird selbst protokolliert');
   const adm = await get('/admin', admin);
   const ah = await adm.text();
   ok(adm.status === 200 && /Systemzustand/.test(ah) && /keine ausstehend/.test(ah), 'Admin sieht Systemzustand ohne ausstehende Migrationen');

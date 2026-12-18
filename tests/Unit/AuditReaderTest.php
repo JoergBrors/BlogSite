@@ -53,4 +53,19 @@ final class AuditReaderTest extends TestCase
         $s = $r->summary(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
         $this->assertContains('test.deny', array_column($s, 'type'));
     }
+
+    public function testCsvCellNeutralizesFormulasAndExportFollowsFilter(): void
+    {
+        foreach (['=1+1', '+SUM(A1)', '-2', '@x', "\tx", "\rx"] as $evil) {
+            $this->assertSame("'" . $evil, AuditReader::csvCell($evil));
+        }
+        $this->assertSame('', AuditReader::csvCell(null));
+        $this->assertSame('ok-1', AuditReader::csvCell('ok-1'));
+        $log = new AuditLog($this->pdo, 'abcd');
+        $log->log('test.csv', 'denied', 'test-aud-3', '=cmd', 'no_role');
+        $log->log('test.csv', 'success', 'test-aud-3');
+        $rows = iterator_to_array((new AuditReader($this->pdo))->export(['type' => 'test.csv', 'outcome' => 'denied']), false);
+        $this->assertCount(1, $rows);
+        $this->assertSame('=cmd', $rows[0]['object_id']);
+    }
 }

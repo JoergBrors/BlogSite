@@ -100,7 +100,8 @@ Single Tenant, App Roles, Vier-Augen-Prinzip und getrennte Admin-/Publisher-Roll
 - `/admin` (Berechtigung `admin`): Systemzustand (PHP, Migrationen angewendet/ausstehend, Agenten, MCP-Server, offene Prüfaufgaben) und Einstieg in `/admin/agenten`. Admin hat weiterhin weder redaktionelle noch Audit-Leserechte (Funktionstrennung); Benutzer und Rollen werden nur in Entra verwaltet.
 - Beide Seiten sind `no-store`, ohne Service-Worker-Cache und verweigern ohne Rolle mit 403 plus Audit-Eintrag.
 - Tests: `tests/Unit/AuditReaderTest.php`, `tests/e2e/admin-audit.mjs`.
-- Offen: CSV-Export, Benutzerverwaltung.
+- CSV-Export: `/audit/export.csv` (nur Auditor, aktueller Filter, höchstens 10.000 Zeilen, `no-store`, Anhang, Rate-Limit 5/min). Zellen mit Formelzeichen am Anfang (`= + - @`, Tab, CR) werden mit `'` entschärft (CSV-Injection). Der Export wird als `audit.export` samt Filter protokolliert.
+- Offen: Benutzerverwaltung.
 
 ### Audit-Aufbewahrung (Umsetzungsstand)
 

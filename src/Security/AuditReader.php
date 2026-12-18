@@ -21,6 +21,46 @@ final class AuditReader
      */
     public function search(array $f, ?int $beforeId = null): array
     {
+        [$where, $args] = $this->conditions($f);
+        if ($beforeId !== null) {
+            $where[] = 'id < ?';
+            $args[] = $beforeId;
+        }
+        $sql = 'SELECT id, at_utc, type, outcome, actor_oid, object_id, ip_hash, detail FROM audit_events' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY id DESC LIMIT ' . (self::PAGE + 1);
+        $st = $this->pdo->prepare($sql);
+        $st->execute($args);
+        $rows = $st->fetchAll();
+        $next = null;
+        if (count($rows) > self::PAGE) {
+            array_pop($rows);
+            $next = (int) end($rows)['id'];
+        }
+        return ['rows' => $rows, 'next' => $next];
+    }
+
+    public const EXPORT_MAX = 10000;
+
+    /** Gefilterter Export (neueste zuerst, höchstens EXPORT_MAX Zeilen). @return \Generator<array<string,mixed>> */
+    public function export(array $f): \Generator
+    {
+        [$where, $args] = $this->conditions($f);
+        $st = $this->pdo->prepare('SELECT id, at_utc, type, outcome, actor_oid, object_id, ip_hash, detail FROM audit_events' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY id DESC LIMIT ' . self::EXPORT_MAX);
+        $st->execute($args);
+        while ($row = $st->fetch()) {
+            yield $row;
+        }
+    }
+
+    /** Eine CSV-Zelle: Formelzeichen am Anfang werden entschärft (CSV-Injection in Tabellenkalkulationen). */
+    public static function csvCell(mixed $v): string
+    {
+        $s = (string) ($v ?? '');
+        return $s !== '' && strpbrk($s[0], "=+-@\t\r") !== false ? "'" . $s : $s;
+    }
+
+    /** @return array{0:list<string>,1:list<mixed>} */
+    private function conditions(array $f): array
+    {
         $where = [];
         $args = [];
         // Ungültige Filterwerte liefern bewusst nichts (statt stillschweigend alles).
@@ -51,20 +91,7 @@ final class AuditReader
                 $where[] = '1 = 0';
             }
         }
-        if ($beforeId !== null) {
-            $where[] = 'id < ?';
-            $args[] = $beforeId;
-        }
-        $sql = 'SELECT id, at_utc, type, outcome, actor_oid, object_id, ip_hash, detail FROM audit_events' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY id DESC LIMIT ' . (self::PAGE + 1);
-        $st = $this->pdo->prepare($sql);
-        $st->execute($args);
-        $rows = $st->fetchAll();
-        $next = null;
-        if (count($rows) > self::PAGE) {
-            array_pop($rows);
-            $next = (int) end($rows)['id'];
-        }
-        return ['rows' => $rows, 'next' => $next];
+        return [$where, $args];
     }
 
     /** @return list<array{type:string,outcome:string,n:int}> Häufigkeiten der letzten 24 Stunden für auffällige Ereignisse */

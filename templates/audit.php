@@ -23,6 +23,7 @@ $q = array_filter($filter, static fn($v) => $v !== '');
   <button class="btn btn-primary" type="submit">Filtern</button>
   <a class="btn" href="/audit">Zurücksetzen</a>
 </form>
+<p><a class="btn" href="/audit/export.csv<?= $q ? '?' . V::e(http_build_query($q)) : '' ?>" download>Als CSV exportieren</a> <span class="meta">(aktueller Filter, höchstens <?= number_format(AuditReader::EXPORT_MAX, 0, ',', '.') ?> Zeilen, Semikolon-getrennt; der Export wird protokolliert)</span></p>
 <?php if (!$rows): ?><p class="meta">Keine Ereignisse für diesen Filter.</p><?php else: ?>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Audit-Ereignisse">
 <table class="checks">
