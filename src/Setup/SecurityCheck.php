@@ -9,6 +9,34 @@ use PDO;
 final class SecurityCheck
 {
     /**
+     * Zu weitreichende Rechte aus den Zeilen von SHOW GRANTS (jede Zeile einzeln bewertet).
+     * Erlaubt: USAGE auf *.* und beliebige Rechte (auch ALL PRIVILEGES) auf eine einzelne, benannte Datenbank.
+     * Zu weitreichend: globale Rechte (*.*) wie ALL PRIVILEGES, SUPER, FILE, CREATE USER, RELOAD, SHUTDOWN, PROCESS,
+     * Rechte auf alle Datenbanken (`%`.*) und jedes WITH GRANT OPTION.
+     * @param list<string> $lines
+     * @return list<string>
+     */
+    public static function adminGrants(array $lines): array
+    {
+        $bad = [];
+        foreach ($lines as $line) {
+            if (!preg_match('/^GRANT\s+(.+?)\s+ON\s+(\S+)\s+TO\b/is', $line, $m)) {
+                $bad[] = $line; // unbekanntes Format: im Zweifel melden
+                continue;
+            }
+            [, $privs, $scope] = $m;
+            [$db] = explode('.', $scope, 2) + [''];
+            $db = trim($db, '`\'"');
+            $global = $db === '*' || $db === '%';
+            $heavy = (bool) preg_match('/\b(ALL(\s+PRIVILEGES)?|SUPER|FILE|CREATE\s+USER|RELOAD|SHUTDOWN|PROCESS|GRANT\s+OPTION)\b/i', $privs);
+            if (($global && $heavy) || preg_match('/\bWITH\s+GRANT\s+OPTION\b/i', $line)) {
+                $bad[] = $line;
+            }
+        }
+        return $bad;
+    }
+
+    /**
      * @param array<string,string> $cfg  Werte aus config/.env
      * @return list<array{id:string,label:string,state:string,detail:string}>
      */
@@ -47,8 +75,8 @@ final class SecurityCheck
         $add('display-errors', 'PHP zeigt keine Fehler an (display_errors)', in_array(strtolower((string) ini_get('display_errors')), ['', '0', 'off', 'false', 'stderr'], true) ? 'ok' : 'warn');
         $add('expose-php', 'PHP-Version nicht im Header (expose_php)', ini_get('expose_php') ? 'warn' : 'ok');
         if ($pdo) {
-            $grants = implode(' ', $pdo->query('SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN));
-            $add('db-grants', 'Datenbankbenutzer ohne Admin-Rechte', preg_match('/ON \*\.\*/', $grants) && preg_match('/ALL PRIVILEGES|SUPER|FILE|GRANT OPTION/i', $grants) ? 'error' : 'ok', 'Minimale Rechte auf die Anwendungsdatenbank genügen');
+            $bad = self::adminGrants($pdo->query('SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN));
+            $add('db-grants', 'Datenbankbenutzer ohne Admin-Rechte', $bad ? 'error' : 'ok', $bad ? 'Zu weitreichend: ' . implode(' | ', array_map(static fn (string $g): string => preg_replace('/ IDENTIFIED BY .*$/i', '', $g) ?? $g, $bad)) : 'Minimale Rechte auf die Anwendungsdatenbank genügen');
             $have = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
             $missing = array_diff(['articles', 'audit_events', 'rate_limits', 'drafts', 'article_versions'], $have);
             $add('schema', 'Datenbankschema vollständig', $missing ? 'error' : 'ok', implode(', ', $missing));

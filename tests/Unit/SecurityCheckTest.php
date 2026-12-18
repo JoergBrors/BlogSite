@@ -76,4 +76,26 @@ final class SecurityCheckTest extends TestCase
         $cfg['APP_URL'] = 'http://127.0.0.1:8765';
         $this->assertSame('warn', $this->states($cfg)['https']);
     }
+
+    public function testDatenbankRechteWerdenZeileFuerZeileBewertet(): void
+    {
+        // Standard von MariaDB für einen Benutzer mit eigener Datenbank: in Ordnung
+        $this->assertSame([], SecurityCheck::adminGrants([
+            "GRANT USAGE ON *.* TO `blogsite`@`%` IDENTIFIED BY PASSWORD '*ABC'",
+            'GRANT ALL PRIVILEGES ON `blogsite`.* TO `blogsite`@`%`',
+        ]));
+        $this->assertSame([], SecurityCheck::adminGrants(['GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON `blogsite`.* TO `u`@`%`']));
+        // zu weitreichend
+        foreach ([
+            'GRANT ALL PRIVILEGES ON *.* TO `root`@`%` WITH GRANT OPTION',
+            'GRANT SUPER ON *.* TO `u`@`%`',
+            'GRANT FILE, SELECT ON *.* TO `u`@`%`',
+            'GRANT ALL PRIVILEGES ON `%`.* TO `u`@`%`',
+            'GRANT SELECT ON `blogsite`.* TO `u`@`%` WITH GRANT OPTION',
+            'GRANT CREATE USER ON *.* TO `u`@`%`',
+        ] as $g) {
+            $this->assertSame([$g], SecurityCheck::adminGrants(['GRANT USAGE ON *.* TO `u`@`%`', $g]), $g);
+        }
+        $this->assertCount(1, SecurityCheck::adminGrants(['seltsames Format']));
+    }
 }
