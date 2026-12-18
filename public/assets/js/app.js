@@ -388,9 +388,18 @@ document.addEventListener('click', (e) => {
 
 /* ---------- Offline-Hinweis und Service Worker ---------- */
 const offlineNote = $('#offline');
-const connection = () => { offlineNote.hidden = navigator.onLine; };
-addEventListener('online', connection);
+// navigator.onLine erkennt nur fehlende Netzverbindung, nicht einen nicht erreichbaren Server (z. B. Firefox, Captive Portal):
+// zusätzlich prüft eine kleine, nie gecachte Anfrage, ob der Server antwortet.
+let reachable = true;
+const connection = () => { offlineNote.hidden = navigator.onLine && reachable; };
+const probe = async () => {
+  try { reachable = (await fetch('/api/public/ping', { cache: 'no-store', credentials: 'omit' })).status === 204; } catch { reachable = false; }
+  connection();
+};
+addEventListener('online', () => { connection(); probe(); });
 addEventListener('offline', connection);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') probe(); });
+addEventListener('load', () => setTimeout(probe, 300)); // nach dem Laden, damit LCP/INP nicht berührt werden
 connection();
 if ('serviceWorker' in navigator && isSecureContext) {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

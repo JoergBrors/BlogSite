@@ -62,6 +62,7 @@ final class App
                 $path === '/sw.js' => $this->serviceWorker(),
                 $path === '/api/public/search' => $this->apiSearch(),
                 $path === '/api/public/index.json' => $this->apiIndex(),
+                $path === '/api/public/ping' => $this->apiPing(),
                 (bool) preg_match('#^/media/([0-9a-f]{64})\.(jpg|png|webp)$#', $path, $m) => $this->media($m[1], $m[2]),
                 isset(self::AREAS[ltrim($path, '/')]) => $this->list(ltrim($path, '/')),
                 (bool) preg_match('#^/(blog|recherche)/([a-z0-9][a-z0-9-]{0,118})$#', $path, $m) => $this->article($m[1], $m[2]),
@@ -238,6 +239,13 @@ final class App
     }
 
     /** Kleine öffentliche Liste für die Offline-Anzeige (nur Titel und Pfade veröffentlichter Artikel). */
+    /** Erreichbarkeitsprobe für den Offline-Hinweis: leer, nie gecacht (der Service Worker lässt /api unberührt). */
+    private function apiPing(): void
+    {
+        http_response_code(204);
+        header('Cache-Control: no-store');
+    }
+
     private function apiIndex(): void
     {
         header('Content-Type: application/json; charset=utf-8');

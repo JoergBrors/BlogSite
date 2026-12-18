@@ -2,6 +2,7 @@
 // Aufruf: node smoke.mjs [baseUrl]
 import { chromium, firefox, webkit } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
+import { spawn, execFileSync } from 'node:child_process';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8765';
 mkdirSync('out', { recursive: true });
@@ -154,34 +155,46 @@ for (const w of [700, 800, 1000, 1100, 1300, 1950]) {
 }
 
 /* ---------- Service Worker / Offline (ADR-016) ---------- */
+// Offline wird in Chromium und WebKit per setOffline simuliert. Playwright-Firefox wendet setOffline nicht auf Service-Worker-Anfragen an;
+// dort wird stattdessen ein eigener Testserver (Port 8773, nur für diesen Test) wirklich beendet. Der Dev-Server auf 8765 bleibt unberührt.
+const OFFLINE_PORT = 8773;
+const stopOwnServer = () => { try { execFileSync('powershell', ['-NoProfile', '-Command', `Get-NetTCPConnection -LocalPort ${OFFLINE_PORT} -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`]); } catch { /* nichts zu beenden */ } };
 {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const page = await ctx.newPage(); watch(page);
-  await page.goto(BASE + '/');
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.goto(BASE + '/blog/restore-test-in-der-praxis');
-  await page.goto(BASE + '/suche?q=backup&in=suche');
-  await page.evaluate(() => fetch('/api/public/search?q=backup&in=suche'));
-  await page.goto(BASE + '/admin');
-  const keys = await page.evaluate(async () => {
-    const out = [];
-    for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) out.push(new URL(r.url).pathname + new URL(r.url).search);
-    return out;
-  });
-  console.log('  Cache:', keys.join(' '));
-  ok(keys.includes('/blog/restore-test-in-der-praxis'), 'SW: öffentlicher Artikel gecacht');
-  ok(!keys.some((k) => /^\/(admin|auth|workspace|audit|suche|api\/public\/search)/.test(k) || k.includes('?')), 'SW: keine privaten/Such-Routen im Cache');
+  let base = BASE; let child = null;
   if (BROWSER === 'firefox') {
-    console.log('SKIP Offline-Prüfungen: Playwright-Firefox wendet setOffline nicht auf Service-Worker-Anfragen an (Testwerkzeug-Grenze); manuell prüfen');
-  } else {
-    await ctx.setOffline(true);
-    await page.goto(BASE + '/blog/restore-test-in-der-praxis');
-    ok((await page.locator('#doc-title').textContent()).includes('Restore-Test'), 'Offline: gespeicherter Artikel lesbar');
-    ok(await visible(page, '#offline'), 'Offline: Hinweis sichtbar');
-    await page.goto(BASE + '/blog/markdown-sicher-ausliefern').catch(() => {});
-    ok((await page.locator('h1').first().textContent()).includes('offline'), 'Offline: nicht gespeicherte Seite zeigt Offline-Seite');
+    child = spawn('powershell', ['-File', 'tools/php.ps1', '-S', `127.0.0.1:${OFFLINE_PORT}`, '-t', 'public', 'public/router.php'], { cwd: '../..', stdio: 'ignore' });
+    base = `http://127.0.0.1:${OFFLINE_PORT}`;
+    await new Promise((r) => setTimeout(r, 3000));
   }
-  await ctx.close();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage(); watch(page);
+    await page.goto(base + '/');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.goto(base + '/blog/restore-test-in-der-praxis');
+    await page.goto(base + '/suche?q=backup&in=suche');
+    await page.evaluate(() => fetch('/api/public/search?q=backup&in=suche'));
+    await page.goto(base + '/admin');
+    const keys = await page.evaluate(async () => {
+      const out = [];
+      for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) out.push(new URL(r.url).pathname + new URL(r.url).search);
+      return out;
+    });
+    console.log('  Cache:', keys.join(' '));
+    ok(keys.includes('/blog/restore-test-in-der-praxis'), 'SW: öffentlicher Artikel gecacht');
+    ok(!keys.some((k) => /^\/(admin|auth|workspace|audit|suche|api\/public\/search)/.test(k) || k.includes('?')), 'SW: keine privaten/Such-Routen im Cache');
+    if (BROWSER === 'firefox') { stopOwnServer(); await new Promise((r) => setTimeout(r, 1000)); } else await ctx.setOffline(true);
+    await page.goto(base + '/blog/restore-test-in-der-praxis');
+    ok((await page.locator('#doc-title').textContent()).includes('Restore-Test'), 'Offline: gespeicherter Artikel lesbar');
+    ok(await page.locator('#offline').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false), 'Offline: Hinweis sichtbar');
+    await page.goto(base + '/blog/markdown-sicher-ausliefern').catch(() => {});
+    ok((await page.locator('h1').first().textContent()).includes('offline'), 'Offline: nicht gespeicherte Seite zeigt Offline-Seite');
+    const priv = await page.goto(base + '/workspace/entwuerfe').then(() => page.content(), () => '');
+    ok(!/Entwürfe|Chiffrat laden/.test(priv), 'Offline: private Seite wird nicht aus dem Cache geliefert');
+    await ctx.close();
+  } finally {
+    if (child) { stopOwnServer(); child.kill(); }
+  }
 }
 
 const realErrors = BROWSER === 'firefox' ? errors.filter((e) => !/ServiceWorker intercepted/.test(e)) : errors;

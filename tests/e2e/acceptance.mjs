@@ -170,7 +170,7 @@ await measure('CWV Labor, 4× CPU + 1,6 Mbit/s, 150 ms', true);
   ok('ADR-016', st.cache.length > 0 && priv.length === 0, `Cache Storage nach privatem Zugriff: ${st.cache.length} öffentliche Einträge, ${priv.length} private${priv.length ? ' (' + priv.join(', ') + ')' : ''}`);
   const cookieVisible = await p.evaluate(() => document.cookie);
   ok('SEC-T10', !/blogsite/.test(cookieVisible) && st.local.every((k) => /theme|list|bds/i.test(k)) && st.session.length === 0 && st.idb.length === 0, `Browser-Speicher: keine Sitzung per JS lesbar, localStorage nur Einstellungen (${st.local.join(',') || '–'}), sessionStorage/IndexedDB leer`);
-  if (BROWSER === 'firefox') { info('ADR-016', 'Offline-Prüfung privater Seite in Playwright-Firefox nicht möglich (setOffline erreicht den Service Worker nicht)'); } else {
+  if (BROWSER === 'firefox') { info('ADR-016', 'Offline in Firefox: setOffline erreicht den Service Worker nicht; stattdessen beendet smoke.mjs einen eigenen Testserver und prüft Offline-Artikel, Offline-Seite, Hinweis und private Seite (siehe smoke.mjs)'); } else {
   await p.context().setOffline(true);
   const r = await p.goto(BASE + '/workspace/entwuerfe').then((x) => x?.status(), () => 'offline-fehler');
   await p.waitForTimeout(500);
