@@ -71,12 +71,15 @@ function lock() {
   milkdown?.destroy(); milkdown = null; cm?.destroy(); cm = null;
   $('#wysiwyg').replaceChildren(); $('#source').replaceChildren(); $('#draft-list').replaceChildren();
   for (const id of ['f-title', 'f-topics', 'f-summary', 'f-sources']) $('#' + id).value = '';
-  show($('#app'), false); boot();
+  show($('#app'), false); show($('#rot-state'), false); boot();
 }
 $('#lock').onclick = lock;
 const rdlg = () => $('#rot-dialog');
 const RC = ['rc-old', 'rc-new', 'rc-new2'];
 function rotMsg(t) { const m = $('#rc-msg'); m.textContent = t || ''; show(m, !!t); }
+$('#rot-dismiss').onclick = () => show($('#rot-state'), false);
+$('#key-menu').addEventListener('click', (e) => { if (e.target.closest('button')) $('#key-menu').open = false; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#key-menu').open = false; });
 $('#rotate-key').onclick = () => { for (const id of RC) $('#' + id).value = ''; $('#rc-hint').textContent = ''; $('#rot-ok').checked = false; $('#rot-ok').disabled = true; $('#rc-go').disabled = true; rotMsg(''); rdlg().showModal(); $('#rot-backup').focus(); };
 $('#rc-cancel').onclick = () => { for (const id of RC) $('#' + id).value = ''; rdlg().close(); };
 $('#rot-backup').onclick = () => { download('blogsite-schluessel-alt.age', wrapped); $('#rot-ok').disabled = false; };
@@ -93,7 +96,7 @@ $('#rot-form').addEventListener('submit', async (e) => {
     wrapped = r.wrappedIdentity; vault = await unlockVault(wrapped, $('#rc-new').value);
     for (const id of RC) $('#' + id).value = '';
     download('blogsite-schluessel.age', wrapped); rdlg().close();
-    $('#rot-state').textContent = `Schlüssel rotiert (${r.ciphers.length} Entwürfe neu verschlüsselt${r.skipped.length ? ', ' + r.skipped.length + ' fremde unverändert' : ''}). Neuer öffentlicher Schlüssel: ${r.recipient}`;
+    $('#rot-text').textContent = `Schlüssel rotiert (${r.ciphers.length} Entwürfe neu verschlüsselt${r.skipped.length ? ', ' + r.skipped.length + ' fremde unverändert' : ''}). Neuer öffentlicher Schlüssel: ${r.recipient}`; show($('#rot-state'), true);
     const keep = draft?.id; await loadList(); if (keep) await openDraft(keep);
   } catch (err) { rotMsg(err.message); btn.disabled = false; } finally { $('#app').inert = false; }
 });

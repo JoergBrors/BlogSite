@@ -55,12 +55,17 @@
     <button class="tool" id="export-package" type="button" title="Klartext-Paket für den Publisher (nur nach Freigabe)">Veröffentlichungspaket</button>
     <button class="tool" id="export-upload" type="button" title="Neutraler Dateiname entwurf-ID.age für den Upload im Arbeitsbereich">Chiffrat für Upload</button>
     <span class="spacer"></span>
-    <span id="rot-state" class="meta" role="status" aria-live="polite"></span>
     <span id="save-state" class="meta" role="status" aria-live="polite"></span>
-    <button class="tool" id="change-pass" type="button">Passphrase ändern</button>
-    <button class="tool" id="rotate-key" type="button" title="Neuen Schlüssel erzeugen und alle Entwürfe neu verschlüsseln">Schlüssel rotieren</button>
+    <details class="menu" id="key-menu">
+      <summary class="tool">Schlüssel</summary>
+      <div class="menu-pop">
+        <button class="tool" id="change-pass" type="button">Passphrase ändern</button>
+        <button class="tool" id="rotate-key" type="button" title="Neuen Schlüssel erzeugen und alle Entwürfe neu verschlüsseln">Schlüssel rotieren</button>
+      </div>
+    </details>
     <button class="tool" id="lock" type="button">Sperren</button>
   </header>
+  <p id="rot-state" class="notice" role="status" aria-live="polite" hidden><span id="rot-text"></span> <button class="tool" id="rot-dismiss" type="button">Schließen</button></p>
   <div class="cols">
     <nav class="drafts" aria-label="Entwürfe"><ul id="draft-list"></ul></nav>
     <section class="work" aria-label="Editor">

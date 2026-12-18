@@ -230,7 +230,7 @@ ok(/Bilder \(0\)/.test(await page.textContent('#media-summary')), 'Entferntes Bi
 
 // Passphrase ändern
 const NEWPASS = 'neue-passphrase-lokal-42-xq';
-await page.click('#change-pass');
+await page.click('#key-menu > summary'); await page.click('#change-pass');
 await page.fill('#pc-old', 'falsche-passphrase!'); await page.fill('#pc-new', NEWPASS); await page.fill('#pc-new2', NEWPASS);
 await page.click('#pc-ok');
 await page.waitForFunction(() => /falsch/.test(document.querySelector('#pc-msg').textContent), null, { timeout: 30000 });
@@ -256,7 +256,7 @@ await page.waitForTimeout(1500); ok(true, 'Neue Passphrase entsperrt; bestehende
 const ROTPASS = 'rotierte-passphrase-lokal-77-zq';
 const idbVault = () => page.evaluate(() => new Promise((res) => { const r = indexedDB.open('blogsite-author'); r.onsuccess = () => { const g = r.result.transaction('vault').objectStore('vault').get('main'); g.onsuccess = () => { r.result.close(); res(g.result.recipient); }; }; }));
 const recBefore = await idbVault();
-await page.click('#rotate-key');
+await page.click('#key-menu > summary'); await page.click('#rotate-key');
 ok(await page.locator('#rc-go').isDisabled(), 'Rotieren erst nach Sicherung der alten Schlüsseldatei möglich');
 const [od] = await Promise.all([page.waitForEvent('download'), page.click('#rot-backup')]);
 ok(od.suggestedFilename() === 'blogsite-schluessel-alt.age', 'Alte Schlüsseldatei wird zum Sichern geladen');
@@ -271,8 +271,8 @@ ok(nd.suggestedFilename() === 'blogsite-schluessel.age', 'Neue Schlüsseldatei w
 await page.waitForFunction(() => !document.querySelector('#rot-dialog').open);
 const recAfter = await idbVault();
 ok(recAfter && recAfter !== recBefore && /^age1/.test(recAfter), 'Neuer öffentlicher Schlüssel gespeichert');
-await page.waitForFunction(() => document.querySelector('#rot-state').textContent.length > 0, null, { timeout: 30000 });
-ok(/Schlüssel rotiert \(\d+ Entwürfe neu verschlüsselt/.test(await page.textContent('#rot-state')), 'Rotation meldet neu verschlüsselte Entwürfe');
+await page.waitForFunction(() => document.querySelector('#rot-text').textContent.length > 0, null, { timeout: 30000 });
+ok(/Schlüssel rotiert \(\d+ Entwürfe neu verschlüsselt/.test(await page.textContent('#rot-text')), 'Rotation meldet neu verschlüsselte Entwürfe');
 ok((await page.inputValue('#f-title')) === 'Geheimer Testentwurf', 'Aktueller Entwurf nach Rotation unverändert geöffnet');
 await page.click('#lock'); await page.locator('#unlock-form').waitFor();
 await page.fill('#p0', NEWPASS); await page.click('#unlock-form button[type=submit]');
@@ -282,7 +282,9 @@ await page.fill('#p0', ROTPASS); await page.click('#unlock-form button[type=subm
 await page.locator('#app').waitFor({ timeout: 30000 });
 await page.waitForFunction(() => document.querySelector('#f-title').value === 'Geheimer Testentwurf', null, { timeout: 15000 });
 await page.waitForFunction(() => document.querySelector('#wysiwyg .editor')?.textContent.includes('ZXQ-4711'), null, { timeout: 15000 }).catch(() => {});
-ok((await page.locator('#wysiwyg .editor').textContent()).includes('ZXQ-4711'), 'Mit neuem Schlüssel entsperrt: Entwurfstext lesbar');
+const edTop = await page.evaluate(() => document.querySelector('#wysiwyg .editor').getBoundingClientRect().top);
+ok(edTop < 900 - 150, 'Editor ist bei 1440x900 ohne Scrollen sichtbar (Oberkante ' + Math.round(edTop) + ' px)');
+ok((await page.locator('#wysiwyg .editor').innerText()).includes('ZXQ-4711'), 'Mit neuem Schlüssel entsperrt: Entwurfstext lesbar');
 
 await page.locator('#wysiwyg .editor').click();
 for (const c of ['italic', 'strike', 'h3', 'ul', 'ol', 'quote', 'codeblock', 'table', 'hr', 'undo', 'redo']) { await page.click(`[data-cmd="${c}"]`); }
