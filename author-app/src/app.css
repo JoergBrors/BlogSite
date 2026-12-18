@@ -118,3 +118,10 @@ body.focus .meta-toggle { opacity: 0.25; }
 /* Safe Areas: Dialoge dürfen nie unter Notch oder Home-Indikator ragen; Bildlauf am Ende der Arbeitsfläche endet über dem Home-Indikator */
 dialog { max-height: calc(100dvh - var(--sa-t) - var(--sa-b) - 2 * var(--space-4)); overflow: auto; }
 @media (max-width: 767px), (max-height: 520px) { body:not(.kb-open) .cols { scroll-padding-bottom: var(--space-3); } }
+
+/* Querformat auf Telefonen (breit, aber niedrig): Metadaten zweispaltig mit Label links, damit das Aufklappen nicht mehrere Bildschirmhöhen braucht */
+@media (min-width: 600px) and (max-height: 520px) {
+  .meta-fields { grid-template-columns: 7rem 1fr 7rem 1fr; padding-top: var(--space-2); padding-bottom: var(--space-2); gap: var(--space-1) var(--space-3); }
+  .meta-fields .check { grid-column: 1 / -1; }
+  .meta-fields textarea.field { min-height: var(--touch-min); height: var(--touch-min); }
+}
