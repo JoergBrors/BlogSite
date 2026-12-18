@@ -142,3 +142,14 @@ STRATO-Tarif, Entra-Lizenz/MFA, konkrete ASVS-Version, RPO/RTO, Audit-Aufbewahru
 - Konzept, Inventar, Abläufe und Notfallverfahren: [docs/SECRET-ROTATION.md](../SECRET-ROTATION.md); Protokoll: [docs/ROTATION-LOG.md](../ROTATION-LOG.md).
 - Umgesetzt: Zustandsprüfung ohne Werte (`tools/secret-check.php`, `/admin`), Vorbereitung neuer Zertifikate ohne Überschreiben (`tools/rotate-cert.php`), E-Mail-Benachrichtigung vor Ablauf (`tools/notify-tasks.php`).
 - Nicht umgesetzt bzw. nicht geprüft: Rotation gegen einen echten Entra-Tenant, Rückfallübung (SETUP-010), Rotation auf STRATO. Die Fristen sind Vorschläge und noch nicht freigegeben.
+
+## Ergänzung 2026-12-18: Datenbankrechte – genehmigte Ausnahme `DB_ADMIN_EXCEPTION`
+Auf Shared Hosting (STRATO) ist oft nur ein Datenbankbenutzer mit weitreichenden Rechten verfügbar. Auf ausdrückliche Anweisung des Betreibers darf der Setup-Prüfpunkt „Datenbankbenutzer ohne Admin-Rechte“ mit `DB_ADMIN_EXCEPTION=1` von **Fehler auf Warnung** herabgestuft werden. Das ersetzt **keine** Rechtetrennung auf Datenbankebene; sie bleibt Zielzustand, sobald der Tarif sie erlaubt. Verbindlich kompensierend gilt (automatisiert geprüft in `tests/Unit/DbPolicyTest.php`, Secret-/Rollen-/Audit-Tests):
+- ausschließlich parametrisierte PDO-Abfragen (`ATTR_EMULATE_PREPARES=false`); dynamisches SQL nur als im Code gebautes Fragment mit Platzhaltern oder `(int)`-Cast; Test schlägt bei Verkettung/Interpolation von Variablen fehl;
+- zentrale Zugriffsschicht `Db` (einzige Verbindung der Anwendung; `Wizard` nur für den Verbindungstest im Setup);
+- keine dynamische SQL-Ausführung aus Eingaben (`Migrator`/`migrate.php` führen nur geprüfte Dateien aus);
+- strikte Trennung von Installations- (`src/Setup`, `/setup`, nach Abschluss gesperrt) und Anwendungscode;
+- rollenbasierte Zugriffskontrolle über Entra-ID-App-Rollen (Deny by Default);
+- vertrauliche Inhalte nur als age-Chiffrat bzw. ConfigVault-Chiffrat;
+- externe, versionierte Sicherungen (`tools/backup.php`, Restore-Test);
+- Audit sicherheitsrelevanter Aktionen.

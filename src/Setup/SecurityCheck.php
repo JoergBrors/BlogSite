@@ -76,7 +76,8 @@ final class SecurityCheck
         $add('expose-php', 'PHP-Version nicht im Header (expose_php)', ini_get('expose_php') ? 'warn' : 'ok');
         if ($pdo) {
             $bad = self::adminGrants($pdo->query('SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN));
-            $add('db-grants', 'Datenbankbenutzer ohne Admin-Rechte', $bad ? 'error' : 'ok', $bad ? 'Zu weitreichend: ' . implode(' | ', array_map(static fn (string $g): string => preg_replace('/ IDENTIFIED BY .*$/i', '', $g) ?? $g, $bad)) : 'Minimale Rechte auf die Anwendungsdatenbank genügen');
+            $exception = ($cfg['DB_ADMIN_EXCEPTION'] ?? '') === '1'; // ausdrücklich genehmigte Ausnahme (ADR-SEC-001, Abschnitt Datenbankrechte)
+            $add('db-grants', 'Datenbankbenutzer ohne Admin-Rechte', $bad ? ($exception ? 'warn' : 'error') : 'ok', $bad && $exception ? 'Genehmigte Ausnahme (DB_ADMIN_EXCEPTION=1): erweiterte Rechte sind kein Ersatz für Rechtetrennung. Kompensierend: ausschließlich parametrisierte PDO-Abfragen, zentrale Db-Schicht, Entra-Rollen, verschlüsselte Inhalte, externe Sicherungen, Audit.' : ($bad ? 'Zu weitreichend: ' . implode(' | ', array_map(static fn (string $g): string => preg_replace('/ IDENTIFIED BY .*$/i', '', $g) ?? $g, $bad)) : 'Minimale Rechte auf die Anwendungsdatenbank genügen'));
             $have = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
             $missing = array_diff(['articles', 'audit_events', 'rate_limits', 'drafts', 'article_versions'], $have);
             $add('schema', 'Datenbankschema vollständig', $missing ? 'error' : 'ok', implode(', ', $missing));

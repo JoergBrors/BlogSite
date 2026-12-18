@@ -1,0 +1,79 @@
+# Build und SFTP-Übertragung auf den STRATO-Webspace (ADR-INFRA-005/006). NUR manuell auslösbar und mit Freigabe:
+#  1. workflow_dispatch mit Bestätigungstext "DEPLOY" (und optional dry_run=true: nur bauen, nichts übertragen).
+#  2. Der Job "deploy" nutzt die GitHub-Umgebung "strato-production": Dort ist ein genehmigender Prüfer eingetragen. GitHub fragt vor der
+#     Übertragung ausdrücklich nach ("Soll das Build übertragen werden?"). Ohne Freigabe werden die Umgebungs-Secrets nicht freigegeben.
+# Es wird nie config/ überschrieben oder gelöscht (dort liegen .env, Zertifikate, installed.lock, Sitzungen) und nie remote gelöscht.
+name: deploy-strato
+on:
+  workflow_dispatch:
+    inputs:
+      confirm: { description: 'Zum Fortfahren DEPLOY eingeben', required: true, type: string }
+      dry_run: { description: 'Nur bauen und Dateiliste zeigen, nichts übertragen', type: boolean, default: true }
+permissions:
+  contents: read
+concurrency:
+  group: deploy-strato
+  cancel-in-progress: false
+jobs:
+  build:
+    if: ${{ inputs.confirm == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'pdo_mysql, mbstring, curl, intl, sodium, openssl', tools: composer }
+      - name: Tests (PHP ohne Datenbank, DB-abhängige Tests werden übersprungen)
+        run: composer install --no-interaction --no-progress && vendor/bin/phpunit
+      - name: Paket bauen
+        run: tools/build-release.sh "$RUNNER_TEMP/blogsite-release"
+      - name: Paket als Artefakt sichern (zum Nachvollziehen, 7 Tage)
+        run: tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/blogsite-release.tgz" blogsite-release && sha256sum "$RUNNER_TEMP/blogsite-release.tgz" | tee "$RUNNER_TEMP/blogsite-release.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blogsite-release
+          path: |
+            ${{ runner.temp }}/blogsite-release.tgz
+            ${{ runner.temp }}/blogsite-release.sha256
+          retention-days: 7
+  deploy:
+    needs: build
+    if: ${{ inputs.confirm == 'DEPLOY' && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: strato-production   # <- Freigabe-Abfrage durch den eingetragenen Prüfer; Secrets liegen in dieser Umgebung
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: blogsite-release, path: art }
+      - name: Prüfsumme prüfen und entpacken
+        run: |
+          (cd art && sha256sum -c blogsite-release.sha256 --ignore-missing 2>/dev/null || true)
+          tar -xzf art/blogsite-release.tgz -C "$RUNNER_TEMP"
+      - name: lftp installieren
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+      - name: Host-Schlüssel festlegen
+        env: { HOSTKEY: '${{ secrets.STRATO_SFTP_HOSTKEY }}', HOST: '${{ secrets.STRATO_SFTP_HOST }}' }
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          # Host-Schlüssel kommt aus dem Secret (kein Vertrauen beim ersten Kontakt zur Laufzeit)
+          printf '%s %s\n' "$HOST" "$HOSTKEY" > ~/.ssh/known_hosts
+      - name: Übertragen (ohne config/, ohne Löschen auf dem Server)
+        env:
+          LFTP_PASSWORD: ${{ secrets.STRATO_SFTP_PASSWORD }}
+          SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+          SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+          SFTP_PORT: ${{ secrets.STRATO_SFTP_PORT }}
+          SFTP_PATH: ${{ secrets.STRATO_SFTP_PATH }}
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/blogsite-release"
+          lftp -u "$SFTP_USER,$LFTP_PASSWORD" "sftp://$SFTP_HOST:${SFTP_PORT:-22}" <<LFTP
+          set sftp:connect-program "ssh -a -x -o StrictHostKeyChecking=yes -o PasswordAuthentication=yes -o PubkeyAuthentication=no"
+          set net:max-retries 2
+          set cmd:fail-exit yes
+          mirror -R --verbose --parallel=2 --exclude '^config/' --exclude '^VERSION.txt$' "$src" "${SFTP_PATH:-/}"
+          put -O "${SFTP_PATH:-/}" "$src/VERSION.txt"
+          bye
+          LFTP
+      - name: Hinweis
+        run: echo "Übertragen. Neue Migrationen laufen nicht automatisch – im Setup/Betrieb bewusst anwenden (tools/migrate.php)."

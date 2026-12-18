@@ -105,7 +105,9 @@ final class PoolService
                 $version = 1;
             } else {
                 $id = $existing;
-                $version = (int) $this->pdo->query('SELECT config_version FROM pool_agents WHERE id = ' . $id)->fetchColumn() + 1;
+                $vs = $this->pdo->prepare('SELECT config_version FROM pool_agents WHERE id = ?');
+                $vs->execute([$id]);
+                $version = (int) $vs->fetchColumn() + 1;
                 $this->pdo->prepare('UPDATE pool_agents SET kind=?, url=?, audience=?, machine_oid=?, age_recipient=?, config_version=?, updated_at=? WHERE id=?')
                     ->execute([$kind, $url, $audience, $oid, $recipient, $version, $now, $id]);
             }
