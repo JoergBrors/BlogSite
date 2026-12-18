@@ -146,6 +146,7 @@ final class JobQueue
                 return 'stale';
             }
             $this->pdo->prepare('INSERT INTO agent_results (job_id, agent_id, ciphertext, cipher_sha256, created_at) VALUES (?,?,?,?,?)')->execute([$jobId, $row['agent_id'], $ciphertext, $hash, $this->ts()]);
+            $this->pdo->prepare('INSERT INTO review_tasks (result_id, agent_id, created_at) VALUES (?,?,?)')->execute([(int) $this->pdo->lastInsertId(), $row['agent_id'], $this->ts()]); // Prüfaufgabe atomar mit dem Ergebnis
             $this->pdo->prepare("UPDATE agent_jobs SET state = 'succeeded', finished_at = ?, lease_until = NULL, provider_run_id = ?, cost_cents = ?, error_code = NULL WHERE id = ?")
                 ->execute([$this->ts(), $providerRunId !== null ? substr($providerRunId, 0, 80) : null, $costCents, $jobId]);
             $this->pdo->commit();

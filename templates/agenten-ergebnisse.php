@@ -1,13 +1,30 @@
-<?php use BlogSite\View as V; ?>
+<?php
+use BlogSite\Agents\ReviewTasks;
+use BlogSite\View as V;
+
+$label = ['open' => 'offen', 'adopted' => 'als Entwurf übernommen', 'dismissed' => 'verworfen'];
+?>
 <h1>Agenten-Ergebnisse</h1>
-<p class="lead">Ergebnisse externer Agenten liegen als age-Chiffrat vor. Der Server kann sie nicht lesen. Lade das Chiffrat, importiere es in deiner lokalen Autoren-App (Import, nur mit deinem Schlüssel) und prüfe den Text. Veröffentlicht wird erst nach Review und Freigabe durch Menschen.</p>
-<?php if (!$results): ?><p class="meta">Noch keine Ergebnisse.</p><?php else: ?>
+<p class="lead">Ergebnisse externer Agenten liegen als age-Chiffrat vor; der Server kann sie nicht lesen. <strong>Als Entwurf übernehmen</strong> legt eine Kopie des Chiffrats als dein Entwurf an (du bist dann Autor, die Prüfung übernimmt eine andere Person). Lokal öffnest du ihn mit deinem Schlüssel in der Autoren-App. Veröffentlicht wird erst nach Prüfung, Freigabe und Veröffentlichung durch Menschen.</p>
+<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?php if (!$tasks): ?><p class="meta">Noch keine Ergebnisse.</p><?php else: ?>
 <table class="checks">
-  <thead><tr><th>ID</th><th>Agent</th><th>Eingegangen</th><th>Größe</th><th>Prüfsumme</th><th></th></tr></thead>
+  <thead><tr><th>Aufgabe</th><th>Agent</th><th>Eingegangen</th><th>Größe</th><th>Status</th><th>Aktionen</th></tr></thead>
   <tbody>
-  <?php foreach ($results as $r): ?>
-    <tr><td><code><?= (int) $r['id'] ?></code></td><td><?= V::e($r['agent_key']) ?></td><td><?= V::e(V::dateTime($r['created_at'])) ?></td><td><?= number_format((int) $r['bytes'] / 1024, 1, ',', '.') ?> KB</td><td><code><?= V::e(substr($r['cipher_sha256'], 0, 12)) ?>…</code></td>
-      <td><a href="/workspace/agenten/<?= (int) $r['id'] ?>/chiffrat">Chiffrat laden</a></td></tr>
+  <?php foreach ($tasks as $t): ?>
+    <tr>
+      <td><code><?= (int) $t['id'] ?></code></td><td><?= V::e($t['agent_key']) ?></td><td><?= V::e(V::dateTime($t['created_at'])) ?></td><td><?= number_format((int) $t['bytes'] / 1024, 1, ',', '.') ?> KB</td>
+      <td><?= V::e($label[$t['state']] ?? $t['state']) ?><?= $t['draft_id'] ? ' <code>' . V::e($t['draft_id']) . '</code>' : '' ?><?= $t['dismiss_code'] ? ' (' . V::e($t['dismiss_code']) . ')' : '' ?></td>
+      <td>
+        <a href="/workspace/agenten/<?= (int) $t['result_id'] ?>/chiffrat">Chiffrat laden</a>
+        <?php if ($t['state'] === 'open'): ?>
+        <form method="post" action="/workspace/agenten/<?= (int) $t['id'] ?>/uebernehmen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn btn-primary" type="submit">Als Entwurf übernehmen</button></form>
+        <form method="post" action="/workspace/agenten/<?= (int) $t['id'] ?>/verwerfen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+          <select class="field" name="code" aria-label="Grund"><?php foreach (ReviewTasks::DISMISS_CODES as $c): ?><option><?= V::e($c) ?></option><?php endforeach; ?></select>
+          <button class="btn" type="submit">Verwerfen</button></form>
+        <?php endif; ?>
+      </td>
+    </tr>
   <?php endforeach; ?>
   </tbody>
 </table>

@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen)|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -62,6 +62,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/admin/agenten/jobs/(\d{1,18})/abbrechen$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('abbrechen:' . $m[1], $method),
             $path === '/admin/agenten/mcp' && $method === 'POST' => $this->agentsAdmin('mcp:save', $method),
             (bool) preg_match('#^/admin/agenten/mcp/(\d{1,9})/(aktiv|loeschen)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('mcp' . $m[2] . ':' . $m[1], $method),
+            (bool) preg_match('#^/workspace/agenten/(\d{1,18})/(uebernehmen|verwerfen)$#', $path, $m) && $method === 'POST' => $this->taskPost((int) $m[1], $m[2]),
             $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             default => $this->notFound(),
@@ -178,6 +179,45 @@ final class ProtectedRoutes
         $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'agents' => $mon->agents(), 'jobs' => $mon->recentJobs(), 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all()]);
     }
 
+    private function taskPost(int $taskId, string $action): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agent.results.read')) {
+            $this->audit()->log('review_task.' . $action, 'denied', $id->oid, (string) $taskId, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if (!$this->limiter()->allow('agent-task', $id->oid, 30, 60)) {
+            $this->plain(429, 'Zu viele Aktionen.');
+            return;
+        }
+        $tasks = new \BlogSite\Agents\ReviewTasks(Db::pdo(), new DraftRepository(Db::pdo()), $this->clock());
+        try {
+            if ($action === 'uebernehmen') {
+                $draft = $tasks->adopt($id, $taskId);
+                $this->audit()->log('review_task.adopt', 'success', $id->oid, (string) $taskId, $draft);
+                $_SESSION['flash'] = ['message' => 'Als Entwurf übernommen: ' . $draft . '. Lade ihn unter „Entwürfe“, öffne ihn lokal in der Autoren-App und reiche ihn zur Prüfung ein.', 'ok' => true];
+            } else {
+                $tasks->dismiss($id, $taskId, (string) ($_POST['code'] ?? ''));
+                $this->audit()->log('review_task.dismiss', 'success', $id->oid, (string) $taskId, (string) $_POST['code']);
+                $_SESSION['flash'] = ['message' => 'Ergebnis verworfen.', 'ok' => true];
+            }
+        } catch (WorkflowDenied | DraftRejected $e) {
+            $this->audit()->log('review_task.' . $action, 'denied', $id->oid, (string) $taskId, 'rule');
+            $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+        }
+        $this->redirect('/workspace/agenten');
+    }
+
     /** Ergebnisliste und Chiffrat-Download für Redakteure. Der Server kann nichts lesen; Entschlüsselung nur lokal. */
     private function agentResults(?int $resultId): void
     {
@@ -194,7 +234,9 @@ final class ProtectedRoutes
         }
         $mon = new \BlogSite\Agents\Monitor(Db::pdo(), $this->clock(), $this->tz());
         if ($resultId === null) {
-            $this->render('agenten-ergebnisse', 'Agenten-Ergebnisse', ['identity' => $id, 'csrf' => Session::csrfToken(), 'results' => $mon->results()]);
+            $message = $_SESSION['flash'] ?? null;
+            unset($_SESSION['flash']);
+            $this->render('agenten-ergebnisse', 'Agenten-Ergebnisse', ['identity' => $id, 'csrf' => Session::csrfToken(), 'tasks' => (new \BlogSite\Agents\ReviewTasks(Db::pdo(), new DraftRepository(Db::pdo()), $this->clock()))->list($id), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
             return;
         }
         $bytes = $mon->resultCiphertext($resultId);

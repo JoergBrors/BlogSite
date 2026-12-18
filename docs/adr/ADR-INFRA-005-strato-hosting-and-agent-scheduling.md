@@ -129,3 +129,12 @@ Konkreter STRATO-Tarif, native Cron-Unterstützung, exakte Runtime-Versionen, AP
 - **Claim:** liefert zusätzlich `mcp_servers` (Name, URL, erlaubte Werkzeuge) nur für aktive, vom Agenten genannte Server. Der Runner (`runner/src/mcp.mjs`) lässt Werkzeugaufrufe nur laut Liste zu (`guardedCall`) und reicht die Liste an den Adapter weiter.
 - **Grenze:** Die Provider-Adapter nutzen MCP noch **nicht** (Anfragen ohne Werkzeuge). Die Registry und die Durchsetzung stehen bereit; ein MCP-Client im Runner ist ein eigener Schritt und muss Ausgaben der Server als unvertrauenswürdige Daten behandeln und Quellen-/SSRF-Regeln der Allowlist einhalten.
 - **Tests:** `tests/Unit/McpTest.php` (URL-/Namen-/Tool-Validierung, Freigabepflicht, Deaktivierung, Löschschutz), `runner/test/runner.test.mjs` (Freigabeprüfung, Werkzeug-Allowlist).
+
+## Prüfaufgaben (review_tasks)
+
+- Beim Speichern eines Agenten-Ergebnisses entsteht in derselben Transaktion genau eine Prüfaufgabe (`review_tasks`, `result_id` eindeutig, Zustand `open`).
+- Redakteure (`agent.results.read` plus `draft.create`) können eine offene Aufgabe **übernehmen**: Das Chiffrat wird unverändert als eigener DRAFT des Redakteurs kopiert. Der Redakteur ist damit Autor, das 4-Augen-Prinzip bleibt erhalten. Die Übernahme ist ein atomarer Zustandswechsel (`open` → `adopted`); schlägt das Speichern fehl, wird die Aufgabe wieder geöffnet.
+- **Verwerfen** nur mit festen Codes `unbrauchbar`, `duplikat`, `ungenau`, `sonstiges` (kein Freitext, damit keine Inhalte im Klartext landen).
+- Der Server entschlüsselt nie; Autor, Reviewer, Publisher, Admin und Agent erhalten 403.
+- Tests: `tests/Unit/ReviewTasksTest.php`, `tests/e2e/agent-contract.mjs`.
+- Offen: Benachrichtigung/Alterungswarnung, Zuweisung an Personen, Anzahl offener Aufgaben im Admin-Dashboard.

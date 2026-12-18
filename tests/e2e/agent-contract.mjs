@@ -41,9 +41,34 @@ try {
   const tampered = raw.slice(); tampered[tampered.length - 5] ^= 1;
   threw = false; try { await d.decrypt(tampered, 'text'); } catch { threw = true; }
   ok(threw, 'Manipuliertes Chiffrat wird abgelehnt');
+
+  /* Prüfaufgabe: Redakteur übernimmt das Ergebnis als eigenen Entwurf (Hauptserver 8765, simulierte Sitzungen) */
+  const WS = 'http://127.0.0.1:8765';
+  const mk = (oid, roles) => { const [sid, csrf] = php('make-session.php', oid, roles).split(' '); return { sid, csrf }; };
+  const ed = mk('test-contract-editor', 'BlogSite.Editor'), au = mk('test-contract-author', 'BlogSite.Author');
+  const page = (p, s) => fetch(WS + p, { headers: { cookie: 'blogsite_dev=' + s.sid }, redirect: 'manual' });
+  const post = (p, s, f = {}) => fetch(WS + p, { method: 'POST', redirect: 'manual', headers: { cookie: 'blogsite_dev=' + s.sid, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: s.csrf, ...f }) });
+  ok((await page('/workspace/agenten', au)).status === 403, 'Autor sieht die Agenten-Ergebnisse nicht (403)');
+  const html = await (await page('/workspace/agenten', ed)).text();
+  const tid = (html.match(/\/workspace\/agenten\/(\d+)\/uebernehmen/) || [])[1];
+  ok(!!tid && /Als Entwurf übernehmen/.test(html), 'Redakteur sieht die offene Prüfaufgabe');
+  ok((await post(`/workspace/agenten/${tid}/uebernehmen`, au)).status === 403, 'Autor kann nichts übernehmen (403)');
+  ok((await fetch(`${WS}/workspace/agenten/${tid}/uebernehmen`, { method: 'POST', redirect: 'manual', headers: { cookie: 'blogsite_dev=' + ed.sid } })).status === 403, 'Übernahme ohne CSRF-Token abgelehnt');
+  ok((await post(`/workspace/agenten/${tid}/uebernehmen`, ed)).status === 302, 'Redakteur übernimmt das Ergebnis');
+  const list = await (await page('/workspace/entwuerfe', ed)).text();
+  const draftId = (list.match(/<code>([0-9A-Z]{26})<\/code>/) || [])[1];
+  ok(!!draftId, 'Übernommener Entwurf erscheint in der eigenen Entwurfsliste');
+  const dl = new Uint8Array(await (await page(`/workspace/entwuerfe/${draftId}/chiffrat`, ed)).arrayBuffer());
+  const own = new Decrypter(); own.addIdentity(identity);
+  ok(/ai_generated: true/.test(await own.decrypt(dl, 'text')), 'Entwurf lässt sich lokal entschlüsseln und ist als KI-generiert gekennzeichnet');
+  ok((await page(`/workspace/entwuerfe/${draftId}/chiffrat`, au)).status === 404, 'Anderer Autor kann den Entwurf nicht laden (404)');
+  await post(`/workspace/agenten/${tid}/uebernehmen`, ed);
+  ok(((await (await page('/workspace/entwuerfe', ed)).text()).match(/<code>[0-9A-Z]{26}<\/code>/g) || []).length === 1, 'Zweite Übernahme erzeugt keinen zweiten Entwurf');
 } finally {
   execFileSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
   php('agent-check.php', 'cleanup');
+  php('cleanup.php');
+  for (const f of (await import('node:fs')).readdirSync('../../config/sessions')) { try { if (readFileSync('../../config/sessions/' + f, 'utf8').includes('test-contract-')) (await import('node:fs')).rmSync('../../config/sessions/' + f); } catch { /* */ } }
 }
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
 process.exit(failed ? 1 : 0);
