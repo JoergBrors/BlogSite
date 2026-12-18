@@ -72,3 +72,11 @@ Echter Entra-Login (Code + PKCE, App Roles, stille Neubestätigung `prompt=none`
 - [ ] Paket frisch gebaut, SHA-256 notiert, Commit sauber.
 - [ ] Datenbank leer und gesichert, Zugangsdaten nur im Wizard.
 - [ ] Abbruch- und Rückbauplan gelesen.
+
+## 7. Erkenntnisse vom echten STRATO-Webspace (2026-12-18)
+
+- **SFTP:** Host im Format `<Paketnummer>.ssh.w1.strato.hosting`, Benutzer `stu…`, Port 22, nur Passwort (kein Shell-Zugang). Der Hauptordner nach der Anmeldung ist der Webspace (`/`); dort liegen `public/`, `config/`, `src/` … direkt nebeneinander. Der allgemeine Host `ssh.strato.de` beendete die Verbindung ohne Meldung vor der Anmeldung; das Paket-spezifische Format ist nötig.
+- **Dateirechte:** Hauptordner `750`, Unterordner `755`, Dateien `644`. Das Hochladen mit WinSCP genügt, es sind keine Rechte nachzuziehen.
+- **Domain muss dem Hosting-Paket zugeordnet sein und auf `/public` zeigen.** Ohne diese Zuordnung liefert jede Adresse (auch `/VERSION.txt`, `/setup`) denselben nackten Apache-404.
+- **Schnelltest der Zuordnung (kein Eingriff in die App):** eine Textdatei mit Zufallsnamen in `public/` ablegen, `https://<domain>/<name>.txt` aufrufen, danach löschen. Kommt der Inhalt, wird `public/` ausgeliefert. Kommt 404 (auch für eine Kopie im Hauptordner), wird die Domain nicht auf diesen Webspace abgebildet.
+- **Stand beim ersten Versuch:** Paket vollständig hochgeladen und strukturell richtig; `brors.org` lieferte trotz angeblicher Zuordnung für beide Probedateien 404 (Probe in `public/` und im Hauptordner). Ursache lag außerhalb der Anwendung (Domain-Zuordnung/Ziel bei STRATO).
