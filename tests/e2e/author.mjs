@@ -185,6 +185,25 @@ await page.waitForTimeout(1500);
 ok(await page.locator('#f-title').inputValue() === 'Geheimer Testentwurf' && (await page.locator('#wysiwyg .editor').innerText()).includes('ZXQ-4711'), 'ZIP-Import stellt Titel und Text wieder her');
 ok(await page.locator('#wysiwyg .editor img[data-path]').count() === 1, 'ZIP-Import stellt das Bild wieder her');
 
+// --- Bild entfernen ---
+const hashMit = await page.inputValue('#f-hash');
+if (!(await page.locator('#media-panel').evaluate((d) => d.open))) await page.click('#media-summary');
+page.once('dialog', (d) => d.dismiss());
+await page.click('#media-list button:has-text("Entfernen")');
+await page.waitForTimeout(300);
+ok(await page.locator('#wysiwyg .editor img[data-path]').count() === 1 && /Bilder \(1\)/.test(await page.textContent('#media-summary')), 'Entfernen abbrechen lässt Bild und Verweis unverändert');
+page.once('dialog', (d) => { ok(/1 Stelle im Text entfernt/.test(d.message()), 'Rückfrage nennt die Anzahl der Verweise im Text'); d.accept(); });
+await page.click('#media-list button:has-text("Entfernen")');
+await page.waitForTimeout(800);
+ok(await page.locator('#wysiwyg .editor img[data-path]').count() === 0 && /Bilder \(0\)/.test(await page.textContent('#media-summary')) && (await page.textContent('#media-list')) === '', 'Entfernen löscht Bild, Verweis im Editor und Listeneintrag');
+await page.click('[data-mode="source"]'); await page.waitForTimeout(300);
+ok(!/media\/[0-9a-f]{64}/.test(await page.locator('#source .cm-content').innerText()) && (await page.locator('#source .cm-content').innerText()).includes('ZXQ-4711'), 'Markdown enthält keinen Medienverweis mehr, der Text bleibt');
+await page.click('[data-mode="wysiwyg"]'); await page.waitForTimeout(500);
+ok((await page.inputValue('#f-hash')) !== hashMit, 'Prüfsumme ändert sich nach dem Entfernen');
+page.once('dialog', (d) => d.accept());
+const [pkg2] = await Promise.all([page.waitForEvent('download'), page.click('#export-package')]);
+ok(pkg2.suggestedFilename().endsWith('.md'), 'Ohne Bilder entsteht wieder ein reines Markdown-Paket');
+
 (await import('node:fs')).writeFileSync('out/paket.json', pkgBytes);
 (await import('node:fs')).writeFileSync('out/paket.sha256', hashShown);
 
@@ -202,6 +221,7 @@ await page.waitForFunction(() => document.querySelector('#f-title').value === 'G
 ok(true, 'Entwurf nach erneutem Entsperren vorhanden');
 await page.waitForTimeout(500);
 ok((await page.locator('#wysiwyg .editor').innerText()).includes('ZXQ-4711'), 'Text nach Entsperren wiederhergestellt');
+ok(/Bilder \(0\)/.test(await page.textContent('#media-summary')), 'Entferntes Bild bleibt nach dem Entsperren entfernt');
 
 await page.locator('#wysiwyg .editor').click();
 for (const c of ['italic', 'strike', 'h3', 'ul', 'ol', 'quote', 'codeblock', 'table', 'hr', 'undo', 'redo']) { await page.click(`[data-cmd="${c}"]`); }
