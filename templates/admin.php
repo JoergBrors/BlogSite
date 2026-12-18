@@ -32,6 +32,7 @@ use BlogSite\View as V;
 <ul class="app-list">
   <li><a href="/admin/benutzer">Benutzerübersicht (nur lesen)</a></li>
   <li><a href="/admin/agenten">Agenten, Scheduler und MCP-Server</a></li>
+  <li><a href="/admin/pool">KI-Agent-Pool (MCP-/Recherche-/Crawler-Agenten)</a></li>
 </ul>
 <p class="meta">Benutzer und Rollen werden ausschließlich in Microsoft Entra ID verwaltet. Dieser Server speichert nur pseudonyme Kennungen.</p>
 <p><a href="/workspace">← Arbeitsbereich</a></p>
