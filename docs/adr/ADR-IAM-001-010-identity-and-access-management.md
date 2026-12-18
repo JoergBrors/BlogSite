@@ -110,3 +110,12 @@ Single Tenant, App Roles, Vier-Augen-Prinzip und getrennte Admin-/Publisher-Roll
 - Gelöscht wird nie im Webprozess und nie durch Rollen der App. Nur `tools/audit-prune.php` (Cron oder von Hand): Standard ist ein Trockenlauf; `--apply` verlangt `--archive=<neue Datei>`. Das Archiv (JSON-Lines, SHA-256-Datei daneben) enthält exakt die zu löschenden Ereignisse, wird nie überschrieben und darf nicht im Webverzeichnis liegen. Erst bei vollständigem Archiv wird gelöscht; der Vorgang erscheint als `audit.prune` im Audit.
 - Das Archiv gehört auf ein externes, geschütztes Ziel (Ziel aus ADR-SEC-001); die Übertragung dorthin ist nicht automatisiert.
 - Tests: `tests/Unit/AuditRetentionTest.php`.
+
+### Aufbewahrung der Audit-Archive
+
+- Archive aus `tools/audit-prune.php` (JSON-Lines + `.sha256`) werden mit `tools/audit-archive.php` geprüft und aufbewahrt: `verify <Datei>` (Prüfsumme, Zeilenformat, aufsteigende IDs), `list <Verzeichnis>` und `purge <Verzeichnis>`.
+- Frist `AUDIT_ARCHIVE_RETENTION_DAYS` (mindestens 365 Tage, gerechnet ab dem **neuesten Ereignis im Archiv**, nicht ab Dateidatum). Leer oder ungültig = es wird nie gelöscht. **Die konkrete Frist ist noch festzulegen** (Datenschutz/Recht, ADR-SEC-001).
+- `purge` ist standardmäßig ein Trockenlauf, löscht nur vollständig geprüfte, abgelaufene Archive (samt Prüfsummendatei) und protokolliert `audit.archive_purge`. Beschädigte oder manipulierte Archive werden nie gelöscht, sondern als DEFEKT gemeldet (Exitcode 1), damit sie untersucht werden.
+- Die Archive gehören auf ein externes, geschütztes Ziel mit eigener Zugriffskontrolle; Übertragung und Zugriffsschutz dort sind nicht Teil der App. Ein Prüflauf (`list`) sollte regelmäßig laufen (Cron oder manuell).
+- Gegen heimliches Ersetzen von Archiv und Prüfsumme gemeinsam schützt dies nicht; dafür müsste die Prüfsumme getrennt (z. B. im Audit oder extern) hinterlegt werden. Offen.
+- Tests: `tests/Unit/AuditArchiveTest.php`; die Werkzeuge liefen einmal von Hand gegen die Dev-Datenbank (Archivieren, Prüfen, Trockenlauf, Löschen).
