@@ -57,9 +57,12 @@ async function unlock(pass) {
   gateMsg('Entsperre … (kann einige Sekunden dauern)');
   try { vault = await unlockVault(wrapped, pass); } catch (err) { return gateMsg(err.message); }
   const v = await store.getVault(); if (v && !v.recipient) await store.putVault({ wrapped, recipient: vault.recipient });
-  gateMsg(''); show($('#gate'), false); show($('#backup'), false); show($('#app'), true);
-  await initEditors(); await loadList();
-  if (!(await listDecrypted()).length) newDraft(); else openDraft((await listDecrypted())[0].id);
+  gateMsg(''); show($('#gate'), false); show($('#backup'), false);
+  $('#app').inert = true; show($('#app'), true); // bis der erste Entwurf geladen ist nicht bedienbar: späte Initialisierung darf keine Eingaben überschreiben
+  try {
+    await initEditors(); await loadList();
+    if (!cache.length) newDraft(); else await openDraft(cache[0].id);
+  } finally { $('#app').inert = false; }
 }
 function lock() {
   vault = null; draft = null; clearTimeout(saving);

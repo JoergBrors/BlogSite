@@ -1,5 +1,5 @@
 // E2E der lokalen Autoren-App: Schlüssel, Backup-Zwang, Editor-Roundtrip, Verschlüsselung im Speicher, kein Netzwerk.
-import { chromium } from 'playwright-core';
+import { chromium, firefox, webkit } from 'playwright-core';
 
 
 import zlib from 'node:zlib';
@@ -19,7 +19,8 @@ const external = [], errors = [];
 let lastErr = 0;
 const ok = (c, m) => { if (errors.length > lastErr) { console.log('  ! Fehler vor: ' + m + ' -> ' + errors.slice(lastErr).join(' | ').slice(0,200)); lastErr = errors.length; } console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed++; };
 
-const browser = await chromium.launch({ channel: 'msedge' });
+const BROWSER = process.env.BROWSER || 'edge';
+const browser = await ({ edge: () => chromium.launch({ channel: 'msedge' }), chromium: () => chromium.launch(), firefox: () => firefox.launch(), webkit: () => webkit.launch() })[BROWSER]();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
 const page = await ctx.newPage();
 

@@ -80,3 +80,8 @@ Grenzen: Die Prüfsumme belegt, dass Reviewer und Publisher dieselbe Fassung ges
 - **Entfernen** löscht das Bild und, nach Bestätigung, alle Verweise im Text.
 - Folge: Angaben sind Teil des Manifest-Hashs. Jede Änderung ändert die Prüfsumme, eine bereits erteilte Freigabe gilt nicht für die geänderte Fassung (gewollt, ADR-IAM).
 - Rein lokal und verschlüsselt gespeichert wie der übrige Entwurf. Tests: `author-app/test/core.test.js` (Logik), `tests/e2e/author.mjs` (Bearbeiten, Validierung, Prüfsumme, Rückänderung). Entfernen ist nur als Logik getestet, nicht im Browser.
+
+### Browserprüfung des Mediendialogs (Edge, Firefox, WebKit)
+
+- `tests/e2e/author.mjs` läuft mit `BROWSER=edge|firefox|webkit` komplett durch, einschließlich Einfügen, Bearbeiten, Validierung und Rückänderung der Bildangaben. Ein echtes Safari, iOS und Android sind weiterhin ungeprüft.
+- Gefundener Fehler (Firefox und WebKit, nicht durch den Mediendialog verursacht): Nach dem Entsperren legte die späte Initialisierung den ersten Entwurf an und überschrieb dabei bereits getippte Felder (Titel verschwand). Die Oberfläche ist jetzt bis zum Laden des ersten Entwurfs nicht bedienbar (`inert`).
