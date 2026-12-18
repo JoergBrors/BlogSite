@@ -100,4 +100,11 @@ Single Tenant, App Roles, Vier-Augen-Prinzip und getrennte Admin-/Publisher-Roll
 - `/admin` (Berechtigung `admin`): Systemzustand (PHP, Migrationen angewendet/ausstehend, Agenten, MCP-Server, offene Prüfaufgaben) und Einstieg in `/admin/agenten`. Admin hat weiterhin weder redaktionelle noch Audit-Leserechte (Funktionstrennung); Benutzer und Rollen werden nur in Entra verwaltet.
 - Beide Seiten sind `no-store`, ohne Service-Worker-Cache und verweigern ohne Rolle mit 403 plus Audit-Eintrag.
 - Tests: `tests/Unit/AuditReaderTest.php`, `tests/e2e/admin-audit.mjs`.
-- Offen: Aufbewahrungsfrist und Löschkonzept für Audit-Ereignisse (ADR-Entscheidung), CSV-Export, Benutzerverwaltung.
+- Offen: CSV-Export, Benutzerverwaltung.
+
+### Audit-Aufbewahrung (Umsetzungsstand)
+
+- Frist über `AUDIT_RETENTION_DAYS` (mindestens 90 Tage; leer oder ungültig = es wird **nie** gelöscht). **Die konkrete Frist ist noch nicht festgelegt** und muss vor Produktion mit Datenschutz/Recht entschieden werden (ADR-SEC-001).
+- Gelöscht wird nie im Webprozess und nie durch Rollen der App. Nur `tools/audit-prune.php` (Cron oder von Hand): Standard ist ein Trockenlauf; `--apply` verlangt `--archive=<neue Datei>`. Das Archiv (JSON-Lines, SHA-256-Datei daneben) enthält exakt die zu löschenden Ereignisse, wird nie überschrieben und darf nicht im Webverzeichnis liegen. Erst bei vollständigem Archiv wird gelöscht; der Vorgang erscheint als `audit.prune` im Audit.
+- Das Archiv gehört auf ein externes, geschütztes Ziel (Ziel aus ADR-SEC-001); die Übertragung dorthin ist nicht automatisiert.
+- Tests: `tests/Unit/AuditRetentionTest.php`.

@@ -10,6 +10,7 @@ use BlogSite\View as V;
     <tr><th scope="row">PHP</th><td><?= V::e($system['php']) ?></td></tr>
     <tr><th scope="row">Datenbankmigrationen</th><td><?= (int) $system['applied'] ?> angewendet<?= $system['pending'] ? ', <strong>' . count($system['pending']) . ' ausstehend</strong> (' . V::e(implode(', ', $system['pending'])) . ')' : ', keine ausstehend' ?></td></tr>
     <tr><th scope="row">Zeitzone</th><td><?= V::e($system['tz']) ?></td></tr>
+    <tr><th scope="row">Audit-Aufbewahrung</th><td><?= $system['retention'] ? (int) $system['retention'] . ' Tage (Löschen nur per tools/audit-prune.php mit Archiv)' : 'nicht festgelegt – es wird nie gelöscht' ?></td></tr>
     <tr><th scope="row">Agenten</th><td><?= (int) $system['agents_on'] ?> aktiv von <?= (int) $system['agents'] ?></td></tr>
     <tr><th scope="row">MCP-Server</th><td><?= (int) $system['mcp_on'] ?> aktiv von <?= (int) $system['mcp'] ?></td></tr>
     <tr><th scope="row">Offene Prüfaufgaben</th><td><?= (int) $system['review']['open'] ?><?= $system['review']['overdue'] ? ' – <span class="notice" role="alert">mindestens eine seit mehr als 3 Tagen</span>' : '' ?></td></tr>

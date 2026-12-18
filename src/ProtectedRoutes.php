@@ -92,7 +92,7 @@ final class ProtectedRoutes
         $one = static fn(string $sql): array => $pdo->query($sql)->fetch();
         $a = $one('SELECT COUNT(*) AS n, COALESCE(SUM(enabled), 0) AS on_ FROM agents');
         $m = $one('SELECT COUNT(*) AS n, COALESCE(SUM(enabled), 0) AS on_ FROM mcp_servers');
-        $system = ['php' => PHP_VERSION, 'tz' => (string) Env::get('APP_TIMEZONE', 'Europe/Berlin'), 'applied' => count($applied), 'pending' => array_values(array_diff($files, $applied)),
+        $system = ['php' => PHP_VERSION, 'tz' => (string) Env::get('APP_TIMEZONE', 'Europe/Berlin'), 'applied' => count($applied), 'pending' => array_values(array_diff($files, $applied)), 'retention' => \BlogSite\Security\AuditRetention::days(Env::get('AUDIT_RETENTION_DAYS')),
             'agents' => (int) $a['n'], 'agents_on' => (int) $a['on_'], 'mcp' => (int) $m['n'], 'mcp_on' => (int) $m['on_'],
             'review' => (new \BlogSite\Agents\Monitor($pdo, $this->clock(), $this->tz()))->reviewSummary()];
         $this->render('admin', 'Administration', ['identity' => $id, 'csrf' => Session::csrfToken(), 'system' => $system]);
