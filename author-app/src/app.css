@@ -1,6 +1,8 @@
 /* Autoren-App: nutzt die BDS-Tokens, aber nur lokale Dateien. Glas wird hier nicht verwendet (reine Arbeitsfläche). */
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; font-family: var(--font-ui); background: var(--bg); color: var(--ink); }
+/* Safe Areas (viewport-fit=cover): Notch, abgerundete Ecken, Home-Indikator. Variablen, damit Tests Werte simulieren können. */
+:root { --sa-t: env(safe-area-inset-top, 0px); --sa-r: env(safe-area-inset-right, 0px); --sa-b: env(safe-area-inset-bottom, 0px); --sa-l: env(safe-area-inset-left, 0px); }
+body { margin: 0; padding: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); font-family: var(--font-ui); background: var(--bg); color: var(--ink); }
 [hidden] { display: none !important; }
 .gate { max-width: 34rem; margin: var(--space-6) auto; padding: var(--space-4); display: grid; gap: var(--space-4); }
 .stack { display: grid; gap: var(--space-2); }
@@ -13,7 +15,7 @@ body { margin: 0; font-family: var(--font-ui); background: var(--bg); color: var
 .notice { padding: var(--space-3); border-radius: var(--radius-m); background: var(--research-soft); color: var(--research); }
 .check { display: flex; align-items: center; gap: var(--space-2); }
 .meta { color: var(--ink-muted); font-size: 0.875rem; }
-.author { display: grid; grid-template-rows: auto 1fr; height: 100dvh; }
+.author { display: grid; grid-template-rows: auto 1fr; height: calc(100dvh - var(--sa-t) - var(--sa-b)); }
 .bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface); flex-wrap: wrap; }
 .spacer { flex: 1; }
 .menu { position: relative; }
@@ -108,7 +110,11 @@ body.focus .meta-toggle { opacity: 0.25; }
 /* Bildschirmtastatur (--kb und .kb-open/.kb-edit setzt main.js): Formatierleiste über der Tastatur, Platz für den Cursor */
 @media (max-width: 767px), (max-height: 520px) {
   body.kb-edit .bar, body.kb-edit .drafts, body.kb-edit .meta-toggle, body.kb-edit .meta-fields, body.kb-edit .media-panel, body.kb-edit #rot-state { display: none; }
-  body.kb-edit .format { position: fixed; left: 0; right: 0; top: auto; bottom: var(--kb, 0px); z-index: 6; border-top: 1px solid var(--line); border-bottom: 0; padding-bottom: max(var(--space-1), env(safe-area-inset-bottom)); }
+  body.kb-edit .format { position: fixed; left: 0; right: 0; top: auto; bottom: var(--kb, 0px); z-index: 6; border-top: 1px solid var(--line); border-bottom: 0; padding-left: calc(var(--space-3) + var(--sa-l)); padding-right: calc(var(--space-3) + var(--sa-r)); padding-bottom: var(--space-1); } /* über der Tastatur ist der Home-Indikator verdeckt: keine untere Safe Area */
   body.kb-open .cols { padding-bottom: calc(var(--kb, 0px) + 4.5rem); scroll-padding-bottom: calc(var(--kb, 0px) + 5rem); }
   body.kb-open .editor > * { scroll-margin-bottom: calc(var(--kb, 0px) + 5rem); }
 }
+
+/* Safe Areas: Dialoge dürfen nie unter Notch oder Home-Indikator ragen; Bildlauf am Ende der Arbeitsfläche endet über dem Home-Indikator */
+dialog { max-height: calc(100dvh - var(--sa-t) - var(--sa-b) - 2 * var(--space-4)); overflow: auto; }
+@media (max-width: 767px), (max-height: 520px) { body:not(.kb-open) .cols { scroll-padding-bottom: var(--space-3); } }
