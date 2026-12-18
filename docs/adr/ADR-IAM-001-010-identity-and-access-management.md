@@ -101,7 +101,8 @@ Single Tenant, App Roles, Vier-Augen-Prinzip und getrennte Admin-/Publisher-Roll
 - Beide Seiten sind `no-store`, ohne Service-Worker-Cache und verweigern ohne Rolle mit 403 plus Audit-Eintrag.
 - Tests: `tests/Unit/AuditReaderTest.php`, `tests/e2e/admin-audit.mjs`.
 - CSV-Export: `/audit/export.csv` (nur Auditor, aktueller Filter, höchstens 10.000 Zeilen, `no-store`, Anhang, Rate-Limit 5/min). Zellen mit Formelzeichen am Anfang (`= + - @`, Tab, CR) werden mit `'` entschärft (CSV-Injection). Der Export wird als `audit.export` samt Filter protokolliert.
-- Offen: Benutzerverwaltung.
+- Benutzerübersicht: `/admin/benutzer` (nur Admin, schreibgeschützt). Migration 009 `known_users` speichert bei jeder Anmeldung nur oid und bekannte App Roles der letzten Anmeldung, Zeitpunkte und Zähler, keine Namen oder E-Mail-Adressen. Hinweise: Rollenkonflikt (Autor/Redakteur zusammen mit Reviewer/Publisher), seit über 90 Tagen nicht angemeldet. Rollen werden nur in Entra geändert; Änderungen erscheinen erst nach der nächsten Anmeldung. Tests: `UserDirectoryTest`, `admin-audit.mjs`.
+- Offen: Rollenstand in Echtzeit (würde Microsoft Graph und weitere Berechtigungen brauchen, eigene Entscheidung).
 
 ### Audit-Aufbewahrung (Umsetzungsstand)
 

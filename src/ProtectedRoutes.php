@@ -66,6 +66,7 @@ final class ProtectedRoutes
             $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             $path === '/admin' && $method === 'GET' => $this->adminHome(),
+            $path === '/admin/benutzer' && $method === 'GET' => $this->usersPage(),
             $path === '/audit' && $method === 'GET' => $this->auditPage(),
             $path === '/audit/export.csv' && $method === 'GET' => $this->auditExport(),
             default => $this->notFound(),
@@ -97,6 +98,24 @@ final class ProtectedRoutes
             'agents' => (int) $a['n'], 'agents_on' => (int) $a['on_'], 'mcp' => (int) $m['n'], 'mcp_on' => (int) $m['on_'],
             'review' => (new \BlogSite\Agents\Monitor($pdo, $this->clock(), $this->tz()))->reviewSummary()];
         $this->render('admin', 'Administration', ['identity' => $id, 'csrf' => Session::csrfToken(), 'system' => $system]);
+    }
+
+    private function usersPage(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('admin')) {
+            $this->audit()->log('access.users', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $role = is_string($_GET['rolle'] ?? null) && in_array($_GET['rolle'], \BlogSite\Auth\Authorization::ROLES, true) ? $_GET['rolle'] : '';
+        $users = (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->list($role);
+        $this->render('benutzer', 'Benutzer', ['identity' => $id, 'csrf' => Session::csrfToken(), 'users' => $users, 'role' => $role, 'roles' => \BlogSite\Auth\Authorization::ROLES]);
     }
 
     private function auditFilter(): array
@@ -391,6 +410,7 @@ final class ProtectedRoutes
             return;
         }
         Session::login($identity);
+        (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->touch($identity);
         $audit->log('auth.login', 'success', $identity->oid);
         $this->redirect('/workspace');
     }

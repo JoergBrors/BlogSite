@@ -8,6 +8,7 @@ const WS = 'http://127.0.0.1:8765';
 const mk = (oid, roles) => { const [sid, csrf] = php('make-session.php', oid, roles).split(' '); return { sid, csrf }; };
 const get = (p, s) => fetch(WS + p, { headers: { cookie: 'blogsite_dev=' + s.sid }, redirect: 'manual' });
 const auditor = mk('test-aa-auditor', 'BlogSite.Auditor'), admin = mk('test-aa-admin', 'BlogSite.Admin'), editor = mk('test-aa-editor', 'BlogSite.Editor');
+php('seed-user.php', 'test-aa-konflikt', 'BlogSite.Author,BlogSite.Publisher');
 try {
   ok((await fetch(WS + '/audit', { redirect: 'manual' })).status === 302, 'Audit ohne Anmeldung → Login');
   for (const [who, name] of [[admin, 'Admin'], [editor, 'Redakteur']]) ok((await get('/audit', who)).status === 403, `${name} darf das Audit nicht lesen (403)`);
@@ -28,6 +29,12 @@ try {
   ok(!/^\d+;[^;]*;(?!audit\.view)/m.test(body.split('\n').slice(1).join('\n')), 'CSV-Export folgt dem Filter');
   ok((await get('/audit/export.csv', admin)).status === 403 && (await get('/audit/export.csv', editor)).status === 403, 'Export nur für Auditor (403 sonst)');
   ok(/audit\.export/.test(await (await get('/audit?type=audit.export', auditor)).text()), 'Export wird selbst protokolliert');
+  for (const [who, name] of [[auditor, 'Auditor'], [editor, 'Redakteur']]) ok((await get('/admin/benutzer', who)).status === 403, `${name} sieht die Benutzerübersicht nicht (403)`);
+  const ub = await get('/admin/benutzer', admin);
+  const uh = await ub.text();
+  ok(ub.status === 200 && /test-aa-konflikt/.test(uh) && /Vier-Augen-Prinzip prüfen/.test(uh), 'Admin sieht Benutzer mit Rollenkonflikt-Hinweis');
+  ok(!/<form[^>]*method="post"[^>]*>/i.test(uh.replace(/<form[^>]*\/auth\/logout[^>]*>/i, '')), 'Benutzerübersicht ist schreibgeschützt');
+  ok(!/test-aa-konflikt/.test(await (await get('/admin/benutzer?rolle=BlogSite.Reviewer', admin)).text()), 'Rollenfilter wirkt');
   const adm = await get('/admin', admin);
   const ah = await adm.text();
   ok(adm.status === 200 && /Systemzustand/.test(ah) && /keine ausstehend/.test(ah), 'Admin sieht Systemzustand ohne ausstehende Migrationen');
