@@ -158,3 +158,23 @@ Konkreter STRATO-Tarif, native Cron-Unterstützung, exakte Runtime-Versionen, AP
 - Auslöser: nach gespeichertem Agenten-Ergebnis (best effort, Fehler beeinflussen die API-Antwort nie) und per `tools/notify-tasks.php` (Cron oder von Hand) für nachzuholende neue und überfällige Aufgaben (ab 3 Tagen). Jede Aufgabe löst je Art höchstens eine Nachricht aus (`notification_log`, Migration 010); bei Versandfehler wird später erneut versucht.
 - Versand über PHP `mail()` mit Schutz gegen Header-Injektion (Adressen, Absender und Betreff werden strikt geprüft). Das Mail-Transportverfahren ist austauschbar (`Mailer`); SMTP mit Zugangsdaten ist nicht umgesetzt.
 - Nicht getestet: echter Versand über STRATO (Zustellbarkeit, SPF/DKIM, Spam-Verhalten). In Tests wird nur ein Fake-Versand verwendet; es wurde keine echte E-Mail gesendet. Die Einrichtung des Absenders und der Teamadresse und der erste echte Test brauchen deine ausdrückliche Freigabe.
+
+### Versandwege: SMTP und Office 365 (Graph)
+
+`NOTIFY_MAIL_TRANSPORT` wählt den Weg; es gibt keinen stillen Rückfall (fehlt etwas, ist der Versand aus).
+
+| Wert | Weg | Anmeldung |
+|---|---|---|
+| `php` | PHP `mail()` (Standard) | keine |
+| `graph` | Microsoft Graph `POST /users/{Absender}/sendMail` | App-Token (Client Credentials), Zertifikat, Berechtigung `Mail.Send` (Application) |
+| `smtp` + `SMTP_AUTH=xoauth2` | SMTP an `smtp.office365.com:587`, STARTTLS, `AUTH XOAUTH2` | App-Token für `https://outlook.office365.com/.default`, Zertifikat |
+| `smtp` + `SMTP_AUTH=plain` | beliebiger SMTP-Server, STARTTLS, `AUTH PLAIN` | Benutzer/Passwort nur in `config/.env.local` |
+
+Sicherheitsentscheidungen:
+- **Zertifikat statt Secret**, eigene Entra-App-Registrierung nur für den Versand (`MAIL_CLIENT_ID`, `MAIL_CERT_PATH`, `MAIL_KEY_PATH`), getrennt von der Anmelde-App. Token nur im Prozessspeicher.
+- SMTP: **STARTTLS ist Pflicht**; Geheimnisse (Token/Passwort) werden erst nach erfolgreichem TLS abgefragt und gesendet. Zertifikat und Hostname werden immer geprüft (kein `allow_self_signed`), nur Hostnamen (keine IPs/localhost), feste Zeitlimits. Fehlermeldungen und Logs enthalten nie Token oder Passwort.
+- „Impersonation“ heißt hier: die App sendet **im Namen eines Postfachs** (typisch ein freigegebenes Postfach) mit Anwendungsberechtigung, nicht im Namen von Personen. Die Exchange-Web-Services-Impersonation wird nicht verwendet (EWS in Exchange Online ist abgekündigt).
+- **Pflicht für `graph`:** `Mail.Send` (Application) gilt tenantweit. Sie MUSS per Exchange Application Access Policy (`New-ApplicationAccessPolicy -AccessRight RestrictAccess`) auf genau das Absenderpostfach beschränkt werden und mit `Test-ApplicationAccessPolicy` geprüft werden. Sonst könnte die App als beliebiges Postfach senden.
+- Für `smtp` + `xoauth2` (nach Microsoft-Dokumentation, nicht gegen einen echten Tenant geprüft): Berechtigung `SMTP.SendAsApp` (Office 365 Exchange Online, Application) mit Admin-Zustimmung, Dienstprinzipal in Exchange registrieren (`New-ServicePrincipal`), `Add-MailboxPermission` (FullAccess) auf das Absenderpostfach, SMTP-AUTH für dieses Postfach erlauben. Die Basisauthentifizierung (Passwort) für SMTP AUTH wird von Microsoft abgeschafft; `plain` ist für Office 365 nicht zu empfehlen.
+- Nachrichten bleiben ohne Inhalte (siehe oben); Graph speichert nichts im Ordner „Gesendet“.
+- Tests: `tests/Unit/MailTransportTest.php` mit skriptgesteuertem SMTP-Server und Fake-HTTP (Zertifikats-Assertion, STARTTLS vor Anmeldung, kein Geheimnis ohne TLS, Header-Injektion, Graph-Aufruf). **Nicht getestet:** echte Verbindung zu Office 365 oder Graph, Zustellbarkeit, die Exchange-Einrichtung. Dafür sind ein Tenant, Berechtigungen und deine ausdrückliche Freigabe nötig.

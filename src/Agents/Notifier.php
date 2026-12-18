@@ -46,7 +46,8 @@ final class Notifier
         if (!$to || !filter_var($from, FILTER_VALIDATE_EMAIL) || !str_starts_with($url, 'https://')) {
             return null;
         }
-        return new self($pdo, $mailer ?? new PhpMailer(), $to, $from, $url, $now);
+        $mailer ??= MailerFactory::fromEnv();
+        return $mailer ? new self($pdo, $mailer, $to, $from, $url, $now) : null;
     }
 
     private function ts(\DateTimeImmutable $t): string
