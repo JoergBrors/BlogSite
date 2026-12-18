@@ -150,3 +150,11 @@ Konkreter STRATO-Tarif, native Cron-Unterstützung, exakte Runtime-Versionen, AP
 - Ergebnisse gehen wie Quellen als abgegrenzte, unvertrauenswürdige Daten (`<<<QUELLE n: mcp:server/werkzeug>>>`) an das Modell.
 - Offen: Authentifizierung gegenüber MCP-Servern (Registry kennt bewusst keine Zugangsdaten), DNS-Rebinding-Schutz durch Pinning der aufgelösten IP, modellgesteuerte Tool-Schleifen (würden eine eigene ADR brauchen).
 - Tests: `runner/test/mcp-client.test.mjs` (gegen simulierte Server; kein echter MCP-Server getestet).
+
+### E-Mail-Benachrichtigung für Prüfaufgaben
+
+- Optional und standardmäßig aus. Aktiv nur, wenn `NOTIFY_MAIL_TO` (Teampostfach, bis zu 5 Adressen), `NOTIFY_MAIL_FROM` und eine `https`-`APP_URL` in der Serverkonfiguration stehen. Es werden **keine Personenadressen in der Datenbank** gespeichert; die Empfänger sind Konfiguration außerhalb des Webroots.
+- Inhalt: nur Anzahl und Link zu `/workspace/agenten`, nie Titel, Agentennamen, Kennungen oder Inhalte. Das E-Mail-System sieht damit keine privaten Daten.
+- Auslöser: nach gespeichertem Agenten-Ergebnis (best effort, Fehler beeinflussen die API-Antwort nie) und per `tools/notify-tasks.php` (Cron oder von Hand) für nachzuholende neue und überfällige Aufgaben (ab 3 Tagen). Jede Aufgabe löst je Art höchstens eine Nachricht aus (`notification_log`, Migration 010); bei Versandfehler wird später erneut versucht.
+- Versand über PHP `mail()` mit Schutz gegen Header-Injektion (Adressen, Absender und Betreff werden strikt geprüft). Das Mail-Transportverfahren ist austauschbar (`Mailer`); SMTP mit Zugangsdaten ist nicht umgesetzt.
+- Nicht getestet: echter Versand über STRATO (Zustellbarkeit, SPF/DKIM, Spam-Verhalten). In Tests wird nur ein Fake-Versand verwendet; es wurde keine echte E-Mail gesendet. Die Einrichtung des Absenders und der Teamadresse und der erste echte Test brauchen deine ausdrückliche Freigabe.

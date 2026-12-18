@@ -213,6 +213,7 @@ final class ProtectedRoutes
             $this->audit(),
             $this->limiter(),
             new \BlogSite\Agents\McpServers($pdo, $now),
+            static fn() => \BlogSite\Agents\Notifier::fromEnv($pdo, $now)?->notifyNew(),
         );
         [$status, $body] = $api->handle($method, $path, $_SERVER['HTTP_AUTHORIZATION'] ?? null, (string) file_get_contents('php://input', false, null, 0, 13 * 1024 * 1024));
         http_response_code($status);

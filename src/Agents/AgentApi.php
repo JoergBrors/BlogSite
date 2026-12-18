@@ -20,6 +20,7 @@ final class AgentApi
         private readonly AuditLog $audit,
         private readonly RateLimiter $limiter,
         private readonly ?McpServers $mcp = null,
+        private readonly ?\Closure $afterResult = null, // z. B. Benachrichtigung; Fehler dürfen die Antwort nie beeinflussen
     ) {
     }
 
@@ -97,6 +98,13 @@ final class AgentApi
                 $run = is_string($in['provider_run_id'] ?? null) && preg_match('/^[A-Za-z0-9._:-]{1,80}$/', $in['provider_run_id']) ? $in['provider_run_id'] : null;
                 $r = $this->queue->complete($id, $fence, $raw, $run, $cost);
                 $this->audit->log('agent.result', in_array($r, ['ok', 'duplicate'], true) ? 'success' : 'denied', $oid, (string) $id, $r);
+                if ($r === 'ok' && $this->afterResult) {
+                    try {
+                        ($this->afterResult)();
+                    } catch (\Throwable $e) {
+                        error_log('BlogSite after-result failed: ' . $e::class);
+                    }
+                }
                 return match ($r) {
                     'ok', 'duplicate' => [200, ['state' => 'succeeded', 'duplicate' => $r === 'duplicate']],
                     'invalid' => [422, ['error' => 'not_age_ciphertext']],
