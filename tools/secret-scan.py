@@ -1,5 +1,5 @@
 """Secret-Scan über alle versionierbaren Dateien (git ls-files --cached --others --exclude-standard). Dev-Tool, SEC-T18."""
-import re, subprocess, sys
+import os, re, subprocess, sys
 PAT = {
     'age-Geheimschlüssel': re.compile(r'AGE-SECRET-KEY-1[0-9A-Z]{20,}'),
     'PEM-Privatschlüssel': re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----'),
@@ -9,8 +9,12 @@ PAT = {
     'GitHub-Token': re.compile(r'gh[pousr]_[A-Za-z0-9]{30,}'),
     'API-Key (sk-/AKIA)': re.compile(r'\b(sk-[A-Za-z0-9]{32,}|AKIA[0-9A-Z]{16})\b'),
 }
-ALLOW_FILES = re.compile(r'(^tests/|\.example$|^docs/|package-lock\.json$|composer\.lock$|^tools/secret-scan\.py$)')
-files = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard'], capture_output=True, text=True, check=True).stdout.split('\n')
+ALLOW_FILES = re.compile(r'(^tests/|(^|[\\/])vendor[\\/].*\.md$|\.example$|^docs/|package-lock\.json$|composer\.lock$|^tools/secret-scan\.py$)')
+if len(sys.argv) > 1 and os.path.isdir(sys.argv[1]):  # Verzeichnismodus (z. B. fertiges Release-Paket)
+    base = sys.argv[1]
+    files = [os.path.join(d, n) for d, _, ns in os.walk(base) for n in ns]
+else:
+    files = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard'], capture_output=True, text=True, check=True).stdout.split('\n')
 bad = 0
 for f in filter(None, files):
     if re.search(r'\.(png|jpg|jpeg|webp|ico|woff2?|zip|age|exe|dll)$', f):

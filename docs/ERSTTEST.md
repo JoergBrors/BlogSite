@@ -1,0 +1,72 @@
+# Erster Test: Ablauf und Voraussetzungen
+
+Stand: 2026-12-18. Dieses Dokument beschreibt, wie BlogSite zum ersten Mal auf einem echten Host geprüft wird, was dafür bereitliegt und was **du** entscheiden oder bereitstellen musst. Es ist **keine Freigabe**: Ein Deployment auf STRATO und jeder Test mit echten Zugangsdaten (Entra, Mail, Provider-Schlüssel) braucht deine ausdrückliche Zustimmung (AGENTS.md).
+
+## 1. Was bereitliegt (geprüft)
+
+| Baustein | Stand |
+|---|---|
+| Release-Paket | `powershell -File tools\build-release.ps1` erzeugt `build\blogsite-<Zeit>.zip` mit SHA-256, Produktions-`vendor`, ohne Tests/Entwicklungswerkzeuge/Geheimnisse; prüft Syntax, verbotene Dateien und Secret-Scan |
+| Frischinstallation | Paket entpackt: `/` und `/blog` liefern 503 („nicht installiert“), `/setup` ist erreichbar, `/workspace` und `/admin` sind 404, Assets und Manifest werden ausgeliefert (lokal geprüft) |
+| PHP-Tests | 211 Tests, 874 Assertions grün |
+| Runner-Tests | 23 grün; Autoren-App 26 grün; `npm audit` 0; `composer audit` 0; Token-Lint ok; Secret-Scan 0 Funde |
+| Browser | Smoke, Sicherheit, Admin/Audit, Agentenvertrag, Autoren-App (Desktop und Mobil), Restore (20 Prüfungen), Abnahme in Edge/Firefox/WebKit |
+
+## 2. Was nicht getestet ist (erster Test soll genau das klären)
+
+Echter Entra-Login (Code + PKCE, App Roles, stille Neubestätigung `prompt=none`), Zertifikats-Client-Assertion, echter Mailversand (php/Graph/SMTP, SPF/DKIM), echte Provider-API-Aufrufe der Agenten, STRATO-Umgebung (PHP-Limits, FULLTEXT, Cron, `open_basedir`, Dokumentenwurzel), Restore auf einem zweiten Host (SEC-T22), echte Mobilgeräte (iOS/Android, Tastatur, Safe Areas), Screenreader, Core Web Vitals im Feld.
+
+## 3. Was du bereitstellen musst
+
+1. **Freigabe** für das Deployment auf STRATO (ja/nein, welcher Tarif, welche Domain).
+2. **STRATO**: PHP ≥ 8.2 (Erweiterungen `pdo_mysql`, `openssl`, `mbstring`, `curl`; empfohlen `intl`, `sodium`), MariaDB ≥ 10.5 mit FULLTEXT, HTTPS auf der Domain, SFTP-Zugang. **Dokumentenwurzel auf den Ordner `public/` setzen.** Das ist wichtig, denn `config/` muss außerhalb des Webroots liegen; ist das nicht möglich, bricht der Setup-Wizard ab (Prüfung „Konfiguration außerhalb des Webroots“).
+3. **Entra ID**: ein Test-Tenant oder Single-Tenant mit Rechten, eine App-Registrierung anzulegen (Anmelde-App). Der Wizard zeigt Redirect-URI (`<APP_URL>/auth/callback`), App-Rollen-JSON und die Checkliste; das Zertifikat wird im Wizard erzeugt, der öffentliche Teil in Entra hochgeladen.
+4. **Zwei Personen** für das Vier-Augen-Prinzip, oder deine ausdrückliche Genehmigung der Ein-Personen-Ausnahme (Konfigurationswert `SINGLE_PERSON_EXCEPTION=1`), sonst lässt sich nicht veröffentlichen.
+5. Optional und nur mit separater Freigabe: Teampostfach und Absender für Benachrichtigungen, Entra-App für Mail, Provider-API-Schlüssel (Agenten).
+
+## 4. Ablauf
+
+**Vorbereiten (lokal, ohne Außenwirkung)**
+1. Arbeitsverzeichnis committen, `tools\build-release.ps1` ausführen. Es warnt, wenn das Paket nicht dem Commit entspricht.
+2. SHA-256 der `.zip` notieren, nach dem Hochladen auf dem Host gegenprüfen.
+
+**Installieren (nur nach deiner Freigabe)**
+3. Paket auf dem Host entpacken (Ordner enthält `public/`, `src/`, `config/` …). Dokumentenwurzel auf `…/public`. Dateirechte: `config/` nur für den Webserver-Benutzer.
+4. Per SSH/Konsole `php tools/bootstrap-token.php`: gibt den einmaligen Bootstrap-Token aus (60 Minuten, serverseitig nur Hash).
+5. `https://<domain>/setup` öffnen, Token eingeben, die Schritte des Wizards durchlaufen (Systemprüfung, Datenbank, Entra, Zertifikat, Sicherheitsprüfung). Geheimnisse nur in den Wizard-Feldern, nie in Chat oder Repository.
+6. Entra-Checkliste im Wizard abarbeiten (Redirect-URI **exakt**, App-Rollen, Zertifikat hochladen, Admin-Zustimmung falls nötig). Danach Admin-Anmeldung; erst dann schließt der Wizard ab, der Token wird ungültig und `/setup` ist gesperrt.
+
+**Prüfen (Reihenfolge = Abbruchkriterien)**
+
+| # | Prüfung | Erwartung |
+|---|---|---|
+| 1 | `/api/public/ping` | 204 |
+| 2 | Startseite, Suche, ein Beispielartikel, Dunkelmodus, Offline-Hinweis | wie in ADR-001…016 |
+| 3 | Anmeldung mit Admin | Weiterleitung zu Entra, Rückkehr nach `/workspace`, Rolle sichtbar |
+| 4 | Abmeldung, Zugriff ohne Sitzung auf `/workspace`, `/admin`, `/audit` | Umleitung zur Anmeldung bzw. 403/404, nie Inhalt |
+| 5 | Benutzer ohne Rolle | sieht keine redaktionellen Bereiche (Deny by Default) |
+| 6 | Entwurf in der lokalen Autoren-App anlegen, „Chiffrat für Upload“, im Arbeitsbereich hochladen | Server speichert nur Chiffrat; in DB/Dateisystem kein Klartext (Marker-Suche) |
+| 7 | Prüfung → Freigabe (zweite Person) → Veröffentlichungspaket → Veröffentlichung | Freigabe an Version/Hash gebunden; Artikel öffentlich sichtbar, Audit-Einträge vorhanden |
+| 8 | Rollenentzug in Entra | wirkt spätestens nach `SESSION_REVALIDATE_SECONDS` (Standard 600 s) |
+| 9 | `php tools/secret-check.php` | keine Fehler (Rechte, Webroot, Zertifikat) |
+| 10 | `php tools/backup.php`, danach Restore-Probe laut `docs/BACKUP-RESTORE.md` | Wiederherstellung ohne Klartext |
+| 11 | Agentenlauf mit **Mock**-Provider (kein echter Schlüssel) | Ergebnis als Chiffrat, Prüfaufgabe erscheint |
+
+**Abbruch/Rückbau:** Dokumentenwurzel auf eine Wartungsseite umstellen oder `config/installed.lock` entfernen (dann 503 auf allen Seiten, `/setup` wieder nur mit neuem Bootstrap-Token; Daten bleiben); Datenbank vorher mit `tools/backup.php` sichern. Zertifikat in Entra entfernen, falls der Test beendet wird.
+
+## 5. Bekannte Einschränkungen für den ersten Test
+
+- Ein-Personen-Betrieb nur mit genehmigter Ausnahme (siehe 3.4).
+- E-Mail-Benachrichtigung ist ab Werk aus (`NOTIFY_MAIL_TO` leer); STRATO-Cron nicht vorausgesetzt (`tools/notify-tasks.php` manuell oder extern).
+- Passphrase-Mindestlänge (12), Audit-Aufbewahrung (≥ 90 Tage / Archive ≥ 365 Tage), Sitzungsneubestätigung (600 s) sind **Vorschläge** und brauchen deine Bestätigung.
+- Videoformate, SVG/GIF/AVIF, Markdown-Profil: offene Entscheidungen laut ADR.
+- Zugriffsschutz der lokalen Autoren-App liegt beim Gerät (Passphrase); sie lädt keinen Code vom Webspace.
+
+## 6. Go/No-Go vor dem Hochladen
+
+- [ ] Freigabe für den Host liegt vor (Domain, Tarif).
+- [ ] Dokumentenwurzel auf `public/` möglich und HTTPS aktiv.
+- [ ] Entra-Rechte und Test-Konten vorhanden; zweite Person oder Ausnahme bestätigt.
+- [ ] Paket frisch gebaut, SHA-256 notiert, Commit sauber.
+- [ ] Datenbank leer und gesichert, Zugangsdaten nur im Wizard.
+- [ ] Abbruch- und Rückbauplan gelesen.
