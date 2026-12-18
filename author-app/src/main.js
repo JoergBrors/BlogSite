@@ -9,7 +9,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { markdown } from '@codemirror/lang-markdown';
 import { defaultKeymap, history as cmHistory, historyKeymap } from '@codemirror/commands';
 import { parse, serialize, slugify } from './frontmatter.js';
-import { createVault, unlockVault } from './vault.js';
+import { createVault, unlockVault, changePassphrase } from './vault.js';
 import * as store from './store.js';
 import { canonical, manifestHashWithMedia, buildBundle, parseBundle, usedMediaPaths, RECIPIENT_RE, MAX_MEDIA, MAX_MEDIA_TOTAL } from './manifest.js';
 import { processImage } from './media.js';
@@ -74,6 +74,23 @@ function lock() {
   show($('#app'), false); boot();
 }
 $('#lock').onclick = lock;
+const pdlg = () => $('#pass-dialog');
+function passMsg(t) { const m = $('#pc-msg'); m.textContent = t || ''; show(m, !!t); }
+$('#change-pass').onclick = () => { for (const id of ['pc-old', 'pc-new', 'pc-new2']) $('#' + id).value = ''; $('#pc-hint').textContent = ''; passMsg(''); pdlg().showModal(); $('#pc-old').focus(); };
+$('#pc-cancel').onclick = () => { for (const id of ['pc-old', 'pc-new', 'pc-new2']) $('#' + id).value = ''; pdlg().close(); };
+$('#pc-new').addEventListener('input', () => { const v = $('#pc-new').value; $('#pc-hint').textContent = v ? checkPassphrase(v).hint : ''; });
+$('#pass-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); passMsg('');
+  if ($('#pc-new').value !== $('#pc-new2').value) return passMsg('Die neuen Passphrasen stimmen nicht überein.');
+  const btn = $('#pc-ok'); btn.disabled = true; passMsg('Wird neu verpackt … (kann einige Sekunden dauern)');
+  try {
+    const r = await changePassphrase(wrapped, $('#pc-old').value, $('#pc-new').value);
+    wrapped = r.wrappedIdentity; await store.putVault({ wrapped, recipient: r.recipient });
+    for (const id of ['pc-old', 'pc-new', 'pc-new2']) $('#' + id).value = '';
+    download('blogsite-schluessel.age', wrapped); pdlg().close();
+    $('#save-state').textContent = 'Passphrase geändert. Neue Schlüsseldatei wurde geladen: bitte sicher ablegen.';
+  } catch (err) { passMsg(err.message); } finally { btn.disabled = false; }
+});
 
 /* ---------- Entwürfe ---------- */
 const now = () => new Date().toISOString();

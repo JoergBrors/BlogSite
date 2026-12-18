@@ -47,3 +47,4 @@ coverage/
 Thumbs.db
 .claude/settings.local.json
 *.tmp
+author-app/out/

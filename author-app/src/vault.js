@@ -18,6 +18,24 @@ export async function createVault(passphrase) {
   return { wrappedIdentity, recipient };
 }
 
+/**
+ * Verpackt den Schlüssel mit einer neuen Passphrase. Der Schlüssel (und damit der öffentliche Empfänger) bleibt gleich,
+ * so bleiben alle bisherigen Chiffrate lesbar. Alte Passphrase wird geprüft, neue Regeln erzwungen, Ergebnis vor Rückgabe gegengeprüft.
+ */
+export async function changePassphrase(wrappedIdentity, oldPass, newPass) {
+  const old = await unlockVault(wrappedIdentity, oldPass); // wirft bei falscher alter Passphrase
+  if (oldPass === newPass) throw new Error('Die neue Passphrase muss sich von der alten unterscheiden.');
+  const c = checkPassphrase(newPass);
+  if (!c.ok) throw new Error('Passphrase: ' + c.errors[0]);
+  const d = new Decrypter(); d.addPassphrase(oldPass);
+  const identity = await d.decrypt(wrappedIdentity, 'text');
+  const e = new Encrypter(); e.setPassphrase(newPass);
+  const wrapped = await e.encrypt(enc.encode(identity));
+  const check = await unlockVault(wrapped, newPass);
+  if (check.recipient !== old.recipient) throw new Error('Neuverpacken fehlgeschlagen: Schlüssel weicht ab');
+  return { wrappedIdentity: wrapped, recipient: old.recipient };
+}
+
 /** Entsperrt den Schlüssel; falsche Passphrase wirft. Rückgabe-Objekt hält den Schlüssel nur im Closure-Speicher. */
 export async function unlockVault(wrappedIdentity, passphrase) {
   const d = new Decrypter();

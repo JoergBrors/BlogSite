@@ -93,5 +93,11 @@ Grenzen: Die Prüfsumme belegt, dass Reviewer und Publisher dieselbe Fassung ges
 - **Untergrenze (erzwungen bei der Schlüsselanlage, `author-app/src/passphrase.js`):** mindestens 12 Zeichen (Unicode-Zeichen, nicht Bytes); mindestens 6 verschiedene Zeichen; kein wiederholtes Muster; nicht nur Ziffern; nach Abzug bekannter Wörter (z. B. „passwort“, „qwertz“, „willkommen“, „blogsite“) und Läufen (aaaa, 1234, dcba) müssen mindestens 8 Zeichen übrig bleiben. Leerzeichen sind erlaubt.
 - **Empfehlung (nur Hinweis, live unter dem Feld):** mindestens 20 Zeichen oder 4 zufällige Wörter, nirgends sonst verwendet. Stufen: unzureichend, ausreichend, gut (≥ 16), stark (≥ 20 oder ≥ 4 Wörter bei ≥ 16 Zeichen).
 - **Entsperren** erzwingt die Regeln nicht (bestehende Schlüsseldateien bleiben nutzbar).
-- **Grenzen:** keine Wörterbuchprüfung gegen große Leaklisten (offline, ohne Abhängigkeit); die Regeln sind eine Untergrenze und kein Stärkenachweis. Die Mindestlänge ist weiterhin ein Vorschlag und braucht Freigabe. Eine Passphrase-Änderung (Neuverpacken der Schlüsseldatei) ist noch nicht umgesetzt.
+- **Grenzen:** keine Wörterbuchprüfung gegen große Leaklisten (offline, ohne Abhängigkeit); die Regeln sind eine Untergrenze und kein Stärkenachweis. Die Mindestlänge ist weiterhin ein Vorschlag und braucht Freigabe.
 - **Tests:** `author-app/test/core.test.js`, `tests/e2e/author.mjs` (Hinweis live, schwache Passphrase legt keinen Schlüssel an; Edge, Firefox, WebKit).
+
+## Passphrase ändern
+- Schaltfläche „Passphrase ändern“ (nur entsperrt). Ablauf: aktuelle Passphrase prüfen, neue nach denselben Regeln erzwingen (muss sich von der alten unterscheiden), Schlüssel mit der neuen Passphrase neu verpacken (`changePassphrase` in `vault.js`), vor dem Speichern gegenprüfen (Entsperren mit neuer Passphrase, gleicher öffentlicher Schlüssel), danach lokal ersetzen und die neue Schlüsseldatei zum Sichern herunterladen.
+- Der Schlüssel selbst ändert sich nicht: bestehende Chiffrate, Prüfer-Empfänger und Server-Seite bleiben unberührt. Das ist **keine Schlüsselrotation**.
+- **Grenze:** Ältere Sicherungen der Schlüsseldatei bleiben mit der alten Passphrase entsperrbar. War die alte Passphrase kompromittiert, genügt das Ändern nicht; dann ist ein neuer Schlüssel nötig (Rotation, Neuverschlüsselung der Entwürfe).
+- Tests: `core.test.js` (gleicher Schlüssel, alte Chiffrate lesbar, alte Passphrase ungültig, Fehlerfälle), `tests/e2e/author.mjs`.

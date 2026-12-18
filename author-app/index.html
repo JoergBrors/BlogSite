@@ -56,6 +56,7 @@
     <button class="tool" id="export-upload" type="button" title="Neutraler Dateiname entwurf-ID.age für den Upload im Arbeitsbereich">Chiffrat für Upload</button>
     <span class="spacer"></span>
     <span id="save-state" class="meta" role="status" aria-live="polite"></span>
+    <button class="tool" id="change-pass" type="button">Passphrase ändern</button>
     <button class="tool" id="lock" type="button">Sperren</button>
   </header>
   <div class="cols">
@@ -113,6 +114,18 @@
   </div>
 </div>
 <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+<dialog id="pass-dialog" aria-labelledby="pass-title">
+  <form method="dialog" id="pass-form" class="stack" autocomplete="off">
+    <h2 id="pass-title">Passphrase ändern</h2>
+    <p class="meta">Der Schlüssel bleibt derselbe, nur die Schlüsseldatei wird neu verpackt. Bestehende Chiffrate bleiben lesbar. Sichere danach die neue Schlüsseldatei; ältere Sicherungen gelten weiter mit der alten Passphrase.</p>
+    <label for="pc-old">Aktuelle Passphrase</label><input id="pc-old" class="field" type="password" required autocomplete="current-password">
+    <label for="pc-new">Neue Passphrase (mindestens 12 Zeichen)</label><input id="pc-new" class="field" type="password" minlength="12" required autocomplete="new-password" aria-describedby="pc-hint">
+    <p id="pc-hint" class="meta" role="status" aria-live="polite"></p>
+    <label for="pc-new2">Neue Passphrase wiederholen</label><input id="pc-new2" class="field" type="password" required autocomplete="new-password">
+    <p id="pc-msg" class="notice" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" id="pc-ok" type="submit" value="ok">Ändern</button><button class="btn" id="pc-cancel" type="button">Abbrechen</button></div>
+  </form>
+</dialog>
 <dialog id="media-dialog" aria-labelledby="media-title">
   <form method="dialog" id="media-form" class="stack">
     <h2 id="media-title">Bild einfügen</h2>

@@ -229,6 +229,30 @@ await page.waitForTimeout(500);
 ok((await page.locator('#wysiwyg .editor').innerText()).includes('ZXQ-4711'), 'Text nach Entsperren wiederhergestellt');
 ok(/Bilder \(0\)/.test(await page.textContent('#media-summary')), 'Entferntes Bild bleibt nach dem Entsperren entfernt');
 
+// Passphrase ändern
+const NEWPASS = 'neue-passphrase-lokal-42-xq';
+await page.click('#change-pass');
+await page.fill('#pc-old', 'falsche-passphrase!'); await page.fill('#pc-new', NEWPASS); await page.fill('#pc-new2', NEWPASS);
+await page.click('#pc-ok');
+await page.waitForFunction(() => /falsch/.test(document.querySelector('#pc-msg').textContent), null, { timeout: 30000 });
+ok(await page.locator('#pass-dialog').evaluate((d) => d.open), 'Falsche alte Passphrase: Dialog bleibt offen mit Meldung');
+await page.fill('#pc-old', PASS); await page.fill('#pc-new', 'passwortpasswort'); await page.fill('#pc-new2', 'passwortpasswort');
+await page.click('#pc-ok');
+await page.waitForFunction(() => /Passphrase:/.test(document.querySelector('#pc-msg').textContent), null, { timeout: 30000 });
+ok(true, 'Zu schwache neue Passphrase wird abgelehnt');
+await page.fill('#pc-old', PASS); await page.fill('#pc-new', NEWPASS); await page.fill('#pc-new2', NEWPASS);
+const [kd] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#pc-ok')]);
+ok(kd.suggestedFilename() === 'blogsite-schluessel.age', 'Neue Schlüsseldatei wird zum Sichern geladen');
+await page.waitForFunction(() => !document.querySelector('#pass-dialog').open);
+await page.click('#lock'); await page.locator('#unlock-form').waitFor();
+await page.fill('#p0', PASS); await page.click('#unlock-form button[type=submit]');
+await page.waitForFunction(() => /falsch/.test(document.querySelector('#gate-msg').textContent), null, { timeout: 30000 });
+ok(true, 'Alte Passphrase entsperrt nach der Änderung nicht mehr');
+await page.fill('#p0', NEWPASS); await page.click('#unlock-form button[type=submit]');
+await page.locator('#app').waitFor({ timeout: 30000 });
+await page.waitForFunction(() => document.querySelector('#f-title').value === 'Geheimer Testentwurf', null, { timeout: 15000 });
+ok(true, 'Neue Passphrase entsperrt; bestehender Entwurf bleibt lesbar');
+
 await page.locator('#wysiwyg .editor').click();
 for (const c of ['italic', 'strike', 'h3', 'ul', 'ol', 'quote', 'codeblock', 'table', 'hr', 'undo', 'redo']) { await page.click(`[data-cmd="${c}"]`); }
 ok(true, 'Alle Formatierungs-Schaltflächen laufen ohne Fehler');

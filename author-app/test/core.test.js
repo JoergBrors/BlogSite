@@ -5,7 +5,7 @@ import { canonical, manifestHash, manifestHashWithMedia, buildBundle, parseBundl
 import { parseVideo } from '../src/video.js';
 import { validateMeta, updateAltInMarkdown, removeFromMarkdown, referenceCount, applyMeta } from '../src/mediameta.js';
 import { checkPassphrase, effectiveCharacters } from '../src/passphrase.js';
-import { createVault, unlockVault, encryptTo } from '../src/vault.js';
+import { createVault, unlockVault, changePassphrase, encryptTo } from '../src/vault.js';
 
 test('Frontmatter-Roundtrip erhält Felder und unbekannte Schlüssel', () => {
   const src = '---\ntitle: "Mit: Doppelpunkt"\nslug: test-artikel\narea: recherche\ntopics:\n  - "PHP"\n  - "Sicherheit"\nsources:\n  - "Quelle | https://example.com"\nai_generated: true\ncustom_key: wert\nnested:\n  a: 1\n---\n# Text\n\nAbsatz\n';
@@ -157,4 +157,19 @@ test('Passphrase: createVault erzwingt die Regeln', async () => {
   await assert.rejects(createVault('passwortpasswort'), /vorhersehbar|Muster/);
   await assert.rejects(createVault('kurz'), /mindestens 12/);
   await createVault('pferd-batterie-heftklammer');
+});
+
+test('Passphrase ändern: gleicher Schlüssel, alte Chiffrate lesbar, alte Passphrase ungültig', async () => {
+  const v = await createVault('korrekte-pass-phrase');
+  const u = await unlockVault(v.wrappedIdentity, 'korrekte-pass-phrase');
+  const cipher = await u.encrypt('geheim');
+  const n = await changePassphrase(v.wrappedIdentity, 'korrekte-pass-phrase', 'neue-lange-pass-phrase-7');
+  assert.equal(n.recipient, v.recipient);
+  assert.ok(!Buffer.from(n.wrappedIdentity).includes('AGE-SECRET-KEY'));
+  await assert.rejects(unlockVault(n.wrappedIdentity, 'korrekte-pass-phrase'), /Passphrase falsch/);
+  const u2 = await unlockVault(n.wrappedIdentity, 'neue-lange-pass-phrase-7');
+  assert.equal(await u2.decryptText(cipher), 'geheim');
+  await assert.rejects(changePassphrase(v.wrappedIdentity, 'falsche-passphrase!', 'neue-lange-pass-phrase-7'), /Passphrase falsch/);
+  await assert.rejects(changePassphrase(v.wrappedIdentity, 'korrekte-pass-phrase', 'korrekte-pass-phrase'), /unterscheiden/);
+  await assert.rejects(changePassphrase(v.wrappedIdentity, 'korrekte-pass-phrase', 'kurz'), /Passphrase:/);
 });
