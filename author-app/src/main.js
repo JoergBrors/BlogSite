@@ -335,6 +335,11 @@ function setMode(m) {
 }
 document.querySelectorAll('.modes [data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 /* Metadatenleiste einklappen: nur die Einstellung (ein/aus) wird lokal gemerkt, nie Inhalte. Ohne Einstellung: bei niedrigen Fenstern eingeklappt. */
+/* Mobil: Datei-Aktionen hinter einer Schaltfläche (ab 768 px immer sichtbar, siehe app.css) */
+const fileMenu = (open) => { $('#file-actions').classList.toggle('open', open); $('#file-menu').setAttribute('aria-expanded', String(open)); };
+$('#file-menu').onclick = () => fileMenu(!$('#file-actions').classList.contains('open'));
+$('#file-actions').addEventListener('click', (e) => { if (e.target.closest('button, label')) setTimeout(() => fileMenu(false), 0); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#file-actions').classList.contains('open')) { fileMenu(false); $('#file-menu').focus(); } });
 const META_KEY = 'blogsite-author-meta-collapsed';
 function metaBrief() { const t = $('#f-title').value.trim(); $('#meta-brief').textContent = $('#meta-fields').hidden ? (t || 'Ohne Titel') + (draft?.meta.area === 'recherche' ? ' · KI-Recherche' : ' · Blog') : ''; }
 function setMetaCollapsed(c, remember) {
@@ -342,7 +347,7 @@ function setMetaCollapsed(c, remember) {
   if (remember) { try { localStorage.setItem(META_KEY, c ? '1' : '0'); } catch { /* Speicher gesperrt: nur für diese Sitzung */ } }
   metaBrief();
 }
-{ let saved = null; try { saved = localStorage.getItem(META_KEY); } catch { /* ignorieren */ } setMetaCollapsed(saved === null ? innerHeight < 800 : saved === '1', false); }
+{ let saved = null; try { saved = localStorage.getItem(META_KEY); } catch { /* ignorieren */ } setMetaCollapsed(saved === null ? (innerHeight < 800 || innerWidth < 768) : saved === '1', false); }
 $('#meta-toggle').onclick = () => setMetaCollapsed(!$('#meta-fields').hidden, true);
 $('#f-title').addEventListener('input', metaBrief); $('#f-area').addEventListener('input', metaBrief);
 $('#focus-mode').onclick = (e) => { const on = document.body.classList.toggle('focus'); e.currentTarget.setAttribute('aria-pressed', String(on)); };

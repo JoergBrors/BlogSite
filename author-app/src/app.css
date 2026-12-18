@@ -52,7 +52,7 @@ body { margin: 0; font-family: var(--font-ui); background: var(--bg); color: var
 #source .cm-editor { height: 100%; font-family: var(--font-mono); background: var(--surface); }
 body.focus .bar, body.focus .drafts, body.focus .meta-fields, body.focus .modes:not(:has(#focus-mode)), body.focus .format { opacity: 0.25; transition: opacity var(--motion-base) var(--ease); }
 body.focus .bar:hover, body.focus .drafts:hover, body.focus .meta-fields:hover, body.focus .format:hover { opacity: 1; }
-@media (max-width: 767px) { .cols { grid-template-columns: 1fr; } .drafts { max-height: 7rem; border-right: 0; border-bottom: 1px solid var(--line); } .meta-fields { grid-template-columns: 1fr; } .meta-fields .check { grid-column: 1; } .panes[data-mode="split"] { grid-template-columns: 1fr; } }
+@media (max-width: 767px), (max-height: 520px) { .cols { grid-template-columns: 1fr; } .drafts { max-height: 7rem; border-right: 0; border-bottom: 1px solid var(--line); } .meta-fields { grid-template-columns: 1fr; } .meta-fields .check { grid-column: 1; } .panes[data-mode="split"] { grid-template-columns: 1fr; } }
 
 .hashrow { display: flex; gap: var(--space-2); } .hashrow .field { font-family: var(--font-mono); font-size: 0.8125rem; }
 
@@ -75,3 +75,32 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .meta-fields[hidden] { display: none; }
 body.focus .meta-toggle { opacity: 0.25; }
 .work > :not(.panes) { flex: 0 0 auto; }
+
+/* Datei-Aktionen: ab 768 px direkt in der Leiste, darunter hinter „Datei“ */
+.file-actions { display: contents; }
+.file-toggle { display: none; }
+/* Mobil (< 768 px): die ganze Arbeitsfläche scrollt, Formatierleiste bleibt oben haften, Editor hat Mindesthöhe */
+@media (max-width: 767px), (max-height: 520px) {
+  .bar { gap: var(--space-1); padding: var(--space-1) var(--space-3); }
+  .bar > strong { font-size: 0.9375rem; }
+  .file-toggle { display: inline-flex; }
+  .file-actions { display: none; order: 99; flex-basis: 100%; }
+  .file-actions.open { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); border-top: 1px solid var(--line); padding-top: var(--space-1); }
+  .file-actions .tool { justify-content: flex-start; text-align: left; }
+  .cols { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  .drafts { max-height: none; padding: var(--space-1) var(--space-3); overflow-x: auto; overflow-y: hidden; }
+  .drafts ul { display: flex; gap: var(--space-1); }
+  .draft { white-space: nowrap; width: auto; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
+  .work { display: block; }
+  .format { position: sticky; top: 0; z-index: 3; flex-wrap: nowrap; overflow-x: auto; background: var(--surface); border-bottom: 1px solid var(--line); padding: var(--space-1) var(--space-3); }
+  .format button { min-height: var(--touch-min); flex: 0 0 auto; }
+  .modes { padding: 0 var(--space-3); }
+  .meta-toggle, .media-panel { padding-left: var(--space-3); padding-right: var(--space-3); }
+  .panes { display: grid; min-height: 65dvh; overflow: visible; }
+  .pane { overflow: visible; padding: var(--space-3); }
+  #source .cm-editor { min-height: 60dvh; }
+  .modes { overflow-x: auto; flex-wrap: nowrap; }
+  .modes .tool { flex: 0 0 auto; }
+}
+/* Niedrige Fenster (Querformat): die ganze Seite scrollt, nur die Formatierleiste haftet oben */
+@media (max-height: 520px) { .author { display: block; height: auto; } .cols { overflow: visible; } }

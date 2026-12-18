@@ -115,3 +115,13 @@ Grenzen: Die Prüfsumme belegt, dass Reviewer und Publisher dieselbe Fassung ges
 - **Ergebnis:** Editor-Oberkante bei 1440×900 jetzt bei ca. 724 px; E2E-Prüfung verlangt mindestens 150 px sichtbare Editorfläche (Edge, Firefox, WebKit). Unter 768 px bleibt das einspaltige Layout.
 - **Einklappbare Metadatenleiste:** Die Schaltfläche „Metadaten einklappen/ausklappen“ (`aria-expanded`, `aria-controls`) blendet die Felder aus; eingeklappt zeigt die Zeile Titel und Bereich. Bei 1440×900 rückt die Editor-Oberkante dadurch von ca. 727 auf ca. 395 px. Ohne gespeicherte Einstellung ist die Leiste bei Fensterhöhen unter 800 px standardmäßig eingeklappt. Lokal wird nur ein Ein/Aus-Wert (`localStorage`, Schlüssel `blogsite-author-meta-collapsed`) gespeichert, nie Titel oder Inhalte (E2E prüft das). Die Arbeitsfläche ist dafür eine Flex-Spalte, in der nur die Editorfläche wächst (vorher ein Raster, dessen Zeilen sich beim Ausblenden streckten).
 - **Tests:** `tests/e2e/author.mjs` (Einklappen, Kurzinfo, Platzgewinn, keine Inhalte im lokalen Speicher, Zustand nach Neuladen, Ausklappen; Edge, Firefox, WebKit). Nicht getestet: Touch-Bedienung und echte Mobilgeräte.
+
+## Mobil-Layout
+- **Befund (390×844):** Die Kopfzeile belegte sieben Zeilen (ca. 370 px), die Formatierleiste hatte 36 px hohe Ziele, und der Editor begann bei y = 830, also praktisch außerhalb des Bildschirms.
+- **Änderung (< 768 px Breite oder ≤ 520 px Höhe):**
+  - Datei-Aktionen (Import, Exporte, Upload) liegen hinter der Schaltfläche „Datei“ (`aria-expanded`, `aria-controls`, schließt nach Auswahl und mit Esc). Ab 768 px stehen sie wie bisher direkt in der Leiste.
+  - Die Arbeitsfläche scrollt als Ganzes; die Formatierleiste haftet oben (`position: sticky`), einzeilig mit horizontalem Scrollen und 44-px-Zielen; Ansichtswahl ebenfalls einzeilig. Entwürfe stehen als horizontale Leiste. Der Editor hat mindestens 65 % der Fensterhöhe.
+  - Metadaten sind ohne gespeicherte Einstellung eingeklappt (Breite < 768 px oder Höhe < 800 px).
+  - Querformat auf Telefonen (Höhe ≤ 520 px): die ganze Seite scrollt, damit die Kopfzeile keinen festen Platz belegt; nur die Formatierleiste bleibt sichtbar.
+- **Ergebnis:** Hochformat 390 px: kein horizontales Scrollen, alle Bedienelemente ≥ 44 px, Editor-Oberkante bei ca. 386 px; auch bei 320 px Breite kein Überlauf; Querformat 844×390: nach dem Scrollen bleiben ≥ 200 px Editorfläche.
+- **Tests:** `tests/e2e/author-mobile.mjs` (Edge, Firefox, WebKit mit Touch-Emulation; Desktop-Test `author.mjs` unverändert grün). **Nicht getestet:** echte Telefone, die Bildschirmtastatur (Verkleinerung der sichtbaren Fläche), Safe Areas mit Notch, Bedienung per Screenreader.
