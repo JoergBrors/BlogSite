@@ -282,6 +282,19 @@ await page.fill('#p0', ROTPASS); await page.click('#unlock-form button[type=subm
 await page.locator('#app').waitFor({ timeout: 30000 });
 await page.waitForFunction(() => document.querySelector('#f-title').value === 'Geheimer Testentwurf', null, { timeout: 15000 });
 await page.waitForFunction(() => document.querySelector('#wysiwyg .editor')?.textContent.includes('ZXQ-4711'), null, { timeout: 15000 }).catch(() => {});
+// Metadatenleiste einklappen
+const edTopOpen = await page.evaluate(() => document.querySelector('#wysiwyg .editor').getBoundingClientRect().top);
+await page.click('#meta-toggle');
+ok(await page.locator('#meta-fields').isHidden() && (await page.getAttribute('#meta-toggle', 'aria-expanded')) === 'false', 'Metadatenleiste lässt sich einklappen');
+ok((await page.textContent('#meta-brief')).includes('Geheimer Testentwurf'), 'Eingeklappt zeigt die Leiste den Titel');
+const edTopCollapsed = await page.evaluate(() => document.querySelector('#wysiwyg .editor').getBoundingClientRect().top);
+ok(edTopCollapsed < edTopOpen - 80, 'Eingeklappt gewinnt der Editor Platz (' + Math.round(edTopOpen) + ' → ' + Math.round(edTopCollapsed) + ' px)');
+ok(!(await page.evaluate(() => Object.keys(localStorage).some((k) => /Geheimer|ZXQ/.test(k + localStorage.getItem(k))))), 'Lokale Einstellung enthält keine Inhalte');
+await page.reload(); await page.locator('#unlock-form').waitFor(); await page.fill('#p0', ROTPASS); await page.click('#unlock-form button[type=submit]'); await page.locator('#app').waitFor({ timeout: 30000 });
+await page.waitForFunction(() => document.querySelector('#f-title').value === 'Geheimer Testentwurf', null, { timeout: 15000 });
+ok(await page.locator('#meta-fields').isHidden(), 'Eingeklappter Zustand bleibt nach Neuladen erhalten');
+await page.click('#meta-toggle');
+ok(await page.locator('#meta-fields').isVisible() && await page.locator('#f-title').isVisible(), 'Ausklappen zeigt die Felder wieder');
 const edTop = await page.evaluate(() => document.querySelector('#wysiwyg .editor').getBoundingClientRect().top);
 ok(edTop < 900 - 150, 'Editor ist bei 1440x900 ohne Scrollen sichtbar (Oberkante ' + Math.round(edTop) + ' px)');
 ok((await page.locator('#wysiwyg .editor').innerText()).includes('ZXQ-4711'), 'Mit neuem Schlüssel entsperrt: Entwurfstext lesbar');

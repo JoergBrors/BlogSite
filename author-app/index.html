@@ -69,7 +69,8 @@
   <div class="cols">
     <nav class="drafts" aria-label="Entwürfe"><ul id="draft-list"></ul></nav>
     <section class="work" aria-label="Editor">
-      <div class="meta-fields">
+      <div class="meta-toggle"><button class="tool" id="meta-toggle" type="button" aria-expanded="true" aria-controls="meta-fields">Metadaten einklappen</button><span id="meta-brief" class="meta" aria-live="off"></span></div>
+      <div class="meta-fields" id="meta-fields">
         <label for="f-title">Titel</label><input id="f-title" class="field" maxlength="140">
         <label for="f-slug">Slug (URL, leer = aus Titel)</label><input id="f-slug" class="field" maxlength="120" pattern="[a-z0-9]+(-[a-z0-9]+)*">
         <label for="f-area">Bereich</label>

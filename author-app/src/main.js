@@ -154,7 +154,7 @@ function fillFields() {
   const m = draft.meta;
   $('#f-title').value = m.title; $('#f-slug').value = m.slug; $('#f-area').value = m.area; $('#f-topics').value = m.topics.join(', ');
   $('#f-summary').value = m.summary; $('#f-sources').value = m.sources.join('\n'); $('#f-ai').checked = !!m.ai_generated;
-  $('#f-recipients').value = (draft.recipients || []).join('\n'); refreshHash();
+  $('#f-recipients').value = (draft.recipients || []).join('\n'); refreshHash(); metaBrief?.();
 }
 function readFields() {
   const m = draft.meta;
@@ -334,6 +334,17 @@ function setMode(m) {
   document.querySelector('#wysiwyg .editor')?.setAttribute('contenteditable', m === 'preview' ? 'false' : 'true');
 }
 document.querySelectorAll('.modes [data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+/* Metadatenleiste einklappen: nur die Einstellung (ein/aus) wird lokal gemerkt, nie Inhalte. Ohne Einstellung: bei niedrigen Fenstern eingeklappt. */
+const META_KEY = 'blogsite-author-meta-collapsed';
+function metaBrief() { const t = $('#f-title').value.trim(); $('#meta-brief').textContent = $('#meta-fields').hidden ? (t || 'Ohne Titel') + (draft?.meta.area === 'recherche' ? ' · KI-Recherche' : ' · Blog') : ''; }
+function setMetaCollapsed(c, remember) {
+  $('#meta-fields').hidden = c; $('#meta-toggle').setAttribute('aria-expanded', String(!c)); $('#meta-toggle').textContent = c ? 'Metadaten ausklappen' : 'Metadaten einklappen';
+  if (remember) { try { localStorage.setItem(META_KEY, c ? '1' : '0'); } catch { /* Speicher gesperrt: nur für diese Sitzung */ } }
+  metaBrief();
+}
+{ let saved = null; try { saved = localStorage.getItem(META_KEY); } catch { /* ignorieren */ } setMetaCollapsed(saved === null ? innerHeight < 800 : saved === '1', false); }
+$('#meta-toggle').onclick = () => setMetaCollapsed(!$('#meta-fields').hidden, true);
+$('#f-title').addEventListener('input', metaBrief); $('#f-area').addEventListener('input', metaBrief);
 $('#focus-mode').onclick = (e) => { const on = document.body.classList.toggle('focus'); e.currentTarget.setAttribute('aria-pressed', String(on)); };
 // .key wird von Milkdown erst beim Registrieren des Plugins gesetzt, deshalb erst beim Klick auflösen.
 const CMD = {
