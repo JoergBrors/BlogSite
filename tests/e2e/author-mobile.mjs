@@ -9,6 +9,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed+
 const browser = await ({ edge: () => chromium.launch({ channel: 'msedge' }), firefox: () => firefox.launch(), webkit: () => webkit.launch() })[BROWSER]();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, acceptDownloads: true });
 const page = await ctx.newPage();
+// Bildschirmtastatur simulieren: Visual Viewport ersetzen (Layout-Viewport bleibt, wie in iOS Safari)
+await page.addInitScript(() => {
+  const t = new EventTarget(); const vv = Object.assign(t, { height: innerHeight, offsetTop: 0, offsetLeft: 0, width: innerWidth, scale: 1 });
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+  window.__kb = (h) => { vv.height = innerHeight - h; vv.dispatchEvent(new Event('resize')); };
+});
 await page.goto(BASE);
 await page.locator('#create-form').waitFor();
 await page.fill('#p1', PASS); await page.fill('#p2', PASS); await page.click('#create-form button');
@@ -30,6 +36,25 @@ console.log('  Überlauf:', await overflow(), 'Editor oben:', Math.round(await e
 ok((await overflow()) <= 0, 'Hochformat 390 px: kein horizontales Scrollen der Seite');
 ok((await smallTargets()).length === 0, 'Hochformat: alle Bedienelemente mindestens 44 px');
 ok((await edTop()) < 844 - 200, 'Hochformat: Editor ohne Scrollen sichtbar');
+// Bildschirmtastatur (300 px) bei fokussiertem Editor
+await page.locator('#wysiwyg .editor').click(); await page.keyboard.press('End');
+for (let i = 0; i < 30; i++) { await page.keyboard.press('Enter'); await page.keyboard.type('Zeile ' + i); }
+await page.evaluate(() => window.__kb(300));
+await page.waitForTimeout(300);
+ok(await page.evaluate(() => document.body.classList.contains('kb-edit')), 'Tastatur offen und Editor fokussiert: Bearbeitungsmodus aktiv');
+ok(await page.locator('.bar').isHidden() && await page.locator('.drafts').isHidden(), 'Kopfzeile und Entwurfsleiste sind währenddessen ausgeblendet');
+const fb = await page.evaluate(() => document.querySelector('#format').getBoundingClientRect());
+ok(Math.abs(fb.bottom - (844 - 300)) <= 1, 'Formatierleiste sitzt direkt über der Tastatur (Unterkante ' + Math.round(fb.bottom) + ' px von ' + (844 - 300) + ')');
+const caretOk = async () => page.evaluate(() => { const s = getSelection(); const n = s.focusNode.nodeType === 1 ? s.focusNode : s.focusNode.parentElement; const r = n.getBoundingClientRect(); const f = document.querySelector('#format').getBoundingClientRect(); return { bottom: r.bottom, formatTop: f.top, ok: r.bottom <= f.top + 1 && r.top >= 0 }; });
+const c1 = await caretOk();
+ok(c1.ok, 'Cursorzeile liegt sichtbar über der Formatierleiste (' + Math.round(c1.bottom) + ' ≤ ' + Math.round(c1.formatTop) + ')');
+await page.keyboard.type(' mehr Text'); for (let i = 0; i < 5; i++) { await page.keyboard.press('Enter'); await page.keyboard.type('Neu ' + i); }
+await page.waitForTimeout(200);
+const c2 = await caretOk();
+ok(c2.ok, 'Cursor bleibt beim Weiterschreiben sichtbar (' + Math.round(c2.bottom) + ' ≤ ' + Math.round(c2.formatTop) + ')');
+await page.evaluate(() => { document.activeElement.blur(); window.__kb(0); });
+await page.waitForTimeout(300);
+ok(await page.evaluate(() => !document.body.classList.contains('kb-open') && getComputedStyle(document.querySelector('.bar')).display !== 'none'), 'Tastatur geschlossen: Kopfzeile wieder sichtbar');
 ok(await page.locator('#export-md').isHidden(), 'Mobil: Datei-Aktionen sind zunächst verborgen');
 await page.click('#file-menu');
 ok(await page.locator('#export-md').isVisible() && (await page.getAttribute('#file-menu', 'aria-expanded')) === 'true', 'Datei-Menü zeigt die Aktionen');

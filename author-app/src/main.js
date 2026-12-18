@@ -18,6 +18,7 @@ import { validateMeta, updateAltInMarkdown, removeFromMarkdown, referenceCount, 
 import { parseVideo, isHttps } from './video.js';
 import { exportZip, importZip } from './archive.js';
 import { buildHtml } from './htmlexport.js';
+import { keyboardInset, keyboardOpen } from './keyboard.js';
 import { download, safeName, checkImportSize, isAge } from './files.js';
 
 const $ = (s) => document.querySelector(s);
@@ -335,6 +336,23 @@ function setMode(m) {
 }
 document.querySelectorAll('.modes [data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 /* Metadatenleiste einklappen: nur die Einstellung (ein/aus) wird lokal gemerkt, nie Inhalte. Ohne Einstellung: bei niedrigen Fenstern eingeklappt. */
+/* Bildschirmtastatur: --kb = verdeckte Höhe; beim Bearbeiten Kopfbereiche ausblenden, Formatierleiste über die Tastatur, Cursor sichtbar halten */
+const inEditor = () => !!document.activeElement?.closest?.('#wysiwyg, #source');
+function applyKeyboard() {
+  const inset = keyboardInset(window.innerHeight, window.visualViewport), open = keyboardOpen(inset);
+  document.documentElement.style.setProperty('--kb', (open ? inset : 0) + 'px');
+  document.body.classList.toggle('kb-open', open);
+  document.body.classList.toggle('kb-edit', open && inEditor());
+  if (open && inEditor()) keepCaretVisible();
+}
+function keepCaretVisible() {
+  const sel = getSelection(); let n = sel?.focusNode; if (!n) return; if (n.nodeType !== 1) n = n.parentElement;
+  n?.scrollIntoView?.({ block: 'nearest' });
+}
+window.visualViewport?.addEventListener('resize', applyKeyboard);
+window.visualViewport?.addEventListener('scroll', applyKeyboard);
+document.addEventListener('focusin', applyKeyboard); document.addEventListener('focusout', () => setTimeout(applyKeyboard, 0));
+document.addEventListener('selectionchange', () => { if (document.body.classList.contains('kb-edit')) keepCaretVisible(); });
 /* Mobil: Datei-Aktionen hinter einer Schaltfläche (ab 768 px immer sichtbar, siehe app.css) */
 const fileMenu = (open) => { $('#file-actions').classList.toggle('open', open); $('#file-menu').setAttribute('aria-expanded', String(open)); };
 $('#file-menu').onclick = () => fileMenu(!$('#file-actions').classList.contains('open'));

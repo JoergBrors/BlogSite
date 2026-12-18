@@ -104,3 +104,11 @@ body.focus .meta-toggle { opacity: 0.25; }
 }
 /* Niedrige Fenster (Querformat): die ganze Seite scrollt, nur die Formatierleiste haftet oben */
 @media (max-height: 520px) { .author { display: block; height: auto; } .cols { overflow: visible; } }
+
+/* Bildschirmtastatur (--kb und .kb-open/.kb-edit setzt main.js): Formatierleiste über der Tastatur, Platz für den Cursor */
+@media (max-width: 767px), (max-height: 520px) {
+  body.kb-edit .bar, body.kb-edit .drafts, body.kb-edit .meta-toggle, body.kb-edit .meta-fields, body.kb-edit .media-panel, body.kb-edit #rot-state { display: none; }
+  body.kb-edit .format { position: fixed; left: 0; right: 0; top: auto; bottom: var(--kb, 0px); z-index: 6; border-top: 1px solid var(--line); border-bottom: 0; padding-bottom: max(var(--space-1), env(safe-area-inset-bottom)); }
+  body.kb-open .cols { padding-bottom: calc(var(--kb, 0px) + 4.5rem); scroll-padding-bottom: calc(var(--kb, 0px) + 5rem); }
+  body.kb-open .editor > * { scroll-margin-bottom: calc(var(--kb, 0px) + 5rem); }
+}

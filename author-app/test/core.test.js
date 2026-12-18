@@ -4,6 +4,7 @@ import { parse, serialize, slugify } from '../src/frontmatter.js';
 import { canonical, manifestHash, manifestHashWithMedia, buildBundle, parseBundle, usedMediaPaths } from '../src/manifest.js';
 import { parseVideo } from '../src/video.js';
 import { validateMeta, updateAltInMarkdown, removeFromMarkdown, referenceCount, applyMeta } from '../src/mediameta.js';
+import { keyboardInset, keyboardOpen } from '../src/keyboard.js';
 import { checkPassphrase, effectiveCharacters } from '../src/passphrase.js';
 import { createVault, unlockVault, changePassphrase, rotateVault, encryptTo } from '../src/vault.js';
 
@@ -193,4 +194,14 @@ test('Schlüsselrotation: neuer Schlüssel, Entwürfe neu verschlüsselt, alter 
   await assert.rejects(rotateVault(v.wrappedIdentity, 'falsche-passphrase!', 'neue-lange-pass-phrase-7', drafts), /Passphrase falsch/);
   await assert.rejects(rotateVault(v.wrappedIdentity, 'korrekte-pass-phrase', 'korrekte-pass-phrase', drafts), /unterscheiden/);
   await assert.rejects(rotateVault(v.wrappedIdentity, 'korrekte-pass-phrase', 'passwortpasswort', drafts), /Passphrase:/);
+});
+
+test('Tastatur-Höhe aus Visual Viewport', () => {
+  assert.equal(keyboardInset(800, null), 0);
+  assert.equal(keyboardInset(800, { height: 800, offsetTop: 0 }), 0);
+  assert.equal(keyboardInset(800, { height: 500, offsetTop: 0 }), 300);
+  assert.equal(keyboardInset(800, { height: 500, offsetTop: 120 }), 180); // Seite ist gescrollt
+  assert.equal(keyboardInset(800, { height: 900, offsetTop: 0 }), 0);     // nie negativ
+  assert.equal(keyboardInset(800, { height: NaN, offsetTop: 0 }), 0);
+  assert.ok(!keyboardOpen(70) && keyboardOpen(300));
 });
