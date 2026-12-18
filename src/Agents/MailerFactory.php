@@ -19,6 +19,9 @@ final class MailerFactory
         if ($transport === 'php') {
             return new PhpMailer();
         }
+        if ($transport === 'graph_oauth') {
+            return self::delegated();
+        }
         if (!in_array($transport, ['graph', 'smtp'], true)) {
             return null;
         }
@@ -42,6 +45,37 @@ final class MailerFactory
         $user = (string) Env::get('SMTP_USER', (string) Env::get('NOTIFY_MAIL_FROM'));
         $port = (int) Env::get('SMTP_PORT', '587');
         return $user === '' ? null : new SmtpMailer(static fn() => new SocketChannel($host, $port), $user, static fn() => $tokens->token('https://outlook.office365.com/.default'), 'xoauth2', self::ehlo());
+    }
+
+    /** Zertifikat und Schlüssel der Versand-App (relative Pfade gelten ab dem Projektordner). @return array{0:string,1:string}|null */
+    public static function certPair(): ?array
+    {
+        $root = dirname(__DIR__, 2);
+        $c = Env::get('MAIL_CERT_PATH') ? \BlogSite\Admin\CertFiles::absolute((string) Env::get('MAIL_CERT_PATH'), $root) : '';
+        $k = Env::get('MAIL_KEY_PATH') ? \BlogSite\Admin\CertFiles::absolute((string) Env::get('MAIL_KEY_PATH'), $root) : '';
+        return $c !== '' && $k !== '' && is_file($c) && is_file($k) ? [(string) file_get_contents($c), (string) file_get_contents($k)] : null;
+    }
+
+    public static function delegatedAuth(): ?\BlogSite\Auth\DelegatedMailAuth
+    {
+        $pair = self::certPair();
+        $tenant = Env::get('ENTRA_TENANT_ID');
+        $client = Env::get('MAIL_CLIENT_ID');
+        $base = rtrim((string) Env::get('APP_URL', ''), '/');
+        return $pair && $tenant && $client && str_starts_with($base, 'https://')
+            ? new \BlogSite\Auth\DelegatedMailAuth($tenant, $client, $base . '/admin/oauth/mail/callback', $pair[0], $pair[1], new CurlHttp()) : null;
+    }
+
+    /** Versand mit OAuth-Anmeldung (delegiert): Refresh-Token liegt wie die DB-Zugangsdaten in config/.env. */
+    private static function delegated(): ?Mailer
+    {
+        $auth = self::delegatedAuth();
+        if (!$auth || !Env::get('MAIL_REFRESH_TOKEN')) {
+            return null;
+        }
+        $writer = new \BlogSite\Setup\ConfigWriter(dirname(__DIR__, 2) . '/config/.env');
+        $tokens = new \BlogSite\Auth\DelegatedTokens($auth, static fn() => (string) ($writer->read()['MAIL_REFRESH_TOKEN'] ?? Env::get('MAIL_REFRESH_TOKEN', '')), static fn(string $t) => $writer->merge(['MAIL_REFRESH_TOKEN' => $t]));
+        return new GraphMailer($tokens, GraphMailer::curlPost(...), 'https://graph.microsoft.com/v1.0', true);
     }
 
     private static function ehlo(): string

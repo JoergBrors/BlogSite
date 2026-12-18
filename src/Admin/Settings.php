@@ -34,7 +34,7 @@ final class Settings
         'AUDIT_ARCHIVE_RETENTION_DAYS' => ['retention', 'Aufbewahrung der Audit-Archive (Tage)', 'int-opt', 'Mindestens 365. Leer = nie löschen.'],
         'NOTIFY_MAIL_TO' => ['mail', 'Teampostfach (bis zu 5 Adressen)', 'email-list', 'Kommagetrennt. Leer = keine E-Mails.'],
         'NOTIFY_MAIL_FROM' => ['mail', 'Absenderadresse', 'email', ''],
-        'NOTIFY_MAIL_TRANSPORT' => ['mail', 'Versandweg', 'enum:php,graph,smtp', 'php = mail() des Hosters (Absender muss ein Postfach der Domain sein; sendmail_path/sendmail_from setzt der Hoster bzw. eine php.ini im Webspace). graph = Microsoft 365 „im Namen von“ (empfohlen), smtp = eigener SMTP-Server.'],
+        'NOTIFY_MAIL_TRANSPORT' => ['mail', 'Versandweg', 'enum:php,graph,graph_oauth,smtp', 'php = mail() des Hosters (Absender muss ein Postfach der Domain sein; sendmail_path/sendmail_from setzt der Hoster bzw. eine php.ini im Webspace). graph = Microsoft 365 „im Namen von“ per App-Berechtigung (empfohlen), graph_oauth = Versand als angemeldeter Benutzer (OAuth-Anmeldung unten, Refresh-Token), smtp = eigener SMTP-Server.'],
         'MAIL_CLIENT_ID' => ['mail', 'Anwendungs-ID der Versand-App (Graph/SMTP-OAuth)', 'guid-opt', ''],
         'MAIL_CERT_PATH' => ['mail', 'Zertifikat der Versand-App (Pfad auf dem Server)', 'path', 'z. B. config/certs/blogsite-mail.crt – per SFTP hochgeladen, nur öffentlicher Teil.'],
         'MAIL_KEY_PATH' => ['mail', 'Privater Schlüssel der Versand-App (Pfad auf dem Server)', 'path', 'z. B. config/certs/blogsite-mail.key – nur der Pfad; der Schlüssel wird nie angezeigt oder heruntergeladen.'],

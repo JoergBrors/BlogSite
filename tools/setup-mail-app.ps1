@@ -14,6 +14,8 @@ param(
   [string]$AppName = 'blogsite-mail',
   [string]$OutDir = (Join-Path (Split-Path $PSScriptRoot -Parent) 'out\mail-cert'),
   [int]$Days = 365,
+  [string]$RedirectUri = '',                       # für die OAuth-Anmeldung (delegiert), z. B. https://brors.org/admin/oauth/mail/callback
+
   [switch]$Apply
 )
 $ErrorActionPreference = 'Stop'
@@ -28,12 +30,14 @@ if (-not (Test-Path "$OutDir\$name.cer")) {
 } else { Write-Host "Zertifikat existiert bereits: $OutDir\$name.cer (wird weiterverwendet)" }
 $cer = Join-Path $OutDir "$name.cer"
 
+$graphDelegatedMailSend = 'e383f46e-2787-4529-855e-0e479a3ffac0'   # Mail.Send (Delegated)
 $graph = '00000003-0000-0000-c000-000000000000'; $mailSend = 'b633e1c5-b582-4048-a93e-9f11b44c7e96'   # Microsoft Graph / Mail.Send (Application)
 if (-not $Apply) {
   Write-Host "`n(Trockenlauf) Es würde ausgeführt:"
   Write-Host "  az ad app create --display-name $AppName --sign-in-audience AzureADMyOrg"
   Write-Host "  az ad sp create --id <appId>"
   Write-Host "  az ad app permission add --id <appId> --api $graph --api-permissions $mailSend=Role"
+  if ($RedirectUri) { Write-Host "  az ad app permission add --id <appId> --api $graph --api-permissions $graphDelegatedMailSend=Scope ; az ad app update --id <appId> --web-redirect-uris $RedirectUri" }
   Write-Host "  az ad app credential reset --id <appId> --cert @$cer --append     (nur das ÖFFENTLICHE Zertifikat)"
   Write-Host "  az ad app permission admin-consent --id <appId>                   (Administratorzustimmung)"
 } else {
@@ -44,6 +48,12 @@ if (-not $Apply) {
   if (-not $appId) { $appId = Invoke-Az ad app create --display-name $AppName --sign-in-audience AzureADMyOrg --query appId --output tsv; Write-Host "App angelegt: $appId" } else { Write-Host "App existiert: $appId" }
   if (-not (Invoke-Az ad sp list --filter "appId eq '$appId'" --query '[0].id' --output tsv)) { Invoke-Az ad sp create --id $appId --output none }
   Invoke-Az ad app permission add --id $appId --api $graph --api-permissions "$mailSend=Role" --output none
+  if ($RedirectUri) {
+    if ($RedirectUri -notmatch '^https://[a-z0-9.-]+/admin/oauth/mail/callback$') { throw 'RedirectUri muss https://<host>/admin/oauth/mail/callback sein.' }
+    Invoke-Az ad app permission add --id $appId --api $graph --api-permissions "$graphDelegatedMailSend=Scope" --output none
+    Invoke-Az ad app update --id $appId --web-redirect-uris $RedirectUri --output none
+    Write-Host "OAuth-Anmeldung vorbereitet: Umleitungs-URI $RedirectUri, delegierte Berechtigung Mail.Send."
+  }
   Invoke-Az ad app credential reset --id $appId --cert "@$cer" --append --output none
   Write-Host 'Öffentliches Zertifikat hochgeladen.'
   try { Invoke-Az ad app permission admin-consent --id $appId --output none; Write-Host 'Administratorzustimmung erteilt.' }

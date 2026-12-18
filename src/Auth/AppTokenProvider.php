@@ -7,7 +7,7 @@ namespace BlogSite\Auth;
  * Anwendungstoken (Client-Credentials) für Maschinen-Zugriffe der Web-App selbst, z. B. E-Mail-Versand.
  * Zertifikat statt Secret, Token nur im Speicher dieses Prozesses (nie auf Platte, nie in Logs).
  */
-final class AppTokenProvider
+final class AppTokenProvider implements TokenSource
 {
     /** @var array<string,array{token:string,until:int}> */
     private array $cache = [];

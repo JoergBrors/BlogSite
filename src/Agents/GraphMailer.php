@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Agents;
 
-use BlogSite\Auth\AppTokenProvider;
+use BlogSite\Auth\TokenSource;
 
 /**
  * Versand über Microsoft Graph (`/users/{Postfach}/sendMail`) mit Anwendungsberechtigung Mail.Send, d. h. die App sendet im Namen eines
@@ -18,7 +18,7 @@ final class GraphMailer implements Mailer
     private static ?string $lastGraphCode = null;
 
     /** @param \Closure(string,string,string):int $post (url, bearer, json) → HTTP-Status */
-    public function __construct(private readonly AppTokenProvider $tokens, private readonly \Closure $post, private readonly string $base = 'https://graph.microsoft.com/v1.0')
+    public function __construct(private readonly TokenSource $tokens, private readonly \Closure $post, private readonly string $base = 'https://graph.microsoft.com/v1.0', private readonly bool $asSignedInUser = false)
     {
     }
 
@@ -40,9 +40,9 @@ final class GraphMailer implements Mailer
                 'message' => ['subject' => $subject, 'body' => ['contentType' => 'Text', 'content' => $body], 'toRecipients' => array_map(static fn($a) => ['emailAddress' => ['address' => $a]], $to)],
                 'saveToSentItems' => false,
             ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-            $token = $this->tokens->token('https://graph.microsoft.com/.default');
+            $token = $this->tokens->token($this->asSignedInUser ? 'https://graph.microsoft.com/Mail.Send' : 'https://graph.microsoft.com/.default');
             self::$lastGraphCode = null;
-            $status = ($this->post)($this->base . '/users/' . rawurlencode($from) . '/sendMail', $token, $json);
+            $status = ($this->post)($this->base . ($this->asSignedInUser ? '/me' : '/users/' . rawurlencode($from)) . '/sendMail', $token, $json);
             if ($status !== 202) {
                 $this->lastError = 'Graph sendMail: HTTP ' . $status . (self::$lastGraphCode ? ' (' . self::$lastGraphCode . ')' : '');
             }

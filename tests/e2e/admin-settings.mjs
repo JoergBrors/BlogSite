@@ -41,5 +41,11 @@ for (const a of ['erzeugen', 'aktivieren', 'verwerfen', 'bereinigen']) {
   ok((await req(`/admin/zertifikate/mail/${a}`, editor, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'csrf=' + editor.csrf })).status === 403, `Zertifikat ${a} für Redakteur → 403`);
 }
 ok(/Erneuern|Zertifikat erzeugen/.test(html) && /name="confirm"|Zertifikat erzeugen|Erneuern/.test(html), 'Zertifikat-Aktionen sichtbar');
+ok((await req('/admin/oauth/mail/start', editor)).status === 403, 'OAuth-Start für Redakteur → 403');
+ok((await fetch(WS + '/admin/oauth/mail/start', { redirect: 'manual' })).status === 302, 'OAuth-Start ohne Anmeldung → Login');
+ok((await req('/admin/oauth/mail/trennen', admin, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'x=1' })).status === 403, 'Trennen ohne CSRF → 403');
+const cb = await req('/admin/oauth/mail/callback?code=x&state=y', admin);
+ok(cb.status === 302 && /\/admin\/einstellungen$/.test(cb.headers.get('location') ?? ''), 'Callback ohne gestartete Anmeldung wird abgewiesen');
+ok(/OAuth-Anmeldung für den Mailversand/.test(html) && !/MAIL_REFRESH_TOKEN/.test(html), 'OAuth-Bereich vorhanden, Token nicht im Formular');
 php('cleanup.php');
 console.log(failed ? `${failed} Prüfungen fehlgeschlagen` : 'Alle Prüfungen bestanden'); process.exit(failed ? 1 : 0);

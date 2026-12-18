@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -62,6 +62,8 @@ final class ProtectedRoutes
             str_starts_with($path, '/api/agent/') => $this->agentApi($path, $method),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
+            (bool) preg_match('#^/admin/oauth/mail/(start|callback)$#', $path, $m) && $method === 'GET' => $this->mailOauth($m[1]),
+            $path === '/admin/oauth/mail/trennen' && $method === 'POST' => $this->mailOauth('trennen'),
             $path === '/admin/einstellungen/testmail' && $method === 'POST' => $this->testMail(),
             $path === '/admin/einstellungen' && in_array($method, ['GET', 'POST'], true) => $this->settingsAdmin($method),
             $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
@@ -376,7 +378,68 @@ final class ProtectedRoutes
             }
         }
         $secretSet = ['DB_PASS' => (Env::get('DB_PASS', '') ?? '') !== '', 'SMTP_PASS' => (Env::get('SMTP_PASS', '') ?? '') !== ''];
-        $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'certs' => $this->certRows(), 'guard' => $guard, 'certDir' => realpath($this->config . '/certs') !== false, 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
+        $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'oauth' => ['connected' => (Env::get('MAIL_REFRESH_TOKEN', '') ?? '') !== '', 'account' => (string) Env::get('MAIL_OAUTH_ACCOUNT', ''), 'redirect' => rtrim((string) Env::get('APP_URL', ''), '/') . '/admin/oauth/mail/callback', 'ready' => \BlogSite\Agents\MailerFactory::delegatedAuth() !== null], 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'certs' => $this->certRows(), 'guard' => $guard, 'certDir' => realpath($this->config . '/certs') !== false, 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
+    }
+
+    /** OAuth-Anmeldung für den Mailversand (delegiert): start → Entra → callback speichert das Refresh-Token in config/.env (nie angezeigt). Nur Admin, State+PKCE, Audit. */
+    private function mailOauth(string $step): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('admin')) {
+            $this->audit()->log('access.mail-oauth', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        if (!$this->limiter()->allow('mail-oauth', $id->oid, 10, 600)) {
+            $this->plain(429, 'Zu viele Versuche – bitte etwas warten.');
+            return;
+        }
+        $writer = new \BlogSite\Setup\ConfigWriter($this->config . '/.env');
+        $flash = ['message' => 'OAuth-Anmeldung nicht möglich.', 'ok' => false];
+        try {
+            if ($step === 'trennen') {
+                if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                    $this->plain(403, 'Ungültige Anfrage.');
+                    return;
+                }
+                $writer->merge(['MAIL_REFRESH_TOKEN' => '', 'MAIL_OAUTH_ACCOUNT' => '']);
+                $this->audit()->log('mail.oauth.disconnect', 'success', $id->oid);
+                $flash = ['message' => 'Verbindung getrennt, das gespeicherte Token wurde entfernt. In Entra kannst du den Zugriff zusätzlich widerrufen.', 'ok' => true];
+            } else {
+                $auth = \BlogSite\Agents\MailerFactory::delegatedAuth();
+                if ($auth === null) {
+                    $flash['message'] = 'Voraussetzungen fehlen: https-Basis-URL, Mandanten-ID, Anwendungs-ID der Versand-App sowie Zertifikat und Schlüssel müssen gespeichert sein.';
+                } elseif ($step === 'start') {
+                    $s = $auth->start();
+                    $_SESSION['mail_oauth'] = ['state' => $s['state'], 'verifier' => $s['verifier'], 'oid' => $id->oid, 't' => time()];
+                    $this->audit()->log('mail.oauth.start', 'success', $id->oid);
+                    $this->redirect($s['url']);
+                    return;
+                } else {
+                    $stored = $_SESSION['mail_oauth'] ?? null;
+                    unset($_SESSION['mail_oauth']);
+                    if (!is_array($stored) || ($stored['oid'] ?? '') !== $id->oid || time() - (int) ($stored['t'] ?? 0) > 600) {
+                        throw new \BlogSite\Auth\OidcException('Sitzung der Anmeldung abgelaufen – bitte erneut starten');
+                    }
+                    $r = $auth->complete($_GET, $stored);
+                    $writer->merge(['MAIL_REFRESH_TOKEN' => $r['refresh_token'], 'MAIL_OAUTH_ACCOUNT' => $r['account']]);
+                    $this->audit()->log('mail.oauth.connect', 'success', $id->oid);
+                    $flash = ['message' => 'Angemeldet' . ($r['account'] !== '' ? ' als ' . $r['account'] : '') . '. Das Refresh-Token ist gespeichert (nicht einsehbar). Versandweg „graph_oauth“ wählen und eine Testmail senden.', 'ok' => true];
+                }
+            }
+        } catch (\BlogSite\Auth\OidcException $e) {
+            $this->audit()->log('mail.oauth.' . $step, 'failure', $id->oid);
+            $flash = ['message' => 'OAuth-Anmeldung fehlgeschlagen: ' . mb_substr($e->getMessage(), 0, 160), 'ok' => false];
+        } catch (\Throwable) {
+            $this->audit()->log('mail.oauth.' . $step, 'failure', $id->oid);
+        }
+        $_SESSION['flash'] = $flash;
+        $this->redirect('/admin/einstellungen');
     }
 
     /** @return list<array{key:string,info:?array,next:?array}> */

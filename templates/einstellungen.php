@@ -67,6 +67,16 @@ foreach (Settings::FIELDS as $k => $f) {
   </div>
 <?php endforeach; ?>
 
+<h2>OAuth-Anmeldung für den Mailversand</h2>
+<p class="meta">Alternative zum Zertifikats-Versand: Du meldest dich einmal mit Microsoft an, BlogSite speichert ein <strong>Refresh-Token</strong> in <code>config/.env</code> (wie die Datenbankzugangsdaten, nie angezeigt) und holt sich daraus bei jedem Versand ein kurzlebiges Access-Token. Versand als angemeldeter Benutzer (Versandweg <code>graph_oauth</code>). Das Refresh-Token verfällt nach etwa 90 Tagen ohne Nutzung bzw. bei Kennwortänderung/Widerruf – dann erneut anmelden.</p>
+<p>Status: <?= $oauth['connected'] ? '<strong>verbunden</strong>' . ($oauth['account'] !== '' ? ' als ' . V::e($oauth['account']) : '') . ' (Token gespeichert)' : 'nicht verbunden' ?></p>
+<p class="meta">In der Entra-App (Versand-App) als <em>Web</em>-Umleitungs-URI eintragen: <code><?= V::e($oauth['redirect']) ?></code> · delegierte Berechtigung <code>Mail.Send</code> (und <code>offline_access</code>).</p>
+<div class="actions" style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-4)">
+  <?php if ($oauth['ready']): ?><a class="btn btn-primary" href="/admin/oauth/mail/start"><?= $oauth['connected'] ? 'Erneut mit Microsoft anmelden' : 'Mit Microsoft anmelden' ?></a>
+  <?php else: ?><span class="notice" role="status">Voraussetzungen fehlen: https-Basis-URL, Mandanten-ID, Anwendungs-ID und Zertifikat der Versand-App speichern.</span><?php endif; ?>
+  <?php if ($oauth['connected']): ?><form method="post" action="/admin/oauth/mail/trennen"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Verbindung trennen</button></form><?php endif; ?>
+</div>
+
 <h2>Testmail</h2>
 <p class="meta">Sendet eine Nachricht ohne Inhalte an das gespeicherte Teampostfach – zuerst Einstellungen speichern.</p>
 <form method="post" action="/admin/einstellungen/testmail"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Testmail senden</button></form>
