@@ -54,8 +54,9 @@ final class MailerFactory
     {
         $tenant = Env::get('ENTRA_TENANT_ID');
         $client = Env::get('MAIL_CLIENT_ID');
-        $cert = Env::get('MAIL_CERT_PATH');
-        $key = Env::get('MAIL_KEY_PATH');
+        $root = dirname(__DIR__, 2);
+        $cert = Env::get('MAIL_CERT_PATH') ? \BlogSite\Admin\CertFiles::absolute((string) Env::get('MAIL_CERT_PATH'), $root) : null;
+        $key = Env::get('MAIL_KEY_PATH') ? \BlogSite\Admin\CertFiles::absolute((string) Env::get('MAIL_KEY_PATH'), $root) : null;
         if (!$tenant || !$client || !$cert || !$key || !is_file($cert) || !is_file($key)) {
             return null;
         }

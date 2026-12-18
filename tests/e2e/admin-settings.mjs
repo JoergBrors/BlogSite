@@ -32,5 +32,9 @@ const tm = await req('/admin/einstellungen/testmail', admin, { method: 'POST', h
 ok(tm.status === 403, 'Testmail ohne CSRF → 403');
 ok((await req('/admin/einstellungen/testmail', editor, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'csrf=' + editor.csrf })).status === 403, 'Testmail für Redakteur → 403');
 ok(/Testmail senden/.test(html), 'Testmail-Schaltfläche vorhanden');
+ok((await req('/admin/zertifikate/mail.cer', editor)).status === 403, 'Zertifikatsdownload für Redakteur → 403');
+ok((await fetch(WS + '/admin/zertifikate/mail.cer', { redirect: 'manual' })).status === 302, 'Zertifikatsdownload ohne Anmeldung → Login');
+ok([200, 404].includes((await req('/admin/zertifikate/mail.cer', admin)).status), 'Admin: Download oder 404 (nichts konfiguriert)');
+ok(/Nur das öffentliche Zertifikat/.test(html), 'Zertifikatsbereich vorhanden');
 php('cleanup.php');
 console.log(failed ? `${failed} Prüfungen fehlgeschlagen` : 'Alle Prüfungen bestanden'); process.exit(failed ? 1 : 0);

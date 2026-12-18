@@ -34,8 +34,10 @@ final class Settings
         'AUDIT_ARCHIVE_RETENTION_DAYS' => ['retention', 'Aufbewahrung der Audit-Archive (Tage)', 'int-opt', 'Mindestens 365. Leer = nie löschen.'],
         'NOTIFY_MAIL_TO' => ['mail', 'Teampostfach (bis zu 5 Adressen)', 'email-list', 'Kommagetrennt. Leer = keine E-Mails.'],
         'NOTIFY_MAIL_FROM' => ['mail', 'Absenderadresse', 'email', ''],
-        'NOTIFY_MAIL_TRANSPORT' => ['mail', 'Versandweg', 'enum:php,graph,smtp', 'php = mail(), graph = Microsoft Graph, smtp'],
+        'NOTIFY_MAIL_TRANSPORT' => ['mail', 'Versandweg', 'enum:php,graph,smtp', 'php = mail() des Hosters (Absender muss ein Postfach der Domain sein; sendmail_path/sendmail_from setzt der Hoster bzw. eine php.ini im Webspace). graph = Microsoft 365 „im Namen von“ (empfohlen), smtp = eigener SMTP-Server.'],
         'MAIL_CLIENT_ID' => ['mail', 'Anwendungs-ID der Versand-App (Graph/SMTP-OAuth)', 'guid-opt', ''],
+        'MAIL_CERT_PATH' => ['mail', 'Zertifikat der Versand-App (Pfad auf dem Server)', 'path', 'z. B. config/certs/blogsite-mail.crt – per SFTP hochgeladen, nur öffentlicher Teil.'],
+        'MAIL_KEY_PATH' => ['mail', 'Privater Schlüssel der Versand-App (Pfad auf dem Server)', 'path', 'z. B. config/certs/blogsite-mail.key – nur der Pfad; der Schlüssel wird nie angezeigt oder heruntergeladen.'],
         'SMTP_HOST' => ['mail', 'SMTP-Server', 'text', 'Office 365: smtp.office365.com'],
         'SMTP_PORT' => ['mail', 'SMTP-Port', 'int', '587 (STARTTLS)'],
         'SMTP_AUTH' => ['mail', 'SMTP-Anmeldung', 'enum:xoauth2,plain', 'plain = Benutzer und Passwort (STARTTLS), xoauth2 = Office 365 mit App-Token (kein Passwort)'],
@@ -90,7 +92,7 @@ final class Settings
 
     private static function check(string $key, string $type, string $v): ?string
     {
-        $optional = str_ends_with($type, '-opt') || $type === 'bool' || in_array($key, ['DB_SSL_CA', 'SITE_TITLE', 'NOTIFY_MAIL_TO', 'NOTIFY_MAIL_FROM', 'SMTP_USER', 'SMTP_HOST', 'AGENT_API_AUDIENCE', 'SMTP_PORT', 'NOTIFY_MAIL_TRANSPORT', 'SMTP_AUTH', 'MEDIA_MAX_MB'], true);
+        $optional = str_ends_with($type, '-opt') || $type === 'bool' || in_array($key, ['DB_SSL_CA', 'SITE_TITLE', 'NOTIFY_MAIL_TO', 'NOTIFY_MAIL_FROM', 'SMTP_USER', 'SMTP_HOST', 'AGENT_API_AUDIENCE', 'SMTP_PORT', 'NOTIFY_MAIL_TRANSPORT', 'SMTP_AUTH', 'MEDIA_MAX_MB', 'MAIL_CERT_PATH', 'MAIL_KEY_PATH'], true);
         if ($v === '') {
             return $optional ? null : 'darf nicht leer sein.';
         }
@@ -125,6 +127,9 @@ final class Settings
                     return 'bis zu 5 gültige Adressen, kommagetrennt.';
                 }
                 return null;
+            case 'path':
+                // relativ unter config/certs/ oder absolut; nie mit .. und nie im öffentlichen Ordner
+                return preg_match('#^(config/certs/[A-Za-z0-9._-]{1,60}\.(crt|pem|key|cer)|/[A-Za-z0-9._/-]{1,200})$#', $v) === 1 && !str_contains($v, '..') && !str_contains($v, '/public/') ? null : 'Pfad ungültig (config/certs/<Name>.crt|key oder absoluter Pfad).';
             case 'bool':
                 return null;
             case 'enum':

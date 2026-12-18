@@ -7,6 +7,7 @@ out="${1:?Zielordner angeben}"
 [ -e "$out" ] && { echo "Zielordner existiert bereits: $out" >&2; exit 1; }
 mkdir -p "$out/config" "$out/tools"
 for d in src templates migrations public; do cp -R "$root/$d" "$out/$d"; done
+cp "$root/.htaccess" "$out/.htaccess"   # Absicherung bei falscher Dokumentenwurzel
 rm -f "$out/public/router.php"                      # nur für den PHP-Entwicklungsserver
 for t in bootstrap-token migrate backup restore secret-check rotate-cert audit-prune audit-archive notify-tasks pool-key; do cp "$root/tools/$t.php" "$out/tools/$t.php"; done
 cp "$root/config/.env.example" "$out/config/.env.example"

@@ -41,6 +41,15 @@ foreach (Settings::FIELDS as $k => $f) {
   <p><label><input type="checkbox" name="confirm_risky" value="1"> Ich bestätige: Änderungen an Basis-URL oder Entra-Werten können die Anmeldung sperren; ich kann sie notfalls per SFTP in <code>config/.env</code> zurücksetzen.</label></p>
   <button class="btn btn-primary" type="submit"<?= $writable ? '' : ' disabled' ?>>Speichern</button>
 </form>
+<h2>Zertifikate</h2>
+<p class="meta">Nur das öffentliche Zertifikat (.cer) ist herunterladbar – zum Hochladen in Entra. Der private Schlüssel wird nie angezeigt oder ausgeliefert.</p>
+<table class="checks"><thead><tr><th>Zertifikat</th><th>Fingerabdruck (SHA-1)</th><th>Gültig bis</th><th></th></tr></thead><tbody>
+<?php foreach ($certs as $c): $n = $c['key'] === 'mail' ? 'Mailversand-App' : 'Anmelde-App'; ?>
+  <tr><th scope="row"><?= V::e($n) ?></th>
+  <?php if ($c['info']): ?><td><code><?= V::e(implode(' ', str_split($c['info']['sha1'], 4))) ?></code></td><td><?= V::e(gmdate('d.m.Y', $c['info']['validTo'])) ?></td><td><a class="btn" href="/admin/zertifikate/<?= V::e($c['key']) ?>.cer" download>.cer herunterladen</a></td>
+  <?php else: ?><td colspan="3" class="meta">nicht konfiguriert oder Datei nicht lesbar</td><?php endif; ?></tr>
+<?php endforeach; ?></tbody></table>
+
 <h2>Testmail</h2>
 <p class="meta">Sendet eine Nachricht ohne Inhalte an das gespeicherte Teampostfach – zuerst Einstellungen speichern.</p>
 <form method="post" action="/admin/einstellungen/testmail"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Testmail senden</button></form>

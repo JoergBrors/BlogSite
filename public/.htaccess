@@ -1,5 +1,12 @@
 # STRATO/Apache: statische Dateien direkt, alles andere über index.php
+Options -Indexes
 RewriteEngine On
+# Nur index.php darf als Skript ausgeführt oder aufgerufen werden (keine weiteren PHP-/Phar-Dateien, auch nicht in assets/)
+RewriteRule ^(?!index\.php$).+\.(php[0-9]?|phtml|phar|inc)$ - [F,L]
+# Versteckte Dateien und typische Reste (Konfiguration, Sicherungen, Schlüssel, Zertifikate, Datenbankdumps) nie ausliefern
+RewriteRule (^|/)\.(?!well-known/) - [F,L]
+RewriteRule \.(env|ini|log|sql|md|lock|bak|old|orig|swp|key|pem|pfx|p12|crt|cer|age|ya?ml|sh|ps1|tpl)$ - [F,L]
+RewriteRule ~$ - [F,L]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [L]
 <IfModule mod_headers.c>
@@ -7,4 +14,7 @@ RewriteRule ^ index.php [L]
 </IfModule>
 <FilesMatch "\.(webmanifest)$">
   ForceType application/manifest+json
+</FilesMatch>
+<FilesMatch "^\.ht">
+  Require all denied
 </FilesMatch>

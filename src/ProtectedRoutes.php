@@ -60,6 +60,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/(entwuerfe|pruefungen|veroeffentlichen)/([0-9A-Z]{26})/(einreichen|zurueckziehen|neufassung|freigeben|ablehnen|publizieren|archivieren)$#', $path, $m) && $method === 'POST' => $this->workflowPost($m[1], $m[2], $m[3]),
             (bool) preg_match('#^/workspace/veroeffentlichen/artikel/(\d{1,9})/version/(\d{1,9})/wiederherstellen$#', $path, $m) && $method === 'POST' => $this->restorePost((int) $m[1], (int) $m[2]),
             str_starts_with($path, '/api/agent/') => $this->agentApi($path, $method),
+            (bool) preg_match('#^/admin/zertifikate/(entra|mail)\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1]),
             $path === '/admin/einstellungen/testmail' && $method === 'POST' => $this->testMail(),
             $path === '/admin/einstellungen' && in_array($method, ['GET', 'POST'], true) => $this->settingsAdmin($method),
             $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
@@ -373,7 +374,35 @@ final class ProtectedRoutes
             }
         }
         $secretSet = ['DB_PASS' => (Env::get('DB_PASS', '') ?? '') !== '', 'SMTP_PASS' => (Env::get('SMTP_PASS', '') ?? '') !== ''];
-        $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
+        $this->render('einstellungen', 'Einstellungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'values' => $values, 'secretSet' => $secretSet, 'shadowed' => array_values(array_intersect($local, array_keys(\BlogSite\Admin\Settings::FIELDS))), 'certs' => array_map(fn($w) => ['key' => $w, 'info' => ($p = (string) Env::get($w === 'mail' ? 'MAIL_CERT_PATH' : 'ENTRA_CERT_PATH', '')) === '' ? null : \BlogSite\Admin\CertFiles::publicInfo(\BlogSite\Admin\CertFiles::absolute($p, $this->root))], ['entra', 'mail']), 'writable' => is_writable($this->config . '/.env') || (!is_file($this->config . '/.env') && is_writable($this->config))]);
+    }
+
+    /** Lädt ausschließlich das ÖFFENTLICHE Zertifikat herunter (DER, .cer). Admin, protokolliert, nie Schlüsselmaterial. */
+    private function certDownload(string $which): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('admin')) {
+            $this->audit()->log('access.cert', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $path = (string) Env::get($which === 'mail' ? 'MAIL_CERT_PATH' : 'ENTRA_CERT_PATH', '');
+        $info = $path === '' ? null : \BlogSite\Admin\CertFiles::publicInfo(\BlogSite\Admin\CertFiles::absolute($path, $this->root));
+        if ($info === null) {
+            $this->audit()->log('cert.download', 'failure', $id->oid, $which);
+            $this->notFound();
+            return;
+        }
+        $this->audit()->log('cert.download', 'success', $id->oid, $which, substr($info['sha1'], 0, 8));
+        header('Content-Type: application/pkix-cert');
+        header('Content-Disposition: attachment; filename="blogsite-' . $which . '.cer"');
+        header('Cache-Control: no-store');
+        echo $info['der'];
     }
 
     /** Sendet eine Testnachricht an das konfigurierte Teampostfach (gespeicherte Einstellungen). Nur Admin, CSRF, begrenzt; Inhalt ohne Geheimnisse. */

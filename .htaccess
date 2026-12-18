@@ -1,0 +1,14 @@
+# Absicherung für den Fall, dass die Dokumentenwurzel fälschlich der Webspace-Hauptordner ist (statt public/).
+# Bei richtiger Zuordnung (Dokumentenwurzel = public) wird diese Datei nie gelesen. Nichts außer public/ wird ausgeliefert.
+Options -Indexes
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(config|src|templates|migrations|tools|vendor|docker|tests|build|runner|author-app|agent-pool|docs|out)(/|$) - [F,L]
+  RewriteRule (^|/)\.(?!well-known/) - [F,L]
+  RewriteRule ^(composer\.(json|lock)|VERSION\.txt|THIRD_PARTY_NOTICES\.md|phpunit\.xml|AGENTS\.md)$ - [F,L]
+  RewriteRule ^public/ - [L]
+  RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+  Require all denied
+</IfModule>

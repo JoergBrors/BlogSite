@@ -17,6 +17,7 @@ New-Item -ItemType Directory -Force "$stage\config" | Out-Null
 foreach ($d in 'src', 'templates', 'migrations') { Copy-Item (Join-Path $root $d) "$stage\$d" -Recurse }
 Copy-Item (Join-Path $root 'public') "$stage\public" -Recurse
 Remove-Item "$stage\public\router.php" -Force   # nur für den PHP-Entwicklungsserver
+Copy-Item (Join-Path $root '.htaccess') "$stage\.htaccess"   # Absicherung bei falscher Dokumentenwurzel
 New-Item -ItemType Directory "$stage\tools" | Out-Null
 foreach ($t in 'bootstrap-token.php', 'migrate.php', 'backup.php', 'restore.php', 'secret-check.php', 'rotate-cert.php', 'audit-prune.php', 'audit-archive.php', 'notify-tasks.php') { Copy-Item (Join-Path $root "tools\$t") "$stage\tools\$t" }
 Copy-Item (Join-Path $root 'config\.env.example') "$stage\config\.env.example"
