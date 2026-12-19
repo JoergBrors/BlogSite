@@ -76,7 +76,7 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       const msg = buildMessages({ system, docs });
       let res;
       try {
-        res = await fetchImpl(spec.endpoint, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(spec.body({ model: definition.model, ...msg })) });
+        res = await fetchImpl(typeof spec.endpoint === 'function' ? spec.endpoint({ model: definition.model, env }) : spec.endpoint, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(spec.body({ model: definition.model, ...msg })) });
       } catch (e) {
         if (signal?.aborted) throw signal.reason ?? e;
         throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar
