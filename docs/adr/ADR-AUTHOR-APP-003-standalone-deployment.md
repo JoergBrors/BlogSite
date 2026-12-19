@@ -1,5 +1,5 @@
 # ADR-AUTHOR-APP-003 – Eigenständiges Deployment
-Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: teilweise (Phase 6; Details in docs/CONNECT-PLAN.md)
 
 Varianten: lokal, Release-ZIP, optionales Docker-Image, Static-Web-App-Artefakt, optional Azure Static Web Apps (Bicep-Vorlage; **kein Deployment ohne Freigabe**).
 - Die gehostete Variante liegt auf einer **vom BlogSite-Webspace getrennten** Infrastruktur mit eigener Absicherung.

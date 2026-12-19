@@ -1,0 +1,51 @@
+# Manuelles Deployment der Author App auf eine Azure Static Web App (ADR-AUTHOR-APP-003). Nie automatisch.
+# Standard ist ein Probelauf (dry_run=true): bauen, prüfen, nichts veröffentlichen. Echte Bereitstellung nur mit confirm=DEPLOY, dry_run=false
+# und Freigabe in der Umgebung `author-app-static`.
+name: deploy-author-app-static
+on:
+  workflow_dispatch:
+    inputs:
+      confirm: { description: 'Zur Bereitstellung DEPLOY eintragen', required: true, default: 'NO' }
+      dry_run: { description: 'Nur bauen und prüfen', type: boolean, default: true }
+permissions:
+  contents: read
+concurrency: { group: deploy-author-app-static, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: author-app } }
+    env: { AUTHOR_APP_CONNECT_ORIGINS: '${{ vars.AUTHOR_APP_CONNECT_ORIGINS }}' }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '22' }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Artefakt prüfen
+        run: |
+          test -f dist/staticwebapp.config.json
+          grep -q "integrity=\"sha384-" dist/index.html
+          if grep -Eq "https?://[a-z0-9.-]+/[^\"' ]*\.(js|css)" dist/index.html; then echo 'Fremdressource in index.html'; exit 1; fi
+          grep -q "frame-ancestors 'none'" dist/staticwebapp.config.json
+          (cd dist && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/SHA256SUMS"
+          cat "$RUNNER_TEMP/SHA256SUMS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: author-app-static-dist, path: 'author-app/dist', if-no-files-found: error }
+  deploy:
+    needs: build
+    if: ${{ inputs.confirm == 'DEPLOY' && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: author-app-static # Prüfer hier einrichten
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: author-app-static-dist, path: dist }
+      - uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: dist
+          skip_app_build: true
+          skip_api_build: true

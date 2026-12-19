@@ -24,7 +24,7 @@ Branch: `feature/blogsite-connect`. Auftrag: siehe ADR-CONNECT-001 ff. Alles hie
 | 3 | Docker-Agent, lokale Oberfläche, Compose | **umgesetzt** (siehe unten) |
 | 4 | GHCR-Release, Manifest, Signatur, SBOM | **umgesetzt, nicht auf GitHub gelaufen** (siehe unten) |
 | 5 | MCP-Gateway, Declarative Agents, Job-Anbindung | teilweise (Agent-Seite umgesetzt, siehe unten) |
-| 6 | Author-App-Integration, Static-Web-App, Bicep | offen |
+| 6 | Author-App-Integration, Static-Web-App, Bicep | teilweise (siehe unten) |
 | 7 | Support, Downloads, Footer, Legal, Setup-Wizard | offen |
 | 8 | Sicherheitsprüfung, Integrations-/Migrationstests | offen |
 
@@ -72,7 +72,7 @@ Nicht geprüft / offen (bewusst, braucht Freigabe oder GitHub):
 - Kein Workflow ist auf GitHub gelaufen; arm64-Build, Cosign, Attestation und GHCR-Push sind ungetestet. Die Umgebung `release` mit Prüfern muss im Repository angelegt werden.
 - Offline-Image-Archiv (`docker save`) ist nicht Teil des Release-Workflows (Anforderung 16, optional) – offen.
 - Support-Seite mit Downloads aus dem Manifest: Phase 7.
-- `deploy-author-app-static.yml` (Azure Static Web Apps) und Bicep: Phase 6, ohne automatisches Deployment.
+- `deploy-author-app-static.yml` (Azure Static Web Apps) und Bicep: Phase 6 (Teilumsetzung, siehe unten), ohne automatisches Deployment.
 
 
 ## Phase 5 – Stand (Teilumsetzung, Branch `feature/blogsite-connect`)
@@ -84,3 +84,19 @@ Umgesetzt im Agent (`agent/src/gateway/*`, `agent/src/definition.mjs`, 8 neue Te
 - **Deklarative Agentendefinition** (ADR-AGENT-001): Validierung als reine Daten (Whitelist der Felder, `review` zwingend `true`, kein `publish`, keine Schlüssel, Obergrenzen); Tools einer Definition müssen freigegeben sein (`unapprovedTools`).
 
 **Nicht umgesetzt / ungeprüft:** Anbindung der Gateway-Aufrufe an die Job-Ausführung (Adapter rufen Tools noch nicht); grafischer Agenten-Editor und Speichern/Laden von Definitionen; Metadaten-Freigabe im BlogSite-Admin (Freigabe erfolgt derzeit lokal im Agent); Crawler; Pool-Konfigurationsabruf für Connect-Identitäten (ADR-CONNECT-008); DNS-Pinning (Prüfung und Verbindung lösen getrennt auf – TOCTOU-Restrisiko, durch Egress-Regeln im Container zu ergänzen); Test gegen echte MCP-Server Dritter; Image nicht neu gebaut.
+
+
+## Phase 6 – Stand (Teilumsetzung)
+Umgesetzt:
+- **Connect-Client der Author App** (`author-app/src/connect.js`, ADR-AUTHOR-APP-002/004): ECDSA-P-256-Verbindungsschlüssel per WebCrypto als **nicht exportierbarer** CryptoKey in einer eigenen IndexedDB (getrennt von Entwurfsspeicher und age-Tresor), selbstsigniertes Zertifikat (`@peculiar/x509` 1.14.0), Pairing mit Besitznachweis, RFC-9421-Signaturen, **mehrere Instanzen**, Verbindungsprüfung, lokales Entfernen. Der Kopplungscode wird nicht gespeichert; Fehlermeldungen enthalten keine Details.
+- **Tests:** 8 neue Einheitstests (Gesamt 34 grün) und `tests/e2e/author-interop.mjs` gegen den PHP-Dev-Server: Pairing, einmaliger Code, pending→aktiv, **Scheduler-Route 403** (keine Veröffentlichungs-/Scheduler-Rechte), Widerruf sofort – alle bestanden.
+- **Eigenständiges Deployment** (ADR-AUTHOR-APP-003): Build erzeugt SRI (sha384) für alle Skripte/Stylesheets und `staticwebapp.config.json` mit strenger CSP; `connect-src` ist standardmäßig `'none'` und nur über `AUTHOR_APP_CONNECT_ORIGINS` (https-/Loopback-Origins) erweiterbar, auch im lokalen `serve.mjs`. Hinweis zur eingeschränkten Gleichwertigkeit erscheint in der App nur in der gehosteten Variante (nicht auf localhost).
+- **Bicep-Vorlage** `infra/author-app-static/main.bicep` und Workflow `deploy-author-app-static.yml` (nur manuell; Standard ist Probelauf; echtes Deployment nur mit `confirm=DEPLOY`, `dry_run=false` und Umgebung `author-app-static`; Azure-Action auf SHA gepinnt).
+
+**Nicht umgesetzt / ungeprüft:**
+- **Oberfläche:** Es gibt noch keine Bedienoberfläche für Pairing und Instanzverwaltung in der App (nur die getestete Bibliothek).
+- **Submit-Endpunkt:** Es gibt keinen Connect-signierten Einreich-Endpunkt in BlogSite; das Übertragen bleibt beim Paketweg über die Entra-Sitzung.
+- **CORS:** BlogSite sendet für `/api/connect/*` keine CORS-Header. Eine im Browser auf anderer Herkunft laufende App kann daher noch nicht pairen. Zu klären: Origin-Erlaubnisliste je Verbindung oder lokaler Companion-Dienst.
+- **Companion/OS-Schlüsselspeicher:** Untersuchung offen (ADR-AUTHOR-APP-004). Passphrasenschutz der Verbindungsschlüssel gibt es nicht; der nicht exportierbare Schlüssel verhindert Auslesen, nicht aber Nutzung durch Schadcode auf derselben Herkunft.
+- **Bicep:** Die Vorlage ist nicht kompiliert oder bereitgestellt (kein Bicep-CLI vorhanden). Der Workflow ist nicht auf GitHub gelaufen. Azure-Ressourcen wurden nicht angelegt.
+- **Rechner-Wechsel:** Neu koppeln ist der vorgesehene Weg; ein Assistent dafür fehlt.
