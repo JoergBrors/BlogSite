@@ -155,3 +155,25 @@ Dieser Stand ist ein Zwischenstand: Die Abschnitte 4–10 sind umfangreich und e
 
 - §7 Server und Client: Migration 015, Scope `author.submit`, Zuordnung im Admin, Entwurfs-Endpunkte, restriktives CORS, Instanzen-Dialog in der Author App (getestet per PHPUnit/Client-Test; Browser-E2E offen).
 - §4–§10: siehe `docs/ACCEPTANCE-CONNECT-CONSOLIDATION.md` (Abnahmebericht je Kriterium) und `docs/PR-CONNECT-CONSOLIDATION.md` (PR-Entwurf).
+
+## Live-Test Docker-Agent gegen brors.org (2026-12-19)
+
+Manuell durchgeführt (Nutzer im Admin, lokaler Container), nur synthetische Daten, Anbieter `mock`, keine Zugangsdaten, nichts veröffentlicht.
+
+| Schritt | Ergebnis |
+|---|---|
+| Image aus dem Repo gebaut (`agent/Dockerfile`, lokal, nicht veröffentlicht), Container `AGENT_PROFILE=worker` | läuft |
+| Kopplung mit `https://brors.org` (Pairing-Code, Fingerabdruck-Abgleich) | **bestanden**: Zertifikat ausgestellt (365 Tage), Status `pending` |
+| Bestätigung im Admin, „Verbindung testen“ | **bestanden**: Status `active`, letzter Kontakt aktuell |
+| Signatur-Header (RFC 9421, Content-Digest) über STRATO | **bestanden**: Header kommen bei PHP an, keine `.htaccess`-Änderung nötig (offener Punkt §3 geklärt) |
+| Testagent `test-mock` (Mock, manuell) angelegt, „Jetzt auslösen“ | **bestanden**: Job 1 vom Agent über den signierten Weg abgeholt, Zustand `erfolgreich`, 1/3 Versuche, Kosten 0,00 € |
+| Ergebnis | Prüfaufgabe „1 Agenten-Ergebnis wartet auf einen Redakteur“; veröffentlicht wurde nichts |
+
+Gefundener Fehler, behoben (Commit `7fe1b7e`): Die Agent-Oberfläche antwortete beim Koppeln mit Fehler 500, weil Browser unter `referrer-policy: no-referrer` bei Formularen `Origin: null` senden und `new URL('null')` warf. Jetzt wird ein ungültiger Origin nur bei `Sec-Fetch-Site: same-origin` akzeptiert, sonst 403; Regressionstest ergänzt; das Fehlerlog nennt Meldung und Quellzeile.
+
+Nicht geprüft in diesem Test:
+- ob das Ergebnis als age-Chiffrat vorliegt und mit dem privaten Schlüssel lesbar ist (Sichtprüfung der Prüfaufgabe steht aus);
+- Anbieter `anthropic`/`openai`/`google`/`azure-foundry` live, MCP-Gateway live, Zertifikatserneuerung, Widerruf und erneute Kopplung;
+- Browser-Test der Author App gegen brors.org inklusive CORS;
+- Der Job-API-Weg per Bearer (503 `not_configured`) ist nicht der Connect-Weg und wurde nicht untersucht.
+- Hinweis zur Bedienung: Die Admin-Seite „Zeitpläne und Jobs“ aktualisiert sich nicht selbst (kein Monitor); Aufräumen: Agent deaktivieren, Verbindung widerrufen und entfernen, Docker-Volume löschen.
