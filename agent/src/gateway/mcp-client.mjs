@@ -38,7 +38,7 @@ export class StdioClient {
 }
 
 export class HttpClient {
-  constructor({ url, allowHosts, resolve, fetchImpl, allowHttp }) { this.cfg = { url, allowHosts, resolve, fetchImpl, allowHttp }; this.n = 0; }
+  constructor({ url, allowHosts, resolve, fetchImpl, allowHttp, localAllow }) { this.cfg = { url, allowHosts, resolve, fetchImpl, allowHttp, localAllow }; this.n = 0; }
   async start() { await this.request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'blogsite-agent', version: '0.1.0' } }); }
   async request(method, params, timeoutMs = 15000) {
     const r = await safeFetch(this.cfg.url, { ...this.cfg, timeoutMs, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(this.sid ? { 'mcp-session-id': this.sid } : {}) }, body: JSON.stringify(rpc(++this.n, method, params)) });

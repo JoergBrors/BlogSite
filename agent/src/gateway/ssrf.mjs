@@ -2,6 +2,8 @@
 // Loopback-, Link-Local- und Metadaten-Adressen nach DNS-Auflösung und bei jeder Umleitung.
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import http from 'node:http';
+import https from 'node:https';
 
 export function isBlockedIp(ip) {
   let a = String(ip).toLowerCase().replace(/^\[|\]$/g, '');
@@ -18,8 +20,15 @@ export function isBlockedIp(ip) {
 }
 
 /** Prüft eine URL; liefert die geprüften Adressen. `allowHosts`: exakte Hostnamen oder `*.domain`. */
-export async function assertUrlAllowed(raw, { allowHosts = [], resolve = (h) => lookup(h, { all: true }), allowHttp = false } = {}) {
+export async function assertUrlAllowed(raw, { allowHosts = [], resolve = (h) => lookup(h, { all: true }), allowHttp = false, localAllow = [] } = {}) {
   let u; try { u = new URL(raw); } catch { throw new Error('Ungültige URL'); }
+  // Ausdrücklich lokal freigegebene Ziele (exakt "host:port" aus der lokalen mcp.json, nie vom Server): einziger Weg zu privaten/Loopback-Adressen, auch per http.
+  if ((u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password && u.port && localAllow.some((l) => String(l).toLowerCase() === `${u.hostname.toLowerCase()}:${u.port}`)) {
+    const h = u.hostname.toLowerCase();
+    const a = isIP(h.replace(/^\[|\]$/g, '')) ? [{ address: h.replace(/^\[|\]$/g, '') }] : await resolve(h);
+    if (!a.length) throw new Error('Host nicht auflösbar');
+    return { url: u, addresses: a.map((x) => x.address), local: true };
+  }
   if (u.protocol !== 'https:' && !(allowHttp && u.protocol === 'http:')) throw new Error('Nur HTTPS erlaubt');
   if (u.username || u.password) throw new Error('Zugangsdaten in der URL nicht erlaubt');
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
@@ -28,15 +37,32 @@ export async function assertUrlAllowed(raw, { allowHosts = [], resolve = (h) => 
   const addrs = isIP(host) ? [{ address: host }] : await resolve(host);
   if (!addrs.length) throw new Error('Host nicht auflösbar');
   for (const a of addrs) if (isBlockedIp(a.address)) throw new Error('Zieladresse gesperrt (privat/lokal/Metadaten)');
-  return { url: u, addresses: addrs.map((a) => a.address) };
+  return { url: u, addresses: addrs.map((a) => a.address), local: false };
+}
+
+/** Schickt die Anfrage an genau die zuvor geprüfte Adresse (DNS-Pinning): verhindert DNS-Rebinding zwischen Prüfung und Verbindung. TLS prüft weiter den Hostnamen. */
+export function pinnedFetch(url, { address, method = 'GET', headers = {}, body, signal } = {}) {
+  const u = new URL(url); const lib = u.protocol === 'https:' ? https : http;
+  return new Promise((res, rej) => {
+    const req = lib.request({ protocol: u.protocol, hostname: u.hostname.replace(/^\[|\]$/g, ''), port: u.port || undefined, path: u.pathname + u.search, method, headers, signal,
+      servername: isIP(u.hostname) ? undefined : u.hostname, lookup: (_h, o, cb) => (o?.all ? cb(null, [{ address, family: isIP(address) }]) : cb(null, address, isIP(address))) }, (r) => {
+      const chunks = []; let n = 0;
+      r.on('data', (c) => { n += c.length; if (n > 5_000_000) { r.destroy(new Error('Antwort zu groß')); } else chunks.push(c); });
+      r.on('end', () => { const h = new Headers(); for (const [k, v] of Object.entries(r.headers)) if (v !== undefined) h.set(k, Array.isArray(v) ? v.join(', ') : String(v)); res(new Response([204, 205, 304].includes(r.statusCode) || (r.statusCode >= 300 && r.statusCode < 400) ? null : Buffer.concat(chunks), { status: r.statusCode, headers: h })); });
+      r.on('error', rej);
+    });
+    req.on('error', rej); if (body) req.write(body); req.end();
+  });
 }
 
 /** fetch mit Prüfung jedes Umleitungsschritts (max. 3), Zeit- und Größenlimit. */
-export async function safeFetch(raw, { allowHosts, resolve, allowHttp, fetchImpl = fetch, timeoutMs = 15000, maxBytes = 1_000_000, ...init } = {}) {
+export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllow, fetchImpl, timeoutMs = 15000, maxBytes = 1_000_000, ...init } = {}) {
   let url = raw;
   for (let hop = 0; hop <= 3; hop++) {
-    await assertUrlAllowed(url, { allowHosts, resolve, allowHttp });
-    const res = await fetchImpl(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+    const chk = await assertUrlAllowed(url, { allowHosts, resolve, allowHttp, localAllow });
+    const signal = AbortSignal.timeout(timeoutMs);
+    // Ohne eingespeiste fetch-Funktion (Produktion) wird an die geprüfte IP gepinnt; Tests dürfen fetchImpl setzen.
+    const res = fetchImpl ? await fetchImpl(url, { ...init, redirect: 'manual', signal }) : await pinnedFetch(url, { ...init, address: chk.addresses[0], signal });
     if (res.status >= 300 && res.status < 400 && res.headers?.get?.('location')) { url = new URL(res.headers.get('location'), url).href; continue; }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > maxBytes) throw new Error('Antwort zu groß');

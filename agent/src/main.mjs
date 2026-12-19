@@ -4,6 +4,8 @@ import { createApi, runOnce } from '../../runner/src/runner.mjs';
 import { mock } from '../../runner/src/adapters/mock.mjs';
 import { anthropic } from '../../runner/src/adapters/anthropic.mjs';
 import { openai } from '../../runner/src/adapters/openai.mjs';
+import { google } from '../../runner/src/adapters/google.mjs';
+import { azure } from '../../runner/src/adapters/azure.mjs';
 import { Connection } from './connect.mjs';
 import { Store } from './store.mjs';
 import { createUi } from './ui.mjs';
@@ -27,7 +29,7 @@ log(`Einrichtung: http://127.0.0.1:${port}/?t=${ui.startToken}`);
 let stopping = false;
 let current = Promise.resolve();
 async function loop() {
-  const adapters = { mock, anthropic: anthropic(), openai: openai() }; // Provider-Zugangsdaten nur aus der Umgebung, nie aus Konfiguration oder Server
+  const adapters = { mock, anthropic: anthropic(), openai: openai(), google: google(), 'azure-foundry': azure() }; // Provider-Zugangsdaten nur aus der Umgebung, nie aus Konfiguration oder Server
   let delay = 5;
   while (!stopping) {
     if (conn.paired) {
@@ -35,7 +37,7 @@ async function loop() {
       if (c.ok && c.status === 'active' && PROFILES[profile].worker) {
         const api = createApi({ baseUrl: store.state().baseUrl, sign: conn.signer() });
         try {
-          const r = await (current = runOnce({ api, adapters, log }));
+          const r = await (current = runOnce({ api, adapters, log, tools: gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw Object.assign(new Error('Tool-Fehler'), { code: 'runner_error', retryable: false }); return r.text; } } : undefined }));
           delay = r === 'idle' ? 30 : 1;
         } catch (e) { log('Lauf fehlgeschlagen: ' + e.message); store.patchState({ lastError: 'Job-Lauf fehlgeschlagen' }); delay = 30; }
       } else delay = c.ok ? 30 : 60;

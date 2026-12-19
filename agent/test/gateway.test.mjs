@@ -135,3 +135,27 @@ test('Ablaufwarnung der Oberfläche: Stufen 60/30/7 und abgelaufen', async () =>
   assert.match(expiryNotice(at(-3), now).text, /abgelaufen/);
   assert.equal(expiryNotice(null, now), null);
 });
+
+test('Lokale Freigabe: nur exakt eingetragenes host:port, sonst bleibt Loopback gesperrt; Verbindung ist an die geprüfte Adresse gepinnt (DNS-Rebinding)', async () => {
+  const http = await import('node:http');
+  const srv = http.createServer((q, r) => { r.setHeader('content-type', 'application/json'); r.end('{"ok":true}'); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  try {
+    const resolve = async () => [{ address: '127.0.0.1' }];
+    const local = `rebind.test:${port}`;
+    // ohne Eintrag: gesperrt (Host nicht erlaubt bzw. Zieladresse privat)
+    await assert.rejects(safeFetch(`http://rebind.test:${port}/`, { allowHosts: ['rebind.test'], resolve, allowHttp: true }));
+    await assert.rejects(assertUrlAllowed(`http://rebind.test:${port + 1}/`, { localAllow: [local], resolve }), /HTTPS|Erlaubnisliste/, 'anderer Port ist nicht freigegeben');
+    await assert.rejects(assertUrlAllowed(`http://user:pw@rebind.test:${port}/`, { localAllow: [local], resolve }));
+    // mit Eintrag: Verbindung geht an die geprüfte IP, obwohl der Hostname im DNS nicht existiert (Beleg für Pinning)
+    const r = await safeFetch(`http://rebind.test:${port}/x`, { localAllow: [local], resolve });
+    assert.equal(r.status, 200); assert.equal(r.text, '{"ok":true}');
+  } finally { srv.close(); }
+});
+
+test('Gateway.fromDir: localAllow wird gefiltert, nur wohlgeformte host:port-Einträge', () => {
+  const d = tmp();
+  writeFileSync(join(d, 'mcp.json'), JSON.stringify({ localAllow: ['127.0.0.1:3000', 'host.docker.internal:8080', 'kein port', 'x/y:1', 5], servers: [] }));
+  assert.deepEqual(Gateway.fromDir(d).opts.localAllow, ['127.0.0.1:3000', 'host.docker.internal:8080']);
+});
