@@ -154,3 +154,4 @@ Bewertung: **umgesetzt** = Code vorhanden; **getestet** = automatisierte Tests l
 Dieser Stand ist ein Zwischenstand: Die Abschnitte 4–10 sind umfangreich und erfordern weitere Arbeitspakete.
 
 - §7 Server und Client: Migration 015, Scope `author.submit`, Zuordnung im Admin, Entwurfs-Endpunkte, restriktives CORS, Instanzen-Dialog in der Author App (getestet per PHPUnit/Client-Test; Browser-E2E offen).
+- §4–§10: siehe `docs/ACCEPTANCE-CONNECT-CONSOLIDATION.md` (Abnahmebericht je Kriterium) und `docs/PR-CONNECT-CONSOLIDATION.md` (PR-Entwurf).

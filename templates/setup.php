@@ -220,6 +220,19 @@ $form = static function (string $step, string $csrf) {
 </form>
 
 <?php elseif ($step === '12'): ?>
+<p class="meta">Optional. Nichts davon blockiert die Einrichtung; es wird nichts erfunden oder veröffentlicht.</p>
+<ul>
+  <li>Connect-API-Version dieser Installation: <strong><?= V::e((string) $d['api']) ?></strong>. Verbindungen (Docker-Agent, MCP, Author App) legst du nach dem Abschluss unter Admin → Verbindungen an. Dafür muss die Adresse der Seite gesetzt sein: <?= $d['appUrl'] !== '' ? '✓ ' . V::e($d['appUrl']) : '✗ fehlt (Schritt 03)' ?>.</li>
+  <li>Release: <?php if ($d['release'] === null): ?>kein Release-Manifest vorhanden; Support zeigt keine Downloads.<?php else: ?>Version <?= V::e($d['release']['version']) ?>, <?= $d['release']['compatible'] ? 'kompatibel' : 'NICHT kompatibel (keine Downloads)' ?><?= $d['release']['image'] ? ', Image mit Digest' : '' ?>.<?php endif; ?> Download-Basisadresse: <?= $d['releaseBase'] !== '' ? V::e($d['releaseBase']) : 'nicht gesetzt (Admin → Einstellungen)' ?>.</li>
+  <li>Support: unter <code>/support</code> verfügbar (Anleitungen und Referenz, ohne Anmeldung).</li>
+  <li>Rechtliches: <?= $d['legalMissing'] ? 'Pflichtangaben fehlen (' . V::e(implode(', ', $d['legalMissing'])) . '). Bis dahin zeigen Impressum und Datenschutz nur einen neutralen Hinweis.' : ($d['legalReviewed'] ? '✓ vollständig und bestätigt.' : 'Angaben vollständig, Prüfbestätigung fehlt.') ?> Pflege: Admin → Einstellungen → „Rechtliche Angaben“. Die Texte müssen rechtlich geprüft werden.</li>
+</ul>
+<?php $form($step, $csrf); ?>
+  <button class="btn" type="submit" name="action" value="finish">Weiter</button>
+  <button class="btn" type="submit" name="action" value="skip">Überspringen</button>
+</form>
+
+<?php elseif ($step === '13'): ?>
 <?php if ($d['blockers']): ?>
 <p class="notice" role="alert">Der Abschluss ist blockiert:</p>
 <ul><?php foreach ($d['blockers'] as $b): ?><li><?= V::e($b) ?></li><?php endforeach; ?></ul>

@@ -1248,7 +1248,7 @@ final class ProtectedRoutes
             $this->setupPage('overview', $wizard, $this->flash());
             return;
         }
-        if (!preg_match('#^/setup/step/(0[1-9]|1[0-2])$#', $path, $m)) {
+        if (!preg_match('#^/setup/step/(0[1-9]|1[0-3])$#', $path, $m)) {
             $this->notFound();
             return;
         }
@@ -1266,7 +1266,7 @@ final class ProtectedRoutes
             $this->plain(403, 'Ungültige Anfrage.');
             return;
         }
-        if ($step === '12') {
+        if ($step === '13') {
             $this->finishSetup($wizard, $token);
             return;
         }
@@ -1281,7 +1281,7 @@ final class ProtectedRoutes
         }
         $r = $wizard->submit($step, $_POST, $pdo);
         $this->flash($r['message'], $r['ok']);
-        $leave = $r['ok'] && (!in_array($step, ['05', '09', '10'], true) || in_array($_POST['action'] ?? '', ['skip', 'finish'], true));
+        $leave = $r['ok'] && (!in_array($step, ['05', '09', '10', '12'], true) || in_array($_POST['action'] ?? '', ['skip', 'finish'], true));
         $this->redirect($leave ? '/setup' : '/setup/step/' . $step);
     }
 
@@ -1290,7 +1290,7 @@ final class ProtectedRoutes
         $r = $wizard->finish();
         if (!$r['ok']) {
             $this->flash($r['message'], false);
-            $this->redirect('/setup/step/12');
+            $this->redirect('/setup/step/13');
             return;
         }
         try {

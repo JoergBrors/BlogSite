@@ -94,19 +94,26 @@ return array (
   ),
   13 => 
   array (
+    'slug' => 'provider-zugangsdaten',
+    'group' => 'guides',
+    'title' => 'Provider credentials',
+    'text' => 'Agents call AI providers with their own credentials. These belong only in the environment of the container or runner, never in BlogSite, never in Git, never in an image and never in an agent definition. Provider Variable Further settings OpenAI OPENAI_API_KEY Model name in the agent definition Anthropic ANTHROPIC_API_KEY Model name in the agent definition Google (Gemini) GOOGLE_API_KEY Model name in the agent definition Azure AI Foundry AZURE_AI_API_KEY, AZURE_AI_ENDPOINT Deployment name as model; the endpoint must be https://<name>.openai.azure.com (or services.ai.azure.com) How to set them Docker Desktop: list the variable name under environment in the Compose file and read the value from a local .env file (not in the repository) or a Docker secret. Restart the agent. The local interface only shows “set” or “not set” per variable, never the value. Create the agent under “Agenten” and choose the provider. Important Private drafts and content never go to providers; agents only receive their instructions and public sources. Set spending limits with the provider and in the agent (cost limit per run). If you suspect exposure: revoke the key with the provider immediately and set a new one. The agent connection to BlogSite does not need these keys; it uses its own certificate.',
+  ),
+  14 => 
+  array (
     'slug' => 'connect-api',
     'group' => 'reference',
     'title' => 'Connect API',
     'text' => 'All requests use JSON over HTTPS. Endpoint Purpose POST /api/connect/pair Pairing with code, certificate and proof of possession GET /api/connect/status Status and permissions (signed) POST /api/connect/renew Certificate renewal (signed with the current key) /api/agent/jobs/* Claim jobs and deliver results (signed, only with matching permissions) Signature: HTTP Message Signatures (RFC 9421), algorithm ecdsa-p256-sha256, covered: @method, @target-uri, content-digest (RFC 9530, SHA-256), content-type; parameters created, expires, nonce, keyid (SHA-256 fingerprint of the certificate). Time window ±120 s, validity at most 300 s, each identifier only once. Error responses look uniformly like 401 from outside.',
   ),
-  14 => 
+  15 => 
   array (
     'slug' => 'release-manifest',
     'group' => 'reference',
     'title' => 'Release manifest',
     'text' => 'Every release contains release-manifest.json and SHA256SUMS. The manifest lists version, commit, components (core, agent image with digest, Author App, Compose file), database migrations, Connect API compatibility and all artifacts with SHA-256. Verification is strict: if a file is missing, an extra one is present or a checksum differs, the release is invalid. The downloads on this page are generated only from this installation’s manifest.',
   ),
-  15 => 
+  16 => 
   array (
     'slug' => 'konfiguration',
     'group' => 'reference',
