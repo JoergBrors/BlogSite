@@ -16,6 +16,12 @@ $statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bes
 </section>
 <?php endif; ?>
 
+<?php foreach ($expiry ?? [] as $e): ?><p class="notice" role="<?= $e['status'] === 'critical' ? 'alert' : 'status' ?>"><strong><?= V::e($e['name']) ?>:</strong> <?= V::e($e['detail']) ?></p><?php endforeach; ?>
+<?php if (!empty($poolPending)): ?>
+<section class="notice" role="status" aria-labelledby="pool-h"><h2 id="pool-h">Agent-Pool übernehmen</h2>
+  <p><?= (int) $poolPending ?> Pool-Agent(en) haben noch keine Verbindung. Der Assistent legt je Eintrag eine Verbindung „Neu koppeln erforderlich“ an. Schlüssel, Zertifikate und Konfigurationen werden <strong>nicht</strong> übernommen; der Pool bleibt unverändert lauffähig.</p>
+  <form method="post" action="/admin/verbindungen/pool-uebernehmen"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Pool-Agenten übernehmen</button></form></section>
+<?php endif; ?>
 <h2>Neue Verbindung</h2>
 <form method="post" action="/admin/verbindungen" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
@@ -39,12 +45,13 @@ $statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bes
   <?php foreach ($items as $c): $id = (int) $c['id']; ?>
     <tr>
       <td><strong><?= V::e($c['name']) ?></strong><br><span class="meta"><?= V::e(C::TYPES[$c['type']][0] ?? $c['type']) ?><?= $c['fingerprint'] ? ' · ' . V::e(substr($c['fingerprint'], 0, 16)) . '…' : '' ?></span></td>
-      <td><?= V::e($statusLabel[$c['status']] ?? $c['status']) ?><?= $c['last_error'] ? '<br><span class="meta">' . V::e($c['last_error']) . '</span>' : '' ?></td>
+      <td><?= V::e($c['status'] === 'pairing' && $c['legacy_pool_agent_id'] ? 'Neu koppeln erforderlich (aus Pool)' : ($statusLabel[$c['status']] ?? $c['status'])) ?><?= $c['last_error'] ? '<br><span class="meta">' . V::e($c['last_error']) . '</span>' : '' ?></td>
       <td><?= $c['last_seen_at'] ? V::e(V::dateTime($c['last_seen_at'])) : '–' ?></td>
       <td><?= $c['cert_until'] ? V::e(V::date($c['cert_until'])) : '–' ?></td>
       <td><?= V::e(str_replace(',', ', ', (string) $c['scopes']) ?: '–') ?></td>
       <td>
         <?php foreach ([
+            'pairing' => [['neu-koppeln', 'Kopplungscode erzeugen', 'btn btn-primary']],
             'pending' => [['bestaetigen', 'Bestätigen', 'btn btn-primary']],
             'active' => [['aktiv', 'Deaktivieren', 'btn', '0'], ['neu-koppeln', 'Neu koppeln', 'btn']],
             'disabled' => [['aktiv', 'Aktivieren', 'btn', '1'], ['neu-koppeln', 'Neu koppeln', 'btn']],

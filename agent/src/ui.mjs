@@ -9,6 +9,15 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 const PROVIDER_KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY', 'AZURE_OPENAI_API_KEY'];
 
+/** Ablaufwarnung (ADR-CONNECT-006): Stufen 60/30/7 Tage; null, wenn nichts zu melden ist. */
+export function expiryNotice(notAfterIso, now = Date.now()) {
+  if (!notAfterIso) return null;
+  const days = Math.floor((Date.parse(notAfterIso) - now) / 86400e3);
+  if (Number.isNaN(days) || days > 60) return null;
+  if (days < 0) return { level: 'error', text: `Das Zertifikat ist seit ${-days} Tagen abgelaufen. Bitte neu koppeln.` };
+  return { level: days <= 7 ? 'error' : 'warn', text: `Das Zertifikat läuft in ${days} Tagen ab. Bitte unter „Zertifikat erneuern“ erneuern.` };
+}
+
 export function createUi({ conn, gateway = null, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = {} }) {
   const startToken = randomBytes(24).toString('hex');
   const sessions = new Map(); // sid -> csrf
@@ -25,7 +34,7 @@ label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d
     const keys = PROVIDER_KEYS.map((k) => `${esc(k)}: ${env[k] ? 'gesetzt' : 'nicht gesetzt'}`).join('<br>');
     const f = (action, label, cls = '', extra = '') => `<form method="post" action="${action}" style="display:inline"><input type="hidden" name="csrf" value="${esc(sess.csrf)}">${extra}<button class="${cls}" type="submit">${esc(label)}</button></form>`;
     return html(`<h1>BlogSite Agent</h1>${flash ? `<p class="n${flash.ok ? '' : ' e'}" role="${flash.ok ? 'status' : 'alert'}">${esc(flash.msg)}</p>` : ''}
-<h2>Verbindung</h2><table>${row('Status', i.paired ? esc(i.serverStatus === 'active' ? 'verbunden und aktiv' : i.serverStatus === 'pending' ? 'gekoppelt – wartet auf Bestätigung in BlogSite' : (i.lastError ? 'Fehler: ' + i.lastError : 'gekoppelt')) : 'nicht gekoppelt')}
+${(() => { const n = i.paired ? expiryNotice(i.certNotAfter) : null; return n ? `<p class="n${n.level === 'error' ? ' e' : ''}" role="${n.level === 'error' ? 'alert' : 'status'}">${esc(n.text)}</p>` : ''; })()}<h2>Verbindung</h2><table>${row('Status', i.paired ? esc(i.serverStatus === 'active' ? 'verbunden und aktiv' : i.serverStatus === 'pending' ? 'gekoppelt – wartet auf Bestätigung in BlogSite' : (i.lastError ? 'Fehler: ' + i.lastError : 'gekoppelt')) : 'nicht gekoppelt')}
 ${row('BlogSite', esc(i.baseUrl ?? '–'))}${row('Name', esc(i.name ?? '–'))}${row('Zertifikat (Fingerabdruck)', i.fingerprint ? `<code>${esc(i.fingerprint)}</code>` : '–')}
 ${row('Zertifikat gültig bis', esc(i.certNotAfter ?? '–'))}${row('Letzter Kontakt', esc(i.lastContact ?? '–'))}${row('Funktionen', esc(i.scopes.join(', ') || '–'))}</table>
 ${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/renew', 'Zertifikat erneuern', 'sec')} ${f('/unpair', 'Entkoppeln', 'sec')}</p>` : `<h2>Mit BlogSite koppeln</h2>

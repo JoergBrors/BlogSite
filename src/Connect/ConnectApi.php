@@ -35,6 +35,9 @@ final class ConnectApi
         if ($req['method'] !== $routes[$path]) {
             return [405, ['error' => 'method_not_allowed']];
         }
+        if (!$this->limiter->allow('connect-req', $this->subject, 300, 60)) { // begrenzt Fehlversuche und Audit-Einträge unauthentifizierter Absender
+            return [429, ['error' => 'rate_limited']];
+        }
         $who = $this->verifier->authenticate($req, $path === '/api/connect/status');
         if ($who === null) {
             return [401, ['error' => 'unauthorized']];

@@ -1,5 +1,5 @@
 # ADR-CONNECT-006 – Zertifikatslebenszyklus
-Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: umgesetzt in Phase 8 (Details in docs/CONNECT-PLAN.md)
 
 ## Entscheidung
 - **Gültigkeit** höchstens 400 Tage, Standard 365. **Warnungen** 60/30/7 Tage vor Ablauf (Admin-Übersicht und E-Mail über den vorhandenen Notifier).

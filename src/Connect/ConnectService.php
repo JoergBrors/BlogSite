@@ -189,12 +189,78 @@ final class ConnectService
         return $cert['fingerprint'];
     }
 
+    /** Warnstufen in Tagen vor Ablauf (ADR-CONNECT-006). */
+    public const WARN_DAYS = [60, 30, 7];
+
+    /**
+     * Ablaufende oder abgelaufene Verbindungszertifikate im Format von SecretInventory::check (für Admin-Übersicht und Notifier).
+     * `stage` trennt die Nachrichten (d60, d30, d7, exp); `ref` ändert sich mit dem Zertifikat (nach Erneuerung gibt es neue Meldungen).
+     * Nur aktive, wartende und deaktivierte Verbindungen mit gültigem aktuellen Zertifikat; widerrufene nie.
+     * @return list<array{name:string,status:string,detail:string,days:int,ref:int,stage:string}>
+     */
+    public function expiryItems(): array
+    {
+        $rows = $this->pdo->query("SELECT c.name, k.fingerprint, k.not_after FROM connect_connections c JOIN connect_certs k ON k.connection_id = c.id AND k.status = 'current' WHERE c.status IN ('pending','active','disabled')")->fetchAll();
+        $out = [];
+        $now = ($this->now)()->getTimestamp();
+        foreach ($rows as $r) {
+            $days = (int) floor((strtotime($r['not_after'] . ' UTC') - $now) / 86400);
+            $stage = $days < 0 ? 'exp' : ($days <= 7 ? 'd7' : ($days <= 30 ? 'd30' : ($days <= 60 ? 'd60' : '')));
+            if ($stage === '') {
+                continue;
+            }
+            $out[] = ['name' => 'Verbindung: ' . $r['name'], 'status' => in_array($stage, ['d7', 'exp'], true) ? 'critical' : 'warn',
+                'detail' => $days < 0 ? 'Zertifikat abgelaufen seit ' . (-$days) . ' Tagen – erneuern oder neu koppeln' : "Zertifikat läuft in {$days} Tagen ab – in der Komponente erneuern",
+                'days' => $days, 'ref' => (int) hexdec(substr($r['fingerprint'], 0, 12)), 'stage' => $stage];
+        }
+        return $out;
+    }
+
+    /** Anzahl Pool-Agenten ohne Verbindung (ADR-CONNECT-008). Fehlt die Pool-Tabelle (Migration 011), ist das Ergebnis 0. */
+    public function poolPending(): int
+    {
+        try {
+            return (int) $this->pdo->query('SELECT COUNT(*) FROM pool_agents p WHERE NOT EXISTS (SELECT 1 FROM connect_connections c WHERE c.legacy_pool_agent_id = p.id)')->fetchColumn();
+        } catch (\PDOException) {
+            return 0;
+        }
+    }
+
+    /**
+     * Migrationsassistent: legt je Pool-Agent eine Verbindung im Zustand „pairing“ an („Neu koppeln erforderlich“). Es werden keine Schlüssel,
+     * Zertifikate oder Konfigurationen übernommen; der Pool bleibt unverändert. Wiederholbar (je Pool-Agent höchstens eine Verbindung).
+     * @return array{created:int,skipped:int}
+     */
+    public function migratePool(string $adminOid): array
+    {
+        try {
+            $agents = $this->pdo->query('SELECT id, name, kind FROM pool_agents ORDER BY id')->fetchAll();
+        } catch (\PDOException) {
+            return ['created' => 0, 'skipped' => 0];
+        }
+        $created = 0;
+        $skipped = 0;
+        $exists = $this->pdo->prepare('SELECT 1 FROM connect_connections WHERE legacy_pool_agent_id = ?');
+        $ins = $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at, legacy_pool_agent_id) VALUES (?,?, 'pairing', 'agent.claim,agent.result', ?, ?, ?)");
+        foreach ($agents as $a) {
+            $exists->execute([$a['id']]);
+            if ($exists->fetchColumn()) {
+                $skipped++;
+                continue;
+            }
+            $type = in_array($a['kind'], ['research', 'mcp', 'crawler'], true) ? $a['kind'] : 'custom';
+            $ins->execute([mb_substr('Pool: ' . $a['name'], 0, 80), $type, $adminOid, $this->ts(), $a['id']]);
+            $created++;
+        }
+        return ['created' => $created, 'skipped' => $skipped];
+    }
+
     /** @return list<array<string,mixed>> */
     public function list(): array
     {
         return $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.scopes, c.version, c.last_seen_at, c.last_error, c.created_at,
             (SELECT MIN(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status IN ('current','next')) AS cert_until,
-            (SELECT k.fingerprint FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current' LIMIT 1) AS fingerprint
+            (SELECT k.fingerprint FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current' LIMIT 1) AS fingerprint, c.legacy_pool_agent_id
             FROM connect_connections c ORDER BY c.id DESC")->fetchAll();
     }
 }

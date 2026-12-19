@@ -14,6 +14,7 @@ final class ConnectVerifier
 {
     public const WINDOW = 120;
     public const MAX_TTL = 300;
+    public const NEXT_OVERLAP = 7 * 86400;
 
     /** @param \Closure():\DateTimeImmutable $now */
     public function __construct(private readonly PDO $pdo, private readonly \Closure $now, private readonly AuditLog $audit, private readonly RateLimiter $limiter)
@@ -55,8 +56,8 @@ final class ConnectVerifier
             return $deny('digest');
         }
         $st = $this->pdo->prepare("SELECT k.id AS cert_id, k.cert_pem, k.status AS cert_status, c.id, c.name, c.status, c.scopes
-            FROM connect_certs k JOIN connect_connections c ON c.id = k.connection_id WHERE k.fingerprint = ? AND k.status IN ('current','next')");
-        $st->execute([$p['keyid']]);
+            FROM connect_certs k JOIN connect_connections c ON c.id = k.connection_id WHERE k.fingerprint = ? AND (k.status = 'current' OR (k.status = 'next' AND k.created_at >= ?))");
+        $st->execute([$p['keyid'], gmdate('Y-m-d H:i:s', $now - self::NEXT_OVERLAP)]); // vorgemerkte Zertifikate gelten höchstens 7 Tage (ADR-CONNECT-006)
         $row = $st->fetch();
         if (!$row) {
             return $deny('unknown_key');

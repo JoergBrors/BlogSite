@@ -225,4 +225,106 @@ final class ConnectTest extends TestCase
         $this->assertSame(404, $api->handle('POST', '/api/agent/publish', null, '{}', $who)[0], 'es gibt keine Veröffentlichungsroute');
         $this->assertSame(401, $api->handle('POST', '/api/agent/jobs/claim', null, '{}')[0], 'ohne Identität kein Zugriff');
     }
+
+    /** Verbindung mit Zertifikat der Laufzeit $days, bestätigt. */
+    private function activeWithDays(int $days): int
+    {
+        $b = $this->svc->begin('test-' . bin2hex(random_bytes(3)), 'docker', ['agent.claim'], 'admin-oid');
+        $id = $this->identity($days);
+        $this->assertNotNull($this->svc->pair($b['code'], $id['cert'], $this->proof($b['code'], $id), $this->t));
+        $this->svc->confirm($b['id']);
+        return $b['id'];
+    }
+
+    private function expiryFor(array $items, int $id): ?array
+    {
+        $name = $this->pdo->query('SELECT name FROM connect_connections WHERE id = ' . $id)->fetchColumn();
+        foreach ($items as $i) {
+            if ($i['name'] === 'Verbindung: ' . $name) {
+                return $i;
+            }
+        }
+        return null;
+    }
+
+    public function testExpiryWarningsUseStages60_30_7AndExpiredAndSkipRevoked(): void
+    {
+        $far = $this->activeWithDays(200);
+        $d60 = $this->activeWithDays(50);
+        $d30 = $this->activeWithDays(20);
+        $d7 = $this->activeWithDays(5);
+        $exp = $this->activeWithDays(5);
+        $rev = $this->activeWithDays(5);
+        $this->pdo->exec("UPDATE connect_certs SET not_after = '" . gmdate('Y-m-d H:i:s', $this->t - 3 * 86400) . "' WHERE connection_id = {$exp}");
+        $this->svc->revoke($rev);
+        $items = $this->svc->expiryItems();
+        $this->assertNull($this->expiryFor($items, $far), 'weit entfernt: keine Warnung');
+        $this->assertNull($this->expiryFor($items, $rev), 'widerrufen: keine Warnung');
+        $this->assertSame(['d60', 'warn'], [$this->expiryFor($items, $d60)['stage'], $this->expiryFor($items, $d60)['status']]);
+        $this->assertSame('d30', $this->expiryFor($items, $d30)['stage']);
+        $this->assertSame(['d7', 'critical'], [$this->expiryFor($items, $d7)['stage'], $this->expiryFor($items, $d7)['status']]);
+        $this->assertSame(['exp', 'critical'], [$this->expiryFor($items, $exp)['stage'], $this->expiryFor($items, $exp)['status']]);
+        $this->assertLessThan(0, $this->expiryFor($items, $exp)['days']);
+    }
+
+    public function testExpiryMailsAreSentOncePerStageWithoutSecrets(): void
+    {
+        $id = $this->activeWithDays(5);
+        $item = $this->expiryFor($this->svc->expiryItems(), $id);
+        $this->pdo->exec('DELETE FROM notification_log WHERE ref = ' . (int) $item['ref']);
+        $mailer = new class implements \BlogSite\Agents\Mailer {
+            /** @var list<string> */
+            public array $bodies = [];
+            public function send(array $to, string $from, string $subject, string $body): bool { $this->bodies[] = $body; return true; }
+        };
+        $n = new \BlogSite\Agents\Notifier($this->pdo, $mailer, ['team@example.org'], 'noreply@example.org', 'https://blog.example', fn() => new \DateTimeImmutable('@' . $this->t));
+        $this->assertSame(1, $n->notifySecrets([$item]));
+        $this->assertSame(0, $n->notifySecrets([$item]), 'je Stufe nur einmal');
+        $this->assertStringContainsString('läuft in', $mailer->bodies[0]);
+        $this->assertStringNotContainsString($item['ref'] . '', $mailer->bodies[0]);
+        $this->pdo->exec('DELETE FROM notification_log WHERE ref = ' . (int) $item['ref']);
+    }
+
+    public function testPoolMigrationCreatesRePairConnectionsWithoutCarryingSecrets(): void
+    {
+        try {
+            $this->pdo->query('SELECT 1 FROM pool_agents LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Pool-Tabelle (Migration 011).');
+        }
+        $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'Pool: test-%'");
+        $this->pdo->exec("DELETE FROM pool_agents WHERE name LIKE 'test-%'");
+        $this->pdo->exec("INSERT INTO pool_agents (name, kind, url, audience, age_recipient, config_cipher, created_at, updated_at) VALUES ('test-pool-a','research','https://a.example','api://a','age1xxx','GEHEIMES-CHIFFRAT',NOW(),NOW()), ('test-pool-b','mcp','https://b.example','api://b','age1yyy','GEHEIMES-CHIFFRAT',NOW(),NOW())");
+        $before = $this->svc->poolPending();
+        $this->assertGreaterThanOrEqual(2, $before);
+        $r = $this->svc->migratePool('admin-oid');
+        $this->assertGreaterThanOrEqual(2, $r['created']);
+        $this->assertSame(0, $this->svc->poolPending());
+        $again = $this->svc->migratePool('admin-oid');
+        $this->assertSame(0, $again['created'], 'wiederholbar, keine Duplikate');
+        $row = $this->pdo->query("SELECT * FROM connect_connections WHERE name = 'Pool: test-pool-a'")->fetch();
+        $this->assertSame(['pairing', 'research', 'agent.claim,agent.result'], [$row['status'], $row['type'], $row['scopes']]);
+        $this->assertSame('0', (string) $this->pdo->query('SELECT COUNT(*) FROM connect_certs WHERE connection_id = ' . (int) $row['id'])->fetchColumn(), 'keine Zertifikate übernommen');
+        $this->assertStringNotContainsString('GEHEIMES', json_encode($row));
+        $this->assertSame('2', (string) $this->pdo->query("SELECT COUNT(*) FROM pool_agents WHERE name LIKE 'test-pool-%'")->fetchColumn(), 'Pool bleibt unverändert');
+        $code = $this->svc->repair((int) $row['id']);
+        $this->assertNotEmpty($code['code'], 'Kopplungscode für den Pool-Eintrag möglich');
+        $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'Pool: test-%'");
+        $this->pdo->exec("DELETE FROM pool_agents WHERE name LIKE 'test-pool-%'");
+    }
+
+    public function testStagedCertificateExpiresAfterSevenDays(): void
+    {
+        [, $cid, $old] = $this->paired();
+        $this->svc->confirm($cid);
+        $new = $this->identity();
+        $this->assertNotNull($this->svc->stageRenewal($cid, $new['cert']));
+        $this->assertNotNull($this->ver->authenticate($this->signed($new), true), 'frisch vorgemerkt: gültig');
+        // zweites Zertifikat vormerken und altern lassen
+        $new2 = $this->identity();
+        $this->svc->stageRenewal($cid, $new2['cert']);
+        $this->pdo->exec("UPDATE connect_certs SET created_at = '" . gmdate('Y-m-d H:i:s', $this->t - 8 * 86400) . "' WHERE connection_id = {$cid} AND status = 'next'");
+        $this->assertNull($this->ver->authenticate($this->signed($new2), true), 'älter als 7 Tage: abgelehnt');
+        $this->assertNotNull($this->ver->authenticate($this->signed($new), true), 'bereits aktiviertes Zertifikat bleibt gültig');
+    }
 }

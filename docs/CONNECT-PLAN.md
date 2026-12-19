@@ -26,7 +26,7 @@ Branch: `feature/blogsite-connect`. Auftrag: siehe ADR-CONNECT-001 ff. Alles hie
 | 5 | MCP-Gateway, Declarative Agents, Job-Anbindung | teilweise (Agent-Seite umgesetzt, siehe unten) |
 | 6 | Author-App-Integration, Static-Web-App, Bicep | teilweise (siehe unten) |
 | 7 | Support, Downloads, Footer, Legal, Setup-Wizard | teilweise (siehe unten) |
-| 8 | Sicherheitsprüfung, Integrations-/Migrationstests | offen |
+| 8 | Sicherheitsprüfung, Integrations-/Migrationstests | teilweise (siehe unten) |
 
 ## Abnahmeszenarien (26)
 Keines ist bisher erfüllt; Szenario 20 („bestehende Funktionen bleiben“) gilt für diesen Stand (PHPUnit 279 grün).
@@ -116,3 +116,20 @@ Umgesetzt (ADR-SUPPORT-001, ADR-LEGAL-001; 6 neue PHPUnit-Tests, gesamt 295 grü
 - **Paketbau:** `release-manifest.json` wird nicht in das Deploy-Paket gelegt; der Download-Bereich bleibt bis dahin leer (nur Hinweis).
 - **Support-Inhalte:** Sie sind von mir verfasst und nicht von Dritten gegengelesen; Aussagen zu STRATO-Headern sind ausdrücklich als ungeprüft gekennzeichnet. Die englischen Seiten sind keine Muttersprachen-Fassung.
 - **Echte Betreiberdaten, Darstellung auf Mobilgeräten:** Layout geprüft nur über die bestehenden Smoke-/Akzeptanztests; die neuen Seiten wurden nicht gesondert visuell abgenommen.
+
+
+## Phase 8 – Stand (Härtung, Migration, Abschluss)
+Umgesetzt (PHPUnit 299 grün, Agent 15, Runner 23, Author App 34; E2E connect-http, connect-admin, agent-interop, author-interop grün):
+- **Sicherheitsprüfung des Connect-Codes** (eigene Durchsicht von Verifier, API, Pairing, Zertifikatsprüfung) mit zwei Befunden, beide behoben und getestet:
+  1. Vorgemerkte Erneuerungszertifikate (`next`) galten unbegrenzt; ADR-CONNECT-006 verlangt höchstens 7 Tage Überlappung. Jetzt werden `next`-Zertifikate nach 7 Tagen nicht mehr akzeptiert.
+  2. Unauthentifizierte Absender konnten beliebig viele Fehlversuche und Audit-Einträge erzeugen. Jetzt gilt vor der Prüfung ein Limit je Absender (300/min).
+  Geprüft und für in Ordnung befunden: einheitliche 401-Antwort, Ziel-URI aus `APP_URL` (nicht aus dem Host-Header), Signatur vor Nonce-Verbrauch, Zeitfenster ±120 s und TTL ≤300 s, Digest-Prüfung, Widerruf pro Anfrage, nur öffentliche Zertifikate in der Datenbank, einmaliger Kopplungscode nur als Hash, Besitznachweis im Pairing, Scope-Trennung (kein tick/publish für Connect-Identitäten).
+- **Ablaufwarnungen 60/30/7 Tage** (ADR-CONNECT-006): Admin → Verbindungen und Admin-Übersicht zeigen sie; E-Mail über den vorhandenen Notifier (`tools/notify-tasks.php`), je Verbindung, Zertifikat und Stufe höchstens eine Nachricht, ohne Fingerabdrücke oder Schlüssel; die lokale Oberfläche des Agenten warnt ebenfalls.
+- **Pool→Connect-Migrationsassistent** (ADR-CONNECT-008): Admin → Verbindungen → „Pool-Agenten übernehmen“ legt je Pool-Agent eine Verbindung „Neu koppeln erforderlich“ an. Es werden keine Schlüssel, Zertifikate oder Konfigurationen übernommen; der Pool bleibt unverändert; wiederholbar (Migration 014: Unique-Index). Getestet inklusive „Pool bleibt unverändert“ und „keine Zertifikate übernommen“.
+
+**Weiterhin offen / nicht geprüft (Gesamtstand des Auftrags):**
+- Kein Workflow ist auf GitHub gelaufen (CI, Security-Scan, Release, Deploy Static Web App); arm64, Cosign, Attestation, GHCR-Push ungetestet; GitHub-Umgebungen `release` und `author-app-static` mit Prüfern existieren nicht.
+- STRATO: Durchleitung der Header `Signature`/`Signature-Input`, Long-Poll und mTLS ungeprüft (Branch-Deploy mit Freigabe nötig). Pairing aus dem Container gegen einen echten HTTPS-Server nicht getestet.
+- Nicht gebaut: Job-Anbindung der MCP-Tools in die Provider-Adapter, grafischer Agenten-Editor, Crawler, Pool-Konfigurationsabruf für Connect-Identitäten, Author-App-Oberfläche für Pairing, Einreich-Endpunkt und CORS für die Author App, Offline-Image-Archiv, Setup-Wizard-Erweiterung, Release-Notes-Seite, Verbindungstest-Knopf/Diagnoseansicht im Admin.
+- Keine unabhängige Sicherheitsprüfung durch Dritte; die Durchsicht oben ist meine eigene. Die 26 Abnahmeszenarien des Auftrags wurden nicht einzeln abgehakt; belegt sind nur die oben genannten Tests.
+- Rechtstexte, STRATO-Betrieb, Bicep-Kompilierung und echte Azure-Bereitstellung: siehe Phasen 6 und 7.

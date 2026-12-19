@@ -124,3 +124,14 @@ test('Oberfläche: MCP-Freigabe nur mit Sitzung und CSRF; neue Tools erscheinen 
     assert.equal(g.registry.get('s/search').status, 'revoked');
   } finally { await ui.close(); }
 });
+
+test('Ablaufwarnung der Oberfläche: Stufen 60/30/7 und abgelaufen', async () => {
+  const { expiryNotice } = await import('../src/ui.mjs');
+  const now = Date.parse('2027-01-01T00:00:00Z'); const at = (d) => new Date(now + d * 86400e3).toISOString();
+  assert.equal(expiryNotice(at(200), now), null);
+  assert.equal(expiryNotice(at(59), now).level, 'warn');
+  assert.equal(expiryNotice(at(29), now).level, 'warn');
+  assert.equal(expiryNotice(at(6), now).level, 'error');
+  assert.match(expiryNotice(at(-3), now).text, /abgelaufen/);
+  assert.equal(expiryNotice(null, now), null);
+});
