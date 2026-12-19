@@ -1,0 +1,10 @@
+{
+  "name": "blogsite-agent",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "BlogSite Agent (ADR-CONNECT-004): Docker-/lokaler Agent mit Connect-Pairing, lokaler Einrichtungsoberfläche und Job-Verarbeitung. Läuft nie auf STRATO.",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node src/main.mjs", "test": "node --test test/agent.test.mjs" },
+  "dependencies": { "@peculiar/x509": "1.14.0" }
+}

@@ -1,0 +1,8 @@
+# Nur das, was das BlogSite-Agent-Image braucht (Build-Kontext = Repository-Wurzel, Dockerfile: agent/Dockerfile).
+*
+!runner/package.json
+!runner/package-lock.json
+!runner/src
+!agent/package.json
+!agent/package-lock.json
+!agent/src

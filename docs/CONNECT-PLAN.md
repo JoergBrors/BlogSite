@@ -21,7 +21,7 @@ Branch: `feature/blogsite-connect`. Auftrag: siehe ADR-CONNECT-001 ff. Alles hie
 |---|---|---|
 | 1 | Analyse, ADRs, Migrationskonzept | **ADRs als Entwurf, Prüfsummen-Fix** |
 | 2 | Connect-API, Pairing, RFC-9421-Prüfung, Widerruf, Rotation (Migration 013) | **umgesetzt** (siehe unten); nicht umgesetzt: Ablaufwarnungen 60/30/7 Tage, Verbindungstest-Knopf, Diagnoseansicht, Bearbeiten von Funktionen |
-| 3 | Docker-Agent, lokale Oberfläche, Compose | offen |
+| 3 | Docker-Agent, lokale Oberfläche, Compose | **umgesetzt** (siehe unten) |
 | 4 | GHCR-Release, Manifest, Signatur, SBOM | offen |
 | 5 | MCP-Gateway, Declarative Agents, Job-Anbindung | offen |
 | 6 | Author-App-Integration, Static-Web-App, Bicep | offen |
@@ -46,3 +46,16 @@ Umgesetzt und getestet:
 - Tests: `ConnectTest` (10), `tests/e2e/connect-http.php` (HTTP gegen Dev-Server), `tests/e2e/connect-admin.mjs`; PHPUnit gesamt 289 grün.
 
 Nicht geprüft / offen: Verhalten auf STRATO (Header `Signature*` werden vom Hoster möglicherweise gefiltert – vor Phase 3 live testen), Long-Poll, mTLS. Die Pool-Konfigurationsabfrage (`agent.pool`) kennt Connect-Identitäten noch nicht (Phase 5).
+
+## Phase 3 – Stand (2026-12-19)
+Umgesetzt und getestet:
+- `agent/`: Identität (P-256-Schlüssel und selbstsigniertes Zertifikat lokal, `@peculiar/x509`), RFC-9421-Signierung, Pairing, Statusprüfung, Zertifikatserneuerung mit Rückfall auf den alten Schlüssel, Speicher im Volume (Schlüssel 0600, Code nie gespeichert), lokale Oberfläche (Loopback, Host-Prüfung, Start-Token, CSRF, Origin, CSP), Profile `connect | worker | research | all-in-one`, geordnetes Beenden, Health-Check.
+- Der Job-Client (`runner/createApi`) akzeptiert jetzt `sign` statt Bearer-Token: eine gemeinsame Implementierung für GitHub-Actions-Runner (Entra) und Docker-Agent (Connect). Runner-Tests weiter grün (23).
+- `agent/Dockerfile` (Node 22 slim, Benutzer `node`, Multi-Stage, nur Produktionsabhängigkeiten), `.dockerignore`, `agent/docker-compose.yml` (127.0.0.1-Port, read-only, cap_drop ALL, no-new-privileges, Volume), Beispiele `agent/compose/`.
+- Tests: `agent` 6 Node-Tests; `tests/e2e/agent-interop.mjs` (Node-Agent gegen den PHP-Dev-Server: Pairing, Status, Job abholen, Erneuerung, Widerruf – alle grün); Container lokal gebaut, gestartet, healthy, Benutzer `node`, Wurzel read-only, Volume überlebt `down`/`up`, Oberfläche ohne Token 401, falscher Host 421.
+
+Nicht umgesetzt oder nicht geprüft:
+- Profile `mcp` und `crawler` (Phase 5), MCP-Konfiguration in der Oberfläche, grafischer Agenten-Editor (Phase 5).
+- **Pairing aus dem Container gegen einen Server**: nicht getestet (Dev-Server ist `http://127.0.0.1`, aus dem Container nicht erreichbar; die Signatur-URL muss der öffentlichen Adresse entsprechen). Nach einem Deploy mit HTTPS-Adresse testen.
+- linux/arm64-Build, Veröffentlichung in GHCR, Image-Digest-Pinning (Phase 4); Windows- und macOS-Docker-Desktop außer dem lokalen Windows-Lauf.
+- Verbindungsstatus bei abweichender Systemzeit: der Server toleriert ±120 s; der Agent zeigt „Abgelehnt …Uhrzeit abweichend“, prüft die Uhr aber nicht selbst.

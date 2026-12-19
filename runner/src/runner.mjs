@@ -10,11 +10,15 @@ export class ProviderError extends Error {
   constructor(code, retryable, retryAfter) { super(code); this.code = code; this.retryable = retryable; this.retryAfter = retryAfter; }
 }
 
-export function createApi({ baseUrl, token, fetchImpl = fetch }) {
+/** token: Entra-Bearer (Runner in GitHub Actions); sign: stattdessen Connect-Signatur (ADR-CONNECT-002) – sign(method, url, bodyString) liefert die Header. */
+export function createApi({ baseUrl, token, sign, fetchImpl = fetch }) {
   const u = new URL(baseUrl);
   if (u.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(u.hostname)) throw new Error('API nur über HTTPS');
   return async function post(path, body = {}) {
-    const r = await fetchImpl(new URL(path, u).href, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const href = new URL(path, u).href;
+    const payload = JSON.stringify(body);
+    const headers = sign ? { 'content-type': 'application/json', ...(await sign('POST', href, payload)) } : { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+    const r = await fetchImpl(href, { method: 'POST', headers, body: payload });
     let json = null; try { json = await r.json(); } catch { /* leere Antwort */ }
     return { status: r.status, body: json };
   };
