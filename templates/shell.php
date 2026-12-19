@@ -112,5 +112,6 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
       <p><a href="/" data-nav><?= V::t('home.go') ?></a></p>
     </div>
     <?php endif; ?>
+    <?= V::render('_footer', []) ?>
   </main>
 </div>

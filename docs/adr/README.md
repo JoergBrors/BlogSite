@@ -34,3 +34,26 @@ Stand: 2026-12-17. Alle Entscheidungen verbindlich; Änderungen nur per genehmig
 ## Klarstellung ADR-006
 
 Die mobile Tab-Bar bleibt auch im Lesemodus sichtbar; „Artikel wechseln“ sitzt als Aktion über der Tab-Bar. Das Technikjournal-Verhalten (Tab-Bar im Lesemodus ausgeblendet) wird nicht übernommen. Keine Folge-ADR nötig.
+
+## BlogSite Connect, Agenten, Release, Support (Entwurf, Phase 1)
+
+Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan. Plan und Stand: [docs/CONNECT-PLAN.md](../CONNECT-PLAN.md).
+
+- [ADR-CONNECT-001 – Einheitliche Integrationsplattform](ADR-CONNECT-001-integration-platform.md)
+- [ADR-CONNECT-002 – Zertifikatsbasierte Authentifizierung](ADR-CONNECT-002-certificate-auth.md)
+- [ADR-CONNECT-003 – Pairing und Erstregistrierung](ADR-CONNECT-003-pairing.md)
+- [ADR-CONNECT-004 – Docker-Integration](ADR-CONNECT-004-docker-integration.md)
+- [ADR-CONNECT-005 – MCP Gateway](ADR-CONNECT-005-mcp-gateway.md)
+- [ADR-CONNECT-006 – Zertifikatslebenszyklus](ADR-CONNECT-006-certificate-lifecycle.md)
+- [ADR-CONNECT-007 – Verbindungsverwaltung und UX](ADR-CONNECT-007-connection-ux.md)
+- [ADR-CONNECT-008 – Migration des Agent-Pools](ADR-CONNECT-008-pool-migration.md)
+- [ADR-AGENT-001 – Declarative Agents](ADR-AGENT-001-declarative-agents.md)
+- [ADR-AGENT-002 – Externe Job-Verarbeitung](ADR-AGENT-002-job-processing.md)
+- [ADR-AUTHOR-APP-002 – Connect-Integration](ADR-AUTHOR-APP-002-connect-integration.md)
+- [ADR-AUTHOR-APP-003 – Eigenständiges Deployment](ADR-AUTHOR-APP-003-standalone-deployment.md)
+- [ADR-AUTHOR-APP-004 – Schlüsselverwaltung](ADR-AUTHOR-APP-004-key-management.md)
+- [ADR-RELEASE-001 – Komponentenübergreifende Versionierung](ADR-RELEASE-001-versioning.md)
+- [ADR-RELEASE-002 – Docker Container Registry](ADR-RELEASE-002-container-registry.md)
+- [ADR-RELEASE-003 – Supply-Chain-Sicherheit](ADR-RELEASE-003-supply-chain.md)
+- [ADR-SUPPORT-001 – Öffentlicher Supportbereich](ADR-SUPPORT-001-support-area.md)
+- [ADR-LEGAL-001 – Rechtliche Seiten und Betreiberkonfiguration](ADR-LEGAL-001-legal-pages.md)

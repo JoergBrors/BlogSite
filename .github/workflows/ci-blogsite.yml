@@ -1,0 +1,37 @@
+# CI für BlogSite Core (PHP): Tests gegen MariaDB, Token-Lint, Release-Paket und Skript-Konsistenz. Alle Zugangsdaten hier sind flüchtige Testwerte.
+name: ci-blogsite
+on:
+  pull_request: {}
+  push: { branches: [main] }
+permissions:
+  contents: read
+concurrency:
+  group: ci-blogsite-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env: { MARIADB_ROOT_PASSWORD: ci-root-only, MARIADB_DATABASE: blogsite_ci, MARIADB_USER: ci, MARIADB_PASSWORD: ci-only-password }
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with: { php-version: '8.3', extensions: 'pdo_mysql, openssl, mbstring, sodium, curl', tools: composer }
+      - run: composer install --no-interaction --no-progress
+      - name: Testkonfiguration (flüchtig)
+        run: |
+          mkdir -p config
+          printf 'DB_HOST=127.0.0.1\nDB_PORT=3306\nDB_NAME=blogsite_ci\nDB_USER=ci\nDB_PASS=ci-only-password\nAPP_SECRET=%s\nAPP_URL=http://127.0.0.1:8765\n' "$(openssl rand -base64 32)" > config/.env
+      - run: php tools/migrate.php
+      - run: vendor/bin/phpunit
+      - run: python3 tools/lint-tokens.py
+      - run: python3 tools/check-release-parity.py
+      - run: node --test tools/release/manifest.test.mjs
+      - name: Release-Paket bauen (prüft Syntax und Secret-Scan)
+        run: bash tools/build-release.sh "$RUNNER_TEMP/pkg"

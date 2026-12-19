@@ -1,0 +1,7 @@
+<ol>
+<li>Read the release notes and compatibility under <a href="/support/downloads">Downloads</a>.</li>
+<li>Back up the database (<a href="/support/backup-und-restore">Backup and restore</a>).</li>
+<li>Upload the new version. Missing database migrations are applied automatically on the first request.</li>
+<li>Update the agent image: enter the new version (with digest) in the Compose file, run <code>docker compose pull &amp;&amp; docker compose up -d</code>. The data volume and the connection are kept.</li>
+</ol>
+<p>Releases have checksums (<code>SHA256SUMS</code>) and a manifest; verify them before installing.</p>

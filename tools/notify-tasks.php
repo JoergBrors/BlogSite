@@ -16,7 +16,12 @@ $now = static fn() => new DateTimeImmutable('now', new DateTimeZone('UTC'));
 $dry = new class implements Mailer {
     public function send(array $to, string $from, string $subject, string $body): bool { echo "[Trockenlauf] {$subject}: " . strtok($body, "\n") . ' an ' . count($to) . " Empfänger\n"; return false; } // false: Aufgaben bleiben unbenachrichtigt
 };
+/** Ablaufende Verbindungszertifikate (60/30/7 Tage); fehlt die Tabelle (Migration 013), gibt es nichts zu melden. */
+function connectExpiry(Closure $now): array
+{
+    try { return (new BlogSite\Connect\ConnectService(BlogSite\Db::pdo(), $now))->expiryItems(); } catch (Throwable) { return []; }
+}
 $n = Notifier::fromEnv(BlogSite\Db::pdo(), $now, empty($opt['dry']) ? null : $dry);
 if (!$n) { echo "Benachrichtigung nicht konfiguriert. Nichts gesendet.\n"; exit(0); }
 $inv = new BlogSite\Security\SecretInventory(static fn(string $k) => BlogSite\Env::get($k), dirname(__DIR__) . '/public', $now);
-echo 'Neu: ' . $n->notifyNew() . ', überfällig: ' . $n->notifyOverdue($days) . ', Zertifikate: ' . $n->notifySecrets($inv->check()) . "\n";
+echo 'Neu: ' . $n->notifyNew() . ', überfällig: ' . $n->notifyOverdue($days) . ', Zertifikate: ' . $n->notifySecrets(array_merge($inv->check(), connectExpiry($now))) . "\n";

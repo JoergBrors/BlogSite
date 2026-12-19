@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "serve": "node serve.mjs",
-    "test": "node --test test/core.test.js test/zip.test.js"
+    "test": "node --test test/core.test.js test/zip.test.js test/connect.test.js test/finalize.test.js"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",
@@ -15,6 +15,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
     "@milkdown/kit": "7.25.0",
+    "@peculiar/x509": "1.14.0",
     "age-encryption": "0.3.1",
     "codemirror": "6.0.2"
   },

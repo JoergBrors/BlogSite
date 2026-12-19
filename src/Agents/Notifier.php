@@ -84,7 +84,7 @@ final class Notifier
             if (!isset($i['ref'], $i['days']) || !in_array($i['status'], ['warn', 'critical'], true)) {
                 continue;
             }
-            $kind = $i['days'] < 0 ? 'secret_exp' : ($i['status'] === 'critical' ? 'secret_crit' : 'secret_warn');
+            $kind = isset($i['stage']) ? 'connect_' . $i['stage'] : ($i['days'] < 0 ? 'secret_exp' : ($i['status'] === 'critical' ? 'secret_crit' : 'secret_warn'));
             $ins->execute([$kind, $i['ref'], $this->ts(($this->now)())]);
             if ($ins->rowCount() === 1) {
                 $claimed[] = [$kind, $i['ref']];

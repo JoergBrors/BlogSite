@@ -29,6 +29,9 @@ use BlogSite\View as V;
   </tbody>
 </table>
 
+<?php if (!\BlogSite\Legal::ready()): ?>
+<p class="notice" role="status"><strong>Rechtliche Angaben unvollständig.</strong> Impressum, Datenschutz und Disclaimer zeigen nur den Hinweis „Angaben werden ergänzt“, bis Betreiberdaten (<?= \BlogSite\View::e(implode(', ', \BlogSite\Legal::missing()) ?: 'vollständig') ?>) erfasst und als geprüft bestätigt sind – <a href="/admin/einstellungen">Einstellungen → Rechtliche Angaben</a>. Dies ist keine Rechtsberatung.</p>
+<?php endif; ?>
 <h2>Bereiche</h2>
 <ul class="app-list">
   <li><a href="/admin/einstellungen"><strong>Einstellungen</strong></a> – Datenbank, Anwendung, Anmeldung, Aufbewahrung, E-Mail, Sicherheit (zuvor nur im Setup)</li>

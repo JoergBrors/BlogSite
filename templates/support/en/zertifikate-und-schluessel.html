@@ -1,0 +1,25 @@
+<div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Purpose</th>
+<th>Where it lives</th>
+<th>Backup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>age key</td>
+<td>encrypt/decrypt content</td>
+<td>local only, never on the server</td>
+<td>back up encrypted and offline; loss = private drafts unreadable</td>
+</tr>
+<tr>
+<td>Connection key</td>
+<td>sign-in to BlogSite</td>
+<td>device of the agent/app</td>
+<td><strong>do not copy</strong>, re-pair when changing computers</td>
+</tr>
+</tbody>
+</table></div>
+<p>Connection certificates are valid for at most 400 days. Renewal creates a new key pair; the old key is kept until the first successful request with the new one. If you suspect theft: <strong>revoke</strong> the connection in the admin area and pair again.</p>

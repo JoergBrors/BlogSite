@@ -6,3 +6,5 @@ await build({ entryPoints: { app: 'src/main.js' }, bundle: true, format: 'esm', 
 copyFileSync('index.html', 'dist/index.html');
 copyFileSync('src/app.css', 'dist/app.css');
 copyFileSync('../public/assets/css/tokens.css', 'dist/tokens.css'); // gemeinsame BDS-Tokens, lokal kopiert (kein Laden vom Webspace)
+import { finalize } from './tools/finalize.mjs';
+console.log(`SRI für ${finalize()} Ressourcen, staticwebapp.config.json geschrieben`);

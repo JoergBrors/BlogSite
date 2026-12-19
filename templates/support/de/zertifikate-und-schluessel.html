@@ -1,0 +1,25 @@
+<div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
+<thead>
+<tr>
+<th>Schlüssel</th>
+<th>Zweck</th>
+<th>Wo er liegt</th>
+<th>Sicherung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>age-Schlüssel</td>
+<td>Inhalte ver-/entschlüsseln</td>
+<td>nur lokal, nie auf dem Server</td>
+<td>verschlüsselt und offline sichern; Verlust = private Entwürfe unlesbar</td>
+</tr>
+<tr>
+<td>Verbindungsschlüssel</td>
+<td>Anmeldung bei BlogSite</td>
+<td>Gerät des Agenten/der App</td>
+<td><strong>nicht kopieren</strong>, bei Rechnerwechsel neu koppeln</td>
+</tr>
+</tbody>
+</table></div>
+<p>Verbindungszertifikate sind höchstens 400 Tage gültig. Eine Erneuerung erzeugt ein neues Schlüsselpaar; der alte Schlüssel bleibt bis zur ersten erfolgreichen Anfrage mit dem neuen erhalten. Bei Verdacht auf Diebstahl: Verbindung im Admin <strong>widerrufen</strong> und neu koppeln.</p>

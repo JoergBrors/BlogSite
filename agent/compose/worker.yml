@@ -1,0 +1,8 @@
+# Profil worker: verarbeitet BlogSite-Aufträge mit den konfigurierten Providern (Beispiel, Anthropic).
+include:
+  - ../docker-compose.yml
+services:
+  agent:
+    environment:
+      AGENT_PROFILE: worker
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?bitte in der Umgebung setzen}

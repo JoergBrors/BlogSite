@@ -7,7 +7,7 @@ const PAGES_CACHE = PREFIX + 'pages';
 const PRECACHE = __PRECACHE__;
 
 // Öffentliche Seiten: Startseite, Bereiche, Artikel. Nie: /suche, /api, /setup, /auth, /workspace, /admin, /audit.
-const PUBLIC_PAGE = /^\/(?:|blog|recherche|blog\/[a-z0-9][a-z0-9-]*|recherche\/[a-z0-9][a-z0-9-]*)$/;
+const PUBLIC_PAGE = /^\/(?:|blog|recherche|impressum|datenschutz|disclaimer|support|support\/[a-z0-9][a-z0-9-]*|blog\/[a-z0-9][a-z0-9-]*|recherche\/[a-z0-9][a-z0-9-]*)$/;
 const NEVER = /^\/(?:setup|auth|workspace|admin|audit|api|suche)(?:\/|$)/;
 
 self.addEventListener('install', (event) => {

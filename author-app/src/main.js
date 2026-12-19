@@ -20,6 +20,7 @@ import { exportZip, importZip } from './archive.js';
 import { buildHtml } from './htmlexport.js';
 import { keyboardInset, keyboardOpen } from './keyboard.js';
 import { download, safeName, checkImportSize, isAge } from './files.js';
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) document.getElementById('hosted-note').hidden = false; // ADR-AUTHOR-APP-003: Hinweis in der gehosteten Variante
 
 const $ = (s) => document.querySelector(s);
 const show = (el, on) => { el.hidden = !on; };

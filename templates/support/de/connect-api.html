@@ -1,0 +1,28 @@
+<p>Alle Anfragen verwenden JSON über HTTPS.</p>
+<div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
+<thead>
+<tr>
+<th>Endpunkt</th>
+<th>Zweck</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/connect/pair</code></td>
+<td>Kopplung mit Code, Zertifikat und Besitznachweis</td>
+</tr>
+<tr>
+<td><code>GET /api/connect/status</code></td>
+<td>Status und Rechte (signiert)</td>
+</tr>
+<tr>
+<td><code>POST /api/connect/renew</code></td>
+<td>Zertifikatserneuerung (signiert mit dem bisherigen Schlüssel)</td>
+</tr>
+<tr>
+<td><code>/api/agent/jobs/*</code></td>
+<td>Aufträge abholen und Ergebnisse liefern (signiert, nur mit passenden Rechten)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Signatur:</strong> HTTP Message Signatures (RFC 9421), Algorithmus <code>ecdsa-p256-sha256</code>, abgedeckt: <code>@method</code>, <code>@target-uri</code>, <code>content-digest</code> (RFC 9530, SHA-256), <code>content-type</code>; Parameter <code>created</code>, <code>expires</code>, <code>nonce</code>, <code>keyid</code> (SHA-256-Fingerabdruck des Zertifikats). Zeitfenster ±120 s, Gültigkeit höchstens 300 s, jede Kennung nur einmal. Fehlerantworten sind nach außen einheitlich <code>401</code>.</p>

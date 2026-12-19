@@ -1,0 +1,24 @@
+# BlogSite Agent – Compose-Beispiel (Profil: connect). Produktiv: image mit Version@Digest aus dem Release-Manifest verwenden, nicht :latest.
+# Start:  docker compose up -d   ·   Einrichtungslink:  docker compose logs agent | findstr "Einrichtung"   (Linux/macOS: grep Einrichtung)
+services:
+  agent:
+    image: ${AGENT_IMAGE:-ghcr.io/joergbrors/blogsite-agent:latest}   # für reproduzierbare Installationen: ...:<version>@sha256:<digest>
+    # Lokal bauen statt laden:  docker build -f agent/Dockerfile -t blogsite-agent:dev .   und AGENT_IMAGE=blogsite-agent:dev setzen
+    environment:
+      AGENT_PROFILE: ${AGENT_PROFILE:-connect}          # connect | worker | research | all-in-one
+      # Provider-Schlüssel nur hier oder als Secret – nie ins Image oder Repository:
+      # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ports:
+      - "127.0.0.1:8787:8787"     # nur lokal erreichbar; keine Freigabe ins Netzwerk oder Internet
+    volumes:
+      - agent-data:/data          # Schlüssel und Zustand; wird beim Löschen des Volumes unwiderruflich entfernt
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+volumes:
+  agent-data:
