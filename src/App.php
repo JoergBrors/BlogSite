@@ -62,6 +62,10 @@ final class App
             match (true) {
                 $path === '/' => $this->home(),
                 $path === '/suche' => $this->home(true),
+                in_array(ltrim($path, '/'), Legal::PAGES, true) => $this->legal(ltrim($path, '/')),
+                $path === '/support' => $this->support('index'),
+                $path === '/support/downloads' => $this->support('downloads'),
+                (bool) preg_match('#^/support/([a-z0-9][a-z0-9-]{0,60})$#', $path, $m) => $this->support('page', $m[1]),
                 $path === '/offline' => $this->page('offline', ['title' => I18n::t('offline.title'), 'area' => '', 'type' => 'plain']),
                 $path === '/sw.js' => $this->serviceWorker(),
                 $path === '/api/public/search' => $this->apiSearch(),
@@ -208,6 +212,36 @@ final class App
         $kind = $inSearch ? (self::AREAS[$ctx['bereich']] ?? '') : self::AREAS[$section];
         $items = $this->items($this->searchL(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]), $ctx);
         $this->shell(['title' => $a['title'], 'area' => $inSearch ? 'suche' : $section, 'section' => $section, 'ctx' => $ctx, 'items' => $items, 'article' => $a, 'alternates' => $a['alternates'] ?? [], 'current' => '/' . $section . '/' . $slug]);
+    }
+
+    private function legal(string $pageName): void
+    {
+        $this->page('legal', ['title' => View::t('footer.' . match ($pageName) { 'impressum' => 'imprint', 'datenschutz' => 'privacy', default => 'disclaimer' }), 'type' => 'plain', 'area' => '', 'ctx' => [], 'legalPage' => $pageName]);
+    }
+
+    private function support(string $mode, string $slug = ''): void
+    {
+        $lang = I18n::lang();
+        $vars = ['title' => I18n::t('support.title'), 'type' => 'plain', 'area' => '', 'ctx' => [], 'mode' => $mode, 'entries' => Support::index($lang), 'doc' => null, 'dl' => null, 'q' => '', 'results' => null];
+        if ($mode === 'page') {
+            $doc = Support::page($lang, $slug);
+            if ($doc === null) {
+                $this->notFound();
+                return;
+            }
+            $vars['doc'] = $doc;
+            $vars['title'] = $doc['title'] . ' · ' . I18n::t('support.title');
+        } elseif ($mode === 'downloads') {
+            $vars['dl'] = Support::downloads();
+            $vars['title'] = I18n::t('support.downloads');
+        } else {
+            $q = trim(mb_substr((string) ($_GET['q'] ?? ''), 0, 80));
+            if ($q !== '') {
+                $vars['q'] = $q;
+                $vars['results'] = Support::search($lang, $q);
+            }
+        }
+        $this->page('support', $vars);
     }
 
     private function notFound(): void

@@ -25,7 +25,7 @@ Branch: `feature/blogsite-connect`. Auftrag: siehe ADR-CONNECT-001 ff. Alles hie
 | 4 | GHCR-Release, Manifest, Signatur, SBOM | **umgesetzt, nicht auf GitHub gelaufen** (siehe unten) |
 | 5 | MCP-Gateway, Declarative Agents, Job-Anbindung | teilweise (Agent-Seite umgesetzt, siehe unten) |
 | 6 | Author-App-Integration, Static-Web-App, Bicep | teilweise (siehe unten) |
-| 7 | Support, Downloads, Footer, Legal, Setup-Wizard | offen |
+| 7 | Support, Downloads, Footer, Legal, Setup-Wizard | teilweise (siehe unten) |
 | 8 | Sicherheitsprüfung, Integrations-/Migrationstests | offen |
 
 ## Abnahmeszenarien (26)
@@ -100,3 +100,19 @@ Umgesetzt:
 - **Companion/OS-Schlüsselspeicher:** Untersuchung offen (ADR-AUTHOR-APP-004). Passphrasenschutz der Verbindungsschlüssel gibt es nicht; der nicht exportierbare Schlüssel verhindert Auslesen, nicht aber Nutzung durch Schadcode auf derselben Herkunft.
 - **Bicep:** Die Vorlage ist nicht kompiliert oder bereitgestellt (kein Bicep-CLI vorhanden). Der Workflow ist nicht auf GitHub gelaufen. Azure-Ressourcen wurden nicht angelegt.
 - **Rechner-Wechsel:** Neu koppeln ist der vorgesehene Weg; ein Assistent dafür fehlt.
+
+
+## Phase 7 – Stand (Teilumsetzung)
+Umgesetzt (ADR-SUPPORT-001, ADR-LEGAL-001; 6 neue PHPUnit-Tests, gesamt 295 grün; E2E smoke/i18n/acceptance ohne neue Fehler):
+- **Supportbereich** `/support` (öffentlich, de/en, im bestehenden Layout): 13 Anleitungen und 3 Referenzseiten (Connect-API, Release-Manifest, Agent-Konfiguration), eigene Suche (ohne externen Dienst, Titeltreffer zuerst), Downloads-Seite. Quelle ist Markdown unter `docs/support/{de,en}/`; `tools/build-support.php` erzeugt HTML-Fragmente unter `templates/support/` (zur Laufzeit kein Markdown). Ein Test stellt sicher, dass die erzeugten Dateien aktuell sind und beide Sprachen dieselben Seiten haben. Service-Worker-Allowlist um die öffentlichen Seiten erweitert (Suchvarianten mit `?q=` werden nicht gespeichert).
+- **Downloads nur aus dem Release-Manifest** der Installation (`release-manifest.json` im App-Wurzelverzeichnis, nicht im Git): ungültige Einträge werden verworfen; Links nur mit konfigurierter https-Basis (`RELEASE_BASE_URL`, Admin → Einstellungen); ohne Manifest erscheint nur ein Hinweis.
+- **Footer** mit Impressum, Datenschutz, Disclaimer, Support auf Startseite, Reader-Ansicht, Fehlerseite und den neuen Seiten.
+- **Rechtliche Seiten** `/impressum`, `/datenschutz`, `/disclaimer`: Betreiberdaten aus Admin → Einstellungen („Rechtliche Angaben“). Solange Pflichtfelder (Name, Straße, Ort, E-Mail) fehlen oder „geprüft“ nicht bestätigt ist, erscheint nur „Angaben werden ergänzt“; der Admin zeigt eine Warnung. Es werden keine Angaben erfunden.
+
+**Nicht umgesetzt / offen:**
+- **Rechtsprüfung:** Die Datenschutz- und Disclaimer-Abschnitte beschreiben nur technische Fakten. Rechtsgrundlagen, Fristen und die endgültige Fassung muss der Betreiber prüfen und ergänzen; das ist keine Rechtsberatung. Die Gliederung folgt ADR-LEGAL-001.
+- **Setup-Wizard:** Er wurde nicht um Legal-/Connect-Schritte erweitert; die Angaben werden nach der Installation im Admin erfasst.
+- **Release-Notes:** Eine eigene Release-Notes-Seite fehlt; die Downloads-Seite zeigt Version, Commit und Kompatibilität.
+- **Paketbau:** `release-manifest.json` wird nicht in das Deploy-Paket gelegt; der Download-Bereich bleibt bis dahin leer (nur Hinweis).
+- **Support-Inhalte:** Sie sind von mir verfasst und nicht von Dritten gegengelesen; Aussagen zu STRATO-Headern sind ausdrücklich als ungeprüft gekennzeichnet. Die englischen Seiten sind keine Muttersprachen-Fassung.
+- **Echte Betreiberdaten, Darstellung auf Mobilgeräten:** Layout geprüft nur über die bestehenden Smoke-/Akzeptanztests; die neuen Seiten wurden nicht gesondert visuell abgenommen.

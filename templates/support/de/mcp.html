@@ -1,0 +1,7 @@
+<p>Der Agent kann lokale MCP-Server nutzen (stdio oder Streamable HTTP). Die Server stehen in der Datei <code>mcp.json</code> im Datenvolumen.</p>
+<ul>
+<li>Erkannte Tools sind zunächst <strong>gesperrt</strong>. In der lokalen Oberfläche gibst du jedes Tool einzeln mit Scope, Zeitlimit, Größenlimit und Aufrufbudget frei.</li>
+<li>Ändert sich Beschreibung oder Schema eines freigegebenen Tools, wird es automatisch wieder gesperrt.</li>
+<li>Ergebnisse gelten als <strong>nicht vertrauenswürdige Daten</strong>, nie als Anweisung. Zugriffe auf private oder lokale Netzadressen werden blockiert.</li>
+<li>Jeder Aufruf wird ohne Inhalte protokolliert (Tool, Hash der Argumente, Dauer, Größe).</li>
+</ul>

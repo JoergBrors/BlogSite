@@ -58,3 +58,4 @@ author-app/out/
 !/config/pool.env.example
 /agent-pool/node_modules/
 /config/.htaccess
+/release-manifest.json

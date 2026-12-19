@@ -11,7 +11,7 @@ final class Settings
 {
     public const GROUPS = [
         'db' => 'Datenbank', 'app' => 'Anwendung', 'entra' => 'Anmeldung (Microsoft Entra ID)', 'retention' => 'Aufbewahrung',
-        'mail' => 'Benachrichtigung und E-Mail', 'security' => 'Sicherheit',
+        'mail' => 'Benachrichtigung und E-Mail', 'legal' => 'Rechtliche Angaben (Betreiber)', 'security' => 'Sicherheit',
     ];
 
     /** key => [gruppe, label, typ, hilfe] – Typen: text|int|url|guid|bool|secret|enum:a,b|email-list */
@@ -26,6 +26,7 @@ final class Settings
         'APP_URL' => ['app', 'Basis-URL', 'url', 'https://… (http nur für localhost)'],
         'APP_LANG' => ['app', 'Standardsprache', 'enum:de,en', 'Wird verwendet, wenn der Browser keine aktivierte Sprache anfordert und die Besucherin oder der Besucher nichts gewählt hat.'],
         'APP_LANGS' => ['app', 'Aktivierte Sprachen', 'enum:de+en,de,en', 'Sprachen der Oberfläche und der Artikel. Besucher wählen selbst per Umschalter (Cookie, kein Personenbezug).'],
+        'RELEASE_BASE_URL' => ['app', 'Download-Basisadresse für Releases (optional)', 'text-opt', 'https://…/releases/download – ohne Versionspfad; ohne Wert erscheinen im Supportbereich keine Download-Links.'],
         'APP_TIMEZONE' => ['app', 'Zeitzone', 'text', 'z. B. Europe/Berlin'],
         'MEDIA_MAX_MB' => ['app', 'Maximale Mediengröße (MB)', 'int', '1–50'],
         'ENTRA_TENANT_ID' => ['entra', 'Mandanten-ID (Tenant)', 'guid', 'Falsche Werte sperren die Anmeldung aus.'],
@@ -44,6 +45,16 @@ final class Settings
         'SMTP_AUTH' => ['mail', 'SMTP-Anmeldung', 'enum:xoauth2,plain', 'plain = Benutzer und Passwort (STARTTLS), xoauth2 = Office 365 mit App-Token (kein Passwort)'],
         'SMTP_PASS' => ['mail', 'SMTP-Passwort', 'secret', 'Wird nie angezeigt, nur in config/.env gespeichert. Leer lassen = unverändert.'],
         'SMTP_USER' => ['mail', 'SMTP-Benutzer / Absenderpostfach', 'text', ''],
+        'LEGAL_NAME' => ['legal', 'Name des Betreibers', 'text-opt', 'Pflicht für Impressum und Datenschutz. Es werden keine Angaben ergänzt oder erfunden.'],
+        'LEGAL_STREET' => ['legal', 'Straße und Hausnummer', 'text-opt', 'Pflicht.'],
+        'LEGAL_CITY' => ['legal', 'PLZ und Ort', 'text-opt', 'Pflicht.'],
+        'LEGAL_COUNTRY' => ['legal', 'Land', 'text-opt', ''],
+        'LEGAL_EMAIL' => ['legal', 'Kontakt-E-Mail', 'email-opt', 'Pflicht.'],
+        'LEGAL_PHONE' => ['legal', 'Telefon (optional)', 'text-opt', ''],
+        'LEGAL_REGISTER' => ['legal', 'Registerangaben (optional)', 'text-opt', 'z. B. Registergericht und -nummer, falls zutreffend.'],
+        'LEGAL_VAT' => ['legal', 'Umsatzsteuer-ID (optional)', 'text-opt', ''],
+        'LEGAL_RESPONSIBLE' => ['legal', 'Verantwortlich für Inhalte / Datenschutz (optional)', 'text-opt', ''],
+        'LEGAL_REVIEWED' => ['legal', 'Angaben und Seiten wurden vom Betreiber rechtlich geprüft', 'bool', 'Erst dann werden Impressum, Datenschutz und Disclaimer angezeigt. Diese Software bietet keine Rechtsberatung.'],
         'SESSION_REVALIDATE_SECONDS' => ['security', 'Rollen-Neubestätigung (Sekunden)', 'int-opt', '300–1800, Standard 600'],
         'DB_ADMIN_EXCEPTION' => ['security', 'Ausnahme: Datenbankbenutzer mit erweiterten Rechten', 'bool', 'Setzt die Prüfung von Fehler auf Warnung (ADR-SEC-001). Ersetzt keine Rechtetrennung.'],
         'SINGLE_PERSON_EXCEPTION' => ['security', 'Ausnahme: Ein-Personen-Freigabe (kein Vier-Augen-Prinzip)', 'bool', 'Nur mit ausdrücklicher Genehmigung.'],
@@ -121,6 +132,7 @@ final class Settings
             case 'guid-opt':
                 return preg_match('/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i', $v) === 1 ? null : 'GUID erwartet.';
             case 'email':
+            case 'email-opt':
                 return filter_var($v, FILTER_VALIDATE_EMAIL) !== false && strlen($v) <= 120 ? null : 'ungültige Adresse.';
             case 'email-list':
                 $list = array_filter(array_map('trim', explode(',', $v)));

@@ -1,0 +1,7 @@
+<p>The agent can use local MCP servers (stdio or Streamable HTTP). The servers are listed in the file <code>mcp.json</code> in the data volume.</p>
+<ul>
+<li>Discovered tools are <strong>locked</strong> at first. In the local interface you approve each tool individually with scope, time limit, size limit and call budget.</li>
+<li>If the description or schema of an approved tool changes, it is locked again automatically.</li>
+<li>Results are <strong>untrusted data</strong>, never instructions. Access to private or local network addresses is blocked.</li>
+<li>Every call is logged without content (tool, argument hash, duration, size).</li>
+</ul>

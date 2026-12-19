@@ -1,0 +1,28 @@
+<p>All requests use JSON over HTTPS.</p>
+<div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/connect/pair</code></td>
+<td>Pairing with code, certificate and proof of possession</td>
+</tr>
+<tr>
+<td><code>GET /api/connect/status</code></td>
+<td>Status and permissions (signed)</td>
+</tr>
+<tr>
+<td><code>POST /api/connect/renew</code></td>
+<td>Certificate renewal (signed with the current key)</td>
+</tr>
+<tr>
+<td><code>/api/agent/jobs/*</code></td>
+<td>Claim jobs and deliver results (signed, only with matching permissions)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Signature:</strong> HTTP Message Signatures (RFC 9421), algorithm <code>ecdsa-p256-sha256</code>, covered: <code>@method</code>, <code>@target-uri</code>, <code>content-digest</code> (RFC 9530, SHA-256), <code>content-type</code>; parameters <code>created</code>, <code>expires</code>, <code>nonce</code>, <code>keyid</code> (SHA-256 fingerprint of the certificate). Time window ±120 s, validity at most 300 s, each identifier only once. Error responses look uniformly like <code>401</code> from outside.</p>

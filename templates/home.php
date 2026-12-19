@@ -36,7 +36,5 @@ use BlogSite\View as V;
     </section>
     <?php endforeach; ?>
   </div>
-  <footer class="site-footer">
-    <p><?= V::t('home.footer') ?></p>
-  </footer>
+  <?= V::render('_footer', ['footerNote' => true]) ?>
 </main>

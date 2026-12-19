@@ -1,0 +1,7 @@
+<ul>
+<li><strong>Pairing rejected:</strong> the code expired (15 minutes), was already used or was mistyped – create a new code.</li>
+<li><strong>“Rejected (revoked, disabled, expired or clock differs)”:</strong> check the connection status in the admin area; the device clock must be within ±2 minutes.</li>
+<li><strong>Status stays “pending”:</strong> the connection must be confirmed in the admin area.</li>
+<li><strong>Agent interface unreachable:</strong> is port 8787 in use? Use the link with the token from <code>docker logs</code>; it is reachable only via <code>127.0.0.1</code>/<code>localhost</code>.</li>
+<li><strong>No connection behind certain web hosts:</strong> some hosts strip unknown headers such as <code>Signature</code>. This is not yet conclusively verified for STRATO; if you suspect it, ask your host’s support.</li>
+</ul>
