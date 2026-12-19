@@ -22,7 +22,7 @@ Branch: `feature/blogsite-connect`. Auftrag: siehe ADR-CONNECT-001 ff. Alles hie
 | 1 | Analyse, ADRs, Migrationskonzept | **ADRs als Entwurf, Prüfsummen-Fix** |
 | 2 | Connect-API, Pairing, RFC-9421-Prüfung, Widerruf, Rotation (Migration 013) | **umgesetzt** (siehe unten); nicht umgesetzt: Ablaufwarnungen 60/30/7 Tage, Verbindungstest-Knopf, Diagnoseansicht, Bearbeiten von Funktionen |
 | 3 | Docker-Agent, lokale Oberfläche, Compose | **umgesetzt** (siehe unten) |
-| 4 | GHCR-Release, Manifest, Signatur, SBOM | offen |
+| 4 | GHCR-Release, Manifest, Signatur, SBOM | **umgesetzt, nicht auf GitHub gelaufen** (siehe unten) |
 | 5 | MCP-Gateway, Declarative Agents, Job-Anbindung | offen |
 | 6 | Author-App-Integration, Static-Web-App, Bicep | offen |
 | 7 | Support, Downloads, Footer, Legal, Setup-Wizard | offen |
@@ -59,3 +59,17 @@ Nicht umgesetzt oder nicht geprüft:
 - **Pairing aus dem Container gegen einen Server**: nicht getestet (Dev-Server ist `http://127.0.0.1`, aus dem Container nicht erreichbar; die Signatur-URL muss der öffentlichen Adresse entsprechen). Nach einem Deploy mit HTTPS-Adresse testen.
 - linux/arm64-Build, Veröffentlichung in GHCR, Image-Digest-Pinning (Phase 4); Windows- und macOS-Docker-Desktop außer dem lokalen Windows-Lauf.
 - Verbindungsstatus bei abweichender Systemzeit: der Server toleriert ±120 s; der Agent zeigt „Abgelehnt …Uhrzeit abweichend“, prüft die Uhr aber nicht selbst.
+
+## Phase 4 – Stand (2026-12-19)
+Umgesetzt:
+- Sieben neue Workflows (siehe ADR-RELEASE-003, „Umsetzung“) und SHA-Pinning der bestehenden; `actionlint` ohne Befund.
+- `tools/release/manifest.mjs` (+4 Tests): Release-Manifest (Komponenten, Migrationen, Connect-API-Kompatibilität 1..1, Image nur mit Digest), `SHA256SUMS`, strenge Prüfung.
+- `tools/check-release-parity.py`: .ps1/.sh-Konsistenz und Migrationsnummern (fand `pool-key.php` im PowerShell-Skript fehlend; behoben).
+- `deploy-strato.yml`: relative Prüfsumme, `--check --strict`.
+- Image: `npm`/`corepack` aus der Laufzeit entfernt, weil der lokale Trivy-Scan (HIGH/CRITICAL, mit Fix) sonst mehrere `node-tar`-Funde meldete; danach 0 Funde. Basisimage per Digest gepinnt.
+
+Nicht geprüft / offen (bewusst, braucht Freigabe oder GitHub):
+- Kein Workflow ist auf GitHub gelaufen; arm64-Build, Cosign, Attestation und GHCR-Push sind ungetestet. Die Umgebung `release` mit Prüfern muss im Repository angelegt werden.
+- Offline-Image-Archiv (`docker save`) ist nicht Teil des Release-Workflows (Anforderung 16, optional) – offen.
+- Support-Seite mit Downloads aus dem Manifest: Phase 7.
+- `deploy-author-app-static.yml` (Azure Static Web Apps) und Bicep: Phase 6, ohne automatisches Deployment.

@@ -1,0 +1,39 @@
+# Baut die Author App als eigenständiges Release-ZIP und als Static-Web-App-Artefakt (ADR-AUTHOR-APP-003). Veröffentlicht nichts und deployt nichts.
+name: release-author-app
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: 'SemVer, z. B. 0.1.0', required: true }
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: author-app } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '22' }
+      - name: Version prüfen
+        env: { VERSION: '${{ inputs.version }}' }
+        run: printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Artefakte
+        env: { VERSION: '${{ inputs.version }}' }
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/local"
+          cp -R dist "$RUNNER_TEMP/local/dist"; cp serve.mjs "$RUNNER_TEMP/local/serve.mjs"
+          printf 'BlogSite Author App %s\nStart: node serve.mjs   (öffnet http://127.0.0.1 – nur lokal)\nPrüfsumme des ZIPs gegen SHA256SUMS/release-manifest.json prüfen, bevor du es startest.\n' "$VERSION" > "$RUNNER_TEMP/local/README.txt"
+          (cd "$RUNNER_TEMP/local" && zip -qr -X "$RUNNER_TEMP/out/blogsite-author-app-$VERSION.zip" .)
+          (cd dist && zip -qr -X "$RUNNER_TEMP/out/blogsite-author-app-static-$VERSION.zip" .)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: author-app-${{ inputs.version }}
+          path: ${{ runner.temp }}/out/*.zip
+          if-no-files-found: error

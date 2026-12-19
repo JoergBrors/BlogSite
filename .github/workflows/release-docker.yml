@@ -1,0 +1,108 @@
+# Veröffentlicht das BlogSite-Agent-Image in der GitHub Container Registry (ADR-RELEASE-002/003).
+# NUR nach ausdrücklicher Freigabe: Eingabe confirm=RELEASE und Freigabe in der Umgebung "release" (Prüfer dort einzutragen).
+# Ergebnis: Tags <version>, <version>-<commit>, optional latest; unveränderlicher Digest; Multi-Arch; SBOM und Provenance; Cosign-Signatur.
+name: release-docker
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: 'SemVer, z. B. 0.1.0', required: true }
+      latest: { description: 'Zusätzlich den Tag latest setzen (nicht für reproduzierbare Installationen)', type: boolean, default: false }
+      confirm: { description: 'Zur Bestätigung RELEASE eingeben', required: true }
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+      latest: { type: boolean, default: false }
+      confirm: { type: string, required: true }
+    outputs:
+      digest: { value: "${{ jobs.publish.outputs.digest }}" }
+      image: { value: "${{ jobs.publish.outputs.image }}" }
+permissions:
+  contents: read
+env:
+  IMAGE: ghcr.io/joergbrors/blogsite-agent
+  NODE_IMAGE: node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Eingaben prüfen
+        env: { VERSION: '${{ inputs.version }}', CONFIRM: '${{ inputs.confirm }}' }
+        run: |
+          [ "$CONFIRM" = RELEASE ] || { echo "Zur Veröffentlichung confirm=RELEASE eingeben." >&2; exit 1; }
+          printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "Version muss SemVer sein." >&2; exit 1; }
+  scan:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: ., file: agent/Dockerfile, load: true, push: false, tags: 'blogsite-agent:scan', build-args: 'NODE_IMAGE=${{ env.NODE_IMAGE }}' }
+      - name: Container-Scan vor der Veröffentlichung
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { image-ref: 'blogsite-agent:scan', severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
+  publish:
+    needs: scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: release   # Freigabe-Abfrage durch eingetragene Prüfer
+    permissions:
+      contents: read
+      packages: write
+      id-token: write       # keyless Cosign-Signatur und Provenance
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      image: ${{ env.IMAGE }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags festlegen
+        id: tags
+        env: { VERSION: '${{ inputs.version }}', LATEST: '${{ inputs.latest }}' }
+        run: |
+          short="$(git rev-parse --short=12 HEAD)"
+          { echo 'list<<EOF'; echo "$IMAGE:$VERSION"; echo "$IMAGE:$VERSION-$short"; [ "$LATEST" = true ] && echo "$IMAGE:latest"; echo EOF; } >> "$GITHUB_OUTPUT"
+      - name: Vorhandene Version nicht überschreiben
+        env: { VERSION: '${{ inputs.version }}' }
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then echo "Version $VERSION existiert bereits; Tags sind unveränderlich." >&2; exit 1; fi
+      - name: Bauen und veröffentlichen (amd64, arm64)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: agent/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: mode=max
+          sbom: true
+          tags: ${{ steps.tags.outputs.list }}
+          build-args: NODE_IMAGE=${{ env.NODE_IMAGE }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.version }}
+            org.opencontainers.image.licenses=UNLICENSED
+      - name: Architekturen prüfen
+        run: |
+          out="$(docker buildx imagetools inspect "$IMAGE@${{ steps.build.outputs.digest }}")"
+          echo "$out" | grep -q 'linux/amd64' && echo "$out" | grep -q 'linux/arm64'
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Image signieren (keyless, am Digest)
+        run: cosign sign --yes "$IMAGE@${{ steps.build.outputs.digest }}"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Zusammenfassung
+        run: |
+          { echo "### BlogSite Agent ${{ inputs.version }}"; echo; echo '```'; echo "docker pull $IMAGE:${{ inputs.version }}@${{ steps.build.outputs.digest }}"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

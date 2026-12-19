@@ -1,0 +1,28 @@
+# CI für die Author App (ADR-AUTHOR-APP-003): Tests und Build.
+name: ci-author-app
+on:
+  pull_request:
+    paths: ['author-app/**', 'public/assets/css/tokens.css', '.github/workflows/ci-author-app.yml']
+  push:
+    branches: [main]
+    paths: ['author-app/**', 'public/assets/css/tokens.css']
+permissions:
+  contents: read
+concurrency:
+  group: ci-author-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: author-app } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '22' }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Ergebnis ist eigenständig (keine Verweise auf den BlogSite-Webspace)
+        run: |
+          if grep -rl "brors\.org" dist; then echo "dist verweist auf brors.org" >&2; exit 1; fi

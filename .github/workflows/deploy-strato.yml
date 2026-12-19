@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
         with: { php-version: '8.3', extensions: 'pdo_mysql, mbstring, curl, intl, sodium, openssl', tools: composer }
       - name: Tests (PHP ohne Datenbank, DB-abhängige Tests werden übersprungen)
         run: composer install --no-interaction --no-progress && vendor/bin/phpunit
@@ -29,7 +29,7 @@ jobs:
         run: bash tools/build-release.sh "$RUNNER_TEMP/blogsite-release"
       - name: Paket als Artefakt sichern (zum Nachvollziehen, 7 Tage)
         run: tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/blogsite-release.tgz" blogsite-release && (cd "$RUNNER_TEMP" && sha256sum blogsite-release.tgz | tee blogsite-release.sha256)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: blogsite-release
           path: |
@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 20
     environment: strato-production   # <- Freigabe-Abfrage durch den eingetragenen Prüfer; Secrets liegen in dieser Umgebung
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { name: blogsite-release, path: art }
       - name: Prüfsumme prüfen und entpacken
         run: |

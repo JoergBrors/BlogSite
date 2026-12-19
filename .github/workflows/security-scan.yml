@@ -1,0 +1,29 @@
+# Abhängigkeits-, Secret- und Dateisystem-Scan (ADR-RELEASE-003). Wöchentlich und bei Änderungen an Abhängigkeiten. Nur lesende Rechte.
+name: security-scan
+on:
+  schedule: [{ cron: '23 4 * * 1' }]
+  pull_request:
+    paths: ['composer.lock', '**/package-lock.json', '.github/workflows/**']
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with: { php-version: '8.3', tools: composer }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '22' }
+      - name: Composer-Audit
+        run: composer audit --no-interaction
+      - name: npm-Audit (nur Produktionsabhängigkeiten)
+        run: |
+          for d in runner agent agent-pool author-app; do (cd $d && npm ci --ignore-scripts --no-audit --no-fund && npm audit --omit=dev --audit-level=high); done
+      - name: Secret-Scan (Repository)
+        run: python3 tools/secret-scan.py
+      - name: "Trivy (Dateisystem - Schwachstellen, Konfiguration, Secrets)"
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { scan-type: fs, scan-ref: '.', scanners: 'vuln,secret,misconfig', severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1', skip-dirs: 'node_modules,vendor' }

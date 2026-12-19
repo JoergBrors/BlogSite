@@ -28,3 +28,5 @@ docker compose -f agent/docker-compose.yml logs agent               # enthält d
 
 ## Tests
 `npm test` (6 Tests: Identität, Signatur, Pairing, Erneuerung, Oberfläche). Interop gegen PHP: `node tests/e2e/agent-interop.mjs` im Repository-Wurzelordner (Dev-Server nötig).
+
+**Hinweis Port:** Die Oberfläche akzeptiert nur Anfragen an `127.0.0.1:<AGENT_UI_PORT>` bzw. `localhost` (Schutz vor DNS-Rebinding). Wird der Host-Port geändert, muss `AGENT_UI_PORT` gleich gesetzt werden (z. B. `8788:8788` und `AGENT_UI_PORT=8788`).
