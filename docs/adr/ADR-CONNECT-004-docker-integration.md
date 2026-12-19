@@ -1,5 +1,5 @@
 # ADR-CONNECT-004 – Docker-Integration (BlogSite Agent)
-Status: vorgeschlagen (Entwurf, Phase 1) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
 
 ## Entscheidung
 1. **Ein Image** `ghcr.io/joergbrors/blogsite-agent` (linux/amd64, linux/arm64), Basis `node:*-slim` mit festem Digest, Benutzer ohne Root, schreibgeschütztes Wurzeldateisystem, `cap_drop: [ALL]`, `no-new-privileges`, kein Docker-Socket, keine eingehenden Ports außer der lokalen Oberfläche (nur `127.0.0.1`).

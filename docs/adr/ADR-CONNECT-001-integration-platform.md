@@ -1,5 +1,5 @@
 # ADR-CONNECT-001 – Einheitliche Integrationsplattform „BlogSite Connect“
-Status: vorgeschlagen (Entwurf, Phase 1) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
 
 ## Kontext
 Technische Komponenten (Runner, Agent-Pool, MCP-Server, Author App, Azure Functions, KI-Anbieter, Crawler) werden heute auf drei Wegen angebunden: Entra-Maschinentokens (ADR-IAM, `/api/agent/*`), Agent-Pool mit `POOL_CONFIG_KEYS` ([ADR-INFRA-006](ADR-INFRA-006-agent-pool.md)) und Runner-Konfiguration. Das ist für Einzelne zu komplex (GUIDs, App-ID-URIs, JSON).

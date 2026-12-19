@@ -1,0 +1,32 @@
+// Verbindungsverwaltung im Admin (ADR-CONNECT-007) gegen den Dev-Server, synthetische Sitzungen. Räumt eigene Verbindungen auf.
+import { execFileSync } from 'node:child_process';
+let failed = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed++; };
+const php = (...a) => execFileSync('powershell', ['-File', '../../tools/php.ps1', ...a], { encoding: 'utf8' }).trim();
+const WS = process.env.WS || 'http://127.0.0.1:8765';
+const mk = (oid, roles) => { const [sid, csrf] = php('make-session.php', oid, roles).split(' '); return { sid, csrf }; };
+const admin = mk('test-cn-admin', 'BlogSite.Admin'), editor = mk('test-cn-editor', 'BlogSite.Editor');
+const req = (p, s, o = {}) => fetch(WS + p, { redirect: 'manual', ...o, headers: { cookie: 'blogsite_dev=' + s.sid, ...(o.headers ?? {}) } });
+const post = (p, s, body) => req(p, s, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+ok((await fetch(WS + '/admin/verbindungen', { redirect: 'manual' })).status === 302, 'ohne Anmeldung → Login');
+ok((await req('/admin/verbindungen', editor)).status === 403, 'Redakteur: 403');
+const g = await req('/admin/verbindungen', admin); const html = await g.text();
+ok(g.status === 200 && /<h1>Verbindungen<\/h1>/.test(html) && /no-store/.test(g.headers.get('cache-control') ?? ''), 'Admin sieht Verbindungen (no-store)');
+ok(/Agent-Pool \(veraltet\)/.test(html), 'Menü: Pool als veraltet gekennzeichnet');
+ok((await post('/admin/verbindungen', admin, { name: 'test-ui', type: 'docker' })).status === 403, 'POST ohne CSRF → 403');
+const name = 'test-ui-' + Date.now();
+const c = await post('/admin/verbindungen', admin, { csrf: admin.csrf, name, type: 'docker', 'scopes[]': 'agent.claim' });
+ok(c.status === 302, 'Anlegen → Weiterleitung');
+const page = await (await req('/admin/verbindungen', admin)).text();
+const code = (page.match(/<code>([A-Z2-7]{4}(?:-[A-Z2-7]{2,4}){5,6})<\/code>/) ?? [])[1];
+ok(!!code, 'Kopplungscode wird einmal angezeigt');
+const again = await (await req('/admin/verbindungen', admin)).text();
+ok(code && !again.includes(code) && again.includes(name) && /wartet auf Kopplung/.test(again), 'zweiter Aufruf zeigt den Code nicht mehr');
+const id = (again.match(new RegExp('/admin/verbindungen/(\\d+)/loeschen"[\\s\\S]{0,200}?</tr>'))?.[1]);
+const rows = [...again.matchAll(/\/admin\/verbindungen\/(\d+)\/loeschen/g)].map((m) => m[1]);
+ok((await post('/admin/verbindungen', admin, { csrf: admin.csrf, name: 'x', type: 'unbekannt' })).status === 302 && /role="alert"/.test(await (await req('/admin/verbindungen', admin)).text()), 'ungültiger Typ wird abgelehnt');
+for (const r of rows) { const row = again.split('<tr>').find((t) => t.includes('/' + r + '/loeschen')); if (row?.includes(name)) { ok((await post(`/admin/verbindungen/${r}/widerrufen`, admin, { csrf: admin.csrf })).status === 302, 'Widerrufen'); await post(`/admin/verbindungen/${r}/loeschen`, admin, { csrf: admin.csrf }); } }
+ok(!(await (await req('/admin/verbindungen', admin)).text()).includes(name), 'Entfernen räumt auf');
+php('cleanup.php');
+console.log(failed ? `\n${failed} FEHLER` : '\nalle bestanden');
+process.exit(failed ? 1 : 0);

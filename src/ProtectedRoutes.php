@@ -23,12 +23,12 @@ final class ProtectedRoutes
 
     public function isProtectedPath(string $path): bool
     {
-        return (bool) preg_match('#^/(setup|auth|workspace|admin|audit|api/agent)(/|$)#', $path);
+        return (bool) preg_match('#^/(setup|auth|workspace|admin|audit|api/agent|api/connect)(/|$)#', $path);
     }
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew)|admin/verbindungen(/\d{1,9}/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln))?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -60,6 +60,9 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/(entwuerfe|pruefungen|veroeffentlichen)/([0-9A-Z]{26})/(einreichen|zurueckziehen|neufassung|freigeben|ablehnen|publizieren|archivieren)$#', $path, $m) && $method === 'POST' => $this->workflowPost($m[1], $m[2], $m[3]),
             (bool) preg_match('#^/workspace/veroeffentlichen/artikel/(\d{1,9})/version/(\d{1,9})/wiederherstellen$#', $path, $m) && $method === 'POST' => $this->restorePost((int) $m[1], (int) $m[2]),
             str_starts_with($path, '/api/agent/') => $this->agentApi($path, $method),
+            str_starts_with($path, '/api/connect/') => $this->connectApi($path, $method),
+            $path === '/admin/verbindungen' && in_array($method, ['GET', 'POST'], true) => $this->connectAdmin(null, $method),
+            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
             (bool) preg_match('#^/admin/oauth/mail/(start|callback)$#', $path, $m) && $method === 'GET' => $this->mailOauth($m[1]),
@@ -209,6 +212,10 @@ final class ProtectedRoutes
     private function agentApi(string $path, string $method): void
     {
         header('Content-Type: application/json; charset=utf-8');
+        if (isset($_SERVER['HTTP_SIGNATURE'])) {
+            $this->agentApiSigned($path, $method);
+            return;
+        }
         $tenant = Env::get('ENTRA_TENANT_ID');
         $aud = Env::get('AGENT_API_AUDIENCE');
         if (!$tenant || !$aud) {
@@ -232,6 +239,151 @@ final class ProtectedRoutes
         [$status, $body] = $api->handle($method, $path, $_SERVER['HTTP_AUTHORIZATION'] ?? null, (string) file_get_contents('php://input', false, null, 0, 13 * 1024 * 1024));
         http_response_code($status);
         echo json_encode($body, JSON_UNESCAPED_SLASHES);
+    }
+
+    /* ---------------- BlogSite Connect (ADR-CONNECT-001..003) ---------------- */
+
+    /** @return array{method:string,uri:string,headers:array<string,string>,body:string}|null null = APP_URL fehlt (die Ziel-URI wird nie aus dem Host-Header abgeleitet) */
+    private function connectRequest(string $method): ?array
+    {
+        $base = rtrim((string) Env::get('APP_URL', ''), '/');
+        if ($base === '') {
+            return null;
+        }
+        $headers = [];
+        foreach (['content-digest' => 'HTTP_CONTENT_DIGEST', 'content-type' => 'CONTENT_TYPE', 'signature' => 'HTTP_SIGNATURE', 'signature-input' => 'HTTP_SIGNATURE_INPUT'] as $k => $srv) {
+            if (isset($_SERVER[$srv]) && is_string($_SERVER[$srv])) {
+                $headers[$k] = $_SERVER[$srv];
+            }
+        }
+        return ['method' => $method, 'uri' => $base . (string) ($_SERVER['REQUEST_URI'] ?? '/'), 'headers' => $headers,
+            'body' => (string) file_get_contents('php://input', false, null, 0, 13 * 1024 * 1024)];
+    }
+
+    private function connectVerifier(\PDO $pdo): \BlogSite\Connect\ConnectVerifier
+    {
+        return new \BlogSite\Connect\ConnectVerifier($pdo, $this->clock(), $this->audit(), $this->limiter());
+    }
+
+    private function connectApi(string $path, string $method): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $req = $this->connectRequest($method);
+        if ($req === null) {
+            http_response_code(503);
+            echo '{"error":"not_configured"}';
+            return;
+        }
+        $pdo = Db::pdo();
+        $api = new \BlogSite\Connect\ConnectApi(new \BlogSite\Connect\ConnectService($pdo, $this->clock()), $this->connectVerifier($pdo), $this->audit(), $this->limiter(), $this->limiter()->subject());
+        [$status, $body] = $api->handle($path, $req);
+        http_response_code($status);
+        echo json_encode($body, JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Job-API mit Connect-Signatur statt Bearer-Token: dieselben Endpunkte, Berechtigung nur über die Scopes der Verbindung. */
+    private function agentApiSigned(string $path, string $method): void
+    {
+        $req = $this->connectRequest($method);
+        if ($req === null) {
+            http_response_code(503);
+            echo '{"error":"not_configured"}';
+            return;
+        }
+        $pdo = Db::pdo();
+        $who = $this->connectVerifier($pdo)->authenticate($req);
+        if ($who === null) {
+            http_response_code(401);
+            echo '{"error":"unauthorized"}';
+            return;
+        }
+        if ($who['limited']) {
+            http_response_code(429);
+            echo '{"error":"rate_limited"}';
+            return;
+        }
+        $now = $this->clock();
+        $api = new \BlogSite\Agents\AgentApi(
+            new \BlogSite\Agents\JobQueue($pdo, $now),
+            new \BlogSite\Agents\Scheduler($pdo, $now, $this->tz()),
+            new \BlogSite\Agents\Registry($pdo, $now),
+            new \BlogSite\Agents\MachineTokenVerifier('-', '-', new CurlHttp()),
+            $this->audit(),
+            $this->limiter(),
+            new \BlogSite\Agents\McpServers($pdo, $now),
+            $this->poolService($pdo, $now),
+            static fn() => \BlogSite\Agents\Notifier::fromEnv($pdo, $now)?->notifyNew(),
+        );
+        [$status, $body] = $api->handle($method, $path, null, $req['body'], $who);
+        http_response_code($status);
+        echo json_encode($body, JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Verwaltung der Verbindungen. Nur Rolle agent.manage, CSRF, Audit; der Kopplungscode wird genau einmal angezeigt. */
+    private function connectAdmin(?string $action, string $method): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agent.manage')) {
+            $this->audit()->log('access.connect', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $svc = new \BlogSite\Connect\ConnectService(Db::pdo(), $this->clock());
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('connect-admin', $id->oid, 30, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            $flash = ['message' => 'Aktion nicht möglich.', 'ok' => false];
+            try {
+                [$verb, $arg] = $action === null ? ['neu', ''] : explode(':', $action);
+                if ($verb === 'neu') {
+                    $r = $svc->begin((string) ($_POST['name'] ?? ''), (string) ($_POST['type'] ?? ''), array_map('strval', (array) ($_POST['scopes'] ?? [])), $id->oid);
+                    $this->audit()->log('connect.create', 'success', $id->oid, (string) $r['id']);
+                    $_SESSION['connect_code'] = ['id' => $r['id'], 'code' => $r['code'], 'expires' => $r['expires']]; // einmalige Anzeige
+                    $flash = ['message' => 'Verbindung angelegt. Der Kopplungscode wird nur jetzt angezeigt.', 'ok' => true];
+                } elseif ($verb === 'neu-koppeln') {
+                    $r = $svc->repair((int) $arg);
+                    $this->audit()->log('connect.repair', 'success', $id->oid, $arg);
+                    $_SESSION['connect_code'] = ['id' => (int) $arg, 'code' => $r['code'], 'expires' => $r['expires']];
+                    $flash = ['message' => 'Neue Kopplung vorbereitet. Alte Zertifikate sind verworfen.', 'ok' => true];
+                } elseif ($verb === 'bestaetigen') {
+                    $ok = $svc->confirm((int) $arg);
+                    $this->audit()->log('connect.confirm', $ok ? 'success' : 'denied', $id->oid, $arg);
+                    $flash = ['message' => $ok ? 'Verbindung bestätigt und aktiv.' : 'Verbindung wartet nicht auf Bestätigung.', 'ok' => $ok];
+                } elseif ($verb === 'aktiv') {
+                    $svc->setEnabled((int) $arg, ($_POST['on'] ?? '') === '1');
+                    $this->audit()->log('connect.toggle', 'success', $id->oid, $arg);
+                    $flash = ['message' => 'Status geändert.', 'ok' => true];
+                } elseif ($verb === 'widerrufen') {
+                    $svc->revoke((int) $arg);
+                    $this->audit()->log('connect.revoke', 'success', $id->oid, $arg);
+                    $flash = ['message' => 'Verbindung widerrufen. Sie wird sofort abgelehnt.', 'ok' => true];
+                } elseif ($verb === 'loeschen') {
+                    $svc->remove((int) $arg);
+                    $this->audit()->log('connect.delete', 'success', $id->oid, $arg);
+                    $flash = ['message' => 'Verbindung entfernt.', 'ok' => true];
+                }
+            } catch (\InvalidArgumentException $e) {
+                $flash = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            $_SESSION['flash'] = $flash;
+            $this->redirect('/admin/verbindungen');
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        $code = $_SESSION['connect_code'] ?? null;
+        unset($_SESSION['flash'], $_SESSION['connect_code']); // Code nur einmal
+        $this->render('verbindungen', 'Verbindungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'code' => $code, 'items' => $svc->list()]);
     }
 
     /** Verwaltung des KI-Agent-Pools (ADR-INFRA-006). Nur Rolle Admin (agent.manage), CSRF, Audit; Konfiguration wird nie im Klartext angezeigt oder geloggt. */

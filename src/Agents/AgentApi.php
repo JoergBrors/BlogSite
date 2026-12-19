@@ -25,19 +25,23 @@ final class AgentApi
     ) {
     }
 
-    /** @return array{0:int,1:array<string,mixed>} [HTTP-Status, JSON-Körper] */
-    public function handle(string $method, string $path, ?string $authorization, string $body): array
+    /** @param array{oid:string,scopes:list<string>}|null $signed Connect-Identität (null = Entra-Bearer-Token) @return array{0:int,1:array<string,mixed>} [HTTP-Status, JSON-Körper] */
+    public function handle(string $method, string $path, ?string $authorization, string $body, ?array $signed = null): array
     {
         if ($method !== 'POST') {
             return [405, ['error' => 'method_not_allowed']];
         }
-        if (!is_string($authorization) || !preg_match('/^Bearer ([A-Za-z0-9._~+\/=-]+)$/', $authorization, $m)) {
-            return [401, ['error' => 'unauthorized']];
-        }
-        $who = $this->verifier->verify($m[1]);
-        if ($who === null) {
-            $this->audit->log('agent.auth', 'denied', null, null, 'bad_token');
-            return [401, ['error' => 'unauthorized']];
+        if ($signed !== null) { // bereits geprüfte Connect-Identität (RFC-9421-Signatur, ADR-CONNECT-002)
+            $who = ['oid' => $signed['oid'], 'roles' => []];
+        } else {
+            if (!is_string($authorization) || !preg_match('/^Bearer ([A-Za-z0-9._~+\/=-]+)$/', $authorization, $m)) {
+                return [401, ['error' => 'unauthorized']];
+            }
+            $who = $this->verifier->verify($m[1]);
+            if ($who === null) {
+                $this->audit->log('agent.auth', 'denied', null, null, 'bad_token');
+                return [401, ['error' => 'unauthorized']];
+            }
         }
         $oid = $who['oid'];
         $perm = match (true) {
@@ -51,7 +55,7 @@ final class AgentApi
         if ($perm === null) {
             return [404, ['error' => 'not_found']];
         }
-        if (!Authorization::can($who['roles'], $perm)) {
+        if ($signed !== null ? !in_array($perm, $signed['scopes'], true) : !Authorization::can($who['roles'], $perm)) {
             $this->audit->log('agent.' . $perm, 'denied', $oid, null, 'forbidden');
             return [403, ['error' => 'forbidden']];
         }

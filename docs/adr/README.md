@@ -37,7 +37,7 @@ Die mobile Tab-Bar bleibt auch im Lesemodus sichtbar; „Artikel wechseln“ sit
 
 ## BlogSite Connect, Agenten, Release, Support (Entwurf, Phase 1)
 
-Status aller Einträge: **vorgeschlagen**, noch nicht umgesetzt. Plan und Stand: [docs/CONNECT-PLAN.md](../CONNECT-PLAN.md).
+Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan. Plan und Stand: [docs/CONNECT-PLAN.md](../CONNECT-PLAN.md).
 
 - [ADR-CONNECT-001 – Einheitliche Integrationsplattform](ADR-CONNECT-001-integration-platform.md)
 - [ADR-CONNECT-002 – Zertifikatsbasierte Authentifizierung](ADR-CONNECT-002-certificate-auth.md)

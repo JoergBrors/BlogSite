@@ -1,5 +1,5 @@
 # ADR-CONNECT-007 – Verbindungsverwaltung und UX
-Status: vorgeschlagen (Entwurf, Phase 1) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
 
 - Menüpunkt „Verbindungen“. Liste mit Name, Typ, Status, Version, letztem Kontakt, Zertifikatsgültigkeit, Berechtigungen, verfügbarer Aktualisierung, letztem Fehler, Funktionen.
 - Aktionen: hinzufügen, testen, bearbeiten, Zertifikat erneuern, deaktivieren, widerrufen, entfernen, Diagnose.

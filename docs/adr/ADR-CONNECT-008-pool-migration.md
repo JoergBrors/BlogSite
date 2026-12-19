@@ -1,5 +1,5 @@
 # ADR-CONNECT-008 – Migration des Agent-Pools
-Status: vorgeschlagen (Entwurf, Phase 1) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
 
 ## Bestand
 Tabellen `pool_agents`, `pool_members` (Migration 011), Konfiguration verschlüsselt mit `POOL_CONFIG_KEYS`, API `/api/agent/pool/*`, Berechtigung `agent.pool`, Admin `/admin/pool`. Auf dem Live-Server ist Migration 011 noch nicht angewendet (Stand 2026-12-19), also existieren dort keine Pool-Daten.

@@ -20,7 +20,7 @@ Branch: `feature/blogsite-connect`. Auftrag: siehe ADR-CONNECT-001 ff. Alles hie
 | Phase | Inhalt | Stand |
 |---|---|---|
 | 1 | Analyse, ADRs, Migrationskonzept | **ADRs als Entwurf, Prüfsummen-Fix** |
-| 2 | Connect-API, Pairing, RFC-9421-Prüfung, Widerruf, Rotation (Migration 013) | offen |
+| 2 | Connect-API, Pairing, RFC-9421-Prüfung, Widerruf, Rotation (Migration 013) | **umgesetzt** (siehe unten); nicht umgesetzt: Ablaufwarnungen 60/30/7 Tage, Verbindungstest-Knopf, Diagnoseansicht, Bearbeiten von Funktionen |
 | 3 | Docker-Agent, lokale Oberfläche, Compose | offen |
 | 4 | GHCR-Release, Manifest, Signatur, SBOM | offen |
 | 5 | MCP-Gateway, Declarative Agents, Job-Anbindung | offen |
@@ -36,3 +36,13 @@ Keines ist bisher erfüllt; Szenario 20 („bestehende Funktionen bleiben“) gi
 - RFC 9421 hat in PHP keine verbreitete Bibliothek; geplant ist eine **kleine Prüfroutine über OpenSSL** (keine eigene Kryptografie, aber eigener Parser) mit Testvektoren aus dem RFC. Alternative: JWS/DPoP-ähnliches Verfahren. Das ist die wichtigste Entscheidung vor Phase 2.
 - GHCR, Cosign, Azure, Docker-Builds: weder prüfbar noch freigegeben; es erfolgt nichts davon ohne ausdrückliche Freigabe.
 - Rechtstexte werden nie erfunden (ADR-LEGAL-001).
+
+## Phase 2 – Stand (2026-12-19)
+Umgesetzt und getestet:
+- Migration 013 (`connect_connections`, `connect_pairing`, `connect_certs`, `connect_nonces`), wird beim ersten Aufruf automatisch angewendet.
+- `src/Connect/`: `HttpSignature` (RFC 9421 `ecdsa-p256-sha256` + Content-Digest RFC 9530), `Certificates` (nur EC P-256, ≤ 400 Tage), `ConnectService` (Pairing, Bestätigung, Deaktivieren, Widerruf, Erneuerung, Neukopplung), `ConnectVerifier` (Zeitfenster ±120 s, Nonce-Replay-Schutz, Status/Ablauf pro Anfrage, Rate Limit, Audit ohne Grund nach außen), `ConnectApi` (`/api/connect/pair|status|renew`).
+- Dieselben `/api/agent/*`-Endpunkte akzeptieren jetzt auch Connect-Signaturen (Berechtigung nur über Scopes; keine Tick-/Veröffentlichungsrechte).
+- Admin `/admin/verbindungen` (Rolle `agent.manage`, CSRF, Audit, Code nur einmal sichtbar); Pool im Menü als „veraltet“.
+- Tests: `ConnectTest` (10), `tests/e2e/connect-http.php` (HTTP gegen Dev-Server), `tests/e2e/connect-admin.mjs`; PHPUnit gesamt 289 grün.
+
+Nicht geprüft / offen: Verhalten auf STRATO (Header `Signature*` werden vom Hoster möglicherweise gefiltert – vor Phase 3 live testen), Long-Poll, mTLS. Die Pool-Konfigurationsabfrage (`agent.pool`) kennt Connect-Identitäten noch nicht (Phase 5).

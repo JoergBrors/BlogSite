@@ -1,5 +1,5 @@
 # ADR-CONNECT-002 – Zertifikatsbasierte Authentifizierung
-Status: vorgeschlagen (Entwurf, Phase 1) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
 
 ## Entscheidung
 1. **Transport**: nur HTTPS. Das Serverzertifikat (Hoster) schützt den Transport und ist **kein** Verbindungszertifikat.

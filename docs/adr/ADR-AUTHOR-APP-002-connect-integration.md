@@ -1,5 +1,5 @@
 # ADR-AUTHOR-APP-002 – Connect-Integration der Author App
-Status: vorgeschlagen (Entwurf, Phase 1) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
 
 - Pairing mit BlogSite aus der App (Kopplungscode, lokales Schlüsselpaar per WebCrypto/Companion), Verwaltung **mehrerer Instanzen**, Verbindungsprüfung, Offline-Betrieb bleibt.
 - Die App signiert Anfragen mit dem **Verbindungsschlüssel** ([ADR-CONNECT-002](ADR-CONNECT-002-certificate-auth.md)); der **age-Schlüssel** ist davon getrennt ([ADR-AUTHOR-APP-004](ADR-AUTHOR-APP-004-key-management.md)).

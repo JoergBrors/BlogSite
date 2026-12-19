@@ -1,0 +1,200 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Connect;
+
+use PDO;
+
+/**
+ * Verbindungsverwaltung, Pairing, Erneuerung und Widerruf (ADR-CONNECT-001/003/006).
+ * Es werden nur öffentliche Zertifikate gespeichert; Kopplungscodes nur als SHA-256-Hash.
+ */
+final class ConnectService
+{
+    /** Erlaubte Scopes entsprechen den Berechtigungen der Job-API. Veröffentlichen gibt es hier nie. */
+    public const SCOPES = [
+        'agent.claim' => 'Aufträge abholen und melden',
+        'agent.result' => 'Ergebnisse übertragen',
+        'agent.pool' => 'Konfiguration abrufen',
+    ];
+    public const TYPES = [
+        'docker' => ['Docker-Agent', ['agent.claim', 'agent.result', 'agent.pool']],
+        'mcp' => ['MCP-Server / Gateway', ['agent.claim', 'agent.result']],
+        'author_app' => ['Author App', []],
+        'azure_function' => ['Azure Function', ['agent.claim', 'agent.result']],
+        'azure_webapp' => ['Azure Web App', ['agent.claim', 'agent.result']],
+        'foundry' => ['Azure AI Foundry Agent', ['agent.claim', 'agent.result']],
+        'openai' => ['OpenAI Agent', ['agent.claim', 'agent.result']],
+        'google' => ['Google Agent', ['agent.claim', 'agent.result']],
+        'anthropic' => ['Anthropic-Agent', ['agent.claim', 'agent.result']],
+        'research' => ['Recherche-Agent', ['agent.claim', 'agent.result']],
+        'crawler' => ['Crawler', ['agent.claim', 'agent.result']],
+        'custom' => ['Individuelle Anwendung', ['agent.claim', 'agent.result']],
+    ];
+    public const CODE_TTL = 900;
+
+    /** @param \Closure():\DateTimeImmutable $now */
+    public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
+    {
+    }
+
+    private function ts(int $offset = 0): string
+    {
+        return ($this->now)()->modify(($offset >= 0 ? '+' : '') . $offset . ' seconds')->format('Y-m-d H:i:s');
+    }
+
+    /** @param list<string> $scopes @return array{id:int,code:string,expires:string} Der Code wird nur hier einmal ausgegeben. */
+    public function begin(string $name, string $type, array $scopes, string $adminOid): array
+    {
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 80 || preg_match('/[\x00-\x1F\x7F]/u', $name) || !isset(self::TYPES[$type])) {
+            throw new \InvalidArgumentException('Name oder Typ ungültig.');
+        }
+        $scopes = array_values(array_unique(array_filter($scopes, static fn($s) => isset(self::SCOPES[$s]))));
+        $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?,?, 'pairing', ?, ?, ?)")
+            ->execute([$name, $type, implode(',', $scopes), $adminOid, $this->ts()]);
+        $id = (int) $this->pdo->lastInsertId();
+        return ['id' => $id] + $this->newCode($id);
+    }
+
+    /** Neuer Kopplungscode für eine Verbindung im Zustand „pairing“ (frühere unbenutzte Codes verfallen). @return array{code:string,expires:string} */
+    public function newCode(int $id): array
+    {
+        $st = $this->pdo->prepare('SELECT status FROM connect_connections WHERE id = ?');
+        $st->execute([$id]);
+        if ($st->fetchColumn() !== 'pairing') {
+            throw new \InvalidArgumentException('Verbindung wartet nicht auf Kopplung.');
+        }
+        $this->pdo->prepare('DELETE FROM connect_pairing WHERE connection_id = ? AND used_at IS NULL')->execute([$id]);
+        $code = self::base32(random_bytes(16));
+        $exp = $this->ts(self::CODE_TTL);
+        $this->pdo->prepare('INSERT INTO connect_pairing (connection_id, code_hash, expires_at) VALUES (?,?,?)')->execute([$id, self::hashCode($code), $exp]);
+        return ['code' => implode('-', str_split($code, 4)), 'expires' => $exp];
+    }
+
+    /** Erneute Kopplung (z. B. Schlüssel verloren): alte Zertifikate werden verworfen, Verbindung wartet wieder auf Kopplung. */
+    public function repair(int $id): array
+    {
+        $this->pdo->prepare("UPDATE connect_certs SET status = 'retired' WHERE connection_id = ?")->execute([$id]);
+        $this->pdo->prepare("UPDATE connect_connections SET status = 'pairing', last_error = NULL WHERE id = ? AND status IN ('pending','active','disabled')")->execute([$id]);
+        return $this->newCode($id);
+    }
+
+    public static function normalize(string $code): string
+    {
+        return strtoupper((string) preg_replace('/[^A-Za-z2-7]/', '', $code));
+    }
+
+    public static function hashCode(string $code): string
+    {
+        return hash('sha256', self::normalize($code));
+    }
+
+    private static function base32(string $b): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $bits = '';
+        foreach (str_split($b) as $c) {
+            $bits .= str_pad(decbin(ord($c)), 8, '0', STR_PAD_LEFT);
+        }
+        $out = '';
+        foreach (str_split($bits, 5) as $chunk) {
+            $out .= $alphabet[bindec(str_pad($chunk, 5, '0'))];
+        }
+        return $out;
+    }
+
+    /**
+     * Abschluss der Kopplung durch die Komponente. Einheitlicher Fehler, kein Hinweis auf den Grund.
+     * Besitznachweis: Signatur (ecdsa-p256-sha256, roh) über "blogsite-connect-pair-v1\n<sha256(code)>\n<fingerprint>\n<created>".
+     * @return array{connection_id:int,fingerprint:string,status:string}|null
+     */
+    public function pair(string $code, string $certPem, string $proofB64, int $created): ?array
+    {
+        $now = ($this->now)()->getTimestamp();
+        $cert = Certificates::inspect($certPem, $now);
+        $proof = base64_decode($proofB64, true);
+        if ($cert === null || $proof === false || strlen($proof) !== 64 || abs($now - $created) > 300 || strlen(self::normalize($code)) !== 26) {
+            return null;
+        }
+        $hash = self::hashCode($code);
+        $base = "blogsite-connect-pair-v1\n" . $hash . "\n" . $cert['fingerprint'] . "\n" . $created;
+        if (!HttpSignature::verifyRaw($base, $proof, $cert['publicPem'])) {
+            return null;
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $st = $this->pdo->prepare('SELECT id, connection_id FROM connect_pairing WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? FOR UPDATE');
+            $st->execute([$hash, $this->ts()]);
+            $row = $st->fetch();
+            if (!$row) {
+                $this->pdo->rollBack();
+                return null;
+            }
+            $this->pdo->prepare('UPDATE connect_pairing SET used_at = ? WHERE id = ?')->execute([$this->ts(), $row['id']]);
+            $this->pdo->prepare("INSERT INTO connect_certs (connection_id, fingerprint, cert_pem, not_after, status, created_at) VALUES (?,?,?,?, 'current', ?)")
+                ->execute([$row['connection_id'], $cert['fingerprint'], $cert['pem'], gmdate('Y-m-d H:i:s', $cert['notAfter']), $this->ts()]);
+            $this->pdo->prepare("UPDATE connect_connections SET status = 'pending' WHERE id = ? AND status = 'pairing'")->execute([$row['connection_id']]);
+            $this->pdo->commit();
+        } catch (\Throwable) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            return null; // z. B. Zertifikat gehört schon zu einer anderen Verbindung (UNIQUE)
+        }
+        return ['connection_id' => (int) $row['connection_id'], 'fingerprint' => $cert['fingerprint'], 'status' => 'pending'];
+    }
+
+    public function confirm(int $id): bool
+    {
+        $this->pdo->prepare("UPDATE connect_connections SET status = 'active' WHERE id = ? AND status = 'pending'")->execute([$id]);
+        $st = $this->pdo->prepare('SELECT status FROM connect_connections WHERE id = ?');
+        $st->execute([$id]);
+        return $st->fetchColumn() === 'active';
+    }
+
+    public function setEnabled(int $id, bool $enabled): void
+    {
+        $this->pdo->prepare($enabled
+            ? "UPDATE connect_connections SET status = 'active' WHERE id = ? AND status = 'disabled'"
+            : "UPDATE connect_connections SET status = 'disabled' WHERE id = ? AND status = 'active'")->execute([$id]);
+    }
+
+    /** Sofortiger Widerruf: wirkt bei der nächsten Anfrage, weil der Zustand pro Anfrage gelesen wird. */
+    public function revoke(int $id): void
+    {
+        $this->pdo->prepare("UPDATE connect_connections SET status = 'revoked', revoked_at = ? WHERE id = ?")->execute([$this->ts(), $id]);
+        $this->pdo->prepare("UPDATE connect_certs SET status = 'retired' WHERE connection_id = ?")->execute([$id]);
+    }
+
+    public function remove(int $id): void
+    {
+        $this->pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$id]); // Zertifikate, Codes, Nonces per CASCADE
+    }
+
+    /** Nächstes Zertifikat vormerken (signiert mit dem noch gültigen alten Schlüssel, ADR-CONNECT-006). @return string|null Fingerabdruck */
+    public function stageRenewal(int $id, string $certPem): ?string
+    {
+        $cert = Certificates::inspect($certPem, ($this->now)()->getTimestamp());
+        if ($cert === null) {
+            return null;
+        }
+        try {
+            $this->pdo->prepare("DELETE FROM connect_certs WHERE connection_id = ? AND status = 'next'")->execute([$id]);
+            $this->pdo->prepare("INSERT INTO connect_certs (connection_id, fingerprint, cert_pem, not_after, status, created_at) VALUES (?,?,?,?, 'next', ?)")
+                ->execute([$id, $cert['fingerprint'], $cert['pem'], gmdate('Y-m-d H:i:s', $cert['notAfter']), $this->ts()]);
+        } catch (\Throwable) {
+            return null;
+        }
+        return $cert['fingerprint'];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function list(): array
+    {
+        return $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.scopes, c.version, c.last_seen_at, c.last_error, c.created_at,
+            (SELECT MIN(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status IN ('current','next')) AS cert_until,
+            (SELECT k.fingerprint FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current' LIMIT 1) AS fingerprint
+            FROM connect_connections c ORDER BY c.id DESC")->fetchAll();
+    }
+}

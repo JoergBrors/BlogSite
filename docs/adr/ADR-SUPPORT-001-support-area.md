@@ -1,5 +1,5 @@
 # ADR-SUPPORT-001 – Öffentlicher Supportbereich
-Status: vorgeschlagen (Entwurf, Phase 1) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
 
 - Öffentlich ohne Anmeldung unter `/support`, im BDS-Design, **de/en** ([ADR-I18N-001](ADR-I18N-001-multilingual.md)), eigene Suche, Service-Worker-Allowlist ([ADR-016](ADR-016-pwa-privacy.md)).
 - Inhalte: Erste Schritte, Connect, Docker Desktop, Agenten, MCP, Author App, Zertifikate und Schlüssel (Schlüsselarten unterscheiden), Azure Functions/Static Web Apps, Updates, Backup/Restore, Fehlerbehebung, Sicherheit, FAQ, Downloads, Release Notes, Kompatibilität. Anleitungen und technische Referenz getrennt.

@@ -1,5 +1,5 @@
 # ADR-LEGAL-001 – Rechtliche Seiten und Betreiberkonfiguration
-Status: vorgeschlagen (Entwurf, Phase 1) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
 
 - Footer-Links (dauerhaft, mobil): Impressum, Datenschutz, Disclaimer, Support. Seiten ohne Anmeldung.
 - **Betreiberdaten** (Name, Anschrift, Kontakt, ggf. Registerangaben, Verantwortlicher) werden im Admin erfasst und in `config/.env`/DB abgelegt. **Es werden keine Angaben erfunden.** Solange Pflichtfelder fehlen oder die Prüfung nicht bestätigt ist (`LEGAL_REVIEWED`), zeigt die Seite einen neutralen Hinweis „Angaben werden ergänzt“ statt eines Mustertexts, und der Admin zeigt eine Warnung.
