@@ -28,7 +28,7 @@ jobs:
       - name: Paket bauen
         run: bash tools/build-release.sh "$RUNNER_TEMP/blogsite-release"
       - name: Paket als Artefakt sichern (zum Nachvollziehen, 7 Tage)
-        run: tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/blogsite-release.tgz" blogsite-release && sha256sum "$RUNNER_TEMP/blogsite-release.tgz" | tee "$RUNNER_TEMP/blogsite-release.sha256"
+        run: tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/blogsite-release.tgz" blogsite-release && (cd "$RUNNER_TEMP" && sha256sum blogsite-release.tgz | tee blogsite-release.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: blogsite-release
@@ -47,7 +47,7 @@ jobs:
         with: { name: blogsite-release, path: art }
       - name: Prüfsumme prüfen und entpacken
         run: |
-          (cd art && sha256sum -c blogsite-release.sha256 --ignore-missing 2>/dev/null || true)
+          (cd art && sha256sum --check --strict blogsite-release.sha256)   # Fehler brechen den Lauf ab
           tar -xzf art/blogsite-release.tgz -C "$RUNNER_TEMP"
       - name: lftp installieren
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp

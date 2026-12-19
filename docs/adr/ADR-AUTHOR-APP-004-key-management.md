@@ -1,0 +1,7 @@
+# ADR-AUTHOR-APP-004 – Schlüsselverwaltung der Author App
+Status: vorgeschlagen (Entwurf, Phase 1) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+
+- **Zwei getrennte Schlüsselarten**: age-Schlüssel (Inhalt, nur lokal, nie auf STRATO) und Verbindungsschlüssel (Authentifizierung, nur lokal). Getrennte Sicherung, getrennte Rotation, getrennte Passphrasen.
+- Persistenz: Browser-Variante verschlüsselt mit Passphrase (vorhanden, `vault.js`); bevorzugt Companion/OS-Schlüsselspeicher (Windows DPAPI/Credential Manager, macOS Keychain, Linux Secret Service) – **Untersuchung offen**, Ergebnis wird hier ergänzt.
+- Wiederherstellung: dokumentierter Export des age-Schlüssels (verschlüsselt, offline), Rechnerwechsel = Import; der Verbindungsschlüssel wird **neu gekoppelt**, nicht kopiert.
+- Verlust des age-Schlüssels macht private Entwürfe unlesbar (bewusst, kein Treuhandschlüssel).
