@@ -216,45 +216,6 @@ final class ConnectService
         return $out;
     }
 
-    /** Anzahl Pool-Agenten ohne Verbindung (ADR-CONNECT-008). Fehlt die Pool-Tabelle (Migration 011), ist das Ergebnis 0. */
-    public function poolPending(): int
-    {
-        try {
-            return (int) $this->pdo->query('SELECT COUNT(*) FROM pool_agents p WHERE NOT EXISTS (SELECT 1 FROM connect_connections c WHERE c.legacy_pool_agent_id = p.id)')->fetchColumn();
-        } catch (\PDOException) {
-            return 0;
-        }
-    }
-
-    /**
-     * Migrationsassistent: legt je Pool-Agent eine Verbindung im Zustand „pairing“ an („Neu koppeln erforderlich“). Es werden keine Schlüssel,
-     * Zertifikate oder Konfigurationen übernommen; der Pool bleibt unverändert. Wiederholbar (je Pool-Agent höchstens eine Verbindung).
-     * @return array{created:int,skipped:int}
-     */
-    public function migratePool(string $adminOid): array
-    {
-        try {
-            $agents = $this->pdo->query('SELECT id, name, kind FROM pool_agents ORDER BY id')->fetchAll();
-        } catch (\PDOException) {
-            return ['created' => 0, 'skipped' => 0];
-        }
-        $created = 0;
-        $skipped = 0;
-        $exists = $this->pdo->prepare('SELECT 1 FROM connect_connections WHERE legacy_pool_agent_id = ?');
-        $ins = $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at, legacy_pool_agent_id) VALUES (?,?, 'pairing', 'agent.claim,agent.result', ?, ?, ?)");
-        foreach ($agents as $a) {
-            $exists->execute([$a['id']]);
-            if ($exists->fetchColumn()) {
-                $skipped++;
-                continue;
-            }
-            $type = in_array($a['kind'], ['research', 'mcp', 'crawler'], true) ? $a['kind'] : 'custom';
-            $ins->execute([mb_substr('Pool: ' . $a['name'], 0, 80), $type, $adminOid, $this->ts(), $a['id']]);
-            $created++;
-        }
-        return ['created' => $created, 'skipped' => $skipped];
-    }
-
     /**
      * Diagnose einer Verbindung (nur Metadaten): Zustand, Zertifikate, letzte Audit-Ereignisse und verständliche Hinweise.
      * Der Server kann sich nie selbst mit der Komponente verbinden (nur ausgehende Verbindungen); „Verbindungstest“ heißt deshalb:
@@ -263,7 +224,7 @@ final class ConnectService
      */
     public function diagnose(int $id): ?array
     {
-        $st = $this->pdo->prepare('SELECT id, name, type, status, scopes, version, last_seen_at, last_error, created_at, revoked_at, legacy_pool_agent_id, owner_oid, allowed_origin FROM connect_connections WHERE id = ?');
+        $st = $this->pdo->prepare('SELECT id, name, type, status, scopes, version, last_seen_at, last_error, created_at, revoked_at, owner_oid, allowed_origin FROM connect_connections WHERE id = ?');
         $st->execute([$id]);
         $c = $st->fetch();
         if (!$c) {
@@ -396,7 +357,7 @@ final class ConnectService
     {
         return $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.scopes, c.version, c.last_seen_at, c.last_error, c.created_at,
             (SELECT MIN(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status IN ('current','next')) AS cert_until,
-            (SELECT k.fingerprint FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current' LIMIT 1) AS fingerprint, c.legacy_pool_agent_id
+            (SELECT k.fingerprint FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current' LIMIT 1) AS fingerprint
             FROM connect_connections c ORDER BY c.id DESC")->fetchAll();
     }
 }

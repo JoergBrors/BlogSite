@@ -6,7 +6,7 @@ Testlauf (lokal, Windows, PHP 8.5, MariaDB-Dev): PHPUnit 294 Tests / 1535 Assert
 
 | § | Kriterium | I | T | P | Nachweis / Lücke |
 |---|---|---|---|---|---|
-| 1 | Alter Agent-Pool entfernt (Code, Menü, API, Scope, Werkzeuge, CI) | ja | ja | nein | `ConnectTest`, `connect-admin.mjs`; Tabellen `pool_*` und Übernahme-Assistent bleiben, Löschmigration nur als Vorschlag (`docs/proposed-migrations/015_drop_agent_pool.sql`, nicht aktiv) |
+| 1 | Alter Agent-Pool entfernt (Code, Menü, API, Scope, Werkzeuge, CI) | ja | ja | nein | `ConnectTest`, `connect-admin.mjs`; Migration `016_drop_agent_pool.sql` (destruktiv, vom Auftraggeber freigegeben) entfernt `pool_*` und `legacy_pool_agent_id`; lokal angewendet, Übernahme-Assistent entfernt; **live erst nach Deploy, vorher Backup** |
 | 2 | Administration: Übersicht/Einstellungen/Verbindungen/Agenten/Jobs/MCP/Benutzer, Diagnose, Funktionsbearbeitung | ja | ja | nein | `connect-admin.mjs`, `ConnectTest`; kein Verbindungstest von der Serverseite aus (nur Diagnose und Test in der Komponente) |
 | 3 | Connect-Sicherheit | ja | teils | nein | RFC 9421, Nonce, Zeitfenster, Rate-Limit, Widerruf getestet; **STRATO-Header-Durchleitung nicht verifiziert** (Audit-Grund `unknown_key` vs. `malformed` im Live-Audit prüfen); keine eigene Krypto (WebCrypto, OpenSSL, @peculiar/x509) |
 | 4 | Docker-Release, Manifest, Support-Downloads | ja | teils | nein | amd64+arm64 lokal gebaut (kein Push); Manifest-Verifikation und kompatibilitätsabhängige Support-Anzeige getestet; `deploy-strato.yml` mit `release_version` nur Syntax geprüft; **Release-Workflows (Cosign, Attestation, GHCR) nie gelaufen**; kein Compose-Start geprüft |
@@ -23,5 +23,5 @@ Testlauf (lokal, Windows, PHP 8.5, MariaDB-Dev): PHPUnit 294 Tests / 1535 Assert
 
 - Keine Veröffentlichung, kein Deployment, kein Azure, keine destruktive Migration ohne ausdrückliche Freigabe.
 - Entra-GitHub-Runner (`agent-runner.yml`, `pool-env*.ps1`, `setup-github-identity.ps1`, `pool.env.example`) auf Entscheidung des Auftraggebers entfernt.
-- Offene Entscheidungen: Löschmigration 015 (Pool) erst nach Backup und Freigabe; GitHub-Umgebungen `release` und `author-app-static` mit Prüfern anlegen.
+- Offene Entscheidungen: Vor dem Deploy Backup (Migration 016 löscht die Pool-Tabellen beim ersten Request); GitHub-Umgebungen `release` und `author-app-static` mit Prüfern anlegen.
 - Der Fix-Deploy `50487660934` wartet auf Freigabe in `strato-production`.

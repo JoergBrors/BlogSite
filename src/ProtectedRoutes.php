@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?)|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung))?|/pool-uebernehmen)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?)|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -63,7 +63,6 @@ final class ProtectedRoutes
             str_starts_with($path, '/api/connect/') => $this->connectApi($path, $method),
             $path === '/admin/verbindungen' && in_array($method, ['GET', 'POST'], true) => $this->connectAdmin(null, $method),
             (bool) preg_match('#^/admin/verbindungen/(\d{1,9})$#', $path, $m) && $method === 'GET' => $this->connectAdmin('detail:' . $m[1], $method),
-            $path === '/admin/verbindungen/pool-uebernehmen' && $method === 'POST' => $this->connectAdmin('pool:', $method),
             (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
@@ -383,10 +382,6 @@ final class ProtectedRoutes
                     $_SESSION['flash'] = ['message' => 'Funktionen gespeichert. Sie gelten ab der nächsten Anfrage.', 'ok' => true];
                     $this->redirect('/admin/verbindungen/' . (int) $arg);
                     return;
-                } elseif ($verb === 'pool') {
-                    $r = $svc->migratePool($id->oid);
-                    $this->audit()->log('connect.pool_migrate', 'success', $id->oid, null, "created={$r['created']},skipped={$r['skipped']}");
-                    $flash = ['message' => $r['created'] ? $r['created'] . ' Pool-Agent(en) übernommen: Sie müssen neu gekoppelt werden (Schlüssel und Konfiguration werden nicht übertragen).' : 'Keine neuen Pool-Agenten gefunden.', 'ok' => true];
                 } elseif ($verb === 'bestaetigen') {
                     $ok = $svc->confirm((int) $arg);
                     $this->audit()->log('connect.confirm', $ok ? 'success' : 'denied', $id->oid, $arg);
@@ -425,7 +420,7 @@ final class ProtectedRoutes
         $message = $_SESSION['flash'] ?? null;
         $code = $_SESSION['connect_code'] ?? null;
         unset($_SESSION['flash'], $_SESSION['connect_code']); // Code nur einmal
-        $this->render('verbindungen', 'Verbindungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'code' => $code, 'items' => $svc->list(), 'poolPending' => $svc->poolPending(), 'expiry' => $svc->expiryItems()]);
+        $this->render('verbindungen', 'Verbindungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'code' => $code, 'items' => $svc->list(), 'expiry' => $svc->expiryItems()]);
     }
 
     /** Einstellungen (zuvor nur im Setup). Nur Rolle Admin, CSRF, Audit (nur Schlüsselnamen, nie Werte); DB-Zugangsdaten werden vor dem Speichern getestet. */

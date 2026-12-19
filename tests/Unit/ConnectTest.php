@@ -285,34 +285,6 @@ final class ConnectTest extends TestCase
         $this->pdo->exec('DELETE FROM notification_log WHERE ref = ' . (int) $item['ref']);
     }
 
-    public function testPoolMigrationCreatesRePairConnectionsWithoutCarryingSecrets(): void
-    {
-        try {
-            $this->pdo->query('SELECT 1 FROM pool_agents LIMIT 1');
-        } catch (\Throwable) {
-            $this->markTestSkipped('Keine Pool-Tabelle (Migration 011).');
-        }
-        $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'Pool: test-%'");
-        $this->pdo->exec("DELETE FROM pool_agents WHERE name LIKE 'test-%'");
-        $this->pdo->exec("INSERT INTO pool_agents (name, kind, url, audience, age_recipient, config_cipher, created_at, updated_at) VALUES ('test-pool-a','research','https://a.example','api://a','age1xxx','GEHEIMES-CHIFFRAT',NOW(),NOW()), ('test-pool-b','mcp','https://b.example','api://b','age1yyy','GEHEIMES-CHIFFRAT',NOW(),NOW())");
-        $before = $this->svc->poolPending();
-        $this->assertGreaterThanOrEqual(2, $before);
-        $r = $this->svc->migratePool('admin-oid');
-        $this->assertGreaterThanOrEqual(2, $r['created']);
-        $this->assertSame(0, $this->svc->poolPending());
-        $again = $this->svc->migratePool('admin-oid');
-        $this->assertSame(0, $again['created'], 'wiederholbar, keine Duplikate');
-        $row = $this->pdo->query("SELECT * FROM connect_connections WHERE name = 'Pool: test-pool-a'")->fetch();
-        $this->assertSame(['pairing', 'research', 'agent.claim,agent.result'], [$row['status'], $row['type'], $row['scopes']]);
-        $this->assertSame('0', (string) $this->pdo->query('SELECT COUNT(*) FROM connect_certs WHERE connection_id = ' . (int) $row['id'])->fetchColumn(), 'keine Zertifikate übernommen');
-        $this->assertStringNotContainsString('GEHEIMES', json_encode($row));
-        $this->assertSame('2', (string) $this->pdo->query("SELECT COUNT(*) FROM pool_agents WHERE name LIKE 'test-pool-%'")->fetchColumn(), 'Pool bleibt unverändert');
-        $code = $this->svc->repair((int) $row['id']);
-        $this->assertNotEmpty($code['code'], 'Kopplungscode für den Pool-Eintrag möglich');
-        $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'Pool: test-%'");
-        $this->pdo->exec("DELETE FROM pool_agents WHERE name LIKE 'test-pool-%'");
-    }
-
     public function testStagedCertificateExpiresAfterSevenDays(): void
     {
         [, $cid, $old] = $this->paired();
