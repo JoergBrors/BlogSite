@@ -18,11 +18,10 @@ test('Identität: P-256, Fingerabdruck = SHA-256 der DER-Daten, privater Schlüs
   await assert.rejects(createIdentity('x', 900));
 });
 
-test('Signatur: RFC-9421-Basis stimmt mit der Agent-Implementierung überein und ist mit dem Zertifikat prüfbar', async () => {
+test('Signatur: RFC-9421-Basis entspricht dem Serverformat (gleiche Basis wie der Agent) und ist mit dem Zertifikat prüfbar', async () => {
   const id = await createIdentity('t');
   const h = await signRequest({ method: 'post', url: 'https://blog.example/api/x', body: '{"a":1}', privateKey: id.privateKey, fingerprint: id.fingerprint, now: 1_800_000_000_000, nonce: 'aabbccddeeff001122334455' });
-  const { contentDigest } = await import('../../agent/src/identity.mjs');
-  assert.equal(h['content-digest'], contentDigest('{"a":1}'));
+  assert.equal(h['content-digest'], `sha-256=:${createHash('sha256').update('{"a":1}').digest('base64')}:`, 'RFC 9530, wie im Agent');
   const params = /^sig1=(.*)$/.exec(h['signature-input'])[1];
   assert.match(params, /created=1800000000;expires=1800000120;nonce="aabbccddeeff001122334455";keyid="[0-9a-f]{64}";alg="ecdsa-p256-sha256"$/);
   const base = ['"@method": POST', '"@target-uri": https://blog.example/api/x', `"content-digest": ${h['content-digest']}`, '"content-type": application/json', `"@signature-params": ${params}`].join('\n');
