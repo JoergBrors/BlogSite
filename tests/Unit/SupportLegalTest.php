@@ -42,7 +42,8 @@ final class SupportLegalTest extends TestCase
         $this->assertSame(0, $code, implode("\n", $out));
         foreach (['de', 'en'] as $l) {
             foreach (glob("$tmp/$l/*") as $f) {
-                $this->assertSame(file_get_contents($f), file_get_contents("$root/templates/support/$l/" . basename($f)), basename($f) . ' ist veraltet – tools/build-support.php ausführen');
+                $norm = static fn(string $p) => str_replace("\r\n", "\n", (string) file_get_contents($p)); // Windows-Checkout kann CRLF liefern
+                $this->assertSame($norm($f), $norm("$root/templates/support/$l/" . basename($f)), basename($f) . ' ist veraltet – tools/build-support.php ausführen');
             }
             $this->assertSame(count(glob("$tmp/$l/*")), count(glob("$root/templates/support/$l/*")));
         }
