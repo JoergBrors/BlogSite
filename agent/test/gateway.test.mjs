@@ -159,3 +159,49 @@ test('Gateway.fromDir: localAllow wird gefiltert, nur wohlgeformte host:port-Ein
   writeFileSync(join(d, 'mcp.json'), JSON.stringify({ localAllow: ['127.0.0.1:3000', 'host.docker.internal:8080', 'kein port', 'x/y:1', 5], servers: [] }));
   assert.deepEqual(Gateway.fromDir(d).opts.localAllow, ['127.0.0.1:3000', 'host.docker.internal:8080']);
 });
+
+test('Agenten-Editor: speichern nur mit Sitzung/CSRF, Review Pflicht, nur freigegebene Tools, Texte maskiert, Datei 0600', async () => {
+  const { createServer } = await import('node:net');
+  const { createUi } = await import('../src/ui.mjs');
+  const { Store } = await import('../src/store.mjs');
+  const { Connection } = await import('../src/connect.mjs');
+  const { DefinitionStore } = await import('../src/definitions.mjs');
+  const { statSync } = await import('node:fs');
+  const dir = tmp();
+  const g = new Gateway({ dir, servers: [{ id: 's', type: 'http', url: 'https://x' }], clientFactory: () => ({ start: async () => {}, close() {}, request: async () => ({ tools: [TOOL] }) }) });
+  await g.discover('s'); g.registry.approve('s/search', { scope: 'research.read' });
+  const defs = new DefinitionStore(dir);
+  const port = await new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const ui = createUi({ conn: new Connection({ store: new Store(dir) }), gateway: g, definitions: defs, profile: 'research', version: '0', port });
+  await ui.listen(); const base = `http://127.0.0.1:${port}`;
+  try {
+    const sid = (await fetch(base + `/?t=${ui.startToken}`, { redirect: 'manual' })).headers.get('set-cookie').split(';')[0];
+    let html = await (await fetch(base + '/', { headers: { cookie: sid } })).text();
+    const csrf = /name="csrf" value="([0-9a-f]+)"/.exec(html)[1];
+    assert.match(html, /Neuer Agent/); assert.match(html, /value="s\/search"/, 'freigegebenes Tool wählbar');
+    const post = (path, f) => fetch(base + path, { method: 'POST', redirect: 'manual', headers: { cookie: sid, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() });
+    const ok = { csrf, id: 'recherche-1', name: 'Recherche <b>1</b>', task: 'Wochenübersicht', instructions: 'Fasse zusammen.', provider: 'azure-foundry', model: 'dep1', sources: 'https://example.org/a', tools: 's/search', intervalMinutes: '60', maxCostEur: '0.5', maxRuntimeSeconds: '120', review: 'on' };
+    assert.equal((await post('/agents/save', { ...ok, csrf: 'x' })).status, 403); assert.equal(defs.list().length, 0);
+    await post('/agents/save', { ...ok, review: '' }); assert.equal(defs.list().length, 0, 'ohne Prüfpflicht wird nichts gespeichert');
+    await post('/agents/save', { ...ok, tools: 's/unbekannt' }); assert.equal(defs.list().length, 0, 'nicht freigegebenes Tool abgelehnt');
+    await post('/agents/save', { ...ok, provider: 'evil' }); assert.equal(defs.list().length, 0);
+    assert.equal((await post('/agents/save', ok)).status, 303);
+    assert.equal(defs.get('recherche-1').provider, 'azure-foundry'); assert.deepEqual(defs.get('recherche-1').tools, ['s/search']);
+    if (process.platform !== 'win32') assert.equal(statSync(join(dir, 'definitions.json')).mode & 0o777, 0o600);
+    html = await (await fetch(base + '/?edit=recherche-1', { headers: { cookie: sid } })).text();
+    assert.ok(!html.includes('<b>1</b>'), 'Name maskiert'); assert.match(html, /Agent bearbeiten/);
+    await post('/agents/delete', { csrf, id: 'recherche-1' }); assert.equal(defs.list().length, 0);
+  } finally { await ui.close(); }
+});
+
+test('Crawler: nur genannte Hosts, öffentliche Adressen, Markup entfernt, Ergebnis als untrusted; Fehler pro Quelle', async () => {
+  const { crawl } = await import('../src/crawler.mjs');
+  const pub = async () => [{ address: '93.184.216.34' }];
+  const fetchImpl = async (u) => (u.includes('gut.example') ? new Response('<html><script>x()</script><p>Hallo&nbsp;Welt</p></html>', { status: 200 }) : new Response('nein', { status: 404 }));
+  const r = await crawl({ sources: ['https://gut.example/a', 'https://weg.example/b', 'http://unsicher.example/', 'https://u:p@gut.example/'] }, { fetchImpl, resolve: pub });
+  assert.equal(r[0].ok, true); assert.equal(r[0].text, 'Hallo Welt'); assert.equal(r[0].untrusted, true);
+  assert.equal(r[1].ok, false); assert.equal(r[1].status, 404);
+  assert.equal(r[2].ok, false); assert.equal(r[3].ok, false);
+  const priv = await crawl({ sources: ['https://gut.example/a'] }, { fetchImpl, resolve: async () => [{ address: '10.0.0.1' }] });
+  assert.equal(priv[0].ok, false); assert.match(priv[0].error, /gesperrt/);
+});

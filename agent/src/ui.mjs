@@ -4,10 +4,13 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { mcpSection } from './gateway/mcp-ui.mjs';
+import { agentsSection } from './agents-ui.mjs';
+import { fromForm } from './definitions.mjs';
+import { crawl } from './crawler.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
-const PROVIDER_KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY', 'AZURE_OPENAI_API_KEY'];
+const PROVIDER_KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY', 'AZURE_AI_API_KEY'];
 
 /** Ablaufwarnung (ADR-CONNECT-006): Stufen 60/30/7 Tage; null, wenn nichts zu melden ist. */
 export function expiryNotice(notAfterIso, now = Date.now()) {
@@ -18,7 +21,7 @@ export function expiryNotice(notAfterIso, now = Date.now()) {
   return { level: days <= 7 ? 'error' : 'warn', text: `Das Zertifikat läuft in ${days} Tagen ab. Bitte unter „Zertifikat erneuern“ erneuern.` };
 }
 
-export function createUi({ conn, gateway = null, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = {} }) {
+export function createUi({ conn, gateway = null, definitions = null, fetchImpl: ui_fetch, resolve: ui_resolve, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = {} }) {
   const startToken = randomBytes(24).toString('hex');
   const sessions = new Map(); // sid -> csrf
   const allowedHost = (h) => new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}$`).test(h ?? '');
@@ -28,7 +31,7 @@ input,button{font:inherit;padding:.6rem .8rem;min-height:44px;border:1px solid #
 .n{padding:.6rem .8rem;border:1px solid #2457d6;border-radius:8px;background:#eef3ff}.e{border-color:#b3261e;background:#fdecea}code{background:#f0f2f8;padding:.1rem .3rem;border-radius:4px;overflow-wrap:anywhere}
 label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d6;outline-offset:2px}@media(prefers-color-scheme:dark){body{background:#0e1220;color:#e8ecf8}td,th{border-color:#2b3350}.n{background:#17203b}.e{background:#3a1a1a}code{background:#1a2036}input,button.sec{background:#151b30;color:#e8ecf8}}</style></head><body>${body}</body></html>`;
 
-  function page(sess, flash) {
+  function page(sess, flash, edit = null) {
     const i = conn.info();
     const row = (k, v) => `<tr><th scope="row">${esc(k)}</th><td>${v}</td></tr>`;
     const keys = PROVIDER_KEYS.map((k) => `${esc(k)}: ${env[k] ? 'gesetzt' : 'nicht gesetzt'}`).join('<br>');
@@ -45,6 +48,7 @@ ${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/renew', 'Zertifikat er
 <p><button type="submit">Koppeln</button></p></form><p>Der Code wird nicht gespeichert. Der private Schlüssel entsteht hier und verlässt diesen Rechner nie.</p>`}
 <h2>Betrieb</h2><table>${row('Profil', esc(profile))}${row('Version', esc(version))}${row('Verfügbare Agenten', esc(runtime.agents ?? '–'))}${row('Provider-Zugangsdaten', keys)}${row('MCP', gateway ? 'aktiv (siehe unten)' : 'nicht aktiv (Profil mcp oder all-in-one)')}</table>
 ${gateway ? mcpSection(gateway, sess, f, esc) : ""}
+${definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, esc, edit) : ''}
 <p><a href="/diagnose">Diagnose (ohne Geheimnisse)</a></p>`);
   }
 
@@ -69,7 +73,7 @@ ${gateway ? mcpSection(gateway, sess, f, esc) : ""}
       }
       if (!sid || !sessions.has(sid)) return send(res, 401, html('<h1>BlogSite Agent</h1><p>Öffne den Link mit Zugriffstoken aus dem Start-Log des Containers (<code>docker logs</code>).</p>'));
       const sess = { csrf: sessions.get(sid) };
-      if (req.method === 'GET' && url.pathname === '/') { const fl = flashes.get(sid); flashes.delete(sid); return send(res, 200, page(sess, fl)); }
+      if (req.method === 'GET' && url.pathname === '/') { const fl = flashes.get(sid); flashes.delete(sid); const ed = url.searchParams.get('edit'); return send(res, 200, page(sess, fl, ed && /^[a-z0-9-]{2,40}$/.test(ed) ? ed : null)); }
       if (req.method === 'GET' && url.pathname === '/diagnose') {
         return send(res, 200, JSON.stringify({ version, profile, node: process.version, uptimeSeconds: Math.round(process.uptime()), ...conn.info(), providerKeysPresent: Object.fromEntries(PROVIDER_KEYS.map((k) => [k, !!env[k]])) }, null, 2), 'application/json; charset=utf-8');
       }
@@ -77,7 +81,7 @@ ${gateway ? mcpSection(gateway, sess, f, esc) : ""}
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, 'Origin nicht erlaubt', 'text/plain');
         let raw = ''; let size = 0;
-        for await (const chunk of req) { size += chunk.length; if (size > 8192) return send(res, 413, 'zu groß', 'text/plain'); raw += chunk; }
+        for await (const chunk of req) { size += chunk.length; if (size > 24000) return send(res, 413, 'zu groß', 'text/plain'); raw += chunk; }
         const form = new URLSearchParams(raw);
         if (!eq(form.get('csrf') ?? '', sess.csrf)) return send(res, 403, 'Ungültige Anfrage', 'text/plain');
         let flash;
@@ -89,6 +93,13 @@ ${gateway ? mcpSection(gateway, sess, f, esc) : ""}
           else if (gateway && url.pathname === "/mcp/discover") { const r = await gateway.discover(form.get("server") ?? ""); flash = { ok: true, msg: `Erkennung abgeschlossen: ${r.added} neu (gesperrt), ${r.relocked} wegen Änderung wieder gesperrt.` }; }
           else if (gateway && url.pathname === "/mcp/approve") { const n = (k) => form.get(k) || undefined; gateway.registry.approve(form.get("tool") ?? "", { scope: form.get("scope") ?? "", timeoutMs: n("timeoutMs"), maxBytes: n("maxBytes"), budget: n("budget") }); flash = { ok: true, msg: "Tool freigegeben." }; log("mcp-tool freigegeben"); }
           else if (gateway && url.pathname === "/mcp/revoke") { gateway.registry.revoke(form.get("tool") ?? ""); flash = { ok: true, msg: "Tool gesperrt." }; }
+          else if (definitions && url.pathname === '/agents/save') { definitions.save(form.get('id') ?? '', fromForm(form), gateway?.registry ?? null); flash = { ok: true, msg: 'Agent gespeichert. Er liefert Ergebnisse nur zur Prüfung.' }; }
+          else if (definitions && url.pathname === '/agents/probe') {
+            const d = definitions.get(form.get('id') ?? ''); if (!d) throw new Error('Agent unbekannt');
+            const r = await crawl(d, { fetchImpl: ui_fetch, resolve: ui_resolve });
+            flash = { ok: r.every((x) => x.ok), msg: 'Quellenprüfung (Inhalt wird nicht angezeigt): ' + r.map((x) => `${new URL(x.url).hostname} ${x.ok ? 'OK ' + x.bytes + ' B' : (x.error ?? 'HTTP ' + x.status)}`).join('; ') };
+          }
+          else if (definitions && url.pathname === '/agents/delete') { definitions.remove(form.get('id') ?? ''); flash = { ok: true, msg: 'Agent gelöscht.' }; }
           else return send(res, 404, 'Nicht gefunden', 'text/plain');
         } catch (e) { flash = { ok: false, msg: String(e.message ?? e).slice(0, 200) }; }
         flashes.set(sid, flash);

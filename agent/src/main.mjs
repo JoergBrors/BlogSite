@@ -1,4 +1,4 @@
-// BlogSite Agent – Einstieg (ADR-CONNECT-004). Profile: connect | worker | research | all-in-one (crawler folgt später).
+// BlogSite Agent – Einstieg (ADR-CONNECT-004). Profile: connect | worker | research | all-in-one.
 import { readFileSync } from 'node:fs';
 import { createApi, runOnce } from '../../runner/src/runner.mjs';
 import { mock } from '../../runner/src/adapters/mock.mjs';
@@ -10,18 +10,20 @@ import { Connection } from './connect.mjs';
 import { Store } from './store.mjs';
 import { createUi } from './ui.mjs';
 import { Gateway } from './gateway/gateway.mjs';
+import { DefinitionStore } from './definitions.mjs';
 
-const PROFILES = { connect: { worker: false }, worker: { worker: true }, research: { worker: true }, mcp: { worker: false, mcp: true }, 'all-in-one': { worker: true, mcp: true } };
+const PROFILES = { connect: { worker: false }, worker: { worker: true }, research: { worker: true }, crawler: { worker: false, crawler: true }, mcp: { worker: false, mcp: true }, 'all-in-one': { worker: true, mcp: true } };
 const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const log = (m) => console.log(`[agent] ${m}`);
 const profile = process.env.AGENT_PROFILE ?? 'connect';
-if (!(profile in PROFILES)) { console.error(`Profil "${profile}" ist in dieser Version nicht verfügbar (erlaubt: ${Object.keys(PROFILES).join(', ')}; crawler folgt in einer späteren Phase).`); process.exit(2); }
+if (!(profile in PROFILES)) { console.error(`Profil "${profile}" ist in dieser Version nicht verfügbar (erlaubt: ${Object.keys(PROFILES).join(', ')}).`); process.exit(2); }
 
 const store = new Store(process.env.AGENT_DATA_DIR ?? '/data');
 const conn = new Connection({ store, log });
 const port = Number(process.env.AGENT_UI_PORT ?? 8787);
 const gateway = PROFILES[profile].mcp ? Gateway.fromDir(store.dir) : null;
-const ui = createUi({ conn, gateway, profile, version, port, bind: process.env.AGENT_UI_BIND ?? '127.0.0.1', log, runtime: { agents: PROFILES[profile].worker ? 'mock' + (process.env.ANTHROPIC_API_KEY ? ', anthropic' : '') + (process.env.OPENAI_API_KEY ? ', openai' : '') : 'keine (nur Verbindung)' } });
+const definitions = new DefinitionStore(store.dir);
+const ui = createUi({ conn, gateway, definitions, profile, version, port, bind: process.env.AGENT_UI_BIND ?? '127.0.0.1', log, runtime: { agents: PROFILES[profile].worker ? 'mock' + (process.env.ANTHROPIC_API_KEY ? ', anthropic' : '') + (process.env.OPENAI_API_KEY ? ', openai' : '') : 'keine (nur Verbindung)' } });
 await ui.listen();
 log(`BlogSite Agent ${version}, Profil ${profile}`);
 log(`Einrichtung: http://127.0.0.1:${port}/?t=${ui.startToken}`);
