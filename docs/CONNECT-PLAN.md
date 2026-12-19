@@ -23,7 +23,7 @@ Branch: `feature/blogsite-connect`. Auftrag: siehe ADR-CONNECT-001 ff. Alles hie
 | 2 | Connect-API, Pairing, RFC-9421-Prüfung, Widerruf, Rotation (Migration 013) | **umgesetzt** (siehe unten); nicht umgesetzt: Ablaufwarnungen 60/30/7 Tage, Verbindungstest-Knopf, Diagnoseansicht, Bearbeiten von Funktionen |
 | 3 | Docker-Agent, lokale Oberfläche, Compose | **umgesetzt** (siehe unten) |
 | 4 | GHCR-Release, Manifest, Signatur, SBOM | **umgesetzt, nicht auf GitHub gelaufen** (siehe unten) |
-| 5 | MCP-Gateway, Declarative Agents, Job-Anbindung | offen |
+| 5 | MCP-Gateway, Declarative Agents, Job-Anbindung | teilweise (Agent-Seite umgesetzt, siehe unten) |
 | 6 | Author-App-Integration, Static-Web-App, Bicep | offen |
 | 7 | Support, Downloads, Footer, Legal, Setup-Wizard | offen |
 | 8 | Sicherheitsprüfung, Integrations-/Migrationstests | offen |
@@ -73,3 +73,14 @@ Nicht geprüft / offen (bewusst, braucht Freigabe oder GitHub):
 - Offline-Image-Archiv (`docker save`) ist nicht Teil des Release-Workflows (Anforderung 16, optional) – offen.
 - Support-Seite mit Downloads aus dem Manifest: Phase 7.
 - `deploy-author-app-static.yml` (Azure Static Web Apps) und Bicep: Phase 6, ohne automatisches Deployment.
+
+
+## Phase 5 – Stand (Teilumsetzung, Branch `feature/blogsite-connect`)
+Umgesetzt im Agent (`agent/src/gateway/*`, `agent/src/definition.mjs`, 8 neue Tests, insgesamt 14 grün):
+- **MCP-Gateway** (ADR-CONNECT-005): minimaler MCP-Client für stdio und Streamable HTTP (`initialize`, `tools/list`, `tools/call`); Server nur aus der lokalen Datei `mcp.json` im Datenvolumen (nie vom Server). stdio-Prozesse erhalten eine minimale Umgebung – Provider-Schlüssel werden nicht durchgereicht (getestet).
+- **Freigabe je Tool**: entdeckte Tools sind „gesperrt“; Freigabe nur mit Scope sowie Zeit-, Größen- und Aufrufbudget (Werte werden auf Obergrenzen begrenzt). Ändern sich Beschreibung oder Schema eines freigegebenen Tools, wird es automatisch wieder gesperrt.
+- **Schutz**: SSRF (Host-Erlaubnisliste, nur HTTPS, Sperre privater/Loopback/Link-Local/Metadaten-Adressen nach DNS-Auflösung und bei jeder Umleitung, max. 3); Ergebnisse als `untrusted` markiert, auf Größe begrenzt, Nicht-Text-Inhalte ausgelassen; Audit (`mcp-audit.jsonl`) mit Tool, Argument-Hash, Dauer, Größe, Ergebnis – ohne Inhalte.
+- **Oberfläche**: Abschnitt „MCP-Tools“ (Erkennen, Freigeben mit Limits, Sperren) mit CSRF und Sitzungspflicht; Profile `mcp` und `all-in-one` aktivieren das Gateway. Profil `crawler` bleibt abgelehnt.
+- **Deklarative Agentendefinition** (ADR-AGENT-001): Validierung als reine Daten (Whitelist der Felder, `review` zwingend `true`, kein `publish`, keine Schlüssel, Obergrenzen); Tools einer Definition müssen freigegeben sein (`unapprovedTools`).
+
+**Nicht umgesetzt / ungeprüft:** Anbindung der Gateway-Aufrufe an die Job-Ausführung (Adapter rufen Tools noch nicht); grafischer Agenten-Editor und Speichern/Laden von Definitionen; Metadaten-Freigabe im BlogSite-Admin (Freigabe erfolgt derzeit lokal im Agent); Crawler; Pool-Konfigurationsabruf für Connect-Identitäten (ADR-CONNECT-008); DNS-Pinning (Prüfung und Verbindung lösen getrennt auf – TOCTOU-Restrisiko, durch Egress-Regeln im Container zu ergänzen); Test gegen echte MCP-Server Dritter; Image nicht neu gebaut.

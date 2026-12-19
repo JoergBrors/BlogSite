@@ -1,5 +1,5 @@
 # ADR-CONNECT-005 – MCP Gateway
-Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: teilweise (Phase 5, Agent-Seite; Details in docs/CONNECT-PLAN.md)
 
 ## Entscheidung
 1. Der Agent ist **Gateway**: lokale MCP-Server (stdio oder Streamable HTTP) werden nur vom Agenten erreicht und müssen nicht öffentlich sein; BlogSite erreicht sie nie direkt, sondern über Aufträge, die der Agent abholt.

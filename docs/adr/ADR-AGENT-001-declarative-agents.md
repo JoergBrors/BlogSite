@@ -1,5 +1,5 @@
 # ADR-AGENT-001 – Declarative Agents
-Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: nicht implementiert, sofern nicht anders vermerkt
+Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-12-19 · Umsetzung: teilweise (Phase 5, Agent-Seite; Details in docs/CONNECT-PLAN.md)
 
 - Eine **Agentendefinition** ist Daten, kein Code: Name, Beschreibung, Aufgabe, Instructions, Anbieter, Modell, zulässige Quellen, zulässige MCP-Tools, Intervall/Zeitplan, maximale Kosten, maximale Laufzeit, Review-Anforderung. Gespeichert wird sie im Agent (Docker) oder verschlüsselt über den Pool-Tresor ([ADR-INFRA-006](ADR-INFRA-006-agent-pool.md)).
 - **Provider-Adapter** (OpenAI, Google, Azure AI Foundry, Anthropic; Copilot optional) setzen die Definition in anbieterspezifische Aufrufe um und laufen **nur in der externen Laufzeit**. Provider-Schlüssel verbleiben dort.

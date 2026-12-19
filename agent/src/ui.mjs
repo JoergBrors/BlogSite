@@ -3,12 +3,13 @@
 // strenge CSP ohne Skripte. Der Kopplungscode wird nur an die Verbindung weitergereicht und nie gespeichert oder geloggt.
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { mcpSection } from './gateway/mcp-ui.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 const PROVIDER_KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY', 'AZURE_OPENAI_API_KEY'];
 
-export function createUi({ conn, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = {} }) {
+export function createUi({ conn, gateway = null, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = {} }) {
   const startToken = randomBytes(24).toString('hex');
   const sessions = new Map(); // sid -> csrf
   const allowedHost = (h) => new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}$`).test(h ?? '');
@@ -33,7 +34,8 @@ ${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/renew', 'Zertifikat er
 <label for="n">Name dieser Installation</label><input id="n" name="name" maxlength="60" required value="docker-agent">
 <label for="c">Kopplungscode (aus BlogSite → Verbindungen)</label><input id="c" name="code" required autocomplete="off" spellcheck="false" size="40">
 <p><button type="submit">Koppeln</button></p></form><p>Der Code wird nicht gespeichert. Der private Schlüssel entsteht hier und verlässt diesen Rechner nie.</p>`}
-<h2>Betrieb</h2><table>${row('Profil', esc(profile))}${row('Version', esc(version))}${row('Verfügbare Agenten', esc(runtime.agents ?? '–'))}${row('Provider-Zugangsdaten', keys)}${row('MCP', 'Konfiguration folgt (Phase 5)')}</table>
+<h2>Betrieb</h2><table>${row('Profil', esc(profile))}${row('Version', esc(version))}${row('Verfügbare Agenten', esc(runtime.agents ?? '–'))}${row('Provider-Zugangsdaten', keys)}${row('MCP', gateway ? 'aktiv (siehe unten)' : 'nicht aktiv (Profil mcp oder all-in-one)')}</table>
+${gateway ? mcpSection(gateway, sess, f, esc) : ""}
 <p><a href="/diagnose">Diagnose (ohne Geheimnisse)</a></p>`);
   }
 
@@ -75,6 +77,9 @@ ${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/renew', 'Zertifikat er
           else if (url.pathname === '/test') { const r = await conn.check(); flash = r.ok ? { ok: true, msg: `Verbindung in Ordnung (Status: ${r.status}).` } : { ok: false, msg: r.error }; }
           else if (url.pathname === '/renew') { const r = await conn.renew(); flash = { ok: true, msg: `Zertifikat erneuert (gültig bis ${r.notAfter.toISOString().slice(0, 10)}).` }; }
           else if (url.pathname === '/unpair') { conn.store.wipe(); flash = { ok: true, msg: 'Entkoppelt, Schlüssel gelöscht. Die Verbindung in BlogSite bitte widerrufen oder entfernen.' }; }
+          else if (gateway && url.pathname === "/mcp/discover") { const r = await gateway.discover(form.get("server") ?? ""); flash = { ok: true, msg: `Erkennung abgeschlossen: ${r.added} neu (gesperrt), ${r.relocked} wegen Änderung wieder gesperrt.` }; }
+          else if (gateway && url.pathname === "/mcp/approve") { const n = (k) => form.get(k) || undefined; gateway.registry.approve(form.get("tool") ?? "", { scope: form.get("scope") ?? "", timeoutMs: n("timeoutMs"), maxBytes: n("maxBytes"), budget: n("budget") }); flash = { ok: true, msg: "Tool freigegeben." }; log("mcp-tool freigegeben"); }
+          else if (gateway && url.pathname === "/mcp/revoke") { gateway.registry.revoke(form.get("tool") ?? ""); flash = { ok: true, msg: "Tool gesperrt." }; }
           else return send(res, 404, 'Nicht gefunden', 'text/plain');
         } catch (e) { flash = { ok: false, msg: String(e.message ?? e).slice(0, 200) }; }
         flashes.set(sid, flash);
