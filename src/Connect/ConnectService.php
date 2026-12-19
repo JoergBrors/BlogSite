@@ -15,12 +15,12 @@ final class ConnectService
     public const SCOPES = [
         'agent.claim' => 'Aufträge abholen und melden',
         'agent.result' => 'Ergebnisse übertragen',
-        'agent.pool' => 'Konfiguration abrufen',
+        'author.submit' => 'Verschlüsselte Entwürfe für den zugeordneten Autor übertragen (nie veröffentlichen)',
     ];
     public const TYPES = [
-        'docker' => ['Docker-Agent', ['agent.claim', 'agent.result', 'agent.pool']],
+        'docker' => ['Docker-Agent', ['agent.claim', 'agent.result']],
         'mcp' => ['MCP-Server / Gateway', ['agent.claim', 'agent.result']],
-        'author_app' => ['Author App', []],
+        'author_app' => ['Author App', ['author.submit']],
         'azure_function' => ['Azure Function', ['agent.claim', 'agent.result']],
         'azure_webapp' => ['Azure Web App', ['agent.claim', 'agent.result']],
         'foundry' => ['Azure AI Foundry Agent', ['agent.claim', 'agent.result']],
@@ -50,7 +50,7 @@ final class ConnectService
         if ($name === '' || mb_strlen($name) > 80 || preg_match('/[\x00-\x1F\x7F]/u', $name) || !isset(self::TYPES[$type])) {
             throw new \InvalidArgumentException('Name oder Typ ungültig.');
         }
-        $scopes = array_values(array_unique(array_filter($scopes, static fn($s) => isset(self::SCOPES[$s]))));
+        $scopes = array_values(array_unique(array_filter($scopes, static fn($s) => isset(self::SCOPES[$s]) && in_array($s, self::TYPES[$type][1], true))));
         $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?,?, 'pairing', ?, ?, ?)")
             ->execute([$name, $type, implode(',', $scopes), $adminOid, $this->ts()]);
         $id = (int) $this->pdo->lastInsertId();
@@ -216,43 +216,140 @@ final class ConnectService
         return $out;
     }
 
-    /** Anzahl Pool-Agenten ohne Verbindung (ADR-CONNECT-008). Fehlt die Pool-Tabelle (Migration 011), ist das Ergebnis 0. */
-    public function poolPending(): int
+    /**
+     * Diagnose einer Verbindung (nur Metadaten): Zustand, Zertifikate, letzte Audit-Ereignisse und verständliche Hinweise.
+     * Der Server kann sich nie selbst mit der Komponente verbinden (nur ausgehende Verbindungen); „Verbindungstest“ heißt deshalb:
+     * letzter Kontakt, letzter Fehler, Zertifikatszustand und die letzten abgelehnten Anfragen.
+     * @return array{conn:array<string,mixed>,certs:list<array<string,mixed>>,events:list<array<string,mixed>>,hints:list<array{level:string,text:string}>}|null
+     */
+    public function diagnose(int $id): ?array
     {
-        try {
-            return (int) $this->pdo->query('SELECT COUNT(*) FROM pool_agents p WHERE NOT EXISTS (SELECT 1 FROM connect_connections c WHERE c.legacy_pool_agent_id = p.id)')->fetchColumn();
-        } catch (\PDOException) {
-            return 0;
+        $st = $this->pdo->prepare('SELECT id, name, type, status, scopes, version, last_seen_at, last_error, created_at, revoked_at, owner_oid, allowed_origin FROM connect_connections WHERE id = ?');
+        $st->execute([$id]);
+        $c = $st->fetch();
+        if (!$c) {
+            return null;
         }
+        $st = $this->pdo->prepare('SELECT fingerprint, status, not_after, created_at FROM connect_certs WHERE connection_id = ? ORDER BY id DESC LIMIT 10');
+        $st->execute([$id]);
+        $certs = $st->fetchAll();
+        $st = $this->pdo->prepare('SELECT at_utc, type, outcome, detail FROM audit_events WHERE actor_oid = ? ORDER BY id DESC LIMIT 15');
+        $st->execute(['connect:' . $id]);
+        $events = $st->fetchAll();
+        $now = ($this->now)()->getTimestamp();
+        $h = [];
+        $add = static function (string $level, string $text) use (&$h): void {
+            $h[] = ['level' => $level, 'text' => $text];
+        };
+        match ($c['status']) {
+            'pairing' => $add('warn', 'Wartet auf Kopplung: Kopplungscode erzeugen und in der Komponente eingeben (15 Minuten gültig).'),
+            'pending' => $add('warn', 'Gekoppelt, aber noch nicht bestätigt: Fingerabdruck prüfen und „Bestätigen“ wählen. Bis dahin hat die Verbindung keine Rechte.'),
+            'disabled' => $add('warn', 'Deaktiviert: Anfragen werden abgelehnt.'),
+            'revoked' => $add('error', 'Widerrufen: Anfragen werden abgelehnt. Mit „Neu koppeln“ lässt sich eine neue Kopplung vorbereiten.'),
+            default => null,
+        };
+        if ($c['status'] === 'active') {
+            if ($c['last_seen_at'] === null) {
+                $add('warn', 'Aktiv, aber noch nie kontaktiert: Läuft die Komponente und erreicht sie diese Adresse? Uhr des Geräts prüfen (±2 Minuten).');
+            } else {
+                $age = $now - (int) strtotime($c['last_seen_at'] . ' UTC');
+                $add($age > 3600 ? 'warn' : 'ok', 'Letzter Kontakt vor ' . ($age < 120 ? $age . ' Sekunden' : ($age < 7200 ? intdiv($age, 60) . ' Minuten' : intdiv($age, 3600) . ' Stunden')) . '.');
+            }
+        }
+        foreach ($certs as $k) {
+            if ($k['status'] === 'current') {
+                $days = (int) floor((strtotime($k['not_after'] . ' UTC') - $now) / 86400);
+                $add($days < 0 ? 'error' : ($days <= 30 ? 'warn' : 'ok'), $days < 0 ? 'Zertifikat abgelaufen.' : "Zertifikat gültig, läuft in {$days} Tagen ab.");
+            }
+        }
+        $denied = array_filter($events, static fn($e) => $e['outcome'] === 'denied');
+        if ($denied) {
+            $add('warn', count($denied) . ' abgelehnte Anfrage(n) in den letzten Ereignissen – Gründe stehen unten.');
+        }
+        if ($c['last_error']) {
+            $add('warn', 'Letzter Fehler der Komponente: ' . $c['last_error']);
+        }
+        return ['conn' => $c, 'certs' => $certs, 'events' => $events, 'hints' => $h];
+    }
+
+    /** Funktionen (Scopes) einer Verbindung ändern; nur bekannte Scopes. Wirkt ab der nächsten Anfrage. */
+    public function setScopes(int $id, array $scopes): void
+    {
+        $st = $this->pdo->prepare('SELECT type FROM connect_connections WHERE id = ?');
+        $st->execute([$id]);
+        $type = $st->fetchColumn();
+        if (!is_string($type) || !isset(self::TYPES[$type])) {
+            throw new \InvalidArgumentException('Verbindung unbekannt.');
+        }
+        $allowed = array_values(array_intersect(array_keys(self::SCOPES), array_map('strval', $scopes), self::TYPES[$type][1]));
+        $this->pdo->prepare('UPDATE connect_connections SET scopes = ? WHERE id = ?')->execute([implode(',', $allowed), $id]);
     }
 
     /**
-     * Migrationsassistent: legt je Pool-Agent eine Verbindung im Zustand „pairing“ an („Neu koppeln erforderlich“). Es werden keine Schlüssel,
-     * Zertifikate oder Konfigurationen übernommen; der Pool bleibt unverändert. Wiederholbar (je Pool-Agent höchstens eine Verbindung).
-     * @return array{created:int,skipped:int}
+     * Ordnet eine Author-App-Verbindung einer menschlichen Identität (Autor/Redakteur laut letzter Anmeldung) und einer Browser-Origin zu.
+     * @throws \InvalidArgumentException
      */
-    public function migratePool(string $adminOid): array
+    public function setOwner(int $id, string $oid, string $origin): void
     {
-        try {
-            $agents = $this->pdo->query('SELECT id, name, kind FROM pool_agents ORDER BY id')->fetchAll();
-        } catch (\PDOException) {
-            return ['created' => 0, 'skipped' => 0];
+        $st = $this->pdo->prepare('SELECT type FROM connect_connections WHERE id = ?');
+        $st->execute([$id]);
+        if ($st->fetchColumn() !== 'author_app') {
+            throw new \InvalidArgumentException('Nur für Author-App-Verbindungen.');
         }
-        $created = 0;
-        $skipped = 0;
-        $exists = $this->pdo->prepare('SELECT 1 FROM connect_connections WHERE legacy_pool_agent_id = ?');
-        $ins = $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at, legacy_pool_agent_id) VALUES (?,?, 'pairing', 'agent.claim,agent.result', ?, ?, ?)");
-        foreach ($agents as $a) {
-            $exists->execute([$a['id']]);
-            if ($exists->fetchColumn()) {
-                $skipped++;
-                continue;
-            }
-            $type = in_array($a['kind'], ['research', 'mcp', 'crawler'], true) ? $a['kind'] : 'custom';
-            $ins->execute([mb_substr('Pool: ' . $a['name'], 0, 80), $type, $adminOid, $this->ts(), $a['id']]);
-            $created++;
+        $oid = trim($oid);
+        if ($oid !== '' && !$this->isAuthor($oid)) {
+            throw new \InvalidArgumentException('Die Identität ist unbekannt oder hat keine Autoren-/Redakteursrolle.');
         }
-        return ['created' => $created, 'skipped' => $skipped];
+        $origin = trim($origin);
+        if ($origin !== '' && self::normalizeOrigin($origin) === null) {
+            throw new \InvalidArgumentException('Origin muss https://host[:port] sein (lokal auch http://localhost oder http://127.0.0.1).');
+        }
+        $this->pdo->prepare('UPDATE connect_connections SET owner_oid = ?, allowed_origin = ? WHERE id = ?')
+            ->execute([$oid === '' ? null : $oid, $origin === '' ? null : self::normalizeOrigin($origin), $id]);
+    }
+
+    /** Nur exakte Origins (Schema, Host, Port), kein Pfad, keine Wildcards, kein Userinfo. */
+    public static function normalizeOrigin(string $o): ?string
+    {
+        $p = parse_url($o);
+        if (!is_array($p) || !isset($p['scheme'], $p['host']) || isset($p['user'], $p['pass'], $p['query'], $p['fragment']) || (($p['path'] ?? '') !== '' && $p['path'] !== '/')) {
+            return null;
+        }
+        $host = strtolower($p['host']);
+        $local = in_array($host, ['localhost', '127.0.0.1'], true);
+        if (!($p['scheme'] === 'https' || ($p['scheme'] === 'http' && $local)) || str_contains($host, '*') || !preg_match('/^[a-z0-9.-]+$/', $host)) {
+            return null;
+        }
+        return $p['scheme'] . '://' . $host . (isset($p['port']) ? ':' . (int) $p['port'] : '');
+    }
+
+    private function isAuthor(string $oid): bool
+    {
+        $st = $this->pdo->prepare('SELECT roles FROM known_users WHERE oid = ?');
+        $st->execute([$oid]);
+        $roles = array_filter(explode(',', (string) $st->fetchColumn()));
+        return (bool) array_intersect($roles, ['BlogSite.Author', 'BlogSite.Editor']);
+    }
+
+    /** Eigentümer einer aktiven Author-App-Verbindung, nur solange er laut letzter Anmeldung noch Autor/Redakteur ist. */
+    public function ownerOf(int $connectionId): ?string
+    {
+        $st = $this->pdo->prepare("SELECT owner_oid FROM connect_connections WHERE id = ? AND type = 'author_app'");
+        $st->execute([$connectionId]);
+        $oid = $st->fetchColumn();
+        return is_string($oid) && $oid !== '' && $this->isAuthor($oid) ? $oid : null;
+    }
+
+    /** CORS: ob diese Origin bei einer nicht widerrufenen Verbindung eingetragen ist (exakter Vergleich). */
+    public function originAllowed(string $origin): bool
+    {
+        $o = self::normalizeOrigin($origin);
+        if ($o === null || $o !== $origin) {
+            return false;
+        }
+        $st = $this->pdo->prepare("SELECT 1 FROM connect_connections WHERE allowed_origin = ? AND status IN ('pending','active') LIMIT 1");
+        $st->execute([$o]);
+        return (bool) $st->fetchColumn();
     }
 
     /** @return list<array<string,mixed>> */
@@ -260,7 +357,7 @@ final class ConnectService
     {
         return $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.scopes, c.version, c.last_seen_at, c.last_error, c.created_at,
             (SELECT MIN(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status IN ('current','next')) AS cert_until,
-            (SELECT k.fingerprint FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current' LIMIT 1) AS fingerprint, c.legacy_pool_agent_id
+            (SELECT k.fingerprint FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current' LIMIT 1) AS fingerprint
             FROM connect_connections c ORDER BY c.id DESC")->fetchAll();
     }
 }

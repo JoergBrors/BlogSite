@@ -1,0 +1,45 @@
+<p>Agents call AI providers with their own credentials. These belong <strong>only in the environment of the container or runner</strong>, never in BlogSite, never in Git, never in an image and never in an agent definition.</p>
+<div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>Variable</th>
+<th>Further settings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OpenAI</td>
+<td><code>OPENAI_API_KEY</code></td>
+<td>Model name in the agent definition</td>
+</tr>
+<tr>
+<td>Anthropic</td>
+<td><code>ANTHROPIC_API_KEY</code></td>
+<td>Model name in the agent definition</td>
+</tr>
+<tr>
+<td>Google (Gemini)</td>
+<td><code>GOOGLE_API_KEY</code></td>
+<td>Model name in the agent definition</td>
+</tr>
+<tr>
+<td>Azure AI Foundry</td>
+<td><code>AZURE_AI_API_KEY</code>, <code>AZURE_AI_ENDPOINT</code></td>
+<td>Deployment name as model; the endpoint must be <code>https://&lt;name&gt;.openai.azure.com</code> (or <code>services.ai.azure.com</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h2>How to set them</h2>
+<ol>
+<li>Docker Desktop: list the variable name under <code>environment</code> in the Compose file and read the value from a local <code>.env</code> file (not in the repository) or a Docker secret.</li>
+<li>Restart the agent. The local interface only shows “set” or “not set” per variable, never the value.</li>
+<li>Create the agent under “Agenten” and choose the provider.</li>
+</ol>
+<h2>Important</h2>
+<ul>
+<li>Private drafts and content never go to providers; agents only receive their instructions and public sources.</li>
+<li>Set spending limits with the provider and in the agent (cost limit per run).</li>
+<li>If you suspect exposure: revoke the key with the provider immediately and set a new one.</li>
+<li>The agent connection to BlogSite does not need these keys; it uses its own certificate.</li>
+</ul>

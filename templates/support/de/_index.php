@@ -27,7 +27,7 @@ return array (
     'slug' => 'agenten',
     'group' => 'guides',
     'title' => 'Agenten',
-    'text' => 'Agenten holen Aufträge ab (Recherche, Zusammenfassung) und liefern Entwürfe zur menschlichen Prüfung. Sie haben nur die Rechte „Auftrag abholen“ und „Ergebnis liefern“ – nie Veröffentlichung oder Scheduler. Profile: connect (nur Verbindung), worker/research (Aufträge verarbeiten), mcp (MCP-Gateway), all-in-one. Das Profil crawler ist noch nicht verfügbar. Eine Agentendefinition ist reine Konfiguration (Aufgabe, Anbieter, erlaubte Quellen und Tools, Limits). Sie verlangt immer eine Prüfung der Ergebnisse. Private Inhalte werden nicht an KI-Anbieter gesendet.',
+    'text' => 'Agenten holen Aufträge ab (Recherche, Zusammenfassung) und liefern Entwürfe zur menschlichen Prüfung. Sie haben nur die Rechte „Auftrag abholen“ und „Ergebnis liefern“ – nie Veröffentlichung oder Scheduler. Profile: connect (nur Verbindung), worker/research (Aufträge verarbeiten), mcp (MCP-Gateway), all-in-one. Das Profil crawler prüft ausschließlich die in einem Agenten genannten https-Quellen (nur diese Hosts, nur öffentliche Adressen). Agenten legst du in der lokalen Oberfläche unter „Agenten“ an: Name, Aufgabe, Anweisungen, Anbieter (OpenAI, Anthropic, Google, Azure AI Foundry), Quellen, freigegebene Tools, Zeitplan und Limits. Die Prüfung durch einen Menschen ist Pflicht; Agenten veröffentlichen nie. Eine Agentendefinition ist reine Konfiguration (Aufgabe, Anbieter, erlaubte Quellen und Tools, Limits). Sie verlangt immer eine Prüfung der Ergebnisse. Private Inhalte werden nicht an KI-Anbieter gesendet.',
   ),
   4 => 
   array (
@@ -94,19 +94,26 @@ return array (
   ),
   13 => 
   array (
+    'slug' => 'provider-zugangsdaten',
+    'group' => 'guides',
+    'title' => 'Provider-Zugangsdaten',
+    'text' => 'Agenten rufen KI-Anbieter mit eigenen Zugangsdaten auf. Diese gehören nur in die Umgebung des Containers oder Runners, nie in BlogSite, nie in Git, nie in ein Image und nie in eine Agentendefinition. Anbieter Variable Weitere Angaben OpenAI OPENAI_API_KEY Modellname in der Agentendefinition Anthropic ANTHROPIC_API_KEY Modellname in der Agentendefinition Google (Gemini) GOOGLE_API_KEY Modellname in der Agentendefinition Azure AI Foundry AZURE_AI_API_KEY, AZURE_AI_ENDPOINT Bereitstellungsname als Modell; der Endpunkt muss https://<name>.openai.azure.com (oder services.ai.azure.com) sein So setzt du sie Docker Desktop: in der Compose-Datei unter environment den Namen der Variable eintragen und den Wert aus einer lokalen .env-Datei (nicht im Repository) oder einem Docker-Secret lesen. Starte den Agent neu. Die lokale Oberfläche zeigt je Variable nur „gesetzt“ oder „nicht gesetzt“, nie den Wert. Lege den Agenten unter „Agenten“ an und wähle den Anbieter. Wichtig Private Entwürfe und Inhalte gehen nie an Anbieter; Agenten erhalten nur ihre Anweisungen und öffentliche Quellen. Setze Ausgabenlimits beim Anbieter und im Agenten (Kostenlimit je Lauf). Bei Verdacht auf Offenlegung: Schlüssel beim Anbieter sofort widerrufen und neu setzen. Die Agent-Verbindung zu BlogSite braucht diese Schlüssel nicht; sie nutzt ein eigenes Zertifikat.',
+  ),
+  14 => 
+  array (
     'slug' => 'connect-api',
     'group' => 'reference',
     'title' => 'Connect-API',
     'text' => 'Alle Anfragen verwenden JSON über HTTPS. Endpunkt Zweck POST /api/connect/pair Kopplung mit Code, Zertifikat und Besitznachweis GET /api/connect/status Status und Rechte (signiert) POST /api/connect/renew Zertifikatserneuerung (signiert mit dem bisherigen Schlüssel) /api/agent/jobs/* Aufträge abholen und Ergebnisse liefern (signiert, nur mit passenden Rechten) Signatur: HTTP Message Signatures (RFC 9421), Algorithmus ecdsa-p256-sha256, abgedeckt: @method, @target-uri, content-digest (RFC 9530, SHA-256), content-type; Parameter created, expires, nonce, keyid (SHA-256-Fingerabdruck des Zertifikats). Zeitfenster ±120 s, Gültigkeit höchstens 300 s, jede Kennung nur einmal. Fehlerantworten sind nach außen einheitlich 401.',
   ),
-  14 => 
+  15 => 
   array (
     'slug' => 'release-manifest',
     'group' => 'reference',
     'title' => 'Release-Manifest',
     'text' => 'Jedes Release enthält release-manifest.json und SHA256SUMS. Das Manifest nennt Version, Commit, Komponenten (Kern, Agent-Image mit Digest, Author App, Compose-Datei), Datenbankmigrationen, die Connect-API-Kompatibilität und alle Artefakte mit SHA-256. Die Prüfung ist streng: Fehlt eine Datei, ist eine zusätzlich vorhanden oder stimmt eine Prüfsumme nicht, gilt das Release als ungültig. Die Downloads auf dieser Seite entstehen ausschließlich aus dem Manifest dieser Installation.',
   ),
-  15 => 
+  16 => 
   array (
     'slug' => 'konfiguration',
     'group' => 'reference',

@@ -1,0 +1,45 @@
+<p>Agenten rufen KI-Anbieter mit eigenen Zugangsdaten auf. Diese gehören <strong>nur in die Umgebung des Containers oder Runners</strong>, nie in BlogSite, nie in Git, nie in ein Image und nie in eine Agentendefinition.</p>
+<div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
+<thead>
+<tr>
+<th>Anbieter</th>
+<th>Variable</th>
+<th>Weitere Angaben</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OpenAI</td>
+<td><code>OPENAI_API_KEY</code></td>
+<td>Modellname in der Agentendefinition</td>
+</tr>
+<tr>
+<td>Anthropic</td>
+<td><code>ANTHROPIC_API_KEY</code></td>
+<td>Modellname in der Agentendefinition</td>
+</tr>
+<tr>
+<td>Google (Gemini)</td>
+<td><code>GOOGLE_API_KEY</code></td>
+<td>Modellname in der Agentendefinition</td>
+</tr>
+<tr>
+<td>Azure AI Foundry</td>
+<td><code>AZURE_AI_API_KEY</code>, <code>AZURE_AI_ENDPOINT</code></td>
+<td>Bereitstellungsname als Modell; der Endpunkt muss <code>https://&lt;name&gt;.openai.azure.com</code> (oder <code>services.ai.azure.com</code>) sein</td>
+</tr>
+</tbody>
+</table></div>
+<h2>So setzt du sie</h2>
+<ol>
+<li>Docker Desktop: in der Compose-Datei unter <code>environment</code> den Namen der Variable eintragen und den Wert aus einer lokalen <code>.env</code>-Datei (nicht im Repository) oder einem Docker-Secret lesen.</li>
+<li>Starte den Agent neu. Die lokale Oberfläche zeigt je Variable nur „gesetzt“ oder „nicht gesetzt“, nie den Wert.</li>
+<li>Lege den Agenten unter „Agenten“ an und wähle den Anbieter.</li>
+</ol>
+<h2>Wichtig</h2>
+<ul>
+<li>Private Entwürfe und Inhalte gehen nie an Anbieter; Agenten erhalten nur ihre Anweisungen und öffentliche Quellen.</li>
+<li>Setze Ausgabenlimits beim Anbieter und im Agenten (Kostenlimit je Lauf).</li>
+<li>Bei Verdacht auf Offenlegung: Schlüssel beim Anbieter sofort widerrufen und neu setzen.</li>
+<li>Die Agent-Verbindung zu BlogSite braucht diese Schlüssel nicht; sie nutzt ein eigenes Zertifikat.</li>
+</ul>

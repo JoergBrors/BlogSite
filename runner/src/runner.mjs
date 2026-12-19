@@ -34,7 +34,7 @@ export async function encryptFor(recipients, text) {
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 
 /** @returns {Promise<'idle'|'succeeded'|'failed'|'retry'|'stale'|'aborted'>} */
-export async function runOnce({ api, adapters, log = () => {}, heartbeatMs, encrypt = encryptFor }) {
+export async function runOnce({ api, adapters, log = () => {}, heartbeatMs, encrypt = encryptFor, tools }) {
   const claim = await api('/api/agent/jobs/claim');
   if (claim.status !== 200) throw new Error('Claim fehlgeschlagen: HTTP ' + claim.status);
   const job = claim.body?.job;
@@ -56,7 +56,7 @@ export async function runOnce({ api, adapters, log = () => {}, heartbeatMs, encr
     try { const r = await api(`/api/agent/jobs/${id}/heartbeat`, { fence }); if (r.status === 409) { lost = true; ac.abort(new Error('lease_lost')); } } catch { /* nächster Takt */ }
   }, heartbeatMs ?? Math.max(5, Math.floor(definition.lease_seconds / 3)) * 1000);
   try {
-    const out = await adapter.run({ definition, attempt: job.attempt, signal: ac.signal, mcp: job.mcp_servers ?? [] });
+    const out = await adapter.run({ definition, attempt: job.attempt, signal: ac.signal, mcp: job.mcp_servers ?? [], tools });
     if (lost) return 'aborted';
     if (typeof out?.text !== 'string' || out.text.trim() === '' || new TextEncoder().encode(out.text).length > MAX_OUTPUT) return await fail('invalid_output', false);
     const cost = Number.isInteger(out.costCents) && out.costCents >= 0 ? out.costCents : null;

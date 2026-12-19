@@ -1,0 +1,73 @@
+<?php
+use BlogSite\Connect\ConnectService as C;
+use BlogSite\View as V;
+
+/** @var array $conn @var list<array> $certs @var list<array> $events @var list<array{level:string,text:string}> $hints */
+$statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bestätigung', 'active' => 'aktiv', 'disabled' => 'deaktiviert', 'revoked' => 'widerrufen'];
+$allowed = C::TYPES[$conn['type']][1] ?? [];
+$have = array_filter(explode(',', (string) $conn['scopes']));
+?>
+<h1>Verbindung: <?= V::e($conn['name']) ?></h1>
+<?= V::render('_admin-nav', ['active' => 'verbindungen']) ?>
+<p><a href="/admin/verbindungen">← Alle Verbindungen</a></p>
+<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+
+<h2>Zustand</h2>
+<ul class="app-list">
+<?php foreach ($hints as $h): ?>
+  <li><strong><?= ['ok' => 'In Ordnung', 'warn' => 'Hinweis', 'error' => 'Problem'][$h['level']] ?? '' ?>:</strong> <?= V::e($h['text']) ?></li>
+<?php endforeach; ?>
+</ul>
+<table class="checks"><tbody>
+  <tr><th scope="row">Typ</th><td><?= V::e(C::TYPES[$conn['type']][0] ?? $conn['type']) ?></td></tr>
+  <tr><th scope="row">Status</th><td><?= V::e($statusLabel[$conn['status']] ?? $conn['status']) ?></td></tr>
+  <tr><th scope="row">Letzter Kontakt</th><td><?= $conn['last_seen_at'] ? V::e(V::dateTime($conn['last_seen_at'])) : '–' ?></td></tr>
+  <tr><th scope="row">Version der Komponente</th><td><?= V::e($conn['version'] ?? '–') ?></td></tr>
+  <tr><th scope="row">Angelegt</th><td><?= V::e(V::dateTime($conn['created_at'])) ?></td></tr>
+</tbody></table>
+
+<h2>Funktionen</h2>
+<?php if (!$allowed): ?>
+  <p class="meta">Dieser Verbindungstyp hat keine Server-Funktionen (z. B. die Author App sendet nur Anfragen, die eine menschliche Anmeldung erfordern).</p>
+<?php else: ?>
+<form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/funktionen" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <fieldset><legend>Erlaubte Funktionen</legend>
+    <?php foreach (C::SCOPES as $s => $label): if (!in_array($s, $allowed, true)) { continue; } ?>
+      <p><label><input type="checkbox" name="scopes[]" value="<?= V::e($s) ?>"<?= in_array($s, $have, true) ? ' checked' : '' ?>> <?= V::e($label) ?></label></p>
+    <?php endforeach; ?>
+  </fieldset>
+  <p><button class="btn btn-primary" type="submit">Funktionen speichern</button></p>
+</form>
+<?php endif; ?>
+<?php if ($conn['type'] === 'author_app'): ?>
+<h2>Zuordnung der Author App</h2>
+<form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/zuordnung" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <p><label>Eigentümer (Objekt-ID einer Person mit Autoren- oder Redakteursrolle)<br><input name="owner_oid" value="<?= V::e((string) ($conn['owner_oid'] ?? '')) ?>" maxlength="64" autocomplete="off"></label></p>
+  <p><label>Erlaubte Browser-Origin der App (z. B. https://autor.example.org oder http://localhost:8080)<br><input name="origin" value="<?= V::e((string) ($conn['allowed_origin'] ?? '')) ?>" maxlength="200" autocomplete="off"></label></p>
+  <p class="meta">Die App darf nur verschlüsselte Entwürfe dieses Eigentümers anlegen oder aktualisieren. Einreichen, Prüfen und Freigeben bleiben in der Weboberfläche mit den üblichen Rollen und dem Vier-Augen-Prinzip.</p>
+  <p><button class="btn btn-primary" type="submit">Zuordnung speichern</button></p>
+</form>
+<?php endif; ?>
+<p class="meta">Veröffentlichen ist keine mögliche Funktion: Agenten und Apps können nur einreichen.</p>
+
+<h2>Zertifikate</h2>
+<?php if (!$certs): ?><p class="meta">Noch kein Zertifikat registriert.</p><?php else: ?>
+<div class="table-scroll"><table class="checks">
+  <thead><tr><th>Fingerabdruck</th><th>Zustand</th><th>Gültig bis</th></tr></thead>
+  <tbody><?php foreach ($certs as $k): ?>
+    <tr><td><code><?= V::e(implode(' ', str_split(substr($k['fingerprint'], 0, 32), 8))) ?>…</code></td><td><?= V::e(['current' => 'aktuell', 'next' => 'vorgemerkt (Erneuerung)', 'retired' => 'abgelöst'][$k['status']] ?? $k['status']) ?></td><td><?= V::e(V::date($k['not_after'])) ?></td></tr>
+  <?php endforeach; ?></tbody>
+</table></div>
+<?php endif; ?>
+
+<h2>Letzte Ereignisse</h2>
+<?php if (!$events): ?><p class="meta">Keine Ereignisse für diese Verbindung.</p><?php else: ?>
+<div class="table-scroll"><table class="checks">
+  <thead><tr><th>Zeit</th><th>Ereignis</th><th>Ergebnis</th><th>Grund</th></tr></thead>
+  <tbody><?php foreach ($events as $e): ?>
+    <tr><td><?= V::e(V::dateTime($e['at_utc'])) ?></td><td><?= V::e($e['type']) ?></td><td><?= V::e($e['outcome']) ?></td><td><?= V::e((string) $e['detail']) ?></td></tr>
+  <?php endforeach; ?></tbody>
+</table></div>
+<?php endif; ?>

@@ -27,7 +27,7 @@ Stand: 2026-12-17. Alle Entscheidungen verbindlich; Änderungen nur per genehmig
 - [ADR-SEC-001 – Security-Architektur](ADR-SEC-001-Security-Architecture.md)
 - [ADR Application Bootstrap und Setup-Wizard](ADR-Application-Bootstrap-and-Setup-Wizard.md) (Status: vorgeschlagen)
 - [ADR-INFRA-005 – STRATO-Hosting und Agenten-Scheduling](ADR-INFRA-005-strato-hosting-and-agent-scheduling.md) (zuvor ADR-005; Umbenennung wegen doppelter Nummer mit ADR-005 Tastaturbedienung)
-- [ADR-INFRA-006 – KI-Agent-Pool (MCP-, Recherche- und Crawler-Agenten)](ADR-INFRA-006-agent-pool.md)
+- [ADR-INFRA-006 – KI-Agent-Pool (abgelöst durch Connect)](ADR-INFRA-006-agent-pool.md)
 - [ADR-I18N-001 – Mehrsprachigkeit (de, en)](ADR-I18N-001-multilingual.md)
 - [ADR-AUTHOR-APP-001 – Lokale Autoren-App (PoC-Ergebnis)](ADR-AUTHOR-APP-001-local-author-app.md)
 
@@ -46,7 +46,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-CONNECT-005 – MCP Gateway](ADR-CONNECT-005-mcp-gateway.md)
 - [ADR-CONNECT-006 – Zertifikatslebenszyklus](ADR-CONNECT-006-certificate-lifecycle.md)
 - [ADR-CONNECT-007 – Verbindungsverwaltung und UX](ADR-CONNECT-007-connection-ux.md)
-- [ADR-CONNECT-008 – Migration des Agent-Pools](ADR-CONNECT-008-pool-migration.md)
+- [ADR-CONNECT-008 – Ablösung und Migration des Agent-Pools](ADR-CONNECT-008-pool-migration.md)
 - [ADR-AGENT-001 – Declarative Agents](ADR-AGENT-001-declarative-agents.md)
 - [ADR-AGENT-002 – Externe Job-Verarbeitung](ADR-AGENT-002-job-processing.md)
 - [ADR-AUTHOR-APP-002 – Connect-Integration](ADR-AUTHOR-APP-002-connect-integration.md)

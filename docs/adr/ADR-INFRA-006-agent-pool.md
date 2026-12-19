@@ -1,6 +1,6 @@
 # ADR-INFRA-006 – KI-Agent-Pool (MCP-, Recherche- und Crawler-Agenten)
 
-Status: angenommen (vom Betreiber ausdrücklich beauftragt). Ergänzt ADR-INFRA-005 (Agenten, Scheduler, MCP-Registry). Stand: 2026-12-18.
+Status: abgelöst durch BlogSite Connect (ADR-CONNECT-001, ADR-CONNECT-008), 2026-12-19. Nur noch historisch; nicht mehr umgesetzt.
 
 ## Entscheidung
 1. Agenten sind eigenständige Dienste (Azure Function oder Web App, Paket `agent-pool/`), nie auf STRATO. Jeder Agent ist ein **MCP-Server** (Streamable HTTP, `/mcp`) und hat eine Art: `research` (aktualisiert eine Recherche nach Zeitplan), `crawler` (ruft freigegebene Quellen ab), `mcp` (fasst eingebundene Quellen zusammen).

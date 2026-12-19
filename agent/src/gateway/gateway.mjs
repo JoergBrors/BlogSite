@@ -8,15 +8,15 @@ import { HttpClient, StdioClient } from './mcp-client.mjs';
 
 export class Gateway {
   /** servers: [{id, type:'stdio', command, args} | {id, type:'http', url}] aus der lokalen Datei mcp.json (nie vom Server). */
-  constructor({ dir, servers = [], allowHosts = [], resolve, fetchImpl, clientFactory, audit } = {}) {
+  constructor({ dir, servers = [], allowHosts = [], localAllow = [], resolve, fetchImpl, clientFactory, audit } = {}) {
     this.dir = dir; this.servers = new Map(servers.map((s) => [s.id, s])); this.registry = new Registry(dir);
-    this.opts = { allowHosts, resolve, fetchImpl }; this.factory = clientFactory ?? ((s) => s.type === 'stdio' ? new StdioClient(s) : new HttpClient({ url: s.url, ...this.opts }));
+    this.opts = { allowHosts, localAllow, resolve, fetchImpl }; this.factory = clientFactory ?? ((s) => s.type === 'stdio' ? new StdioClient(s) : new HttpClient({ url: s.url, ...this.opts }));
     this.auditFile = join(dir, 'mcp-audit.jsonl'); this.auditFn = audit;
   }
   static fromDir(dir, extra = {}) {
     let cfg = {}; try { cfg = JSON.parse(readFileSync(join(dir, 'mcp.json'), 'utf8')); } catch { /* keine Konfiguration */ }
     const servers = (cfg.servers ?? []).filter((s) => /^[a-z0-9_-]{1,40}$/.test(s?.id ?? '') && (s.type === 'stdio' ? typeof s.command === 'string' : s.type === 'http' && typeof s.url === 'string'));
-    return new Gateway({ dir, servers, allowHosts: cfg.allowHosts ?? [], ...extra });
+    return new Gateway({ dir, servers, allowHosts: cfg.allowHosts ?? [], localAllow: Array.isArray(cfg.localAllow) ? cfg.localAllow.filter((x) => /^[A-Za-z0-9.\-\[\]:]{1,80}:\d{1,5}$/.test(String(x))) : [], ...extra });
   }
   #audit(e) { const l = { t: new Date().toISOString(), ...e }; try { appendFileSync(this.auditFile, JSON.stringify(l) + '\n', { mode: 0o600 }); } catch { /* Audit darf den Betrieb nicht stoppen */ } this.auditFn?.(l); }
   async #with(serverId, fn) {

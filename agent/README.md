@@ -14,7 +14,7 @@ docker compose -f agent/docker-compose.yml logs agent               # enthält d
 4. In BlogSite die Verbindung **bestätigen**, danach **Verbindung testen**.
 
 ## Profile (`AGENT_PROFILE`)
-`connect` (nur Verbindung) · `worker` und `research` (Aufträge verarbeiten) · `mcp` (MCP-Gateway) · `all-in-one`. `crawler` folgt später und wird bis dahin abgelehnt.
+`connect` (nur Verbindung) · `worker` und `research` (Aufträge verarbeiten) · `mcp` (MCP-Gateway) · `all-in-one`. `crawler` (Quellen prüfen: nur die in Agenten genannten https-Hosts, öffentliche Adressen). Agenten legst du in der lokalen Oberfläche unter „Agenten“ an; sie liefern Ergebnisse nur zur Prüfung.
 
 **MCP:** Server stehen in `mcp.json` im Datenvolumen (`{"allowHosts":["mcp.example"],"servers":[{"id":"suche","type":"http","url":"https://mcp.example/mcp"},{"id":"lokal","type":"stdio","command":"/pfad/server","args":[]}]}`). Erkannte Tools bleiben gesperrt, bis sie in der lokalen Oberfläche mit Scope und Limits freigegeben werden. Ergebnisse sind nicht vertrauenswürdige Daten.
 

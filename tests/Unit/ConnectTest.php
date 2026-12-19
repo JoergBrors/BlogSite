@@ -285,34 +285,6 @@ final class ConnectTest extends TestCase
         $this->pdo->exec('DELETE FROM notification_log WHERE ref = ' . (int) $item['ref']);
     }
 
-    public function testPoolMigrationCreatesRePairConnectionsWithoutCarryingSecrets(): void
-    {
-        try {
-            $this->pdo->query('SELECT 1 FROM pool_agents LIMIT 1');
-        } catch (\Throwable) {
-            $this->markTestSkipped('Keine Pool-Tabelle (Migration 011).');
-        }
-        $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'Pool: test-%'");
-        $this->pdo->exec("DELETE FROM pool_agents WHERE name LIKE 'test-%'");
-        $this->pdo->exec("INSERT INTO pool_agents (name, kind, url, audience, age_recipient, config_cipher, created_at, updated_at) VALUES ('test-pool-a','research','https://a.example','api://a','age1xxx','GEHEIMES-CHIFFRAT',NOW(),NOW()), ('test-pool-b','mcp','https://b.example','api://b','age1yyy','GEHEIMES-CHIFFRAT',NOW(),NOW())");
-        $before = $this->svc->poolPending();
-        $this->assertGreaterThanOrEqual(2, $before);
-        $r = $this->svc->migratePool('admin-oid');
-        $this->assertGreaterThanOrEqual(2, $r['created']);
-        $this->assertSame(0, $this->svc->poolPending());
-        $again = $this->svc->migratePool('admin-oid');
-        $this->assertSame(0, $again['created'], 'wiederholbar, keine Duplikate');
-        $row = $this->pdo->query("SELECT * FROM connect_connections WHERE name = 'Pool: test-pool-a'")->fetch();
-        $this->assertSame(['pairing', 'research', 'agent.claim,agent.result'], [$row['status'], $row['type'], $row['scopes']]);
-        $this->assertSame('0', (string) $this->pdo->query('SELECT COUNT(*) FROM connect_certs WHERE connection_id = ' . (int) $row['id'])->fetchColumn(), 'keine Zertifikate übernommen');
-        $this->assertStringNotContainsString('GEHEIMES', json_encode($row));
-        $this->assertSame('2', (string) $this->pdo->query("SELECT COUNT(*) FROM pool_agents WHERE name LIKE 'test-pool-%'")->fetchColumn(), 'Pool bleibt unverändert');
-        $code = $this->svc->repair((int) $row['id']);
-        $this->assertNotEmpty($code['code'], 'Kopplungscode für den Pool-Eintrag möglich');
-        $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'Pool: test-%'");
-        $this->pdo->exec("DELETE FROM pool_agents WHERE name LIKE 'test-pool-%'");
-    }
-
     public function testStagedCertificateExpiresAfterSevenDays(): void
     {
         [, $cid, $old] = $this->paired();
@@ -326,5 +298,62 @@ final class ConnectTest extends TestCase
         $this->pdo->exec("UPDATE connect_certs SET created_at = '" . gmdate('Y-m-d H:i:s', $this->t - 8 * 86400) . "' WHERE connection_id = {$cid} AND status = 'next'");
         $this->assertNull($this->ver->authenticate($this->signed($new2), true), 'älter als 7 Tage: abgelehnt');
         $this->assertNotNull($this->ver->authenticate($this->signed($new), true), 'bereits aktiviertes Zertifikat bleibt gültig');
+    }
+
+    public function testDiagnoseExplainsStateAndScopesCanBeEditedWithinTypeLimits(): void
+    {
+        [, $cid] = $this->paired();
+        $d = $this->svc->diagnose($cid);
+        $this->assertSame('pending', $d['conn']['status']);
+        $this->assertStringContainsString('bestätigt', implode(' ', array_column($d['hints'], 'text')));
+        $this->assertCount(1, $d['certs']);
+        $this->assertNull($this->svc->diagnose(999999999));
+        $this->svc->confirm($cid);
+        $this->assertStringContainsString('noch nie kontaktiert', implode(' ', array_column($this->svc->diagnose($cid)['hints'], 'text')));
+        $this->svc->setScopes($cid, ['agent.claim', 'agent.publish', 'agent.tick', 'quatsch']);
+        $this->assertSame('agent.claim', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . $cid)->fetchColumn(), 'unbekannte Funktionen (auch Veröffentlichen) werden verworfen');
+        $this->svc->revoke($cid);
+        $this->assertStringContainsString('Widerrufen', implode(' ', array_column($this->svc->diagnose($cid)['hints'], 'text')));
+    }
+
+    public function testAuthorAppSubmitsEncryptedDraftsOnlyForItsOwnerAndNeverBeyondDraft(): void
+    {
+        $oid = 'test-author-' . bin2hex(random_bytes(4));
+        $this->pdo->prepare("INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES (?, 'BlogSite.Author', NOW(), NOW())")->execute([$oid]);
+        $this->pdo->prepare("INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES (?, 'BlogSite.Reviewer', NOW(), NOW())")->execute([$oid . 'r']);
+        try {
+            $b = $this->svc->begin('test-author-app', 'author_app', ['author.submit', 'agent.claim'], 'admin-oid');
+            $this->assertSame('author.submit', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . $b['id'])->fetchColumn(), 'Agenten-Scopes werden verworfen');
+            $id = $this->identity();
+            $this->assertNotNull($this->svc->pair($b['code'], $id['cert'], $this->proof($b['code'], $id), $this->t));
+            $this->svc->confirm($b['id']);
+            $api = new \BlogSite\Connect\ConnectApi($this->svc, $this->ver, new AuditLog($this->pdo), new RateLimiter($this->pdo, 'test-secret'), 'test-subject', new \BlogSite\Editorial\DraftRepository($this->pdo));
+            $uri = 'https://blog.example/api/connect/drafts';
+            $age = "age-encryption.org/v1\n" . str_repeat('x', 64);
+            $send = fn(string $m, string $u, string $body) => $api->handle(parse_url($u, PHP_URL_PATH), $this->signed($id, $m, $u, $body));
+            $this->assertSame(403, $send('POST', $uri, $age)[0], 'ohne Eigentümer kein Zugriff');
+            foreach ([[$oid . 'r', ''], ['unbekannt', '']] as [$bad]) {
+                try { $this->svc->setOwner($b['id'], $bad, ''); $this->fail('Nicht-Autor darf nicht zugeordnet werden'); } catch (\InvalidArgumentException) { $this->assertTrue(true); }
+            }
+            $this->svc->setOwner($b['id'], $oid, 'https://autor.example.org/');
+            $this->assertSame('https://autor.example.org', $this->pdo->query('SELECT allowed_origin FROM connect_connections WHERE id = ' . $b['id'])->fetchColumn());
+            $r = $send('POST', $uri, $age);
+            $this->assertSame(201, $r[0]);
+            $did = $r[1]['id'];
+            $this->assertSame(200, $send('POST', $uri . '/' . $did, $age . 'y')[0], 'Aktualisierung');
+            $this->assertSame(422, $send('POST', $uri, 'Klartext statt age')[0], 'Klartext wird abgewiesen');
+            $list = $send('GET', $uri, '');
+            $this->assertSame([$did], array_column($list[1]['drafts'], 'id'));
+            $this->assertSame($oid, $this->pdo->query("SELECT author_oid FROM drafts WHERE id = '$did'")->fetchColumn(), 'Eigentümer ist die menschliche Identität');
+            $this->assertTrue($this->svc->originAllowed('https://autor.example.org'));
+            $this->assertFalse($this->svc->originAllowed('https://autor.example.org.evil.test'));
+            $this->assertFalse($this->svc->originAllowed('*'));
+            $this->svc->setOwner($b['id'], '', 'ftp://x');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('Origin', $e->getMessage());
+        } finally {
+            $this->pdo->prepare('DELETE FROM drafts WHERE author_oid = ?')->execute([$oid]);
+            $this->pdo->prepare('DELETE FROM known_users WHERE oid IN (?,?)')->execute([$oid, $oid . 'r']);
+        }
     }
 }

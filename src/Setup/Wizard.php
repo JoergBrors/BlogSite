@@ -24,11 +24,12 @@ final class Wizard
         '09' => ['MCP-Server', true],
         '10' => ['KI-Agenten', true],
         '11' => ['Sicherheitsprüfung und Migrationen', false],
-        '12' => ['Abschluss', false],
+        '12' => ['Connect, Release, Support und Rechtliches', true],
+        '13' => ['Abschluss', false],
     ];
 
     /** Voraussetzungen je Schritt */
-    private const NEEDS = ['03' => ['02'], '04' => ['03'], '05' => ['03'], '06' => ['04', '05'], '07' => ['04', '05', '06'], '09' => ['03'], '10' => ['03'], '11' => ['02', '03', '04', '05', '08'], '12' => ['07', '11']];
+    private const NEEDS = ['03' => ['02'], '04' => ['03'], '05' => ['03'], '06' => ['04', '05'], '07' => ['04', '05', '06'], '09' => ['03'], '10' => ['03'], '11' => ['02', '03', '04', '05', '08'], '12' => ['03'], '13' => ['07', '11']];
     private const REQUIRED = ['02', '03', '04', '05', '07', '08', '11'];
 
     private ConfigWriter $writer;
@@ -104,7 +105,8 @@ final class Wizard
             '09' => ['servers' => $this->readJson('mcp.json')['servers'] ?? []],
             '10' => ['agents' => $this->readJson('agents.json')['agents'] ?? [], 'tz' => $c['APP_TIMEZONE'] ?? 'Europe/Berlin'],
             '11' => ['result' => $s['security'] ?? null],
-            '12' => ['blockers' => $this->finishBlockers(), 'steps' => $this->overview()],
+            '12' => $this->connectInfo($c),
+            '13' => ['blockers' => $this->finishBlockers(), 'steps' => $this->overview()],
             default => [],
         };
     }
@@ -130,6 +132,7 @@ final class Wizard
             '09' => $this->saveMcp($in),
             '10' => $this->saveAgent($in),
             '11' => $this->securityAndMigrate($pdo),
+            '12' => $this->saveConnectInfo($in),
             default => $this->fail('Dieser Schritt hat keine Eingabe.'),
         };
     }
@@ -268,6 +271,25 @@ final class Wizard
         $this->writer->merge(['AGE_RECIPIENT' => $k]);
         $this->state->done('08');
         return $this->ok('Öffentlicher Empfängerschlüssel gespeichert.');
+    }
+
+    /**
+     * Schritt 12 (optional): zeigt den Stand von Connect, Release-Manifest, Support und Rechtstexten. Es werden keine Angaben erfunden;
+     * die Betreiberdaten pflegt der Administrator später unter Admin → Einstellungen → „Rechtliche Angaben“.
+     * @param array<string,string> $c @return array<string,mixed>
+     */
+    private function connectInfo(array $c): array
+    {
+        $dl = \BlogSite\Support::downloads($this->root . '/release-manifest.json', (string) ($c['RELEASE_BASE_URL'] ?? ''));
+        return ['api' => \BlogSite\Connect\ConnectApi::SERVER_API, 'appUrl' => (string) ($c['APP_URL'] ?? ''), 'release' => $dl === null ? null : ['version' => $dl['version'], 'compatible' => $dl['compatible'], 'image' => $dl['image'] !== null],
+            'releaseBase' => (string) ($c['RELEASE_BASE_URL'] ?? ''), 'legalMissing' => \BlogSite\Legal::missing($c), 'legalReviewed' => \BlogSite\Legal::reviewed($c)];
+    }
+
+    /** @param array<string,mixed> $in */
+    private function saveConnectInfo(array $in): array
+    {
+        $this->state->done('12', ($in['action'] ?? '') === 'skip' ? 'skipped' : 'done');
+        return $this->ok(($in['action'] ?? '') === 'skip' ? 'Übersprungen. Connect und Rechtliches lassen sich später im Administrationscenter einrichten.' : 'Zur Kenntnis genommen.');
     }
 
     /** @param array<string,mixed> $in */

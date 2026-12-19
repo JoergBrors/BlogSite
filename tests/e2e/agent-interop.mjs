@@ -29,6 +29,17 @@ try {
   const api = createApi({ baseUrl: BASE, sign: conn.signer() });
   const claim = await api('/api/agent/jobs/claim');
   ok(claim.status === 200 && 'job' in claim.body, 'Job abholen über den gemeinsamen Runner-Client mit Connect-Signatur');
+  // Voller Ablauf: Rechercheauftrag einreihen → Agent holt ihn ab → Mock-Adapter → age-Chiffrat hochladen → Prüfaufgabe, nichts veröffentlicht
+  const age = await import('../../runner/node_modules/age-encryption/dist/index.js');
+  const recipient = await age.identityToRecipient(await age.generateIdentity());
+  const jobId = php('tests/e2e/connect-tool.php', 'research', recipient);
+  ok(/^\d+$/.test(jobId), 'Rechercheauftrag eingereiht (Job ' + jobId + ')');
+  const res = await runOnce({ api, adapters: { mock }, log: () => {} });
+  const js = JSON.parse(php('tests/e2e/connect-tool.php', 'jobstate', jobId));
+  ok(res !== 'idle', 'Agent hat den Auftrag abgeholt und verarbeitet (' + res + ')');
+  ok(js.state === 'succeeded' && js.age && js.tasks === 1, 'Ergebnis liegt als age-Chiffrat vor, Prüfaufgabe angelegt');
+  ok(js.newArticles === 0, 'es wurde nichts veröffentlicht oder als Artikel angelegt');
+  php('tests/e2e/connect-tool.php', 'research-cleanup');
   ok((await runOnce({ api, adapters: { mock }, log: () => {} })) === 'idle', 'runOnce: keine Aufträge → idle');
   ok((await api('/api/agent/jobs/tick')).status === 403, 'Scheduler-Route bleibt verboten');
   const oldFp = conn.info().fingerprint;

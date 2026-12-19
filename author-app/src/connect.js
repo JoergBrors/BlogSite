@@ -35,13 +35,13 @@ export async function pairingProof(key, code, fingerprint, created) {
   return rawSign(key, `blogsite-connect-pair-v1\n${hex(await sha256(normalizeCode(code)))}\n${fingerprint}\n${created}`);
 }
 
-export async function signRequest({ method, url, body = '', privateKey, fingerprint, now = Date.now(), ttl = 120, nonce }) {
+export async function signRequest({ method, url, body = '', privateKey, fingerprint, now = Date.now(), ttl = 120, nonce, contentType = 'application/json' }) {
   const created = Math.floor(now / 1000);
   const digest = `sha-256=:${b64(await sha256(body))}:`;
   const comps = ['@method', '@target-uri', 'content-digest', 'content-type'];
   nonce ??= hex(crypto.getRandomValues(new Uint8Array(12)));
   const paramLine = `(${comps.map((c) => `"${c}"`).join(' ')});created=${created};expires=${created + ttl};nonce="${nonce}";keyid="${fingerprint}";alg="ecdsa-p256-sha256"`;
-  const base = [`"@method": ${method.toUpperCase()}`, `"@target-uri": ${url}`, `"content-digest": ${digest}`, '"content-type": application/json', `"@signature-params": ${paramLine}`].join('\n');
+  const base = [`"@method": ${method.toUpperCase()}`, `"@target-uri": ${url}`, `"content-digest": ${digest}`, `"content-type": ${contentType}`, `"@signature-params": ${paramLine}`].join('\n');
   return { 'content-digest': digest, 'signature-input': `sig1=${paramLine}`, signature: `sig1=:${await rawSign(privateKey, base)}:` };
 }
 
@@ -69,6 +69,21 @@ export class Instances {
     const res = await this.fetchImpl(url, { method, headers, ...(body ? { body } : {}) });
     return { status: res.status, body: await res.json().catch(() => null) };
   }
+
+  /** Überträgt ein bereits lokal mit age verschlüsseltes Chiffrat (Uint8Array) als Entwurf des zugeordneten Autors. Klartext verlässt die App nie. */
+  async sendDraft(instanceId, cipher, draftId) {
+    const r = await this.db.get(instanceId); if (!r) throw new Error('Instanz unbekannt');
+    const head = new TextDecoder().decode(cipher.slice(0, 22));
+    if (head !== 'age-encryption.org/v1\n') throw new Error('Nur age-verschlüsselte Daten werden übertragen.');
+    if (draftId !== undefined && !/^[0-9A-Z]{26}$/.test(draftId)) throw new Error('Entwurfs-ID ungültig.');
+    const url = `${r.baseUrl}/api/connect/drafts${draftId ? '/' + draftId : ''}`;
+    const contentType = 'application/octet-stream';
+    const headers = { 'content-type': contentType, ...(await signRequest({ method: 'POST', url, body: cipher, privateKey: r.privateKey, fingerprint: r.fingerprint, now: this.now(), contentType })) };
+    const res = await this.fetchImpl(url, { method: 'POST', headers, body: cipher });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  }
+
+  listDrafts(instanceId) { return this.request(instanceId, 'GET', '/api/connect/drafts'); }
 
   async check(instanceId) {
     const r = await this.db.get(instanceId);

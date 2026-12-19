@@ -20,7 +20,6 @@ final class AgentApi
         private readonly AuditLog $audit,
         private readonly RateLimiter $limiter,
         private readonly ?McpServers $mcp = null,
-        private readonly ?\BlogSite\Pool\PoolService $pool = null,
         private readonly ?\Closure $afterResult = null, // z. B. Benachrichtigung; Fehler dürfen die Antwort nie beeinflussen
     ) {
     }
@@ -49,7 +48,6 @@ final class AgentApi
             $path === '/api/agent/jobs/claim' => 'agent.claim',
             (bool) preg_match('#^/api/agent/jobs/\d{1,18}/(heartbeat|fail)$#', $path) => 'agent.claim',
             (bool) preg_match('#^/api/agent/jobs/\d{1,18}/result$#', $path) => 'agent.result',
-            in_array($path, ['/api/agent/pool/config', '/api/agent/pool/key/propose', '/api/agent/pool/key/promote'], true) => 'agent.pool',
             default => null,
         };
         if ($perm === null) {
@@ -65,9 +63,6 @@ final class AgentApi
         $in = $body === '' ? [] : json_decode($body, true);
         if (!is_array($in) || (strlen($body) > 12 * 1024 * 1024)) {
             return [400, ['error' => 'bad_request']];
-        }
-        if (str_starts_with($path, '/api/agent/pool/')) {
-            return $this->pool($path, $oid, $in);
         }
         if ($path === '/api/agent/jobs/tick') {
             $n = $this->scheduler->tick();
@@ -119,34 +114,6 @@ final class AgentApi
                     'invalid' => [422, ['error' => 'not_age_ciphertext']],
                     default => [409, ['error' => $r]],
                 };
-        }
-    }
-
-    /** Pool-Konfiguration (ADR-INFRA-006). Nur die eigene Identität; die Antwort ist age-Chiffrat, nie Klartext. @param array<string,mixed> $in @return array{0:int,1:array<string,mixed>} */
-    private function pool(string $path, string $oid, array $in): array
-    {
-        if ($this->pool === null) {
-            return [503, ['error' => 'pool_unavailable']];
-        }
-        try {
-            if ($path === '/api/agent/pool/config') {
-                $b = $this->pool->bundleFor($oid);
-                $this->audit->log('pool.config', $b ? 'success' : 'denied', $oid, null, $b ? 'v' . $b['version'] : 'unknown_identity');
-                return $b ? [200, ['ciphertext_b64' => $b['ciphertext'], 'version' => $b['version'], 'recipients' => $b['recipients']]] : [404, ['error' => 'not_found']];
-            }
-            if ($path === '/api/agent/pool/key/propose') {
-                $fp = $this->pool->proposeKey($oid, is_string($in['recipient'] ?? null) ? $in['recipient'] : '');
-                $this->audit->log('pool.key.propose', 'success', $oid, null, $fp);
-                return [200, ['fingerprint' => $fp, 'state' => 'waiting_for_confirmation']];
-            }
-            $ok = $this->pool->promoteKey($oid, is_string($in['fingerprint'] ?? null) ? $in['fingerprint'] : '');
-            $this->audit->log('pool.key.promote', $ok ? 'success' : 'denied', $oid);
-            return $ok ? [200, ['state' => 'active']] : [409, ['error' => 'not_confirmed']];
-        } catch (\InvalidArgumentException) {
-            return [422, ['error' => 'invalid']];
-        } catch (\RuntimeException) {
-            $this->audit->log('pool.error', 'failure', $oid);
-            return [500, ['error' => 'pool_error']];
         }
     }
 }

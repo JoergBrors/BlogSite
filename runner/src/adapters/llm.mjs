@@ -62,7 +62,7 @@ export function mapHttpError(status, headers) {
  */
 export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, dir = AGENTS_DIR } = {}) {
   return {
-    async run({ definition, signal, mcp = [] }) {
+    async run({ definition, signal, mcp = [], tools: gw }) {
       const key = env[spec.keyEnv];
       if (!key) throw new ProviderError('runner_error', false); // Zugangsdaten fehlen in der Runner-Umgebung
       const { system, sources, tools } = loadInstructions(definition.instructions_ref, dir);
@@ -71,12 +71,14 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       // MCP-Werkzeuge: nur vom Betreiber in der Anweisungsdatei festgelegt (@tool), nie vom Modell gewählt; nur Freigabeliste des Servers.
       for (const t of tools) {
         if (!(definition.mcp_servers ?? []).includes(t.server) || !isToolAllowed(mcp, t.server, t.tool)) throw new ProviderError('runner_error', false);
-        docs.push({ url: `mcp:${t.server}/${t.tool}`, text: (await callTool(mcp, t.server, t.tool, t.args, { fetchImpl, signal })).slice(0, 60_000) });
+        // `gw` = tools (lokaler Agent-Gateway) hat Vorrang: dort gelten zusätzlich lokale Freigabe, Limits, SSRF-Schutz und Audit; Ergebnisse bleiben untrusted Daten.
+        const text = gw ? await gw.call(t.server, t.tool, t.args, { signal }) : await callTool(mcp, t.server, t.tool, t.args, { fetchImpl, signal });
+        docs.push({ url: `mcp:${t.server}/${t.tool}`, text: String(text).slice(0, 60_000) });
       }
       const msg = buildMessages({ system, docs });
       let res;
       try {
-        res = await fetchImpl(spec.endpoint, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(spec.body({ model: definition.model, ...msg })) });
+        res = await fetchImpl(typeof spec.endpoint === 'function' ? spec.endpoint({ model: definition.model, env }) : spec.endpoint, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(spec.body({ model: definition.model, ...msg })) });
       } catch (e) {
         if (signal?.aborted) throw signal.reason ?? e;
         throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar

@@ -19,6 +19,14 @@ $groups = ['guides' => V::t('support.guides'), 'reference' => V::t('support.refe
     <p class="notice" role="status"><?= V::t('support.dl_none') ?></p>
   <?php else: ?>
     <p><?= V::t('support.dl_version') ?>: <strong><?= V::e($dl['version']) ?></strong><?= $dl['commit'] !== '' ? ' · <code>' . V::e(substr($dl['commit'], 0, 12)) . '</code>' : '' ?><?= $dl['connectApi'] !== '' ? ' · ' . V::t('support.dl_compat') . ': ' . V::e($dl['connectApi']) : '' ?></p>
+    <?php if (!$dl['compatible']): ?>
+    <p class="notice" role="alert"><?= V::t('support.dl_incompatible') ?></p>
+    <?php else: ?>
+    <?php if ($dl['image'] !== null): ?>
+    <h2><?= V::t('support.dl_image') ?></h2>
+    <p><code><?= V::e('docker pull ' . $dl['image']) ?></code></p>
+    <p class="meta"><?= V::t('support.dl_platforms') ?>: <?= V::e(implode(', ', $dl['platforms'])) ?><?= $dl['compose'] !== null ? ' · Compose: ' . V::e($dl['compose']) : '' ?></p>
+    <?php endif; ?>
     <p><?= V::t('support.dl_verify') ?></p>
     <div class="table-wrap" role="region" aria-label="<?= V::t('support.downloads') ?>" tabindex="0"><table>
       <thead><tr><th>Datei</th><th><?= V::t('support.dl_sha') ?></th></tr></thead>
@@ -28,6 +36,7 @@ $groups = ['guides' => V::t('support.guides'), 'reference' => V::t('support.refe
       <?php endforeach; ?>
       </tbody>
     </table></div>
+    <?php endif; ?>
   <?php endif; ?>
 <?php else: ?>
   <h1 data-focus tabindex="-1"><?= V::t('support.title') ?></h1>

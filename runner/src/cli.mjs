@@ -4,11 +4,13 @@ import { createApi, runOnce } from './runner.mjs';
 import { mock } from './adapters/mock.mjs';
 import { anthropic } from './adapters/anthropic.mjs';
 import { openai } from './adapters/openai.mjs';
+import { google } from './adapters/google.mjs';
+import { azure } from './adapters/azure.mjs';
 
 const { BLOGSITE_API_URL: url, BLOGSITE_API_TOKEN: token } = process.env;
 if (!url || !token) { console.error('BLOGSITE_API_URL und BLOGSITE_API_TOKEN sind nötig.'); process.exit(2); }
 const api = createApi({ baseUrl: url, token });
-const adapters = { mock, anthropic: anthropic(), openai: openai() }; // Zugangsdaten nur aus der Runner-Umgebung (ANTHROPIC_API_KEY, OPENAI_API_KEY), nie vom Server.
+const adapters = { mock, anthropic: anthropic(), openai: openai(), google: google(), 'azure-foundry': azure() }; // Zugangsdaten nur aus der Runner-Umgebung (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, AZURE_AI_API_KEY/AZURE_AI_ENDPOINT), nie vom Server.
 const mode = process.argv[2] ?? 'run';
 const log = (m) => console.log(m);
 if (mode === 'tick' || mode === 'run') { const t = await api('/api/agent/jobs/tick'); log(`tick -> ${t.status} created=${t.body?.created ?? '?'}`); }

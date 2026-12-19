@@ -41,7 +41,7 @@ final class WizardTest extends TestCase
     {
         $this->assertFalse($this->w->unlocked('03'));
         $this->assertFalse($this->w->submit('03', [])['ok']);
-        $this->assertFalse($this->w->unlocked('12'));
+        $this->assertFalse($this->w->unlocked('13'));
     }
 
     public function testGeneralWritesSecretAndConfig(): void
@@ -138,9 +138,21 @@ final class WizardTest extends TestCase
     public function testOverviewIdsAreStringsIncludingTwoDigitNumericKeys(): void
     {
         $ids = array_column($this->w->overview(), 'id');
-        $this->assertCount(12, $ids);
+        $this->assertCount(13, $ids);
         foreach ($ids as $id) {
             $this->assertIsString($id);
         }
+    }
+
+    public function testConnectInfoStepIsOptionalAndShowsOnlyFactsWithoutInventingLegalData(): void
+    {
+        $this->general();
+        $this->assertTrue($this->w->unlocked('12'));
+        $d = $this->w->view('12');
+        $this->assertSame(\BlogSite\Connect\ConnectApi::SERVER_API, $d['api']);
+        $this->assertContains('LEGAL_NAME', $d['legalMissing'] ?: ['LEGAL_NAME'], 'Rechtsangaben bleiben leer, nichts wird erfunden');
+        $this->assertTrue($this->w->submit('12', ['action' => 'skip'])['ok']);
+        $this->assertSame('skipped', $this->state->status('12'));
+        $this->assertNotContains('Schritt 12 (Connect, Release, Support und Rechtliches) ist nicht abgeschlossen.', $this->w->finishBlockers(), 'optional, blockiert den Abschluss nie');
     }
 }

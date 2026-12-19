@@ -71,7 +71,7 @@ final class Support
 
     /**
      * Downloads aus dem Release-Manifest. Ohne gültiges Manifest oder ohne Artefakt erscheint nichts.
-     * @return array{version:string,commit:string,connectApi:string,files:list<array{name:string,sha256:string,size:int,url:?string}>}|null
+     * @return array{version:string,commit:string,connectApi:string,compatible:bool,image:?string,platforms:list<string>,compose:?string,files:list<array{name:string,sha256:string,size:int,url:?string}>}|null
      */
     public static function downloads(?string $manifestFile = null, ?string $baseUrl = null): ?array
     {
@@ -93,7 +93,19 @@ final class Support
             $files[] = ['name' => $n, 'sha256' => $h, 'size' => (int) ($a['size'] ?? 0), 'url' => $base !== '' ? $base . '/v' . $m['version'] . '/' . rawurlencode($n) : null];
         }
         $commit = is_string($m['commit'] ?? null) && preg_match('/^[0-9a-f]{40}$/', $m['commit']) === 1 ? $m['commit'] : '';
-        $api = is_string($m['compatibility']['connect_api'] ?? null) ? mb_substr($m['compatibility']['connect_api'], 0, 40) : '';
-        return ['version' => $m['version'], 'commit' => $commit, 'connectApi' => $api, 'files' => $files];
+        // Kompatibilität: connect_api = {min,max} (oder eine einzelne Zahl). Ohne Angabe oder außerhalb des Bereichs wird nichts angeboten.
+        $c = $m['compatibility']['connect_api'] ?? null;
+        $min = is_array($c) ? ($c['min'] ?? null) : (is_numeric($c) ? $c : null);
+        $max = is_array($c) ? ($c['max'] ?? null) : $min;
+        $compatible = is_numeric($min) && is_numeric($max) && (int) $min <= \BlogSite\Connect\ConnectApi::SERVER_API && \BlogSite\Connect\ConnectApi::SERVER_API <= (int) $max;
+        $api = is_numeric($min) ? ((int) $min === (int) $max ? (string) (int) $min : (int) $min . '–' . (int) $max) : '';
+        $agent = $m['components']['agent'] ?? null;
+        $ref = is_array($agent) && is_string($agent['reference'] ?? null) && preg_match('#^[a-z0-9][a-z0-9./_-]{0,120}(:[A-Za-z0-9._-]{1,60})?@sha256:[0-9a-f]{64}$#', $agent['reference']) === 1 ? $agent['reference'] : null;
+        $platforms = $ref !== null && is_array($agent['platforms'] ?? null) ? array_values(array_filter($agent['platforms'], static fn($p) => is_string($p) && preg_match('#^linux/(amd64|arm64)$#', $p) === 1)) : [];
+        $compose = is_string($m['components']['compose'] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/', $m['components']['compose']) === 1 ? $m['components']['compose'] : null;
+        if (!$compatible) { // inkompatible Releases werden nicht zum Download oder Start angeboten
+            return ['version' => $m['version'], 'commit' => $commit, 'connectApi' => $api, 'compatible' => false, 'files' => [], 'image' => null, 'platforms' => [], 'compose' => null];
+        }
+        return ['version' => $m['version'], 'commit' => $commit, 'connectApi' => $api, 'compatible' => true, 'files' => $files, 'image' => $ref, 'platforms' => $platforms, 'compose' => $compose];
     }
 }

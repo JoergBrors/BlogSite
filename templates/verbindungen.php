@@ -17,11 +17,6 @@ $statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bes
 <?php endif; ?>
 
 <?php foreach ($expiry ?? [] as $e): ?><p class="notice" role="<?= $e['status'] === 'critical' ? 'alert' : 'status' ?>"><strong><?= V::e($e['name']) ?>:</strong> <?= V::e($e['detail']) ?></p><?php endforeach; ?>
-<?php if (!empty($poolPending)): ?>
-<section class="notice" role="status" aria-labelledby="pool-h"><h2 id="pool-h">Agent-Pool übernehmen</h2>
-  <p><?= (int) $poolPending ?> Pool-Agent(en) haben noch keine Verbindung. Der Assistent legt je Eintrag eine Verbindung „Neu koppeln erforderlich“ an. Schlüssel, Zertifikate und Konfigurationen werden <strong>nicht</strong> übernommen; der Pool bleibt unverändert lauffähig.</p>
-  <form method="post" action="/admin/verbindungen/pool-uebernehmen"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Pool-Agenten übernehmen</button></form></section>
-<?php endif; ?>
 <h2>Neue Verbindung</h2>
 <form method="post" action="/admin/verbindungen" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
@@ -31,7 +26,7 @@ $statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bes
   </select></label></p>
   <fieldset><legend>Funktionen</legend>
     <?php foreach (C::SCOPES as $s => $label): ?>
-      <p><label><input type="checkbox" name="scopes[]" value="<?= V::e($s) ?>"<?= $s !== 'agent.pool' ? ' checked' : '' ?>> <?= V::e($label) ?></label></p>
+      <p><label><input type="checkbox" name="scopes[]" value="<?= V::e($s) ?>" checked> <?= V::e($label) ?></label></p>
     <?php endforeach; ?>
   </fieldset>
   <p><button class="btn btn-primary" type="submit">Kopplungscode erzeugen</button></p>
@@ -44,8 +39,8 @@ $statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bes
   <tbody>
   <?php foreach ($items as $c): $id = (int) $c['id']; ?>
     <tr>
-      <td><strong><?= V::e($c['name']) ?></strong><br><span class="meta"><?= V::e(C::TYPES[$c['type']][0] ?? $c['type']) ?><?= $c['fingerprint'] ? ' · ' . V::e(substr($c['fingerprint'], 0, 16)) . '…' : '' ?></span></td>
-      <td><?= V::e($c['status'] === 'pairing' && $c['legacy_pool_agent_id'] ? 'Neu koppeln erforderlich (aus Pool)' : ($statusLabel[$c['status']] ?? $c['status'])) ?><?= $c['last_error'] ? '<br><span class="meta">' . V::e($c['last_error']) . '</span>' : '' ?></td>
+      <td><strong><a href="/admin/verbindungen/<?= $id ?>"><?= V::e($c['name']) ?></a></strong><br><span class="meta"><?= V::e(C::TYPES[$c['type']][0] ?? $c['type']) ?><?= $c['fingerprint'] ? ' · ' . V::e(substr($c['fingerprint'], 0, 16)) . '…' : '' ?></span></td>
+      <td><?= V::e($statusLabel[$c['status']] ?? $c['status']) ?><?= $c['last_error'] ? '<br><span class="meta">' . V::e($c['last_error']) . '</span>' : '' ?></td>
       <td><?= $c['last_seen_at'] ? V::e(V::dateTime($c['last_seen_at'])) : '–' ?></td>
       <td><?= $c['cert_until'] ? V::e(V::date($c['cert_until'])) : '–' ?></td>
       <td><?= V::e(str_replace(',', ', ', (string) $c['scopes']) ?: '–') ?></td>
@@ -69,4 +64,3 @@ $statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bes
   </tbody>
 </table></div>
 <?php endif; ?>
-<p class="meta">Die alte Pool-Verwaltung bleibt bis zur vollständigen Migration erhalten (ADR-CONNECT-008).</p>
