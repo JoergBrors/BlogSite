@@ -126,6 +126,10 @@ test('Oberfläche: Host-Prüfung, Token, Cookie, CSRF, Origin, CSP, keine Geheim
     assert.equal((await post('/pair', { url: 'https://blog.example', name: 'x', code: CODE })).status, 403, 'ohne CSRF');
     assert.equal((await post('/pair', { csrf, url: 'https://blog.example', name: 'x', code: CODE }, { origin: 'http://evil.example' })).status, 403, 'fremde Origin');
     assert.equal((await fetch(base + '/pair', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'csrf=' + csrf })).status, 401, 'ohne Sitzung');
+    assert.equal((await post('/pair', { csrf, url: 'https://blog.example', name: 'x', code: CODE }, { origin: 'null' })).status, 403, 'Origin null ohne same-origin');
+    assert.equal((await post('/pair', { csrf, url: 'https://blog.example', name: 'x', code: CODE }, { origin: 'null', 'sec-fetch-site': 'cross-site' })).status, 403, 'Origin null cross-site');
+    const ok0 = await post('/test', { csrf }, { origin: 'null', 'sec-fetch-site': 'same-origin' });
+    assert.notEqual(ok0.status, 500, 'Origin null mit same-origin führt nicht zu einem Fehler');
     const ok = await post('/pair', { csrf, url: 'https://blog.example', name: 'x', code: CODE }, { origin: base });
     assert.equal(ok.status, 303);
     assert.ok(store.hasIdentity());

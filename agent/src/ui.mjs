@@ -79,7 +79,9 @@ ${definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, e
       }
       if (req.method === 'POST') {
         const origin = req.headers.origin;
-        if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, 'Origin nicht erlaubt', 'text/plain');
+        const originHost = (() => { try { return new URL(origin).host; } catch { return null; } })();
+        // Origin „null“ (Formular unter no-referrer): nur zulassen, wenn der Browser same-origin bestätigt.
+        if (origin && (originHost ? originHost !== req.headers.host : req.headers['sec-fetch-site'] !== 'same-origin')) return send(res, 403, 'Origin nicht erlaubt', 'text/plain');
         let raw = ''; let size = 0;
         for await (const chunk of req) { size += chunk.length; if (size > 24000) return send(res, 413, 'zu groß', 'text/plain'); raw += chunk; }
         const form = new URLSearchParams(raw);
@@ -106,7 +108,7 @@ ${definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, e
         return send(res, 303, '', 'text/plain', { location: '/' });
       }
       return send(res, 404, 'Nicht gefunden', 'text/plain');
-    } catch (e) { log('ui-fehler ' + e.name); return send(res, 500, 'Fehler', 'text/plain'); }
+    } catch (e) { log('ui-fehler ' + e.name + ': ' + String(e.message ?? '').slice(0, 120) + ' @ ' + (String(e.stack ?? '').split('\n').find((l) => l.includes('/src/')) ?? '').trim().replace(/^at /, '')); return send(res, 500, 'Fehler', 'text/plain'); }
   });
   return { server, startToken, listen: () => new Promise((r) => server.listen(port, bind, () => r(server.address().port))), close: () => new Promise((r) => server.close(r)), sessions };
 }
