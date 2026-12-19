@@ -343,4 +343,45 @@ final class ConnectTest extends TestCase
         $this->svc->revoke($cid);
         $this->assertStringContainsString('Widerrufen', implode(' ', array_column($this->svc->diagnose($cid)['hints'], 'text')));
     }
+
+    public function testAuthorAppSubmitsEncryptedDraftsOnlyForItsOwnerAndNeverBeyondDraft(): void
+    {
+        $oid = 'test-author-' . bin2hex(random_bytes(4));
+        $this->pdo->prepare("INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES (?, 'BlogSite.Author', NOW(), NOW())")->execute([$oid]);
+        $this->pdo->prepare("INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES (?, 'BlogSite.Reviewer', NOW(), NOW())")->execute([$oid . 'r']);
+        try {
+            $b = $this->svc->begin('test-author-app', 'author_app', ['author.submit', 'agent.claim'], 'admin-oid');
+            $this->assertSame('author.submit', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . $b['id'])->fetchColumn(), 'Agenten-Scopes werden verworfen');
+            $id = $this->identity();
+            $this->assertNotNull($this->svc->pair($b['code'], $id['cert'], $this->proof($b['code'], $id), $this->t));
+            $this->svc->confirm($b['id']);
+            $api = new \BlogSite\Connect\ConnectApi($this->svc, $this->ver, new AuditLog($this->pdo), new RateLimiter($this->pdo, 'test-secret'), 'test-subject', new \BlogSite\Editorial\DraftRepository($this->pdo));
+            $uri = 'https://blog.example/api/connect/drafts';
+            $age = "age-encryption.org/v1\n" . str_repeat('x', 64);
+            $send = fn(string $m, string $u, string $body) => $api->handle(parse_url($u, PHP_URL_PATH), $this->signed($id, $m, $u, $body));
+            $this->assertSame(403, $send('POST', $uri, $age)[0], 'ohne Eigentümer kein Zugriff');
+            foreach ([[$oid . 'r', ''], ['unbekannt', '']] as [$bad]) {
+                try { $this->svc->setOwner($b['id'], $bad, ''); $this->fail('Nicht-Autor darf nicht zugeordnet werden'); } catch (\InvalidArgumentException) { $this->assertTrue(true); }
+            }
+            $this->svc->setOwner($b['id'], $oid, 'https://autor.example.org/');
+            $this->assertSame('https://autor.example.org', $this->pdo->query('SELECT allowed_origin FROM connect_connections WHERE id = ' . $b['id'])->fetchColumn());
+            $r = $send('POST', $uri, $age);
+            $this->assertSame(201, $r[0]);
+            $did = $r[1]['id'];
+            $this->assertSame(200, $send('POST', $uri . '/' . $did, $age . 'y')[0], 'Aktualisierung');
+            $this->assertSame(422, $send('POST', $uri, 'Klartext statt age')[0], 'Klartext wird abgewiesen');
+            $list = $send('GET', $uri, '');
+            $this->assertSame([$did], array_column($list[1]['drafts'], 'id'));
+            $this->assertSame($oid, $this->pdo->query("SELECT author_oid FROM drafts WHERE id = '$did'")->fetchColumn(), 'Eigentümer ist die menschliche Identität');
+            $this->assertTrue($this->svc->originAllowed('https://autor.example.org'));
+            $this->assertFalse($this->svc->originAllowed('https://autor.example.org.evil.test'));
+            $this->assertFalse($this->svc->originAllowed('*'));
+            $this->svc->setOwner($b['id'], '', 'ftp://x');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('Origin', $e->getMessage());
+        } finally {
+            $this->pdo->prepare('DELETE FROM drafts WHERE author_oid = ?')->execute([$oid]);
+            $this->pdo->prepare('DELETE FROM known_users WHERE oid IN (?,?)')->execute([$oid, $oid . 'r']);
+        }
+    }
 }

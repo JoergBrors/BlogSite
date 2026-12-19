@@ -64,3 +64,23 @@ test('Instanzen: abgelehntes Pairing speichert nichts; 401 und Netzfehler werden
   const down = new Instances({ db, fetchImpl: async () => { throw new Error('ECONNREFUSED geheim-host'); } });
   assert.deepEqual(await down.check(r.id), { ok: false, error: 'BlogSite nicht erreichbar' });
 });
+
+test('Entwurf senden: nur age-Chiffrat, binär mit octet-stream signiert, Digest über die Rohbytes, ungültige ID/Klartext abgelehnt', async () => {
+  const db = memDb(); const calls = [];
+  const fetchImpl = async (url, init) => { calls.push({ url, init }); return url.endsWith('/pair') ? ok(200, {}) : ok(201, { id: 'X'.repeat(26), version: 1 }); };
+  const inst = new Instances({ db, fetchImpl });
+  const a = await inst.pair({ baseUrl: 'https://a.example', name: 'A', code: CODE });
+  const cipher = new Uint8Array([...Buffer.from('age-encryption.org/v1\n'), ...Array(64).fill(7)]);
+  const r = await inst.sendDraft(a.id, cipher);
+  assert.equal(r.status, 201);
+  const c = calls.at(-1);
+  assert.equal(c.url, 'https://a.example/api/connect/drafts'); assert.equal(c.init.headers['content-type'], 'application/octet-stream');
+  assert.equal(c.init.headers['content-digest'], `sha-256=:${createHash('sha256').update(cipher).digest('base64')}:`);
+  const rec = await db.get(a.id);
+  const params = /^sig1=(.*)$/.exec(c.init.headers['signature-input'])[1];
+  const base = [`"@method": POST`, `"@target-uri": ${c.url}`, `"content-digest": ${c.init.headers['content-digest']}`, '"content-type": application/octet-stream', `"@signature-params": ${params}`].join('\n');
+  assert.ok(verifyRaw(rec.certPem, base, /^sig1=:(.*):$/.exec(c.init.headers.signature)[1]), 'Signatur deckt den Content-Type octet-stream ab');
+  await assert.rejects(inst.sendDraft(a.id, new TextEncoder().encode('# Klartext, den es nie geben darf, mit viel Text drumherum')), /age/);
+  await assert.rejects(inst.sendDraft(a.id, cipher, '../x'), /ID/);
+  assert.equal(calls.length, 2, 'bei Ablehnung geht nichts raus');
+});

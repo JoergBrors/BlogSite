@@ -152,3 +152,5 @@ Bewertung: **umgesetzt** = Code vorhanden; **getestet** = automatisierte Tests l
 | 10 | Abnahme | **Offen:** Abnahmebericht je ursprünglichem Kriterium, Neuinstallations- und Update-Test. |
 
 Dieser Stand ist ein Zwischenstand: Die Abschnitte 4–10 sind umfangreich und erfordern weitere Arbeitspakete.
+
+- §7 Server und Client: Migration 015, Scope `author.submit`, Zuordnung im Admin, Entwurfs-Endpunkte, restriktives CORS, Instanzen-Dialog in der Author App (getestet per PHPUnit/Client-Test; Browser-E2E offen).

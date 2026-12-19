@@ -20,6 +20,7 @@ import { exportZip, importZip } from './archive.js';
 import { buildHtml } from './htmlexport.js';
 import { keyboardInset, keyboardOpen } from './keyboard.js';
 import { download, safeName, checkImportSize, isAge } from './files.js';
+import { Instances, idbInstances } from './connect.js';
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) document.getElementById('hosted-note').hidden = false; // ADR-AUTHOR-APP-003: Hinweis in der gehosteten Variante
 
 const $ = (s) => document.querySelector(s);
@@ -415,6 +416,37 @@ $('#export-md').onclick = () => {
   { const p = payload(); download(safeName(draft.meta.title, p.used.length ? 'blogsite.json' : 'md'), new TextEncoder().encode(p.text), p.used.length ? 'application/json' : 'text/markdown'); }
 };
 $('#export-upload').onclick = async () => { await save(); readFields(); const bad = draft.recipients.find((r) => !RECIPIENT_RE.test(r)); if (bad) return alert('Ungültiger Prüfer-Schlüssel: ' + bad.slice(0, 20)); download(`entwurf-${draft.id}.age`, await vault.encrypt(payload().text, draft.recipients)); }; // neutraler Name: kein Titel im Dateinamen
+/* ---------- BlogSite Connect (ADR-AUTHOR-APP-002) ---------- */
+const connect = new Instances({ db: idbInstances() });
+const cmsg = (t) => { $('#connect-msg').textContent = t; };
+async function renderConnections() {
+  const ul = $('#connect-list'); ul.replaceChildren();
+  for (const i of await connect.list()) {
+    const li = document.createElement('li'); li.className = 'row';
+    const t = document.createElement('span'); t.textContent = `${i.name} · ${i.baseUrl}${i.serverStatus ? ' · ' + i.serverStatus : ''}${i.lastError ? ' · ' + i.lastError : ''}`;
+    const mk = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.textContent = label; b.onclick = fn; return b; };
+    li.append(t,
+      mk('Prüfen', async () => { const r = await connect.check(i.id); cmsg(r.ok ? `Verbindung ${r.status}.` : r.error); renderConnections(); }),
+      mk('Entwurf senden', async () => {
+        try {
+          if (!draft) return cmsg('Kein Entwurf geöffnet.');
+          await save(); readFields();
+          const bad = draft.recipients.find((r) => !RECIPIENT_RE.test(r)); if (bad) return cmsg('Ungültiger Prüfer-Schlüssel.');
+          const r = await connect.sendDraft(i.id, await vault.encrypt(payload().text, draft.recipients), /^[0-9A-Z]{26}$/.test(draft.id) ? draft.id : undefined);
+          cmsg(r.status === 201 || r.status === 200 ? `Übertragen (Entwurf ${r.body.id}, Version ${r.body.version}). Einreichen erfolgt in BlogSite.` : r.status === 403 ? 'Abgelehnt: In BlogSite fehlt Funktion oder Eigentümer-Zuordnung (Admin → Verbindungen).' : r.status === 422 ? 'Abgelehnt: ' + (r.body?.message || 'Entwurf nicht annehmbar.') : `Fehlgeschlagen (HTTP ${r.status}). Bei Browserfehlern: ist die App-Origin in BlogSite eingetragen?`);
+        } catch (e) { cmsg(e.message === 'Failed to fetch' ? 'BlogSite nicht erreichbar oder Origin nicht freigegeben (CORS).' : e.message); }
+      }),
+      mk('Entfernen', async () => { if (confirm('Schlüssel lokal löschen? Die Verbindung muss in BlogSite zusätzlich widerrufen werden.')) { await connect.remove(i.id); renderConnections(); } }));
+    ul.append(li);
+  }
+}
+$('#connect-open').onclick = () => { cmsg(''); renderConnections(); $('#connect-dialog').showModal(); };
+$('#connect-close').onclick = () => $('#connect-dialog').close();
+$('#connect-form').onsubmit = async (e) => {
+  e.preventDefault();
+  try { await connect.pair({ baseUrl: $('#c-url').value, name: $('#c-name').value, code: $('#c-code').value }); $('#connect-form').reset(); cmsg('Gekoppelt. Bestätigung und Zuordnung erfolgen in BlogSite (Admin → Verbindungen).'); renderConnections(); }
+  catch (err) { cmsg(err.message); }
+};
 $('#copy-hash').onclick = async () => { await navigator.clipboard?.writeText($('#f-hash').value); $('#save-state').textContent = 'Prüfsumme kopiert'; };
 $('#export-package').onclick = () => {
   if (!confirm('Das Veröffentlichungspaket enthält den Text im Klartext und wird vom Publisher hochgeladen. Es muss der freigegebenen Fassung entsprechen. Fortfahren?')) return;

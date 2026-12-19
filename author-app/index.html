@@ -56,6 +56,7 @@
     <button class="tool" id="export-html" type="button" title="Eigenständige HTML-Datei ohne Skripte (Klartext)">HTML exportieren</button>
     <button class="tool" id="export-age" type="button">Verschlüsselt exportieren</button>
     <button class="tool" id="export-package" type="button" title="Klartext-Paket für den Publisher (nur nach Freigabe)">Veröffentlichungspaket</button>
+    <button class="tool" id="connect-open" type="button" title="Mit BlogSite-Instanzen koppeln und verschlüsselte Entwürfe direkt übertragen">BlogSite-Verbindungen</button>
     <button class="tool" id="export-upload" type="button" title="Neutraler Dateiname entwurf-ID.age für den Upload im Arbeitsbereich">Chiffrat für Upload</button>
     </div>
     <span class="spacer"></span>
@@ -178,6 +179,21 @@
     <p id="video-hint" class="meta" role="status"></p>
     <div class="row"><button class="btn btn-primary" type="submit">Einfügen</button><button class="btn" id="video-cancel" type="button">Abbrechen</button></div>
   </form>
+</dialog>
+<dialog id="connect-dialog" aria-labelledby="connect-title">
+  <div class="stack">
+    <h2 id="connect-title">BlogSite-Verbindungen</h2>
+    <p class="meta">Der Verbindungsschlüssel bleibt in diesem Browser und ist vom age-Schlüssel getrennt. Übertragen werden nur mit age verschlüsselte Entwürfe an den in BlogSite zugeordneten Autor. Einreichen, Prüfen und Freigeben geschehen weiterhin in BlogSite.</p>
+    <ul id="connect-list" class="stack"></ul>
+    <form id="connect-form" class="stack" autocomplete="off">
+      <h3>Neue Verbindung</h3>
+      <label for="c-url">Adresse der BlogSite (https://…)</label><input id="c-url" class="field" type="url" required maxlength="200" placeholder="https://blog.example.org">
+      <label for="c-name">Name (nur lokal)</label><input id="c-name" class="field" maxlength="60">
+      <label for="c-code">Kopplungscode aus BlogSite (Admin → Verbindungen)</label><input id="c-code" class="field" required maxlength="60" autocomplete="off" spellcheck="false">
+      <div class="row"><button class="btn btn-primary" type="submit">Koppeln</button><button class="btn" id="connect-close" type="button">Schließen</button></div>
+    </form>
+    <p id="connect-msg" class="meta" role="status" aria-live="polite"></p>
+  </div>
 </dialog>
 <script type="module" src="app.js"></script>
 </body>

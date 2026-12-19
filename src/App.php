@@ -25,7 +25,7 @@ final class App
         $this->securityHeaders();
         I18n::init();
         $routes = new ProtectedRoutes(dirname(__DIR__));
-        if (!in_array($method, ['GET', 'HEAD'], true) && !($method === 'POST' && ProtectedRoutes::allowsPost($path))) {
+        if (!in_array($method, ['GET', 'HEAD'], true) && !($method === 'POST' && ProtectedRoutes::allowsPost($path)) && !($method === 'OPTIONS' && str_starts_with($path, '/api/connect/'))) {
             http_response_code(405);
             header('Allow: GET, HEAD');
             return;

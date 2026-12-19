@@ -40,6 +40,16 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
   <p><button class="btn btn-primary" type="submit">Funktionen speichern</button></p>
 </form>
 <?php endif; ?>
+<?php if ($conn['type'] === 'author_app'): ?>
+<h2>Zuordnung der Author App</h2>
+<form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/zuordnung" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <p><label>Eigentümer (Objekt-ID einer Person mit Autoren- oder Redakteursrolle)<br><input name="owner_oid" value="<?= V::e((string) ($conn['owner_oid'] ?? '')) ?>" maxlength="64" autocomplete="off"></label></p>
+  <p><label>Erlaubte Browser-Origin der App (z. B. https://autor.example.org oder http://localhost:8080)<br><input name="origin" value="<?= V::e((string) ($conn['allowed_origin'] ?? '')) ?>" maxlength="200" autocomplete="off"></label></p>
+  <p class="meta">Die App darf nur verschlüsselte Entwürfe dieses Eigentümers anlegen oder aktualisieren. Einreichen, Prüfen und Freigeben bleiben in der Weboberfläche mit den üblichen Rollen und dem Vier-Augen-Prinzip.</p>
+  <p><button class="btn btn-primary" type="submit">Zuordnung speichern</button></p>
+</form>
+<?php endif; ?>
 <p class="meta">Veröffentlichen ist keine mögliche Funktion: Agenten und Apps können nur einreichen.</p>
 
 <h2>Zertifikate</h2>

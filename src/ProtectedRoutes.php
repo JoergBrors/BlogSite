@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew)|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen))?|/pool-uebernehmen)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?)|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung))?|/pool-uebernehmen)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -64,7 +64,7 @@ final class ProtectedRoutes
             $path === '/admin/verbindungen' && in_array($method, ['GET', 'POST'], true) => $this->connectAdmin(null, $method),
             (bool) preg_match('#^/admin/verbindungen/(\d{1,9})$#', $path, $m) && $method === 'GET' => $this->connectAdmin('detail:' . $m[1], $method),
             $path === '/admin/verbindungen/pool-uebernehmen' && $method === 'POST' => $this->connectAdmin('pool:', $method),
-            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
+            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
             (bool) preg_match('#^/admin/oauth/mail/(start|callback)$#', $path, $m) && $method === 'GET' => $this->mailOauth($m[1]),
@@ -267,6 +267,23 @@ final class ProtectedRoutes
     private function connectApi(string $path, string $method): void
     {
         header('Content-Type: application/json; charset=utf-8');
+        // Restriktives CORS: nur exakt eingetragene Origins einer Verbindung, nie "*", nie Credentials. Cookies spielen hier keine Rolle (Signatur).
+        $origin = isset($_SERVER['HTTP_ORIGIN']) && is_string($_SERVER['HTTP_ORIGIN']) ? $_SERVER['HTTP_ORIGIN'] : null;
+        if ($origin !== null) {
+            header('Vary: Origin');
+            if ((new \BlogSite\Connect\ConnectService(Db::pdo(), $this->clock()))->originAllowed($origin)) {
+                header('Access-Control-Allow-Origin: ' . $origin);
+                if ($method === 'OPTIONS') {
+                    header('Access-Control-Allow-Methods: GET, POST');
+                    header('Access-Control-Allow-Headers: content-type, content-digest, signature, signature-input');
+                    header('Access-Control-Max-Age: 600');
+                }
+            }
+        }
+        if ($method === 'OPTIONS') {
+            http_response_code(204);
+            return;
+        }
         $req = $this->connectRequest($method);
         if ($req === null) {
             http_response_code(503);
@@ -274,7 +291,7 @@ final class ProtectedRoutes
             return;
         }
         $pdo = Db::pdo();
-        $api = new \BlogSite\Connect\ConnectApi(new \BlogSite\Connect\ConnectService($pdo, $this->clock()), $this->connectVerifier($pdo), $this->audit(), $this->limiter(), $this->limiter()->subject());
+        $api = new \BlogSite\Connect\ConnectApi(new \BlogSite\Connect\ConnectService($pdo, $this->clock()), $this->connectVerifier($pdo), $this->audit(), $this->limiter(), $this->limiter()->subject(), new DraftRepository($pdo));
         [$status, $body] = $api->handle($path, $req);
         http_response_code($status);
         echo json_encode($body, JSON_UNESCAPED_SLASHES);
@@ -354,6 +371,12 @@ final class ProtectedRoutes
                     $this->audit()->log('connect.repair', 'success', $id->oid, $arg);
                     $_SESSION['connect_code'] = ['id' => (int) $arg, 'code' => $r['code'], 'expires' => $r['expires']];
                     $flash = ['message' => 'Neue Kopplung vorbereitet. Alte Zertifikate sind verworfen.', 'ok' => true];
+                } elseif ($verb === 'zuordnung') {
+                    $svc->setOwner((int) $arg, (string) ($_POST['owner_oid'] ?? ''), (string) ($_POST['origin'] ?? ''));
+                    $this->audit()->log('connect.owner', 'success', $id->oid, $arg);
+                    $_SESSION['flash'] = ['message' => 'Zuordnung gespeichert.', 'ok' => true];
+                    $this->redirect('/admin/verbindungen/' . (int) $arg);
+                    return;
                 } elseif ($verb === 'funktionen') {
                     $svc->setScopes((int) $arg, array_map('strval', (array) ($_POST['scopes'] ?? [])));
                     $this->audit()->log('connect.scopes', 'success', $id->oid, $arg);
