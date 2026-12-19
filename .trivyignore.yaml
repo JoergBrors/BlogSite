@@ -1,0 +1,8 @@
+# Bewusst akzeptierte Befunde (jeweils mit Begründung; alles andere bleibt ein Fehler).
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - docker/web/Dockerfile
+    statement: >-
+      Nur lokales Entwicklungs-Image (Nachbau eines Shared-Hosting-Webspace, siehe docker/README.md), nie veröffentlicht oder produktiv betrieben.
+      Apache startet als root, um die Ports 80/443 zu binden, und führt PHP anschließend als unprivilegierten Benutzer „webspace“ aus (APACHE_RUN_USER).
