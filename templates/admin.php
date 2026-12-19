@@ -30,7 +30,9 @@ use BlogSite\View as V;
 </table>
 
 <?php if (!\BlogSite\Legal::ready()): ?>
-<p class="notice" role="status"><strong>Rechtliche Angaben unvollständig.</strong> Impressum, Datenschutz und Disclaimer zeigen nur den Hinweis „Angaben werden ergänzt“, bis Betreiberdaten (<?= \BlogSite\View::e(implode(', ', \BlogSite\Legal::missing()) ?: 'vollständig') ?>) erfasst und als geprüft bestätigt sind – <a href="/admin/einstellungen">Einstellungen → Rechtliche Angaben</a>. Dies ist keine Rechtsberatung.</p>
+<p class="notice" role="status"><strong>Rechtliche Angaben unvollständig.</strong> Impressum, Datenschutz und Disclaimer zeigen nur „Angaben werden ergänzt“, bis beides erfüllt ist – <a href="/admin/einstellungen">Einstellungen → Rechtliche Angaben</a>:<br>
+Pflichtfelder: <?= \BlogSite\Legal::missing() ? 'es fehlen ' . \BlogSite\View::e(implode(', ', \BlogSite\Legal::missing())) : 'vollständig' ?><br>
+Prüfbestätigung („rechtlich geprüft“): <?= \BlogSite\Legal::reviewed() ? 'gesetzt' : 'fehlt' ?><br>Dies ist keine Rechtsberatung.</p>
 <?php endif; ?>
 <h2>Bereiche</h2>
 <ul class="app-list">

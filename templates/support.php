@@ -7,6 +7,7 @@ use BlogSite\View as V;
 $groups = ['guides' => V::t('support.guides'), 'reference' => V::t('support.reference')];
 ?>
 <main class="plain support" id="reader" tabindex="-1">
+  <p><a href="/" data-nav>← <?= V::t('home.go') ?></a></p>
 <?php if ($mode === 'page'): ?>
   <p><a href="/support"><?= V::t('support.back') ?></a></p>
   <h1 data-focus tabindex="-1"><?= V::e($doc['title']) ?></h1>

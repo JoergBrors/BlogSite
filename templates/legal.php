@@ -12,6 +12,7 @@ $content = (require __DIR__ . '/legal-content.php')[$lang] ?? [];
 $title = V::t('footer.' . match ($legalPage) { 'impressum' => 'imprint', 'datenschutz' => 'privacy', default => 'disclaimer' });
 ?>
 <main class="plain" id="reader" tabindex="-1">
+  <p><a href="/" data-nav>← <?= V::t('home.go') ?></a></p>
   <h1 data-focus tabindex="-1"><?= V::e($title) ?></h1>
 <?php if (!$ready): ?>
   <p class="notice" role="status"><?= V::t('legal.pending') ?></p>
