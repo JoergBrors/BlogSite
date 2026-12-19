@@ -9,6 +9,7 @@ on:
     inputs:
       confirm: { description: 'Zum Fortfahren DEPLOY eingeben', required: true, type: string }
       dry_run: { description: 'Nur bauen und Dateiliste zeigen, nichts übertragen', type: boolean, default: true }
+      release_version: { description: 'Optional: Version eines veröffentlichten GitHub-Release (z. B. 1.2.3); sein streng geprüftes release-manifest.json kommt ins Paket (Support-Downloads)', type: string, default: '' }
 permissions:
   contents: read
 concurrency:
@@ -27,6 +28,19 @@ jobs:
         run: composer install --no-interaction --no-progress && vendor/bin/phpunit
       - name: Paket bauen
         run: bash tools/build-release.sh "$RUNNER_TEMP/blogsite-release"
+      - name: Release-Manifest streng prüfen und ins Paket legen (nur wenn release_version gesetzt)
+        if: ${{ inputs.release_version != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RV: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          [[ "$RV" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "Ungültige Version"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/rel"
+          gh release download "v$RV" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/rel"
+          node tools/release/manifest.mjs verify --dir "$RUNNER_TEMP/rel"      # jede Abweichung bricht ab
+          node -e "const m=require('$RUNNER_TEMP/rel/release-manifest.json'); if(m.version!==process.env.RV) {console.error('Manifestversion weicht ab'); process.exit(1)}"
+          cp "$RUNNER_TEMP/rel/release-manifest.json" "$RUNNER_TEMP/blogsite-release/release-manifest.json"
       - name: Paket als Artefakt sichern (zum Nachvollziehen, 7 Tage)
         run: tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/blogsite-release.tgz" blogsite-release && (cd "$RUNNER_TEMP" && sha256sum blogsite-release.tgz | tee blogsite-release.sha256)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
