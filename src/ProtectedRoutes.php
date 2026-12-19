@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew)|admin/verbindungen(/\d{1,9}/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln)|/pool-uebernehmen)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/pool(/\d{1,9}/(aktiv|loeschen|bestaetigen|verwerfen))?|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew)|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen))?|/pool-uebernehmen)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -62,8 +62,9 @@ final class ProtectedRoutes
             str_starts_with($path, '/api/agent/') => $this->agentApi($path, $method),
             str_starts_with($path, '/api/connect/') => $this->connectApi($path, $method),
             $path === '/admin/verbindungen' && in_array($method, ['GET', 'POST'], true) => $this->connectAdmin(null, $method),
+            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})$#', $path, $m) && $method === 'GET' => $this->connectAdmin('detail:' . $m[1], $method),
             $path === '/admin/verbindungen/pool-uebernehmen' && $method === 'POST' => $this->connectAdmin('pool:', $method),
-            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
+            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
             (bool) preg_match('#^/admin/oauth/mail/(start|callback)$#', $path, $m) && $method === 'GET' => $this->mailOauth($m[1]),
@@ -71,8 +72,6 @@ final class ProtectedRoutes
             $path === '/admin/einstellungen/testmail' && $method === 'POST' => $this->testMail(),
             $path === '/admin/einstellungen' && in_array($method, ['GET', 'POST'], true) => $this->settingsAdmin($method),
             $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
-            $path === '/admin/pool' && in_array($method, ['GET', 'POST'], true) => $this->poolAdmin(null, $method),
-            (bool) preg_match('#^/admin/pool/(\d{1,9})/(aktiv|loeschen|bestaetigen|verwerfen)$#', $path, $m) && $method === 'POST' => $this->poolAdmin($m[2] . ':' . $m[1], $method),
             $path === '/admin/agenten' && in_array($method, ['GET', 'POST'], true) => $this->agentsAdmin(null, $method),
             (bool) preg_match('#^/admin/agenten/(\d{1,9})/(ausloesen|aktiv)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin($m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/admin/agenten/jobs/(\d{1,18})/abbrechen$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('abbrechen:' . $m[1], $method),
@@ -234,7 +233,6 @@ final class ProtectedRoutes
             $this->audit(),
             $this->limiter(),
             new \BlogSite\Agents\McpServers($pdo, $now),
-            $this->poolService($pdo, $now),
             static fn() => \BlogSite\Agents\Notifier::fromEnv($pdo, $now)?->notifyNew(),
         );
         [$status, $body] = $api->handle($method, $path, $_SERVER['HTTP_AUTHORIZATION'] ?? null, (string) file_get_contents('php://input', false, null, 0, 13 * 1024 * 1024));
@@ -312,7 +310,6 @@ final class ProtectedRoutes
             $this->audit(),
             $this->limiter(),
             new \BlogSite\Agents\McpServers($pdo, $now),
-            $this->poolService($pdo, $now),
             static fn() => \BlogSite\Agents\Notifier::fromEnv($pdo, $now)?->notifyNew(),
         );
         [$status, $body] = $api->handle($method, $path, null, $req['body'], $who);
@@ -357,6 +354,12 @@ final class ProtectedRoutes
                     $this->audit()->log('connect.repair', 'success', $id->oid, $arg);
                     $_SESSION['connect_code'] = ['id' => (int) $arg, 'code' => $r['code'], 'expires' => $r['expires']];
                     $flash = ['message' => 'Neue Kopplung vorbereitet. Alte Zertifikate sind verworfen.', 'ok' => true];
+                } elseif ($verb === 'funktionen') {
+                    $svc->setScopes((int) $arg, array_map('strval', (array) ($_POST['scopes'] ?? [])));
+                    $this->audit()->log('connect.scopes', 'success', $id->oid, $arg);
+                    $_SESSION['flash'] = ['message' => 'Funktionen gespeichert. Sie gelten ab der nächsten Anfrage.', 'ok' => true];
+                    $this->redirect('/admin/verbindungen/' . (int) $arg);
+                    return;
                 } elseif ($verb === 'pool') {
                     $r = $svc->migratePool($id->oid);
                     $this->audit()->log('connect.pool_migrate', 'success', $id->oid, null, "created={$r['created']},skipped={$r['skipped']}");
@@ -385,84 +388,21 @@ final class ProtectedRoutes
             $this->redirect('/admin/verbindungen');
             return;
         }
+        if ($action !== null && str_starts_with($action, 'detail:')) {
+            $d = $svc->diagnose((int) substr($action, 7));
+            if ($d === null) {
+                $this->plain(404, 'Verbindung nicht gefunden.');
+                return;
+            }
+            $message = $_SESSION['flash'] ?? null;
+            unset($_SESSION['flash']);
+            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true] + $d);
+            return;
+        }
         $message = $_SESSION['flash'] ?? null;
         $code = $_SESSION['connect_code'] ?? null;
         unset($_SESSION['flash'], $_SESSION['connect_code']); // Code nur einmal
         $this->render('verbindungen', 'Verbindungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'code' => $code, 'items' => $svc->list(), 'poolPending' => $svc->poolPending(), 'expiry' => $svc->expiryItems()]);
-    }
-
-    /** Verwaltung des KI-Agent-Pools (ADR-INFRA-006). Nur Rolle Admin (agent.manage), CSRF, Audit; Konfiguration wird nie im Klartext angezeigt oder geloggt. */
-    private function poolAdmin(?string $action, string $method): void
-    {
-        $this->session();
-        $id = Session::identity();
-        if (!$id) {
-            $this->redirect('/auth/login');
-            return;
-        }
-        if (!$id->can('agent.manage')) {
-            $this->audit()->log('access.pool', 'denied', $id->oid, null, 'no_role');
-            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
-            return;
-        }
-        $pdo = Db::pdo();
-        $svc = $this->poolService($pdo, $this->clock());
-        if ($method === 'POST') {
-            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
-                $this->plain(403, 'Ungültige Anfrage.');
-                return;
-            }
-            if (!$this->limiter()->allow('pool-admin', $id->oid, 30, 60)) {
-                $this->plain(429, 'Zu viele Aktionen.');
-                return;
-            }
-            $flash = ['message' => 'Aktion nicht möglich.', 'ok' => false];
-            try {
-                if ($svc === null) {
-                    $flash['message'] = 'POOL_CONFIG_KEYS fehlt oder ist ungültig (tools/pool-key.php generate).';
-                } else {
-                    [$verb, $arg] = $action === null ? ['speichern', ''] : explode(':', $action);
-                    if ($verb === 'speichern') {
-                        $cfg = json_decode((string) ($_POST['config'] ?? '{}'), true);
-                        if (!is_array($cfg)) {
-                            throw new \InvalidArgumentException('Konfiguration ist kein gültiges JSON-Objekt.');
-                        }
-                        $members = [];
-                        foreach (array_filter(array_map('trim', explode(',', (string) ($_POST['members'] ?? '')))) as $m) {
-                            [$k, $n] = array_pad(explode(':', $m, 2), 2, '');
-                            $members[] = ['kind' => $k, 'name' => $n];
-                        }
-                        $aid = $svc->save((string) ($_POST['name'] ?? ''), (string) ($_POST['kind'] ?? ''), (string) ($_POST['url'] ?? ''), (string) ($_POST['audience'] ?? ''), trim((string) ($_POST['machine_oid'] ?? '')) ?: null, trim((string) ($_POST['recipient'] ?? '')), $cfg, $members, $id->oid);
-                        $this->audit()->log('pool.save', 'success', $id->oid, (string) $aid);
-                        $flash = ['message' => 'Pool-Agent gespeichert. Die Konfiguration liegt verschlüsselt.', 'ok' => true];
-                    } elseif ($verb === 'aktiv') {
-                        $svc->setEnabled((int) $arg, ($_POST['on'] ?? '') === '1');
-                        $this->audit()->log('pool.toggle', 'success', $id->oid, $arg);
-                        $flash = ['message' => 'Status geändert.', 'ok' => true];
-                    } elseif ($verb === 'loeschen') {
-                        $svc->delete((int) $arg);
-                        $this->audit()->log('pool.delete', 'success', $id->oid, $arg);
-                        $flash = ['message' => 'Pool-Agent gelöscht.', 'ok' => true];
-                    } elseif ($verb === 'bestaetigen') {
-                        $svc->confirmNextKey((int) $arg, (string) ($_POST['fingerprint'] ?? ''));
-                        $this->audit()->log('pool.key.confirm', 'success', $id->oid, $arg);
-                        $flash = ['message' => 'Neuer Schlüssel bestätigt. Der Agent kann den Wechsel jetzt abschließen.', 'ok' => true];
-                    } elseif ($verb === 'verwerfen') {
-                        $svc->cancelNextKey((int) $arg);
-                        $this->audit()->log('pool.key.cancel', 'success', $id->oid, $arg);
-                        $flash = ['message' => 'Schlüsselvorschlag verworfen.', 'ok' => true];
-                    }
-                }
-            } catch (\InvalidArgumentException $e) {
-                $flash = ['message' => $e->getMessage(), 'ok' => false];
-            }
-            $_SESSION['flash'] = $flash;
-            $this->redirect('/admin/pool');
-            return;
-        }
-        $message = $_SESSION['flash'] ?? null;
-        unset($_SESSION['flash']);
-        $this->render('pool-admin', 'Agent-Pool', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'ready' => $svc !== null, 'agents' => $svc?->all() ?? []]);
     }
 
     /** Einstellungen (zuvor nur im Setup). Nur Rolle Admin, CSRF, Audit (nur Schlüsselnamen, nie Werte); DB-Zugangsdaten werden vor dem Speichern getestet. */
@@ -742,16 +682,6 @@ final class ProtectedRoutes
         $this->audit()->log('settings.testmail', $flash['ok'] ? 'success' : 'failure', $id->oid, null, $transport);
         $_SESSION['flash'] = $flash;
         $this->redirect('/admin/einstellungen');
-    }
-
-    private function poolService(\PDO $pdo, \Closure $now): ?\BlogSite\Pool\PoolService
-    {
-        $ring = Env::get('POOL_CONFIG_KEYS');
-        try {
-            return $ring ? new \BlogSite\Pool\PoolService($pdo, new \BlogSite\Pool\ConfigVault($ring), $now) : null;
-        } catch (\InvalidArgumentException) {
-            return null; // ungültiger Schlüsselring: Pool aus, nie mit Teilkonfiguration arbeiten
-        }
     }
 
     /** Admin-Dashboard und Verwaltung. $action: null | 'ausloesen:ID' | 'aktiv:ID' | 'abbrechen:JOBID'. */

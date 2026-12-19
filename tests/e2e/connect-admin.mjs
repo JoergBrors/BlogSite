@@ -12,7 +12,7 @@ ok((await fetch(WS + '/admin/verbindungen', { redirect: 'manual' })).status === 
 ok((await req('/admin/verbindungen', editor)).status === 403, 'Redakteur: 403');
 const g = await req('/admin/verbindungen', admin); const html = await g.text();
 ok(g.status === 200 && /<h1>Verbindungen<\/h1>/.test(html) && /no-store/.test(g.headers.get('cache-control') ?? ''), 'Admin sieht Verbindungen (no-store)');
-ok(/Agent-Pool \(veraltet\)/.test(html), 'Menü: Pool als veraltet gekennzeichnet');
+ok(!/Agent-Pool/.test(html) && !/\/admin\/pool/.test(html), 'Menü: kein Agent-Pool mehr');
 ok((await post('/admin/verbindungen', admin, { name: 'test-ui', type: 'docker' })).status === 403, 'POST ohne CSRF → 403');
 const name = 'test-ui-' + Date.now();
 const c = await post('/admin/verbindungen', admin, { csrf: admin.csrf, name, type: 'docker', 'scopes[]': 'agent.claim' });
@@ -25,6 +25,14 @@ ok(code && !again.includes(code) && again.includes(name) && /wartet auf Kopplung
 const id = (again.match(new RegExp('/admin/verbindungen/(\\d+)/loeschen"[\\s\\S]{0,200}?</tr>'))?.[1]);
 const rows = [...again.matchAll(/\/admin\/verbindungen\/(\d+)\/loeschen/g)].map((m) => m[1]);
 ok((await post('/admin/verbindungen', admin, { csrf: admin.csrf, name: 'x', type: 'unbekannt' })).status === 302 && /role="alert"/.test(await (await req('/admin/verbindungen', admin)).text()), 'ungültiger Typ wird abgelehnt');
+{ const mine = rows.find((r) => again.split('<tr>').find((t) => t.includes('/' + r + '/loeschen'))?.includes(name));
+  const d = await req('/admin/verbindungen/' + mine, admin); const dh = await d.text();
+  ok(d.status === 200 && /<h1>Verbindung: /.test(dh) && /Wartet auf Kopplung/.test(dh) && /no-store/.test(d.headers.get('cache-control') ?? ''), 'Diagnoseseite: Zustand und Hinweis');
+  ok((await req('/admin/verbindungen/' + mine, editor)).status === 403, 'Diagnoseseite: Redakteur 403');
+  ok((await req('/admin/verbindungen/999999999', admin)).status === 404, 'Diagnoseseite: unbekannte Verbindung 404');
+  ok((await post('/admin/verbindungen/' + mine + '/funktionen', admin, { 'scopes[]': 'agent.result' })).status === 403, 'Funktionen ändern ohne CSRF → 403');
+  const f = await post('/admin/verbindungen/' + mine + '/funktionen', admin, { csrf: admin.csrf, 'scopes[]': 'agent.result' });
+  ok(f.status === 302 && /value="agent.result" checked/.test(await (await req('/admin/verbindungen/' + mine, admin)).text()), 'Funktionen speichern wirkt'); }
 for (const r of rows) { const row = again.split('<tr>').find((t) => t.includes('/' + r + '/loeschen')); if (row?.includes(name)) { ok((await post(`/admin/verbindungen/${r}/widerrufen`, admin, { csrf: admin.csrf })).status === 302, 'Widerrufen'); await post(`/admin/verbindungen/${r}/loeschen`, admin, { csrf: admin.csrf }); } }
 ok(!(await (await req('/admin/verbindungen', admin)).text()).includes(name), 'Entfernen räumt auf');
 php('cleanup.php');

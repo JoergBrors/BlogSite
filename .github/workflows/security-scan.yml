@@ -21,7 +21,7 @@ jobs:
         run: composer audit --locked --no-interaction
       - name: npm-Audit (nur Produktionsabhängigkeiten)
         run: |
-          for d in runner agent agent-pool author-app; do (cd $d && npm ci --ignore-scripts --no-audit --no-fund && npm audit --omit=dev --audit-level=high); done
+          for d in runner agent author-app; do (cd $d && npm ci --ignore-scripts --no-audit --no-fund && npm audit --omit=dev --audit-level=high); done
       - name: Secret-Scan (Repository)
         run: python3 tools/secret-scan.py
       - name: "Trivy (Dateisystem - Schwachstellen, Konfiguration, Secrets)"

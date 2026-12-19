@@ -15,10 +15,9 @@ final class ConnectService
     public const SCOPES = [
         'agent.claim' => 'Aufträge abholen und melden',
         'agent.result' => 'Ergebnisse übertragen',
-        'agent.pool' => 'Konfiguration abrufen',
     ];
     public const TYPES = [
-        'docker' => ['Docker-Agent', ['agent.claim', 'agent.result', 'agent.pool']],
+        'docker' => ['Docker-Agent', ['agent.claim', 'agent.result']],
         'mcp' => ['MCP-Server / Gateway', ['agent.claim', 'agent.result']],
         'author_app' => ['Author App', []],
         'azure_function' => ['Azure Function', ['agent.claim', 'agent.result']],
@@ -253,6 +252,75 @@ final class ConnectService
             $created++;
         }
         return ['created' => $created, 'skipped' => $skipped];
+    }
+
+    /**
+     * Diagnose einer Verbindung (nur Metadaten): Zustand, Zertifikate, letzte Audit-Ereignisse und verständliche Hinweise.
+     * Der Server kann sich nie selbst mit der Komponente verbinden (nur ausgehende Verbindungen); „Verbindungstest“ heißt deshalb:
+     * letzter Kontakt, letzter Fehler, Zertifikatszustand und die letzten abgelehnten Anfragen.
+     * @return array{conn:array<string,mixed>,certs:list<array<string,mixed>>,events:list<array<string,mixed>>,hints:list<array{level:string,text:string}>}|null
+     */
+    public function diagnose(int $id): ?array
+    {
+        $st = $this->pdo->prepare('SELECT id, name, type, status, scopes, version, last_seen_at, last_error, created_at, revoked_at, legacy_pool_agent_id FROM connect_connections WHERE id = ?');
+        $st->execute([$id]);
+        $c = $st->fetch();
+        if (!$c) {
+            return null;
+        }
+        $st = $this->pdo->prepare('SELECT fingerprint, status, not_after, created_at FROM connect_certs WHERE connection_id = ? ORDER BY id DESC LIMIT 10');
+        $st->execute([$id]);
+        $certs = $st->fetchAll();
+        $st = $this->pdo->prepare('SELECT at_utc, type, outcome, detail FROM audit_events WHERE actor_oid = ? ORDER BY id DESC LIMIT 15');
+        $st->execute(['connect:' . $id]);
+        $events = $st->fetchAll();
+        $now = ($this->now)()->getTimestamp();
+        $h = [];
+        $add = static function (string $level, string $text) use (&$h): void {
+            $h[] = ['level' => $level, 'text' => $text];
+        };
+        match ($c['status']) {
+            'pairing' => $add('warn', 'Wartet auf Kopplung: Kopplungscode erzeugen und in der Komponente eingeben (15 Minuten gültig).'),
+            'pending' => $add('warn', 'Gekoppelt, aber noch nicht bestätigt: Fingerabdruck prüfen und „Bestätigen“ wählen. Bis dahin hat die Verbindung keine Rechte.'),
+            'disabled' => $add('warn', 'Deaktiviert: Anfragen werden abgelehnt.'),
+            'revoked' => $add('error', 'Widerrufen: Anfragen werden abgelehnt. Mit „Neu koppeln“ lässt sich eine neue Kopplung vorbereiten.'),
+            default => null,
+        };
+        if ($c['status'] === 'active') {
+            if ($c['last_seen_at'] === null) {
+                $add('warn', 'Aktiv, aber noch nie kontaktiert: Läuft die Komponente und erreicht sie diese Adresse? Uhr des Geräts prüfen (±2 Minuten).');
+            } else {
+                $age = $now - (int) strtotime($c['last_seen_at'] . ' UTC');
+                $add($age > 3600 ? 'warn' : 'ok', 'Letzter Kontakt vor ' . ($age < 120 ? $age . ' Sekunden' : ($age < 7200 ? intdiv($age, 60) . ' Minuten' : intdiv($age, 3600) . ' Stunden')) . '.');
+            }
+        }
+        foreach ($certs as $k) {
+            if ($k['status'] === 'current') {
+                $days = (int) floor((strtotime($k['not_after'] . ' UTC') - $now) / 86400);
+                $add($days < 0 ? 'error' : ($days <= 30 ? 'warn' : 'ok'), $days < 0 ? 'Zertifikat abgelaufen.' : "Zertifikat gültig, läuft in {$days} Tagen ab.");
+            }
+        }
+        $denied = array_filter($events, static fn($e) => $e['outcome'] === 'denied');
+        if ($denied) {
+            $add('warn', count($denied) . ' abgelehnte Anfrage(n) in den letzten Ereignissen – Gründe stehen unten.');
+        }
+        if ($c['last_error']) {
+            $add('warn', 'Letzter Fehler der Komponente: ' . $c['last_error']);
+        }
+        return ['conn' => $c, 'certs' => $certs, 'events' => $events, 'hints' => $h];
+    }
+
+    /** Funktionen (Scopes) einer Verbindung ändern; nur bekannte Scopes. Wirkt ab der nächsten Anfrage. */
+    public function setScopes(int $id, array $scopes): void
+    {
+        $st = $this->pdo->prepare('SELECT type FROM connect_connections WHERE id = ?');
+        $st->execute([$id]);
+        $type = $st->fetchColumn();
+        if (!is_string($type) || !isset(self::TYPES[$type])) {
+            throw new \InvalidArgumentException('Verbindung unbekannt.');
+        }
+        $allowed = array_values(array_intersect(array_keys(self::SCOPES), array_map('strval', $scopes)));
+        $this->pdo->prepare('UPDATE connect_connections SET scopes = ? WHERE id = ?')->execute([implode(',', $allowed), $id]);
     }
 
     /** @return list<array<string,mixed>> */

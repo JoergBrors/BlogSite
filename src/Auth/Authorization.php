@@ -33,7 +33,6 @@ final class Authorization
         'agent.tick' => [self::AGENT],
         'agent.claim' => [self::AGENT],
         'agent.result' => [self::AGENT],
-        'agent.pool' => [self::AGENT], // Pool-Konfiguration abholen und Schlüsselaustausch (nur eigene Identität)
         'agent.results.read' => [self::EDITOR],
         'agent.manage' => [self::ADMIN],
     ];

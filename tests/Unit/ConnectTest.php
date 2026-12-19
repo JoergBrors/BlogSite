@@ -327,4 +327,20 @@ final class ConnectTest extends TestCase
         $this->assertNull($this->ver->authenticate($this->signed($new2), true), 'älter als 7 Tage: abgelehnt');
         $this->assertNotNull($this->ver->authenticate($this->signed($new), true), 'bereits aktiviertes Zertifikat bleibt gültig');
     }
+
+    public function testDiagnoseExplainsStateAndScopesCanBeEditedWithinTypeLimits(): void
+    {
+        [, $cid] = $this->paired();
+        $d = $this->svc->diagnose($cid);
+        $this->assertSame('pending', $d['conn']['status']);
+        $this->assertStringContainsString('bestätigt', implode(' ', array_column($d['hints'], 'text')));
+        $this->assertCount(1, $d['certs']);
+        $this->assertNull($this->svc->diagnose(999999999));
+        $this->svc->confirm($cid);
+        $this->assertStringContainsString('noch nie kontaktiert', implode(' ', array_column($this->svc->diagnose($cid)['hints'], 'text')));
+        $this->svc->setScopes($cid, ['agent.claim', 'agent.publish', 'agent.tick', 'quatsch']);
+        $this->assertSame('agent.claim', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . $cid)->fetchColumn(), 'unbekannte Funktionen (auch Veröffentlichen) werden verworfen');
+        $this->svc->revoke($cid);
+        $this->assertStringContainsString('Widerrufen', implode(' ', array_column($this->svc->diagnose($cid)['hints'], 'text')));
+    }
 }

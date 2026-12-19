@@ -1,11 +1,11 @@
-# CI für Runner, Agent und Agent-Pool (Node) sowie das Docker-Image (ADR-CONNECT-004, ADR-RELEASE-003). Es wird nichts veröffentlicht.
+# CI für Runner und Agent (Node) sowie das Docker-Image (ADR-CONNECT-004, ADR-RELEASE-003). Es wird nichts veröffentlicht.
 name: ci-agent
 on:
   pull_request:
-    paths: ['runner/**', 'agent/**', 'agent-pool/**', '.dockerignore', '.github/workflows/ci-agent.yml']
+    paths: ['runner/**', 'agent/**', '.dockerignore', '.github/workflows/ci-agent.yml']
   push:
     branches: [main]
-    paths: ['runner/**', 'agent/**', 'agent-pool/**', '.dockerignore']
+    paths: ['runner/**', 'agent/**', '.dockerignore']
 permissions:
   contents: read
 concurrency:
@@ -23,7 +23,6 @@ jobs:
         with: { node-version: '22' }
       - run: npm ci --prefix runner && npm test --prefix runner
       - run: npm ci --prefix agent && npm test --prefix agent
-      - run: npm ci --prefix agent-pool && npm test --prefix agent-pool
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -133,3 +133,22 @@ Umgesetzt (PHPUnit 299 grün, Agent 15, Runner 23, Author App 34; E2E connect-ht
 - Nicht gebaut: Job-Anbindung der MCP-Tools in die Provider-Adapter, grafischer Agenten-Editor, Crawler, Pool-Konfigurationsabruf für Connect-Identitäten, Author-App-Oberfläche für Pairing, Einreich-Endpunkt und CORS für die Author App, Offline-Image-Archiv, Setup-Wizard-Erweiterung, Release-Notes-Seite, Verbindungstest-Knopf/Diagnoseansicht im Admin.
 - Keine unabhängige Sicherheitsprüfung durch Dritte; die Durchsicht oben ist meine eigene. Die 26 Abnahmeszenarien des Auftrags wurden nicht einzeln abgehakt; belegt sind nur die oben genannten Tests.
 - Rechtstexte, STRATO-Betrieb, Bicep-Kompilierung und echte Azure-Bereitstellung: siehe Phasen 6 und 7.
+
+
+## Konsolidierungsauftrag (Branch `feature/connect-consolidation`) – Stand je Abschnitt
+Bewertung: **umgesetzt** = Code vorhanden; **getestet** = automatisierte Tests laufen grün; **produktiv verifiziert** = auf brors.org geprüft. Produktiv verifiziert ist aus diesem Auftrag bisher nichts.
+
+| § | Anforderung | Stand |
+|---|---|---|
+| 1 | Alten Agent-Pool entfernen | **Code umgesetzt und getestet**: Menü, `/admin/pool`, `/api/agent/pool/*`, Scope `agent.pool`, `src/Pool`, `agent-pool/`, Pool-Tests, Werkzeuge `pool-key`, CI-/Release-Bezüge entfernt (PHPUnit 291 grün). **Offen:** Löschmigration (nur als Vorschlag `docs/proposed-migrations/015_drop_agent_pool.sql`, wartet auf Backup und Freigabe); Prüfung der Live-Daten nicht möglich; `tools/pool-env*.ps1`, `setup-github-identity.ps1`, `config/pool.env.example` bleiben, weil sie auch den Entra-basierten GitHub-Runner (`agent-runner.yml`) konfigurieren – Entscheidung nötig, ob dieser Runner ebenfalls entfällt. |
+| 2 | Administration konsolidieren | **Teilweise umgesetzt und getestet**: Diagnoseseite je Verbindung (Zustand, Hinweise, Zertifikate, letzte Ereignisse), Funktionen bearbeiten, Statusanzeige. **Offen:** Menüpunkt „Agenten“ (deklarative Agenten, abhängig von §6); „Zeitpläne und Jobs“ und „MCP-Quellen“ sind unverändert. |
+| 3 | Connect-Sicherheit abschließend prüfen | Eigene Durchsicht in Phase 8 (zwei Befunde behoben). **Offen:** STRATO-Header-Test (Audit-Eintrag `unknown_key` vs. `malformed` prüfen), unabhängige Prüfung; keine eigene Kryptografie – Verwendung von OpenSSL/WebCrypto/`@peculiar/x509`; die RFC-9421-Basisbildung ist eine eigene, getestete Implementierung (keine etablierte PHP-Bibliothek für RFC 9421 mit ecdsa-p256 gefunden/geprüft). |
+| 4 | Docker-Release fertigstellen | **Nicht umgesetzt/ungetestet**: Workflows existieren, sind nie gelaufen; Manifest nicht im Deploy-Paket; keine echten Downloads. |
+| 5 | MCP-Gateway fertigstellen | **Teilweise**: Gateway, Freigabe, SSRF, Oberfläche im Agent (getestet). **Offen:** Job-/Adapter-Anbindung, ausdrücklich freigegebene lokale Ziele, DNS-Pinning. |
+| 6 | Declarative Agents | **Teilweise**: Validierung. **Offen:** grafischer Editor, Provider Google/Azure Foundry, Quellen/Tool-Zuweisung in der UI, Crawler-Profil. |
+| 7 | Author App anbinden | **Teilweise**: Connect-Client-Bibliothek (getestet, Interop). **Offen:** Oberfläche, Einreich-Endpunkte, Zuordnung zu menschlicher Identität, CORS/Companion. |
+| 8 | Eigenständiges Deployment | Bicep/Workflow vorhanden, nicht kompiliert und nicht gelaufen. **Offen:** Validierung, Schlüsselspeicher-Untersuchung. |
+| 9 | Support und Setup-Wizard | Support de/en vorhanden (nicht Schritt für Schritt praktisch getestet). **Offen:** Anleitungen zu Provider-Zugangsdaten und deklarativen Agenten, Setup-Wizard-Erweiterung. |
+| 10 | Abnahme | **Offen:** Abnahmebericht je ursprünglichem Kriterium, Neuinstallations- und Update-Test. |
+
+Dieser Stand ist ein Zwischenstand: Die Abschnitte 4–10 sind umfangreich und erfordern weitere Arbeitspakete.

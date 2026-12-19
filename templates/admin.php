@@ -37,7 +37,6 @@ Prüfbestätigung („rechtlich geprüft“): <?= \BlogSite\Legal::reviewed() ? 
 <h2>Bereiche</h2>
 <ul class="app-list">
   <li><a href="/admin/einstellungen"><strong>Einstellungen</strong></a> – Datenbank, Anwendung, Anmeldung, Aufbewahrung, E-Mail, Sicherheit (zuvor nur im Setup)</li>
-  <li><a href="/admin/pool"><strong>Agent-Pool</strong></a> – MCP-, Recherche- und Crawler-Agenten, verschlüsselte Konfiguration, Schlüsselaustausch</li>
   <li><a href="/admin/agenten"><strong>Zeitpläne und Jobs</strong></a> – zeitgesteuerte Runner-Agenten und ihre Läufe</li>
   <li><a href="/admin/agenten/mcp-quellen"><strong>MCP-Quellen</strong></a> – freigegebene MCP-Server und Werkzeuge</li>
   <li><a href="/admin/benutzer"><strong>Benutzer</strong></a> – Übersicht (nur lesen)</li>

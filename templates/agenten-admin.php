@@ -55,7 +55,7 @@ $cost = static fn($c) => $c === null ? 'unbekannt' : number_format((int) $c / 10
 <?php endif; ?>
 
 <h2>Zeitgesteuerten Agenten anlegen oder neue Version speichern</h2>
-<p class="meta">Diese Agenten laufen im externen Runner (GitHub Actions) und liefern Ergebnisse nur als age-Chiffrat. Für dauerhaft erreichbare MCP-/Recherche-Agenten siehe <a href="/admin/pool">Agent-Pool</a>. Jede Änderung erzeugt eine neue Version.</p>
+<p class="meta">Diese Agenten laufen im externen Runner (GitHub Actions) und liefern Ergebnisse nur als age-Chiffrat. Dauerhaft erreichbare Agenten (Docker) werden unter <a href="/admin/verbindungen">Verbindungen</a> gekoppelt. Jede Änderung erzeugt eine neue Version.</p>
 <form method="post" action="/admin/agenten" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <label>Schlüssel (a–z, 0–9, Bindestrich) <input class="field" name="agent_key" required pattern="[a-z0-9][a-z0-9-]{2,39}" size="30"></label>
