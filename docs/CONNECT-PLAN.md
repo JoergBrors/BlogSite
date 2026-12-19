@@ -7,7 +7,7 @@ Branch: `feature/blogsite-connect`. Auftrag: siehe ADR-CONNECT-001 ff. Alles hie
 |---|---|---|
 | Maschinenzugang | Entra-JWT auf `/api/agent/*`, Job-API mit Lease/Fencing (Migration 005) | Connect-Signatur wird **zusätzliche** Authentifizierung am selben Endpunkt |
 | Agent-Pool | `src/Pool`, Migration 011, `/admin/pool`, `agent-pool/` (Node) | Ablösung nach ADR-CONNECT-008, nicht löschen |
-| Runner | `runner/` (Provider-Adapter, 23 Tests), `agent-runner.yml` | geht im Paket `agent/` auf |
+| Runner | `runner/` (Provider-Adapter, 23 Tests) | geht im Paket `agent/` auf |
 | Author App | lokal, age, Passphrase-Vault, Paketübertragung | Connect-Pairing, getrennte Schlüssel |
 | Release | `build-release.sh/.ps1`, `deploy-strato.yml` | Prüfsummen-Defekt behoben (siehe unten), Manifest folgt |
 | Support/Legal | nicht vorhanden | neu |

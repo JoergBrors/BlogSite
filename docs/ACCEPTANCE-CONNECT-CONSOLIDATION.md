@@ -22,5 +22,6 @@ Testlauf (lokal, Windows, PHP 8.5, MariaDB-Dev): PHPUnit 294 Tests / 1535 Assert
 ## Bekannte offene Punkte (ehrlich)
 
 - Keine Veröffentlichung, kein Deployment, kein Azure, keine destruktive Migration ohne ausdrückliche Freigabe.
-- Offene Entscheidungen: Entra-GitHub-Runner (`agent-runner.yml`, `pool-env*.ps1`) behalten oder entfernen; Löschmigration 015 (Pool) erst nach Backup und Freigabe; GitHub-Umgebungen `release` und `author-app-static` mit Prüfern anlegen.
+- Entra-GitHub-Runner (`agent-runner.yml`, `pool-env*.ps1`, `setup-github-identity.ps1`, `pool.env.example`) auf Entscheidung des Auftraggebers entfernt.
+- Offene Entscheidungen: Löschmigration 015 (Pool) erst nach Backup und Freigabe; GitHub-Umgebungen `release` und `author-app-static` mit Prüfern anlegen.
 - Der Fix-Deploy `50487660934` wartet auf Freigabe in `strato-production`.
