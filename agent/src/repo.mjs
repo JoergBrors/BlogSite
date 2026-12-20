@@ -3,12 +3,13 @@ import { readFileSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { validateDefinition } from './definition.mjs';
 
-const ID = /^[a-z0-9][a-z0-9-]{1,39}$/;
+const ID = /^[a-z0-9][a-z0-9-]{1,26}$/; // höchstens 27 Zeichen: passt in den serverseitigen Schlüssel (ADR-CONNECT-009)
 
 export class AgentRepo {
   constructor(db, now = Date.now) { this.db = db; this.now = now; }
   list() { return this.db.all('SELECT a.key AS id, a.paused, a.current_version AS version, v.definition FROM agents a JOIN agent_versions v ON v.agent_key = a.key AND v.version = a.current_version ORDER BY a.key').map((r) => ({ id: r.id, paused: !!r.paused, version: r.version, def: JSON.parse(r.definition) })); }
   get(id) { const r = this.db.get('SELECT a.key AS id, a.paused, a.current_version AS version, v.definition FROM agents a JOIN agent_versions v ON v.agent_key = a.key AND v.version = a.current_version WHERE a.key = ?', id); return r ? { id: r.id, paused: !!r.paused, version: r.version, def: JSON.parse(r.definition) } : null; }
+  getDef(id) { return this.get(id)?.def ?? null; }
   version(id, n) { const r = this.db.get('SELECT definition FROM agent_versions WHERE agent_key = ? AND version = ?', id, n); return r ? JSON.parse(r.definition) : null; }
   /** Prüft und speichert; gleiche Definition → keine neue Version. */
   save(id, input, registry) {

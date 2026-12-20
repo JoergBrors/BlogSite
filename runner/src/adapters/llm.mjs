@@ -22,6 +22,11 @@ export function loadInstructions(ref, dir = AGENTS_DIR) {
   const p = resolve(dir, ref);
   if (!p.startsWith(resolve(dir) + sep)) throw new ProviderError('runner_error', false);
   let text; try { text = readFileSync(p, 'utf8'); } catch { throw new ProviderError('runner_error', false); }
+  return parseInstructions(text);
+}
+
+/** Anweisungstext mit @source-/@tool-Zeilen (aus Datei oder – bei lokalen Agenten – aus der lokalen Definition). */
+export function parseInstructions(text) {
   const sources = [];
   const tools = [];
   const body = text.split('\n').filter((l) => {
@@ -65,7 +70,7 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
     async run({ definition, signal, mcp = [], tools: gw }) {
       const key = env[spec.keyEnv];
       if (!key) throw new ProviderError('runner_error', false); // Zugangsdaten fehlen in der Runner-Umgebung
-      const { system, sources, tools } = loadInstructions(definition.instructions_ref, dir);
+      const { system, sources, tools } = typeof definition.instructions_text === 'string' ? parseInstructions(definition.instructions_text) : loadInstructions(definition.instructions_ref, dir);
       const docs = [];
       for (const url of sources) docs.push({ url, text: (await fetchSource(url, definition.sources_allowlist, { fetchImpl, signal })).slice(0, 60_000) });
       // MCP-Werkzeuge: nur vom Betreiber in der Anweisungsdatei festgelegt (@tool), nie vom Modell gewählt; nur Freigabeliste des Servers.

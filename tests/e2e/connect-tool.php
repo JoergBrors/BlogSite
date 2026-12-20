@@ -6,7 +6,7 @@ require dirname(__DIR__, 2) . '/vendor/autoload.php';
 $svc = new \BlogSite\Connect\ConnectService(\BlogSite\Db::pdo(), static fn() => new DateTimeImmutable('now', new DateTimeZone('UTC')));
 switch ($argv[1] ?? '') {
     case 'begin':
-        $r = $svc->begin('test-interop-' . bin2hex(random_bytes(2)), 'docker', ['agent.claim', 'agent.result'], 'interop');
+        $r = $svc->begin('test-interop-' . bin2hex(random_bytes(2)), 'docker', ['agent.sync', 'agent.result'], 'interop');
         echo $r['id'] . ' ' . $r['code'];
         break;
     case 'confirm':
@@ -37,7 +37,26 @@ switch ($argv[1] ?? '') {
         \BlogSite\Db::pdo()->exec("DELETE FROM agents WHERE agent_key = 'test-interop-research'");
         echo 'ok';
         break;
+    case 'command': // Steuerbefehl einstellen: <Verbindung> <Agent|-> <Art>
+        $push = new \BlogSite\Connect\AgentPush(\BlogSite\Db::pdo(), static fn() => new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        echo $push->enqueueCommand((int) $argv[2], $argv[3] === '-' ? null : $argv[3], $argv[4], 'interop');
+        break;
+    case 'state': // Serverzustand der Verbindung als JSON (nur Zahlen/Zustände)
+        $pdo = \BlogSite\Db::pdo();
+        $q = static function (string $sql, array $p) use ($pdo): array { $s = $pdo->prepare($sql); $s->execute($p); return $s->fetchAll(PDO::FETCH_ASSOC); };
+        $c = (int) $argv[2];
+        echo json_encode([
+            'agents' => $q('SELECT a.local_key, a.enabled, s.paused, s.schedule_kind, s.next_run_at, s.reported_at FROM agents a LEFT JOIN connect_agent_status s ON s.agent_id = a.id WHERE a.connection_id = ?', [$c]),
+            'jobs' => $q("SELECT j.state, j.trigger_kind, j.window_utc, (SELECT LEFT(r.ciphertext, 21) = 'age-encryption.org/v1' FROM agent_results r WHERE r.job_id = j.id) AS age FROM agent_jobs j JOIN agents a ON a.id = j.agent_id WHERE a.connection_id = ? ORDER BY j.id", [$c]),
+            'tasks' => (int) $q('SELECT COUNT(*) AS n FROM review_tasks t JOIN agents a ON a.id = t.agent_id WHERE a.connection_id = ?', [$c])[0]['n'],
+            'commands' => $q('SELECT status, result_code FROM connect_commands WHERE connection_id = ? ORDER BY created_at', [$c]),
+            'runtime' => $q('SELECT scheduler_state, agent_version, grant_valid_until IS NOT NULL AS has_grant FROM connect_runtime WHERE connection_id = ?', [$c])[0] ?? null,
+            'newArticles' => (int) $pdo->query('SELECT COUNT(*) FROM articles WHERE created_at >= NOW() - INTERVAL 20 MINUTE')->fetchColumn(),
+        ]);
+        break;
     case 'remove':
+        $pdo = \BlogSite\Db::pdo();
+        $pdo->prepare('DELETE FROM agents WHERE connection_id = ?')->execute([(int) $argv[2]]); // Spiegel samt Läufen, Ergebnissen, Prüfaufgaben
         $svc->remove((int) $argv[2]);
         echo 'ok';
         break;

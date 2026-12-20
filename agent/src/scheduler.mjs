@@ -164,7 +164,7 @@ export class Scheduler {
       const s = a.def.schedule, timed = ['interval', 'daily', 'weekly', 'cron'].includes(s.kind);
       const last = (st) => q('SELECT MAX(finished_ms) AS t FROM runs WHERE agent_key = ? AND state = ?', st).t;
       const err = q('SELECT error_code AS c FROM runs WHERE agent_key = ? AND state = \'failed\' ORDER BY id DESC LIMIT 1');
-      return { key: a.id, version: a.version, paused: a.paused, schedule: s.kind, provider: a.def.provider,
+      return { key: a.id, version: a.version, paused: a.paused, schedule: s.kind, provider: a.def.provider, model: a.def.model ?? null,
         next_run_utc: timed && !a.paused ? iso(nextFire(s, t)) : null, last_started_utc: q('SELECT MAX(started_ms) AS t FROM runs WHERE agent_key = ?').t ? iso(q('SELECT MAX(started_ms) AS t FROM runs WHERE agent_key = ?').t) : null,
         last_success_utc: last('succeeded') ? iso(last('succeeded')) : null, last_error: err?.c ?? null, running: q('SELECT COUNT(*) AS n FROM runs WHERE agent_key = ? AND state = \'running\'').n,
         pending_transfers: q('SELECT COUNT(*) AS n FROM runs WHERE agent_key = ? AND transfer IN (\'pending\',\'failed\')').n };

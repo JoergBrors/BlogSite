@@ -21,7 +21,16 @@ export function expiryNotice(notAfterIso, now = Date.now()) {
   return { level: days <= 7 ? 'error' : 'warn', text: `Das Zertifikat läuft in ${days} Tagen ab. Bitte unter „Zertifikat erneuern“ erneuern.` };
 }
 
-export function createUi({ conn, gateway = null, definitions = null, fetchImpl: ui_fetch, resolve: ui_resolve, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = {} }) {
+const when = (iso) => (iso ? esc(iso.replace('T', ' ').slice(0, 16)) + ' UTC' : '–');
+function runtimeRows(rt, row, esc) {
+  const h = rt.health(), o = h.outbox, g = rt.sched.grant();
+  const sync = h.blocked ? 'abgelehnt (widerrufen oder nicht bestätigt)' : (h.lastSyncOk ? when(h.lastSyncOk) : 'noch nicht synchronisiert');
+  return row('Scheduler', esc(h.ok ? 'läuft' + (rt.sched.reason ? ` (${rt.sched.reason})` : '') : 'steht (Schleife hängt)')) + row('Letzte Synchronisation', sync)
+    + row('Ausführungsfreigabe', g ? (rt.sched.grantValid() ? 'gültig bis ' + when(new Date(g.validUntil).toISOString()) : '<strong>abgelaufen</strong> – keine neuen kostenpflichtigen Läufe') : 'noch nicht erteilt')
+    + row('Ausstehende Übertragungen', `${o.pending} wartend, ${o.failed} fehlgeschlagen`);
+}
+
+export function createUi({ conn, gateway = null, definitions = null, fetchImpl: ui_fetch, resolve: ui_resolve, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = null }) {
   const startToken = randomBytes(24).toString('hex');
   const sessions = new Map(); // sid -> csrf
   const allowedHost = (h) => new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}$`).test(h ?? '');
@@ -46,9 +55,9 @@ ${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/renew', 'Zertifikat er
 <label for="n">Name dieser Installation</label><input id="n" name="name" maxlength="60" required value="docker-agent">
 <label for="c">Kopplungscode (aus BlogSite → Verbindungen)</label><input id="c" name="code" required autocomplete="off" spellcheck="false" size="40">
 <p><button type="submit">Koppeln</button></p></form><p>Der Code wird nicht gespeichert. Der private Schlüssel entsteht hier und verlässt diesen Rechner nie.</p>`}
-<h2>Betrieb</h2><table>${row('Profil', esc(profile))}${row('Version', esc(version))}${row('Verfügbare Agenten', esc(runtime.agents ?? '–'))}${row('Provider-Zugangsdaten', keys)}${row('MCP', gateway ? 'aktiv (siehe unten)' : 'nicht aktiv (Profil mcp oder all-in-one)')}</table>
+<h2>Betrieb</h2><table>${row('Profil', esc(profile))}${row('Version', esc(version))}${runtime ? runtimeRows(runtime, row, esc) : ''}${row('Provider-Zugangsdaten', keys)}${row('MCP', gateway ? 'aktiv (siehe unten)' : 'nicht aktiv (Profil mcp oder all-in-one)')}</table>
 ${gateway ? mcpSection(gateway, sess, f, esc) : ""}
-${definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, esc, edit) : ''}
+${definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, esc, edit, runtime ? Object.fromEntries(runtime.sched.snapshot().map((s) => [s.key, s])) : {}) : ''}
 <p><a href="/diagnose">Diagnose (ohne Geheimnisse)</a></p>`);
   }
 
@@ -64,7 +73,7 @@ ${definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, e
     try {
       if (!allowedHost(req.headers.host)) return send(res, 421, 'Falscher Host', 'text/plain');
       const url = new URL(req.url, `http://${req.headers.host}`);
-      if (url.pathname === '/healthz') return send(res, 200, 'ok', 'text/plain');
+      if (url.pathname === '/healthz') { const h = runtime ? runtime.health() : { ok: true }; return send(res, h.ok ? 200 : 503, h.ok ? 'ok' : JSON.stringify(h), 'text/plain'); }
       let sid = cookieOf(req).sid;
       if (url.pathname === '/' && url.searchParams.has('t') && eq(url.searchParams.get('t'), startToken)) {
         sid = randomBytes(24).toString('hex');
@@ -97,11 +106,15 @@ ${definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, e
           else if (gateway && url.pathname === "/mcp/revoke") { gateway.registry.revoke(form.get("tool") ?? ""); flash = { ok: true, msg: "Tool gesperrt." }; }
           else if (definitions && url.pathname === '/agents/save') { definitions.save(form.get('id') ?? '', fromForm(form), gateway?.registry ?? null); flash = { ok: true, msg: 'Agent gespeichert. Er liefert Ergebnisse nur zur Prüfung.' }; }
           else if (definitions && url.pathname === '/agents/probe') {
-            const d = definitions.get(form.get('id') ?? ''); if (!d) throw new Error('Agent unbekannt');
+            const d = definitions.getDef(form.get('id') ?? ''); if (!d) throw new Error('Agent unbekannt');
             const r = await crawl(d, { fetchImpl: ui_fetch, resolve: ui_resolve });
             flash = { ok: r.every((x) => x.ok), msg: 'Quellenprüfung (Inhalt wird nicht angezeigt): ' + r.map((x) => `${new URL(x.url).hostname} ${x.ok ? 'OK ' + x.bytes + ' B' : (x.error ?? 'HTTP ' + x.status)}`).join('; ') };
           }
           else if (definitions && url.pathname === '/agents/delete') { definitions.remove(form.get('id') ?? ''); flash = { ok: true, msg: 'Agent gelöscht.' }; }
+          else if (runtime && url.pathname === '/agents/run') { const r = runtime.sched.runNow(form.get('id') ?? '', 'ui-' + randomBytes(6).toString('hex')); if (r.ok) runtime.sched.pump(); flash = r.ok ? { ok: true, msg: 'Lauf gestartet.' } : { ok: false, msg: r.code === 'paused' ? 'Agent ist pausiert.' : 'Lauf nicht möglich.' }; }
+          else if (runtime && (url.pathname === '/agents/pause' || url.pathname === '/agents/resume')) { const p = url.pathname === '/agents/pause'; flash = runtime.repo.setPaused(form.get('id') ?? '', p) ? { ok: true, msg: p ? 'Agent pausiert.' : 'Agent fortgesetzt.' } : { ok: false, msg: 'Agent unbekannt.' }; runtime.push.forceSync = true; }
+          else if (runtime && url.pathname === '/agents/cancel') { const n = runtime.sched.cancel(form.get('id') ?? ''); flash = { ok: true, msg: n ? `${n} Lauf/Läufe abgebrochen.` : 'Kein laufender Lauf.' }; }
+          else if (runtime && url.pathname === '/outbox/retry') { const n = runtime.outbox.list('failed', 100).filter((x) => runtime.outbox.retry(x.id)).length; flash = { ok: true, msg: n ? `${n} Übertragung(en) werden erneut versucht.` : 'Nichts zu wiederholen.' }; }
           else return send(res, 404, 'Nicht gefunden', 'text/plain');
         } catch (e) { flash = { ok: false, msg: String(e.message ?? e).slice(0, 200) }; }
         flashes.set(sid, flash);
