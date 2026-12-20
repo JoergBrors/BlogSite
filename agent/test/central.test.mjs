@@ -141,3 +141,36 @@ test('Oberfläche kennzeichnet zentral verwaltete Agenten und bietet dort weder 
   assert.match(row('wl-a'), /zentral verwaltet/); assert.doesNotMatch(row('wl-a'), /Bearbeiten|\/agents\/delete/); assert.match(row('wl-a'), /\/agents\/run/);
   assert.doesNotMatch(row('lokal-1'), /zentral verwaltet/); assert.match(row('lokal-1'), /Bearbeiten/); assert.match(row('lokal-1'), /\/agents\/delete/);
 });
+
+test('Providerprofil: Schlüssel nur aus lokaler Quelle, Endpunkt nur nach Freigabe, Isolation zwischen Profilen', async () => {
+  const { toRunnerDefinition } = await import('../src/localdef.mjs');
+  const secrets = { a_key: 'KEY-A', b_key: 'KEY-B' };
+  const db = new Db(':memory:'), repo = new AgentRepo(db, () => T0);
+  const central = new Central({ db, repo, connectionId: () => 7, secretValue: (r) => secrets[r] ?? null, secretPresent: (r) => !!secrets[r], now: () => T0 });
+  const providers = [{ name: 'pa', provider: 'openai', model: 'm-a', endpoints: ['https://a.example.com/v1/chat'], secret_ref: 'a_key', max_cost_eur: 0.5 }, { name: 'pb', provider: 'openai', model: null, endpoints: [], secret_ref: 'b_key', max_cost_eur: null }, { name: 'pc', provider: 'openai', endpoints: [], secret_ref: 'c_key' }];
+  const w = (k, prof, o = {}) => wl(k, { provider: 'openai', provider_profile: prof, ...o });
+  assert.equal(central.handle(pack(1, [w('wl-a', 'pa'), w('wl-b', 'pb'), w('wl-c', 'pc')], { providers })).state, 'pending_approval', 'Endpunkt wartet auf Freigabe');
+  const defA = { provider: 'openai', provider_profile: 'pa' };
+  central.approve('endpoint', 'a.example.com');
+  assert.equal(central.state().state, 'synced');
+  const ra = central.resolveProfile(defA), rb = central.resolveProfile({ provider: 'openai', provider_profile: 'pb' });
+  assert.deepEqual(ra.credentials, { key: 'KEY-A', endpoint: 'https://a.example.com/v1/chat' }); assert.deepEqual(rb.credentials, { key: 'KEY-B' });
+  assert.ok(!JSON.stringify(rb).includes('KEY-A'), 'Workload B sieht das Secret von A nie');
+  assert.throws(() => central.resolveProfile({ provider: 'openai', provider_profile: 'pc' }), (e) => e.code === 'secret_missing');
+  assert.throws(() => central.resolveProfile({ provider: 'openai', provider_profile: 'nix' }), (e) => e.code === 'profile_missing');
+  assert.throws(() => central.resolveProfile({ provider: 'anthropic', provider_profile: 'pa' }), (e) => e.code === 'profile_missing', 'Anbieter muss zum Profil passen');
+  central.revoke('endpoint', 'a.example.com');
+  assert.throws(() => central.resolveProfile(defA), (e) => e.code === 'endpoint_untrusted', 'Entzug wirkt sofort');
+  assert.deepEqual(central.resolveProfile({ provider: 'mock' }), {}, 'ohne Profil bleibt alles wie bisher');
+  const rd = toRunnerDefinition({ ...wl('x').definition, provider: 'openai', maxCostEur: 2 }, { model: 'm-a', maxCostEur: 0.5 });
+  assert.equal(rd.model, 'm-a'); assert.equal(rd.budget.max_cost_cents_per_run, 50, 'Profil-Limit begrenzt den Lauf');
+  assert.equal(JSON.stringify(central.capabilities()).includes('KEY-'), false, 'Meldung enthält nie Secret-Werte');
+  assert.deepEqual(central.capabilities().secrets, { a_key: true, b_key: true, c_key: false });
+});
+
+test('Zentrale MCP-Wünsche werden gespeichert und angezeigt, auch solange das Paket auf Freigabe wartet', () => {
+  const { central } = env();
+  const pkg = pack(1, [wl('wl-a', { tools: ['srv/lesen'] })], { mcp: [{ name: 'srv', url: 'https://mcp.example.org/x', tools: ['lesen'], centrally_allowed: ['lesen'] }] });
+  assert.equal(central.handle(pkg).state, 'pending_approval');
+  assert.equal(central.state().mcp[0].name, 'srv', 'Wunsch sichtbar für die lokale Entscheidung');
+});

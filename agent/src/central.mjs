@@ -2,7 +2,7 @@
 // Vertrauen: Kanal (Zertifikat) + Prüfsumme + monotone Version + Bindung an die Verbindung. Sicherheitskritische Werte (Provider-Endpunkte,
 // Quellenhosts, nicht freigegebene Tools) wendet der Agent nur an, wenn sie lokal freigegeben sind. Secrets kommen nie aus dem Paket.
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { validateDefinition } from './definition.mjs';
 
 const KEY = /^[a-z0-9][a-z0-9-]{1,26}$/;
@@ -16,14 +16,21 @@ const fail = (code, detail) => Object.assign(new Error(detail ?? code), { code }
 /** Secret-Vorhandensein (nur boolesch): Umgebung BLOGSITE_SECRET_<REF> oder Datei /run/secrets/<ref>. */
 export const defaultSecretPresent = (ref, env = process.env, exists = existsSync) => !!env[`BLOGSITE_SECRET_${ref.toUpperCase().replace(/-/g, '_')}`] || exists(`/run/secrets/${ref}`);
 
+/** Secret-Wert nur für den Adapteraufruf (nie loggen, nie anzeigen, nie melden): Umgebung oder Docker-Secret-Datei. */
+export const defaultSecretValue = (ref, env = process.env) => {
+  const v = env[`BLOGSITE_SECRET_${ref.toUpperCase().replace(/-/g, '_')}`];
+  if (v) return v;
+  try { return readFileSync(`/run/secrets/${ref}`, 'utf8').trim() || null; } catch { return null; }
+};
+
 export class Central {
-  constructor({ db, repo, registry = () => null, connectionId = () => null, adapters = [], secretPresent = defaultSecretPresent, now = Date.now, log = () => {} }) {
-    Object.assign(this, { db, repo, registry, connectionId, adapters, secretPresent, now, log });
+  constructor({ db, repo, registry = () => null, connectionId = () => null, adapters = [], secretPresent = defaultSecretPresent, secretValue = defaultSecretValue, now = Date.now, log = () => {} }) {
+    Object.assign(this, { db, repo, registry, connectionId, adapters, secretPresent, secretValue, now, log });
   }
 
   state() {
-    const r = this.db.get('SELECT * FROM central_state WHERE id = 1');
-    return { appliedVersion: r.applied_version, checksum: r.checksum, state: r.state, error: r.error, detail: r.detail, pendingVersion: r.pending_version, gaps: r.pending ? this.#gaps(JSON.parse(r.pending).pkg) : [], providers: JSON.parse(r.providers), users: JSON.parse(r.users) };
+    const r = this.db.get('SELECT * FROM central_state WHERE id = 1'), pend = r.pending ? JSON.parse(r.pending).pkg : null;
+    return { appliedVersion: r.applied_version, checksum: r.checksum, state: r.state, error: r.error, detail: r.detail, pendingVersion: r.pending_version, gaps: r.pending ? this.#gaps(JSON.parse(r.pending).pkg) : [], providers: pend?.providers ?? JSON.parse(r.providers), users: JSON.parse(r.users), mcp: pend?.mcp ?? JSON.parse(r.mcp ?? '[]') }; // wartendes Paket: Anzeige für die lokale Entscheidung
   }
   #set(f) { const keys = Object.keys(f); this.db.run(`UPDATE central_state SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_ms = ? WHERE id = 1`, ...keys.map((k) => f[k]), this.now()); }
 
@@ -82,7 +89,7 @@ export class Central {
         const keep = new Set();
         for (const w of pkg.workloads) { this.repo.saveCentral(w.key, w.definition, { epoch: w.epoch, version: w.version, enabled: w.enabled !== false }); keep.add(w.key); }
         for (const a of this.db.all("SELECT key FROM agents WHERE origin = 'central'")) if (!keep.has(a.key)) this.db.run('UPDATE agents SET retiring = 1, paused = 1 WHERE key = ?', a.key);
-        this.#set({ applied_version: d.version, checksum: d.checksum, state: 'synced', error: null, detail: null, pending: null, pending_version: null, providers: JSON.stringify(pkg.providers ?? []), users: JSON.stringify(pkg.users ?? []) });
+        this.#set({ applied_version: d.version, checksum: d.checksum, state: 'synced', error: null, detail: null, pending: null, pending_version: null, providers: JSON.stringify(pkg.providers ?? []), users: JSON.stringify(pkg.users ?? []), mcp: JSON.stringify(pkg.mcp ?? []) });
       });
       this.sweep();
       return { ok: true, state: 'synced' };
@@ -91,6 +98,21 @@ export class Central {
       this.#set({ state: 'error', error: code, detail: String(e.message).slice(0, 300) }); this.log(`zentrale Konfiguration abgelehnt: ${code}`);
       return { ok: false, state: 'error', error: code };
     }
+  }
+
+  /**
+   * Auflösung für einen Lauf (ADR-PLATFORM-008): Profil aus dem angewendeten Paket, Schlüssel aus der lokalen Quelle. Ein Workload sieht nur das Secret
+   * seines eigenen Profils. @returns {{credentials?:{key?:string,endpoint?:string}, model?:string, maxCostEur?:number}} @throws Error mit code
+   */
+  resolveProfile(def) {
+    if (!def.provider_profile) return {};
+    const p = this.state().providers.find((x) => x.name === def.provider_profile);
+    if (!p || p.provider !== def.provider) throw fail('profile_missing');
+    const allow = new Set(this.db.all("SELECT value FROM trust_allow WHERE kind = 'endpoint'").map((x) => x.value));
+    for (const e of p.endpoints ?? []) if (!allow.has(hostOf(e))) throw fail('endpoint_untrusted'); // lokale Freigabe fehlt
+    let key;
+    if (p.secret_ref) { key = this.secretValue(p.secret_ref); if (!key) throw fail('secret_missing'); }
+    return { credentials: { ...(key ? { key } : {}), ...(p.endpoints?.[0] ? { endpoint: p.endpoints[0] } : {}) }, model: p.model ?? undefined, maxCostEur: p.max_cost_eur ?? undefined };
   }
 
   /** Entfernte zentrale Workloads werden erst nach laufendem Lauf und abgelieferten Ergebnissen freigegeben (Übergabe ohne Doppelausführung). */

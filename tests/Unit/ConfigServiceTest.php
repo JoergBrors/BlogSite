@@ -273,4 +273,24 @@ final class ConfigServiceTest extends TestCase
             }
         }
     }
+
+    public function testPackageCarriesMcpWishesOnlyForAssignedWorkloads(): void
+    {
+        $this->pdo->exec("DELETE FROM mcp_servers WHERE name = 'tst-mcp'");
+        $this->pdo->prepare("INSERT INTO mcp_servers (name, url, description, allowed_tools, enabled, created_at, updated_at) VALUES ('tst-mcp', 'https://mcp.example.org/api', 'Test', ?, 1, NOW(), NOW())")->execute([json_encode(['lesen'])]);
+        try {
+            $c = $this->conn();
+            $other = $this->conn();
+            $w = $this->cfg->saveWorkload('tst-m', 'mcp_gateway', 'M', $this->def(['tools' => ['tst-mcp/lesen', 'tst-mcp/schreiben']]), 'admin');
+            $this->cfg->assign($w['id'], $c);
+            $mcp = json_decode($this->cfg->packageFor($c), true)['mcp'];
+            $this->assertSame('tst-mcp', $mcp[0]['name']);
+            $this->assertSame(['lesen', 'schreiben'], $mcp[0]['tools']);
+            $this->assertSame(['lesen'], $mcp[0]['centrally_allowed'], 'zentral freigegeben ist nur, was die Registry erlaubt');
+            $this->assertSame([], json_decode($this->cfg->packageFor($other), true)['mcp'], 'andere Runtimes erfahren nichts');
+            $this->assertStringNotContainsString('token', strtolower($this->cfg->packageFor($c)));
+        } finally {
+            $this->pdo->exec("DELETE FROM mcp_servers WHERE name = 'tst-mcp'");
+        }
+    }
 }

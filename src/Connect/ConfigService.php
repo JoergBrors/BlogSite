@@ -519,9 +519,27 @@ final class ConfigService
                 $providers[] = ['name' => $row['name'], 'provider' => $row['provider'], 'model' => $row['model'], 'endpoints' => json_decode((string) $row['endpoints'], true) ?: [], 'secret_ref' => $row['secret_ref'], 'max_cost_eur' => $row['max_cost_eur'] === null ? null : (float) $row['max_cost_eur']];
             }
         }
+        // Zentrale MCP-Wünsche (ADR-PLATFORM-008): nur Server, die zugewiesene Komponenten nennen. Die Runtime setzt Freigabe, Limits und Netzschutz lokal durch.
+        $wanted = [];
+        foreach ($workloads as $w) {
+            foreach ((array) ($w['definition']['tools'] ?? []) as $t) {
+                $wanted[explode('/', (string) $t)[0]][] = (string) (explode('/', (string) $t)[1] ?? '');
+            }
+        }
+        ksort($wanted);
+        $mcp = [];
+        foreach ($wanted as $name => $tools) {
+            $m = $this->pdo->prepare('SELECT url, description, allowed_tools FROM mcp_servers WHERE name = ? AND enabled = 1');
+            $m->execute([$name]);
+            $row = $m->fetch();
+            $allowed = $row ? (array) json_decode((string) $row['allowed_tools'], true) : [];
+            $tools = array_values(array_unique($tools));
+            sort($tools);
+            $mcp[] = ['name' => $name, 'url' => $row ? $row['url'] : null, 'description' => $row ? $row['description'] : '', 'tools' => $tools, 'centrally_allowed' => array_values(array_intersect($tools, $allowed))];
+        }
         $u = $this->pdo->prepare('SELECT oid, role FROM runtime_users WHERE connection_id = ? ORDER BY oid');
         $u->execute([$conn]);
-        return self::canonical(['schema' => 1, 'connection' => $conn, 'workloads' => $workloads, 'providers' => $providers, 'users' => array_map(static fn($x) => ['oid' => $x['oid'], 'role' => $x['role']], $u->fetchAll())]);
+        return self::canonical(['schema' => 1, 'connection' => $conn, 'workloads' => $workloads, 'providers' => $providers, 'mcp' => $mcp, 'users' => array_map(static fn($x) => ['oid' => $x['oid'], 'role' => $x['role']], $u->fetchAll())]);
     }
 
     /** Aktuelle gewünschte Version (erhöht sie, wenn sich der Inhalt geändert hat). @return array{version:int,checksum:string,package:string} */

@@ -12,6 +12,7 @@ export const isArea = (a) => AREAS.some(([k]) => k === a);
 export function areaOfPath(p) {
   if (p === '/renew') return 'zertifikate';
   if (p.startsWith('/auth/')) return 'benutzer';
+  if (p.startsWith('/central/')) return 'verbindungen';
   if (['/pair', '/test', '/unpair'].includes(p)) return 'verbindungen';
   if (p === '/mcp/discover') return 'mcp-server';
   if (p.startsWith('/mcp/')) return 'mcp-tools';
@@ -33,11 +34,22 @@ export function renderArea(area, c) {
   const runs = (where, limit) => (sched ? sched.db.all(`SELECT id, agent_key, state, trigger, attempts, max_attempts, available_ms, started_ms, finished_ms, error_code, cost_cents, transfer FROM runs ${where} ORDER BY id DESC LIMIT ${limit}`) : []);
   const runTable = (rows) => (rows.length ? `<table><tr><th>Agent</th><th>Zustand</th><th>Auslöser</th><th>Versuche</th><th>Start</th><th>Ende</th><th>Fehlercode</th><th>Kosten</th><th>Übertragung</th></tr>${rows.map((r) =>
     `<tr><td><code>${esc(r.agent_key)}</code></td><td>${esc(STATE[r.state] ?? r.state)}${r.state === 'retry_wait' ? '<br><small>nächster Versuch ' + esc(ts(r.available_ms)) + '</small>' : ''}</td><td>${esc(TRIGGER[r.trigger] ?? r.trigger)}</td><td>${r.attempts}/${r.max_attempts}</td><td>${esc(ts(r.started_ms))}</td><td>${esc(ts(r.finished_ms))}</td><td>${esc(r.error_code ?? '–')}</td><td>${r.cost_cents == null ? 'unbekannt' : (r.cost_cents / 100).toFixed(2) + ' €'}</td><td>${esc(TRANSFER[r.transfer] ?? r.transfer)}</td></tr>`).join('')}</table>` : none('Keine Einträge.'));
+  const centralSection = () => {
+    if (!runtime) return '';
+    const c = runtime.central.state(), tr = runtime.central.trusted();
+    const label = { none: 'noch keine zentrale Konfiguration', synced: 'synchron', pending_approval: '<strong>wartet auf deine Freigabe</strong>', error: `<strong>Fehler</strong> (${esc(c.error ?? '')}${c.detail ? ': ' + esc(c.detail) : ''}); die letzte gültige Version bleibt aktiv` }[c.state] ?? esc(c.state);
+    const kindL = { endpoint: 'Provider-Endpunkt', source: 'Quellen-Host', tool: 'MCP-Tool' };
+    const gaps = c.gaps.map((g) => `<tr><td>${esc(kindL[g.kind])}</td><td><code>${esc(g.value)}</code>${g.workload ? ' (' + esc(g.workload) + ')' : ''}</td><td>${g.kind === 'tool' ? 'erst unter „MCP-Tools“ freigeben' : (sess.role === 'admin' ? f('/central/approve', 'Freigeben', '', `<input type="hidden" name="kind" value="${esc(g.kind)}"><input type="hidden" name="value" value="${esc(g.value)}">`) : 'Administrator nötig')}</td></tr>`).join('');
+    const trows = tr.map((t) => `<tr><td>${esc(kindL[t.kind])}</td><td><code>${esc(t.value)}</code></td><td>${sess.role === 'admin' ? f('/central/revoke', 'Entziehen', 'sec', `<input type="hidden" name="kind" value="${esc(t.kind)}"><input type="hidden" name="value" value="${esc(t.value)}">`) : ''}</td></tr>`).join('');
+    return `<h3>Zentrale Konfiguration</h3><table>${row('Angewendete Version', String(c.appliedVersion))}${row('Zustand', label)}</table>
+${gaps ? `<p>BlogSite möchte folgende sicherheitskritische Werte verwenden. Bis du sie freigibst, läuft die bisherige Konfiguration weiter.</p><table><tr><th>Art</th><th>Wert</th><th>Aktion</th></tr>${gaps}</table>` : ''}
+${trows ? `<h4>Lokal freigegeben</h4><table>${trows}</table>` : ''}`;
+  };
   const notes = notice ? `<p class="n${notice.level === 'error' ? ' e' : ''}" role="${notice.level === 'error' ? 'alert' : 'status'}">${esc(notice.text)}</p>` : '';
 
   switch (area) {
     case 'verbindungen': return `<h2>Verbindungen</h2>${notes}<table>${row('BlogSite', esc(i.baseUrl ?? '–'))}${row('Name', esc(i.name ?? '–'))}${row('Status', i.paired ? 'gekoppelt' : 'nicht gekoppelt')}${row('Letzter Kontakt', esc(i.lastContact ?? '–'))}${row('Funktionen', esc(i.scopes.join(', ') || '–'))}</table>
-${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/unpair', 'Entkoppeln', 'sec')}</p>` : `<h3>Mit BlogSite koppeln</h3>
+${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/unpair', 'Entkoppeln', 'sec')}</p>${centralSection()}` : `<h3>Mit BlogSite koppeln</h3>
 <form method="post" action="/pair" autocomplete="off"><input type="hidden" name="csrf" value="${esc(sess.csrf)}">
 <label for="u">BlogSite-Adresse</label><input id="u" name="url" type="url" required placeholder="https://blog.example" size="40">
 <label for="n">Name dieser Installation</label><input id="n" name="name" maxlength="60" required value="docker-agent">
@@ -53,11 +65,22 @@ ${i.paired ? `<p>${f('/renew', 'Zertifikat erneuern')}</p><p>Der private Schlüs
     }
     case 'laufend': return `<h2>Laufende Jobs</h2>${runTable(runs("WHERE state IN ('scheduled','running','retry_wait')", 100))}<p><small>Abbrechen einzelner Läufe: unter „Agenten“.</small></p>`;
     case 'historie': return `<h2>Laufhistorie</h2>${runTable(runs("WHERE state IN ('succeeded','failed','cancelled','skipped')", 50))}<p><small>Die letzten 50 abgeschlossenen Läufe. Ergebnisse selbst liegen nur als Chiffrat in BlogSite zur Prüfung.</small></p>`;
-    case 'provider': return `<h2>Provider</h2><p>Zugangsdaten kommen ausschließlich aus der Umgebung des Containers und werden nie angezeigt, gespeichert oder an BlogSite übertragen.</p><table>${PROVIDER_KEYS.map((k) => row(esc(k), env[k] ? 'gesetzt' : 'nicht gesetzt')).join('')}</table>`;
+    case 'provider': {
+      const profs = runtime?.central.state().providers ?? [], caps = runtime?.central.capabilities().secrets ?? {};
+      const trusted = new Set((runtime?.central.trusted() ?? []).filter((t) => t.kind === 'endpoint').map((t) => t.value));
+      const host = (e) => { try { return new URL(e).hostname.toLowerCase(); } catch { return String(e).toLowerCase(); } };
+      const rows = profs.map((p) => `<tr><td><strong>${esc(p.name)}</strong></td><td>${esc(p.provider)}${p.model ? ' / ' + esc(p.model) : ''}</td><td>${esc((p.endpoints ?? []).join(', ') || 'Standard des Anbieters')}</td><td>${(p.endpoints ?? []).every((e) => trusted.has(host(e))) ? 'freigegeben' : '<strong>Freigabe fehlt</strong>'}</td><td>${p.secret_ref ? `<code>${esc(p.secret_ref)}</code>: ${caps[p.secret_ref] ? 'vorhanden' : '<strong>fehlt</strong>'}` : 'keine Referenz'}</td></tr>`).join('');
+      return `<h2>Provider</h2><p>Zugangsdaten kommen ausschließlich lokal aus der Umgebung oder aus Docker-Secrets und werden nie angezeigt, gespeichert oder an BlogSite übertragen. BlogSite erfährt nur, ob eine Referenz vorhanden ist.</p>
+<h3>Providerprofile aus BlogSite</h3>${rows ? `<table><tr><th>Profil</th><th>Anbieter</th><th>Endpunkte</th><th>Endpunkt-Freigabe</th><th>Secret</th></tr>${rows}</table><p>Ein Secret hinterlegst du als Umgebungsvariable <code>BLOGSITE_SECRET_&lt;REFERENZ&gt;</code> (Bindestriche als Unterstrich, Großbuchstaben) oder als Docker-Secret <code>/run/secrets/&lt;referenz&gt;</code>. Eigene Endpunkte gelten erst nach lokaler Freigabe unter „Verbindungen“ bzw. „Zentrale Konfiguration“.</p>` : none('Keine Profile zugewiesen.')}
+<h3>Anbieter-Schlüssel dieser Installation</h3><table>${PROVIDER_KEYS.map((k) => row(esc(k), env[k] ? 'gesetzt' : 'nicht gesetzt')).join('')}</table>`;
+    }
     case 'mcp-server': {
       if (!gateway) return '<h2>MCP-Server</h2>' + none('Nicht aktiv (Profil mcp oder all-in-one).');
       const disc = [...gateway.servers.values()].map((s) => `<tr><td><code>${esc(s.id)}</code></td><td>${esc(s.type === 'http' ? 'HTTP' : 'lokal (stdio)')}</td><td>${f('/mcp/discover', 'Tools erkennen', 'sec', `<input type="hidden" name="server" value="${esc(s.id)}">`)}</td></tr>`).join('');
-      return `<h2>MCP-Server</h2>${disc ? `<table><tr><th>Server</th><th>Art</th><th>Aktion</th></tr>${disc}</table>` : none('Keine MCP-Server konfiguriert (Datei mcp.json im Datenvolumen).')}`;
+      const wishes = runtime?.central.state().mcp ?? [], have = new Set([...gateway.servers.values()].map((s) => s.id)), appr = new Set(gateway.registry.list().filter((t) => t.status === 'approved').map((t) => t.key));
+      const wrows = wishes.map((m) => `<tr><td><code>${esc(m.name)}</code></td><td>${m.url ? esc(m.url) : '–'}</td><td>${esc((m.tools ?? []).join(', ') || '–')}</td><td>${have.has(m.name) ? 'lokal konfiguriert' : '<strong>fehlt lokal</strong>'}; ${(m.tools ?? []).filter((t) => appr.has(`${m.name}/${t}`)).length}/${(m.tools ?? []).length} Tools freigegeben</td></tr>`).join('');
+      return `<h2>MCP-Server</h2>${disc ? `<table><tr><th>Server</th><th>Art</th><th>Aktion</th></tr>${disc}</table>` : none('Keine MCP-Server konfiguriert (Datei mcp.json im Datenvolumen).')}
+${wrows ? `<h3>Zentral gewünscht (BlogSite)</h3><p>Zugewiesene Komponenten möchten diese Server nutzen. Das ist nur ein Wunsch: Einrichtung, Tool-Freigabe, Limits und Netzschutz entscheidest und erzwingst du lokal.</p><table><tr><th>Server</th><th>Adresse</th><th>Gewünschte Tools</th><th>Lokaler Stand</th></tr>${wrows}</table>` : ''}`;
     }
     case 'mcp-tools': return gateway ? mcpSection(gateway, sess, f, esc) : '<h2>MCP-Tools</h2>' + none('Nicht aktiv (Profil mcp oder all-in-one).');
     case 'uebertragungen': {

@@ -67,8 +67,9 @@ export function mapHttpError(status, headers) {
  */
 export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, dir = AGENTS_DIR } = {}) {
   return {
-    async run({ definition, signal, mcp = [], tools: gw }) {
-      const key = env[spec.keyEnv];
+    async run({ definition, signal, mcp = [], tools: gw, credentials = null }) {
+      // `credentials` (nur vom lokalen Agenten, aus Providerprofil + lokaler Secret-Quelle): Schlüssel und optionaler Endpunkt gelten nur für diesen Lauf.
+      const key = credentials?.key ?? env[spec.keyEnv];
       if (!key) throw new ProviderError('runner_error', false); // Zugangsdaten fehlen in der Runner-Umgebung
       const { system, sources, tools } = typeof definition.instructions_text === 'string' ? parseInstructions(definition.instructions_text) : loadInstructions(definition.instructions_ref, dir);
       const docs = [];
@@ -83,7 +84,10 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       const msg = buildMessages({ system, docs });
       let res;
       try {
-        res = await fetchImpl(typeof spec.endpoint === 'function' ? spec.endpoint({ model: definition.model, env }) : spec.endpoint, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(spec.body({ model: definition.model, ...msg })) });
+        const url = typeof spec.endpoint === 'function'
+          ? spec.endpoint({ model: definition.model, env: credentials?.endpoint && spec.name === 'azure' ? { ...env, AZURE_AI_ENDPOINT: credentials.endpoint } : env })
+          : (credentials?.endpoint ?? spec.endpoint);
+        res = await fetchImpl(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(spec.body({ model: definition.model, ...msg })) });
       } catch (e) {
         if (signal?.aborted) throw signal.reason ?? e;
         throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar

@@ -19,19 +19,20 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
   const imported = repo.importLegacy(dir);
   if (imported.imported || imported.failed.length) log(`Import definitions.json: ${imported.imported} übernommen${imported.failed.length ? ', Fehler: ' + imported.failed.join('; ') : ''}`);
   const outbox = new Outbox({ db, now });
+  const central = new Central({ db, repo, registry: () => gateway?.registry ?? null, connectionId: () => conn.store.state().connectionId ?? null, adapters: Object.keys(adapters), now, log });
 
   const runAdapter = async (def, run, signal) => {
     const adapter = adapters[def.provider];
     if (!adapter) throw fail('runner_error');
-    const rdef = toRunnerDefinition(def);
+    const prof = central.resolveProfile(def); // Fehler (Profil/Secret/Endpunkt) → Fehlercode ohne Details, nie ein Geheimnis
+    const rdef = toRunnerDefinition(def, prof);
     const mcp = resolvedFromRegistry(gateway?.registry);
     if (!checkMcp(rdef, mcp).ok) throw fail('runner_error'); // Server oder Tool nicht (mehr) freigegeben
     const tools = gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw fail('runner_error'); return r.text; } } : undefined;
-    return adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools });
+    return adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools, ...(prof.credentials ? { credentials: prof.credentials } : {}) });
   };
   const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log });
   const makeApi = apiFactory ?? (() => createApi({ baseUrl: conn.store.state().baseUrl, sign: conn.signer() }));
-  const central = new Central({ db, repo, registry: () => gateway?.registry ?? null, connectionId: () => conn.store.state().connectionId ?? null, adapters: Object.keys(adapters), now, log });
   const push = new PushClient({ api: async (p, b) => makeApi()(p, b), db, repo, sched, outbox, version, now, log, central, diagnostics: () => ({ profile, worker }) });
 
   let stopping = false, beat = now(), lastCheck = 0, lastPurge = 0, loopDone = Promise.resolve();

@@ -36,6 +36,8 @@ const MIGRATIONS = [
    CREATE TABLE trust_allow (kind TEXT NOT NULL CHECK (kind IN ('endpoint','source')), value TEXT NOT NULL, created_ms INTEGER NOT NULL, PRIMARY KEY (kind, value));`,
   // v3: lokales Audit der Oberfläche (ADR-PLATFORM-006)
   `CREATE TABLE audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts_ms INTEGER NOT NULL, actor TEXT NOT NULL, role TEXT, action TEXT NOT NULL, target TEXT, outcome TEXT NOT NULL);`,
+  // v4: zentrale MCP-Wünsche (nur Anzeige; Freigabe und Durchsetzung bleiben lokal)
+  `ALTER TABLE central_state ADD COLUMN mcp TEXT NOT NULL DEFAULT '[]';`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

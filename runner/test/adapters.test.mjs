@@ -130,3 +130,16 @@ test('Lokaler Gateway: @tool wird über tools.call ausgeführt (nur wenn der Ser
   await assert.rejects(anthropic({ env, fetchImpl: f, dir }).run({ definition: def({ instructions_ref: 'c.md', sources_allowlist: [], mcp_servers: [] }), signal: new AbortController().signal, mcp, tools }), 'Server nennt den MCP-Server nicht → abgelehnt');
   assert.equal(calls.length, 1);
 });
+
+test('Zugangsdaten je Lauf (Providerprofil): Schlüssel und Endpunkt aus credentials haben Vorrang, die Umgebung bleibt unberührt', async () => {
+  const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : J({ id: 'c1', choices: [{ message: { content: GOOD } }], usage: { prompt_tokens: 1, completion_tokens: 1 } })));
+  await openai({ env, fetchImpl: f, dir }).run({ definition: def(), signal: new AbortController().signal, credentials: { key: 'sk-PROFIL', endpoint: 'https://gateway.example.net/v1/chat/completions' } });
+  const c = f.calls.find((x) => x.url.includes('gateway.example.net'));
+  assert.ok(c, 'Profil-Endpunkt wird verwendet'); assert.equal(c.o.headers.authorization, 'Bearer sk-PROFIL');
+  assert.ok(!f.calls.some((x) => JSON.stringify(x.o.headers ?? {}).includes('sk-TESTKEY')), 'Schlüssel der Umgebung wird nicht mitgesendet');
+  const g = fakeFetch(() => J({}));
+  await assert.rejects(() => openai({ env: {}, fetchImpl: g, dir }).run({ definition: def(), signal: new AbortController().signal }), (e) => e.code === 'runner_error', 'ohne Schlüssel weiterhin Fehler');
+  const f2 = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : J({ id: 'c2', choices: [{ message: { content: GOOD } }] })));
+  await openai({ env: {}, fetchImpl: f2, dir }).run({ definition: def(), signal: new AbortController().signal, credentials: { key: 'sk-NUR-PROFIL' } });
+  assert.equal(f2.calls.find((x) => x.url.includes('openai.com')).o.headers.authorization, 'Bearer sk-NUR-PROFIL', 'Schlüssel nur aus dem Profil genügt');
+});
