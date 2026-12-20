@@ -20,3 +20,5 @@ Geplante Jobs entstanden nur durch `Scheduler::tick()` über `/api/agent/jobs/ti
 Die serverseitige Zeitplanung (`Scheduler`, `tick`, `agent.tick`) und der Job-Claim werden nach Ablösung entfernt (Plan: docs/AUTONOMOUS-AGENTS-PLAN.md, Slice 5). Server-Zeitpläne alter Agenten werden nicht mehr ausgeführt; Historie bleibt lesbar.
 
 Verwandt: [ADR-AGENT-001](ADR-AGENT-001-declarative-agents.md), [ADR-AGENT-005](ADR-AGENT-005-local-job-store.md), [ADR-AGENT-006](ADR-AGENT-006-offline-and-recovery.md), [ADR-INFRA-005](ADR-INFRA-005-strato-hosting-and-agent-scheduling.md).
+
+**Fortschreibung (Control Plane):** Punkt 1 („Der Agent ist führend für Definitionen“) wird abgelöst: Die *gewünschte* Workload-Konfiguration führt BlogSite, die Runtime führt Ausführung und tatsächlichen Zustand (ADR-PLATFORM-003). Die lokale Job-Ausführung bleibt autonom. Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

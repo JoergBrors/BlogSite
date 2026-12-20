@@ -27,3 +27,5 @@ Die Administration zeigt nur gemeldete Werte mit Zeitpunkt der letzten Aktualisi
 `docker`, `mcp`, `azure_*`, `foundry`, `openai`, `google`, `anthropic`, `research`: `agent.sync` + `agent.result`. `author_app`: weiter nur `author.submit`.
 
 Verwandt: [ADR-CONNECT-001](ADR-CONNECT-001-integration-platform.md), [ADR-CONNECT-002](ADR-CONNECT-002-certificate-auth.md), [ADR-AGENT-004](ADR-AGENT-004-push-and-outbox.md), [ADR-AGENT-007](ADR-AGENT-007-central-control.md).
+
+**Fortschreibung (Control Plane):** `sync` trägt `config` und `capabilities` und liefert `desired`; Ereignisse und Ergebnisse gelten nur für die aktive Zuweisungsepoche (ADR-PLATFORM-004/-005). Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

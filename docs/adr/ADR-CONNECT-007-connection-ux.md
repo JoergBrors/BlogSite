@@ -12,3 +12,5 @@ Verwandt: [ADR-CONNECT-001](ADR-CONNECT-001-integration-platform.md), [ADR-CONNE
 ## Fortschreibung (autonome Agenten, Dezember 2026)
 
 Zeitpläne und Jobs im Admin zeigen **nur Gemeldetes** (Heartbeat, Scheduler-Zustand, letzter Lauf, nächster Lauf nur bei bestätigt laufendem Scheduler) und bieten Steuerbefehle (ADR-AGENT-007). Zentrales Anlegen und Auslösen entfällt. Status: online, offline (>180 s), pausiert, Fehler, nicht synchronisiert, Zertifikat abgelaufen. Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).
+
+**Fortschreibung (Control Plane):** Die Administration trennt Runtimes und Komponenten (ADR-PLATFORM-010). Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

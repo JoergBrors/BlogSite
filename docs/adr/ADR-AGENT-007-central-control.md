@@ -11,3 +11,5 @@ Status: vorgeschlagen (2026-12-20)
 7. Alle Befehle und Bestätigungen werden im Audit protokolliert.
 
 Verwandt: [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md), [ADR-CONNECT-009](ADR-CONNECT-009-agent-registration-push.md).
+
+**Fortschreibung (Control Plane):** Zusätzlich zu Steuerbefehlen verteilt BlogSite die gewünschte Konfiguration; neuer Befehl `publish_definition` für die Migration lokaler Definitionen (ADR-PLATFORM-005). Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

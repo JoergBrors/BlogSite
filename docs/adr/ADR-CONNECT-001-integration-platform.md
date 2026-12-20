@@ -17,3 +17,5 @@ Eine Tabellenfamilie `connect_*`, eine Signaturprüfung, ein Admin-Bereich. Verw
 ## Fortschreibung (autonome Agenten, Dezember 2026)
 
 Connect-API-Version **2**: Push-Endpunkte unter `/api/connect/agent/*`, Funktion `agent.sync` (und `agent.result`); `agent.claim` ist entfernt. Es gibt bewusst keinen globalen Scope `agent.tick` (ADR-CONNECT-009). Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).
+
+**Fortschreibung (Control Plane):** Verbindungen sind Runtimes; Workloads brauchen kein eigenes Zertifikat. `author.submit` nur für `author_app` (ADR-PLATFORM-002). Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

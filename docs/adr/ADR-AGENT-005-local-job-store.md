@@ -13,3 +13,5 @@ Status: vorgeschlagen (2026-12-20)
 9. In der Datenbank liegen **keine** Provider-Zugangsdaten, keine privaten age-Schlüssel und keine Klartext-Ergebnisse.
 
 Verwandt: [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md), [ADR-AGENT-004](ADR-AGENT-004-push-and-outbox.md), [ADR-RELEASE-003](ADR-RELEASE-003-supply-chain.md).
+
+**Fortschreibung (Control Plane):** Die lokale Datenbank speichert zusätzlich die zuletzt angewendete zentrale Konfiguration (`origin`, `central_version`, wartende lokale Freigaben). Zentral verwaltete Workloads sind lokal schreibgeschützt (ADR-PLATFORM-003/-004). Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

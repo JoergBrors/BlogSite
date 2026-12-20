@@ -130,3 +130,5 @@ Single Tenant, App Roles, Vier-Augen-Prinzip und getrennte Admin-/Publisher-Roll
 - **Datenschutz:** Es wird kein ID-Token gespeichert (`id_token_hint` entfällt); die Benutzerübersicht aktualisiert nur den Rollenstand, nicht den Anmeldezähler.
 - **Tests:** `tests/Unit/SessionRevalidationTest.php` (Entscheidungen, Frist-Grenzen, Rücksprungziele, Rollenwechsel nur für dieselbe Person, CSRF/Obergrenze bleiben), `OidcClientTest` (`prompt=none` nur auf Anforderung, PKCE bleibt). **Nicht getestet:** der Ablauf gegen echtes Entra (Verhalten von `prompt=none` bei abgelaufener SSO-Sitzung, Browser mit blockierten Drittanbieter-Cookies, Conditional Access/MFA-Anforderungen können eine sichtbare Anmeldung erzwingen, was hier als normaler Neulogin endet).
 - **Folgen für Betrieb:** Zusätzlich eine Weiterleitung alle 10 Minuten je aktiver Person (gering). `SECRET-ROTATION.md`, Abschnitt 3.7: Rollenentzug wirkt jetzt nach der Revalidierungsfrist.
+
+**Fortschreibung (Control Plane):** Neue App Roles und runtime-bezogene Berechtigungen (ADR-PLATFORM-006/-007). Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

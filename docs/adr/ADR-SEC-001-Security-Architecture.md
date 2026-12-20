@@ -157,3 +157,5 @@ Auf Shared Hosting (STRATO) ist oft nur ein Datenbankbenutzer mit weitreichenden
 ## Fortschreibung (autonome Agenten, Dezember 2026)
 
 Neu: Push-Schnittstelle ohne globale Maschinenrechte; Ausführungsfreigabe (Grant, 72 h) begrenzt kostenpflichtige Läufe nach Offline-Zeit; Ergebnisse nur als age-Chiffrat, Konflikt (409) bei abweichendem Inhalt derselben Lauf-Identität; Befehle laufen nach 24 h ab und werden genau einmal ausgeführt. Die Maschinenidentität über Entra entfällt (weniger Angriffsfläche). Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).
+
+**Fortschreibung (Control Plane):** Lokale Vertrauensrichtlinie gegen kompromittierte Control Plane, keine Secrets/Schlüssel auf STRATO (ADR-PLATFORM-008/-009). Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

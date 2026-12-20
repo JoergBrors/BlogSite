@@ -26,3 +26,5 @@ Verwandt: [ADR-INFRA-006](ADR-INFRA-006-agent-pool.md), [ADR-CONNECT-004](ADR-CO
 ## Fortschreibung (autonome Agenten, Dezember 2026)
 
 Die MCP-Freigabe liegt unverändert lokal im Agenten. Die zentrale MCP-Registry in BlogSite prüft keine Agentendefinitionen mehr, weil es keine zentralen Definitionen gibt; sie bleibt eine Verwaltungsliste. In der Oberfläche getrennt in „MCP-Server“ und „MCP-Tools“. Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).
+
+**Fortschreibung (Control Plane):** MCP-Server und Tool-Zuweisungen können zentral gewünscht werden; die Freigabe und Durchsetzung bleibt lokal (ADR-PLATFORM-009). Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

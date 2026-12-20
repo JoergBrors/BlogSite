@@ -9,3 +9,5 @@ Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-1
 ## Fortschreibung (autonome Agenten, Dezember 2026)
 
 Support de/en aktualisiert: Anleitung „Agenten“ (Push, lokaler Scheduler, Offline-Verhalten, Befehle, Grant, Azure-Functions-Variante), Docker (Health, `agent.db`), Backup (Agent-Datenvolumen), Connect-API (neue Endpunkte). Veraltete Beschreibungen des zentralen Schedulers und des Runners sind entfernt. Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).
+
+**Fortschreibung (Control Plane):** Support erklärt Runtime vs. Workload, zentrale Konfiguration, Rollen und lokale Anmeldung. Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).

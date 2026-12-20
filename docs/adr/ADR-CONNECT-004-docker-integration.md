@@ -14,3 +14,5 @@ Verwandt: [ADR-CONNECT-005](ADR-CONNECT-005-mcp-gateway.md), [ADR-RELEASE-002](A
 ## Fortschreibung (autonome Agenten, Dezember 2026)
 
 Der Container ist ein eigenständiger Scheduler mit lokaler Datenbank, Health-Endpunkt `/healthz` (503, wenn die Schleife hängt), Schleife für Synchronisation (20 s) und Scheduler (2 s) und kontrolliertem Beenden bei SIGTERM. Das Datenvolumen enthält `agent.db` (0600) und ist mit Sicherung vor Migrationen zu sichern. Oberfläche: zwölf Bereiche (Slice 6). Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).
+
+**Fortschreibung (Control Plane):** Der Container nimmt mehrere zentral verwaltete Workloads auf; lokale Oberfläche mit persönlicher Anmeldung und gemeinsamem Design (ADR-PLATFORM-006/-010). Siehe [ADR-PLATFORM-001](ADR-PLATFORM-001-control-plane.md).
