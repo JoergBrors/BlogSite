@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack))|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition))|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -62,7 +62,7 @@ final class ProtectedRoutes
             str_starts_with($path, '/api/connect/') => $this->connectApi($path, $method),
             $path === '/admin/verbindungen' && in_array($method, ['GET', 'POST'], true) => $this->connectAdmin(null, $method),
             (bool) preg_match('#^/admin/verbindungen/(\d{1,9})$#', $path, $m) && $method === 'GET' => $this->connectAdmin('detail:' . $m[1], $method),
-            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
+            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
             (bool) preg_match('#^/admin/oauth/mail/(start|callback)$#', $path, $m) && $method === 'GET' => $this->mailOauth($m[1]),
@@ -260,6 +260,29 @@ final class ProtectedRoutes
                     $_SESSION['flash'] = ['message' => 'Funktionen gespeichert. Sie gelten ab der nächsten Anfrage.', 'ok' => true];
                     $this->redirect('/admin/verbindungen/' . (int) $arg);
                     return;
+                } elseif ($verb === 'vorschlag') {
+                    $cfg = new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock());
+                    $pid = (int) ($_POST['proposal'] ?? 0);
+                    if (($_POST['do'] ?? '') === 'verwerfen') {
+                        $cfg->rejectProposal($pid, (int) $arg);
+                        $_SESSION['flash'] = ['message' => 'Vorschlag verworfen.', 'ok' => true];
+                    } else {
+                        $k = $cfg->adoptProposal($pid, (int) $arg, (string) ($_POST['kind'] ?? 'custom'), $id->oid);
+                        $this->audit()->log('workload.adopt', 'success', $id->oid, $k, 'conn=' . (int) $arg);
+                        $_SESSION['flash'] = ['message' => 'Als zentrale Komponente übernommen. Die Runtime wandelt ihre lokale Kopie bei der nächsten Synchronisation um, wenn sie unverändert ist.', 'ok' => true];
+                    }
+                    $this->redirect('/admin/verbindungen/' . (int) $arg);
+                    return;
+                } elseif ($verb === 'umwandeln') {
+                    if (($_POST['confirm'] ?? '') !== '1') {
+                        throw new \InvalidArgumentException('Bitte die Umwandlung ausdrücklich bestätigen.');
+                    }
+                    $k = (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->convertConnection((int) $arg, (int) ($_POST['target'] ?? 0), $id->oid);
+                    $svc->revoke((int) $arg);
+                    $this->audit()->log('connect.convert', 'success', $id->oid, $arg, $k);
+                    $_SESSION['flash'] = ['message' => 'Umgewandelt: Die Komponente ist angelegt, aber noch deaktiviert. Ergänze Aufgabe und Anweisungen und aktiviere sie dann. Die alte Verbindung ist widerrufen.', 'ok' => true];
+                    $this->redirect('/admin/komponenten/' . $k);
+                    return;
                 } elseif ($verb === 'bestaetigen') {
                     $ok = $svc->confirm((int) $arg);
                     $this->audit()->log('connect.confirm', $ok ? 'success' : 'denied', $id->oid, $arg);
@@ -292,7 +315,7 @@ final class ProtectedRoutes
             }
             $message = $_SESSION['flash'] ?? null;
             unset($_SESSION['flash']);
-            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'rtWorkloads' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->workloadsOf((int) $d['conn']['id']), 'rtConfig' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeConfig((int) $d['conn']['id'])] + $d);
+            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'rtWorkloads' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->workloadsOf((int) $d['conn']['id']), 'proposals' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->proposals((int) $d['conn']['id']), 'runtimes' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes(), 'rtConfig' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeConfig((int) $d['conn']['id'])] + $d);
             return;
         }
         $message = $_SESSION['flash'] ?? null;

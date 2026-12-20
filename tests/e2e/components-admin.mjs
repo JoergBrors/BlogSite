@@ -48,6 +48,23 @@ ok(/Neue Aufgabe/.test(await (await req('/admin/komponenten/tst-comp', admin)).t
 await post('/admin/komponenten/tst-comp/speichern', admin, { ...base, task: 'x', provider: 'evil' });
 ok(/role="alert"/.test(await (await req('/admin/komponenten/tst-comp', admin)).text()), 'Ungültiger Anbieter abgelehnt');
 ok(/mit der Zuweisung|nicht zugewiesen/i.test(await (await req('/admin/komponenten', admin)).text()), 'Liste zeigt „nicht zugewiesen“');
+// Umwandlungsassistent für eine frühere Anbieterverbindung
+const [rt, old] = php('legacy-seed.php').split(' ');
+const odh = await (await req('/admin/verbindungen/' + old, admin)).text();
+ok(/In Komponente umwandeln/.test(odh), 'Altverbindung bietet die Umwandlung an');
+ok(!/In Komponente umwandeln/.test(await (await req('/admin/verbindungen/' + rt, admin)).text()), 'Runtime bietet sie nicht an');
+await post(`/admin/verbindungen/${old}/umwandeln`, admin, { csrf: admin.csrf, target: rt });
+ok(/role="alert"/.test(await (await req('/admin/verbindungen/' + old, admin)).text()), 'ohne Bestätigung wird nichts umgewandelt');
+const cv = await post(`/admin/verbindungen/${old}/umwandeln`, admin, { csrf: admin.csrf, target: rt, confirm: '1' });
+const loc = cv.headers.get('location') ?? '';
+ok(cv.status === 302 && /^\/admin\/komponenten\/test-cp-testme/.test(loc), 'Umwandlung → neue Komponente');
+const ch = await (await req(loc, admin)).text();
+ok(/test-cp-runtime/.test(ch) && />Aktivieren</.test(ch), 'Komponente ist der Runtime zugewiesen und noch deaktiviert');
+ok(/widerrufen/.test(await (await req('/admin/verbindungen/' + old, admin)).text()), 'alte Verbindung ist widerrufen');
+const rh = await (await req('/admin/verbindungen/' + rt, admin)).text();
+ok(/Komponenten und Konfiguration/.test(rh) && /test-cp-testme/.test(rh), 'Runtime-Detail listet die Komponente');
+await post('/admin/agenten/befehl', admin, { csrf: admin.csrf, connection: rt, kind: 'publish_definition', agent_key: 'tst-x' });
+ok(/Befehl hinterlegt/.test(await flash(admin, '/admin/agenten')), 'Befehl „Definition anfordern“ wird angenommen');
 php('cleanup.php');
 console.log(failed ? `\n${failed} FEHLER` : '\nalle bestanden');
 process.exit(failed ? 1 : 0);

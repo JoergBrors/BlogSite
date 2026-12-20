@@ -8,6 +8,9 @@ import { validateDefinition } from './definition.mjs';
 const KEY = /^[a-z0-9][a-z0-9-]{1,26}$/;
 const MAX_WORKLOADS = 50;
 const hostOf = (u) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.hostname.toLowerCase() : null; } catch { return null; } };
+/** Übernahme einer unveränderten lokalen Definition in die zentrale Verwaltung (ADR-PLATFORM-002): nur bei inhaltlicher Gleichheit. */
+const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+const sameDef = (a, b) => !!a && !!b && canon(a) === canon(b);
 const fail = (code, detail) => Object.assign(new Error(detail ?? code), { code });
 
 /** Secret-Vorhandensein (nur boolesch): Umgebung BLOGSITE_SECRET_<REF> oder Datei /run/secrets/<ref>. */
@@ -68,7 +71,7 @@ export class Central {
         seen.add(w.key);
         const v = validateDefinition(w.definition); if (!v.ok) throw fail('invalid', `${w.key}: ${v.errors.join('; ').slice(0, 200)}`);
         w.definition = v.def;
-        if (this.repo.origin(w.key) === 'local') throw fail('local_conflict', `${w.key}: lokal vorhanden, nicht zentral verwaltet`);
+        if (this.repo.origin(w.key) === 'local' && !sameDef(this.repo.getDef(w.key), w.definition)) throw fail('local_conflict', `${w.key}: lokal vorhanden, nicht zentral verwaltet`);
       }
       const gaps = this.#gaps(pkg);
       if (gaps.length) { this.#set({ state: 'pending_approval', error: null, detail: null, pending: JSON.stringify({ version: d.version, checksum: d.checksum, text: d.package, pkg }), pending_version: d.version }); this.log(`zentrale Konfiguration v${d.version} wartet auf lokale Freigabe (${gaps.length})`); return { ok: false, state: 'pending_approval' }; }

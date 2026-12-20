@@ -362,7 +362,77 @@ final class ConfigService
         $r = $st->fetch() ?: [];
         $u = $this->pdo->prepare('SELECT oid, role FROM runtime_users WHERE connection_id = ? ORDER BY oid');
         $u->execute([$conn]);
-        return $r + ['users' => $u->fetchAll()];
+        $m = $this->pdo->prepare('SELECT local_key, current_version FROM agents WHERE connection_id = ? AND enabled = 1 ORDER BY local_key');
+        $m->execute([$conn]);
+        return $r + ['users' => $u->fetchAll(), 'mirror' => $m->fetchAll()];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function proposals(int $conn): array
+    {
+        $st = $this->pdo->prepare("SELECT id, local_key, config_version, definition, status, received_at FROM workload_proposals WHERE connection_id = ? AND status = 'pending' ORDER BY local_key");
+        $st->execute([$conn]);
+        return array_map(static fn($r) => $r + ['def' => json_decode((string) $r['definition'], true) ?: []], $st->fetchAll());
+    }
+
+    public function rejectProposal(int $id, int $conn): void
+    {
+        $this->pdo->prepare("UPDATE workload_proposals SET status = 'rejected' WHERE id = ? AND connection_id = ?")->execute([$id, $conn]);
+    }
+
+    /** Übernimmt einen Vorschlag als zentrale Komponente (Version 1) und weist sie der absendenden Runtime zu. @return string Komponentenkennung @throws \InvalidArgumentException */
+    public function adoptProposal(int $id, int $conn, string $kind, ?string $by): string
+    {
+        $st = $this->pdo->prepare("SELECT local_key, definition FROM workload_proposals WHERE id = ? AND connection_id = ? AND status = 'pending'");
+        $st->execute([$id, $conn]);
+        $p = $st->fetch();
+        if (!$p) {
+            throw new \InvalidArgumentException('Vorschlag nicht (mehr) vorhanden.');
+        }
+        $def = json_decode((string) $p['definition'], true);
+        $key = (string) $p['local_key'];
+        $ex = $this->pdo->prepare('SELECT 1 FROM workloads WHERE workload_key = ?');
+        $ex->execute([$key]);
+        if ($ex->fetchColumn() !== false) {
+            throw new \InvalidArgumentException('Eine Komponente mit dieser Kennung existiert bereits.');
+        }
+        $w = $this->saveWorkload($key, $kind, (string) ($def['name'] ?? $key), $def, $by);
+        $this->assign($w['id'], $conn);
+        $this->pdo->prepare("UPDATE workload_proposals SET status = 'adopted' WHERE id = ?")->execute([$id]);
+        return $key;
+    }
+
+    private const LEGACY_PROVIDER = ['openai' => 'openai', 'anthropic' => 'anthropic', 'google' => 'google', 'foundry' => 'azure-foundry', 'research' => 'mock', 'crawler' => 'mock', 'mcp' => 'mock'];
+
+    /**
+     * Assistent: bestehende Verbindung eines früheren Anbietertyps → Komponente auf einer Runtime. Die Komponente startet deaktiviert; Aufgabe und Anweisungen ergänzt die Administration.
+     * Die alte Verbindung widerruft der Aufrufer. @return string Komponentenkennung @throws \InvalidArgumentException
+     */
+    public function convertConnection(int $old, int $target, ?string $by): string
+    {
+        $st = $this->pdo->prepare('SELECT name, type, status FROM connect_connections WHERE id = ?');
+        $st->execute([$old]);
+        $c = $st->fetch();
+        if (!$c || !isset(self::LEGACY_PROVIDER[$c['type']]) || $c['status'] === 'revoked') {
+            throw new \InvalidArgumentException('Diese Verbindung lässt sich nicht umwandeln.');
+        }
+        $base = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower((string) $c['name'])), '-');
+        $base = substr($base !== '' ? $base : 'komponente', 0, 20);
+        $key = $base;
+        for ($i = 2; $i < 100; ++$i) {
+            $ex = $this->pdo->prepare('SELECT 1 FROM workloads WHERE workload_key = ?');
+            $ex->execute([$key]);
+            if (preg_match(self::KEY, $key) === 1 && $ex->fetchColumn() === false) {
+                break;
+            }
+            $key = substr($base, 0, 20) . '-' . $i;
+        }
+        $kind = in_array($c['type'], self::KINDS, true) ? (string) $c['type'] : 'custom';
+        $def = ['name' => (string) $c['name'], 'task' => 'Aufgabe ergänzen', 'instructions' => 'Anweisungen ergänzen.', 'provider' => self::LEGACY_PROVIDER[$c['type']], 'review' => true, 'schedule' => ['kind' => 'manual']];
+        $w = $this->saveWorkload($key, $kind === 'mcp' ? 'mcp_gateway' : $kind, (string) $c['name'], $def, $by);
+        $this->assign($w['id'], $target);
+        $this->setEnabled($w['id'], false);
+        return $key;
     }
 
     /** @return list<array<string,mixed>> */

@@ -15,7 +15,7 @@ final class AgentPush
 {
     public const GRANT_HOURS = 72;
     public const MAX_RESULT_BYTES = 8 * 1024 * 1024;
-    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics'];
+    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition'];
     public const COMMAND_TTL = 86400;
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,27}$/';
     private const SCHEDULES = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
@@ -312,6 +312,26 @@ final class AgentPush
     }
 
     // ---- Administration ------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Definitionsvorschlag einer Runtime (auf Anforderung): nur freigegebene Felder; wird nie automatisch übernommen (ADR-PLATFORM-002).
+     * @param array<string,mixed> $in @return array<string,mixed> @throws \InvalidArgumentException
+     */
+    public function propose(int $conn, array $in): array
+    {
+        $key = self::str($in['agent_key'] ?? null, self::KEY);
+        $v = self::int($in['config_version'] ?? null, 1000000);
+        if (!is_array($in['definition'] ?? null) || array_is_list($in['definition'])) {
+            throw new \InvalidArgumentException('definition');
+        }
+        $def = ConfigService::validateDefinition($in['definition']); // unbekannte Felder (z. B. publish, Schlüssel) → Ablehnung
+        $json = ConfigService::canonical($def);
+        $sum = hash('sha256', $json);
+        $this->pdo->prepare("INSERT INTO workload_proposals (connection_id, local_key, config_version, definition, checksum, status, received_at) VALUES (?,?,?,?,?,'pending',?)
+            ON DUPLICATE KEY UPDATE status = IF(checksum = VALUES(checksum), status, 'pending'), config_version = VALUES(config_version), definition = VALUES(definition), checksum = VALUES(checksum), received_at = VALUES(received_at)")
+            ->execute([$conn, $key, max(1, $v), $json, $sum, $this->ts()]);
+        return ['stored' => true, 'receipt' => 'def-' . substr($sum, 0, 12)];
+    }
 
     /** @return string Befehls-ID @throws \InvalidArgumentException */
     public function enqueueCommand(int $conn, ?string $agentKey, string $kind, string $byOid, array $params = []): string

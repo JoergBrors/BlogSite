@@ -37,7 +37,7 @@ export class AgentRepo {
     if (!cur) { this.db.run("INSERT INTO agents (key, paused, current_version, created_ms, updated_ms, origin, central_epoch, central_version) VALUES (?,?,1,?,?,'central',?,?)", id, enabled ? 0 : 1, t, t, epoch, version); this.db.run('INSERT INTO agent_versions VALUES (?,?,?,?)', id, 1, json, t); return; }
     if (JSON.stringify(cur.def) !== json) { const n = cur.version + 1; this.db.run('INSERT INTO agent_versions VALUES (?,?,?,?)', id, n, json, t); this.db.run('UPDATE agents SET current_version = ? WHERE key = ?', n, id); }
     const wasVersion = this.db.get('SELECT central_version AS v FROM agents WHERE key = ?', id).v;
-    this.db.run('UPDATE agents SET central_epoch = ?, central_version = ?, retiring = 0, updated_ms = ?' + (wasVersion !== version || cur.paused === !enabled ? ', paused = ?' : '') + ' WHERE key = ?', ...[epoch, version, t, ...(wasVersion !== version || cur.paused === !enabled ? [enabled ? 0 : 1] : []), id]);
+    this.db.run('UPDATE agents SET origin = \'central\', central_epoch = ?, central_version = ?, retiring = 0, updated_ms = ?' + (wasVersion !== version || cur.paused === !enabled ? ', paused = ?' : '') + ' WHERE key = ?', ...[epoch, version, t, ...(wasVersion !== version || cur.paused === !enabled ? [enabled ? 0 : 1] : []), id]);
   }
   remove(id) { if (this.origin(id) === 'central') throw new Error('Zentral verwaltet: nur in BlogSite änderbar'); this.db.run('DELETE FROM agents WHERE key = ?', id); }
   setPaused(id, paused) { return this.db.run('UPDATE agents SET paused = ?, updated_ms = ? WHERE key = ?', paused ? 1 : 0, this.now(), id).changes === 1; }

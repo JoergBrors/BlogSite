@@ -57,7 +57,7 @@ test('Transaktionsfehler mitten im Anwenden rollt alles zurück', () => {
 });
 
 test('Lokale Definition mit gleicher Kennung wird nicht überschrieben', () => {
-  const { repo, central } = env(); repo.save('wl-a', def());
+  const { repo, central } = env(); repo.save('wl-a', def({ task: 'lokal' }));
   assert.equal(central.handle(pack(1, [wl('wl-a')])).error, 'local_conflict');
   assert.equal(repo.origin('wl-a'), 'local');
 });
@@ -110,4 +110,24 @@ test('Sync: desired wird angewendet, Stand und released im nächsten Sync gemeld
   await push.sync(); const last = bodies.at(-1);
   assert.equal(last.config.applied_version, 2); assert.deepEqual(last.released, [{ key: 'wl-a', epoch: 1 }]);
   desired = null; await push.sync(); assert.deepEqual(central.released(), []); assert.equal(central.state().appliedVersion, 2);
+});
+
+test('Übernahme: unveränderte lokale Definition wird zentral verwaltet, geänderte nicht', () => {
+  const { repo, central } = env(); repo.save('wl-a', def()); repo.save('wl-b', def());
+  repo.save('wl-b', def({ task: 'lokal geändert' }));
+  assert.equal(central.handle(pack(1, [wl('wl-a')])).ok, true); assert.equal(repo.origin('wl-a'), 'central');
+  assert.equal(central.handle(pack(2, [wl('wl-a'), wl('wl-b')])).error, 'local_conflict'); assert.equal(repo.origin('wl-b'), 'local');
+});
+
+test('publish_definition: sendet nur die Definition ohne veraltete Felder, nie Ergebnisse', async () => {
+  const { PushClient } = await import('../src/push.mjs');
+  const { db, repo, central } = env(); repo.save('wl-a', def({ recipients: ['age1' + 'q'.repeat(58)] })); const calls = [];
+  const sched = { reason: null, snapshot: () => [], setGrant() {}, runNow() { return { ok: true }; }, pump() {}, cancel() {} }, outbox = { stats: () => ({ pending: 0, failed: 0, bytes: 0 }) };
+  const cmd = { id: 'a'.repeat(26), agent_key: 'wl-a', kind: 'publish_definition', expires_at: new Date(T0 + 3600e3).toISOString() };
+  const push = new PushClient({ api: async (p, b) => { calls.push([p, b]); return { status: 200, body: { api: 2, grant: { valid_until: new Date(T0 + 1e9).toISOString() }, commands: p.endsWith('/sync') ? [cmd] : [] } }; }, db, repo, sched, outbox, version: '1', now: () => T0, central });
+  await push.sync();
+  const d = calls.find(([p]) => p.endsWith('/definition'));
+  assert.ok(d); assert.equal(d[1].agent_key, 'wl-a'); assert.equal('intervalMinutes' in d[1].definition, false); assert.equal(d[1].definition.review, true);
+  assert.equal(JSON.stringify(d[1]).includes('ciphertext'), false);
+  calls.length = 0; await push.sync(); assert.equal(calls.some(([p]) => p.endsWith('/definition')), false, 'Befehl wirkt nur einmal');
 });

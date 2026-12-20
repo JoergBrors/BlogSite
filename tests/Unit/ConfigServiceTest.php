@@ -212,4 +212,45 @@ final class ConfigServiceTest extends TestCase
         $d = $svc->begin('test-cfg-docker', 'docker', ['agent.sync', 'author.submit'], 'x');
         $this->assertSame('agent.sync', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . (int) $d['id'])->fetchColumn(), 'author.submit nie bei Runtimes');
     }
+
+    public function testProposalIsStoredValidatedAndAdoptedOnlyByAdmin(): void
+    {
+        $c = $this->conn();
+        $in = ['agent_key' => 'tst-prop', 'config_version' => 3, 'definition' => $this->def()];
+        $r = $this->push->propose($c, $in);
+        $this->assertTrue($r['stored']);
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM workloads WHERE workload_key = 'tst-prop'")->fetchColumn(), 'nie automatisch angelegt');
+        foreach ([['publish' => true], ['apiKey' => 'sk-secret'], ['review' => false]] as $bad) {
+            try {
+                $this->push->propose($c, ['definition' => $this->def($bad)] + $in);
+                $this->fail('Vorschlag mit unzulässigem Inhalt akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $list = $this->cfg->proposals($c);
+        $this->assertCount(1, $list);
+        $key = $this->cfg->adoptProposal((int) $list[0]['id'], $c, 'research', 'admin');
+        $this->assertSame('tst-prop', $key);
+        $this->assertSame([], $this->cfg->proposals($c));
+        $pkg = json_decode($this->cfg->packageFor($c), true);
+        $this->assertSame('tst-prop', $pkg['workloads'][0]['key']);
+        $this->assertTrue($this->cfg->mayDeliver($c, 'tst-prop'));
+    }
+
+    public function testConvertLegacyConnectionCreatesDisabledWorkload(): void
+    {
+        $runtime = $this->conn();
+        $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES ('test-cfg-Testme', 'openai', 'active', 'agent.sync,agent.result', 'x', NOW())")->execute();
+        $old = (int) $this->pdo->lastInsertId();
+        $key = $this->cfg->convertConnection($old, $runtime, 'admin');
+        $this->assertMatchesRegularExpression('/^[a-z0-9][a-z0-9-]{1,26}$/', $key);
+        $w = $this->cfg->workload($key);
+        $this->assertSame(0, (int) $w['w']['enabled']);
+        $this->assertSame('openai', $w['w']['kind']);
+        $this->assertSame('openai', $w['def']['provider']);
+        $this->pdo->exec("DELETE FROM workloads WHERE workload_key = " . $this->pdo->quote($key));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->cfg->convertConnection($runtime, $runtime, 'admin'); // kein Altyp
+    }
 }

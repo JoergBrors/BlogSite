@@ -50,6 +50,31 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 <?php if (($rtConfig['config_state'] ?? '') === 'pending_approval'): ?><p class="notice" role="status">Die Runtime wartet auf eine lokale Freigabe sicherheitskritischer Werte (Endpunkte, Quellen, Werkzeuge). Die bisherige Konfiguration läuft weiter. Freigabe in der lokalen Oberfläche der Runtime.</p><?php endif; ?>
 <?php if ($rtWorkloads): ?><ul class="app-list"><?php foreach ($rtWorkloads as $x): ?><li><a href="/admin/komponenten/<?= V::e($x['workload_key']) ?>"><?= V::e($x['name']) ?></a> – <?= V::e(['active' => 'aktiv', 'pending' => 'wartet auf Übergabe', 'handover' => 'wird abgegeben'][$x['state']] ?? $x['state']) ?></li><?php endforeach; ?></ul>
 <?php else: ?><p class="meta">Keine Komponenten zugewiesen. <a href="/admin/komponenten">Komponente anlegen und zuweisen</a>.</p><?php endif; ?>
+<?php $central = array_column($rtWorkloads, 'workload_key'); $local = array_values(array_filter($rtConfig['mirror'] ?? [], static fn($m) => !in_array($m['local_key'], $central, true))); ?>
+<?php if ($local): ?>
+<h3>Lokal angelegte Agenten</h3>
+<p class="meta">Diese Agenten existieren nur auf der Runtime. Du kannst ihre Definition anfordern (ohne Geheimnisse und Ergebnisse) und als zentrale Komponente übernehmen; nichts geschieht automatisch.</p>
+<ul class="app-list"><?php foreach ($local as $m): ?><li><code><?= V::e($m['local_key']) ?></code>
+  <form method="post" action="/admin/agenten/befehl" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="connection" value="<?= (int) $conn['id'] ?>"><input type="hidden" name="agent_key" value="<?= V::e($m['local_key']) ?>"><input type="hidden" name="kind" value="publish_definition"><button class="btn" type="submit">Definition anfordern</button></form></li><?php endforeach; ?></ul>
+<?php endif; ?>
+<?php foreach ($proposals as $p): ?>
+<form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/vorschlag" class="stack notice">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="proposal" value="<?= (int) $p['id'] ?>">
+  <p><strong>Vorschlag: <code><?= V::e($p['local_key']) ?></code></strong> – <?= V::e((string) ($p['def']['name'] ?? '')) ?> (<?= V::e((string) ($p['def']['provider'] ?? '')) ?>, Zeitplan <?= V::e((string) ($p['def']['schedule']['kind'] ?? 'manual')) ?>), empfangen <?= V::e(V::dateTime($p['received_at'])) ?></p>
+  <p><label>Typ <select class="field" name="kind"><?php foreach (\BlogSite\Connect\ConfigService::KINDS as $k): ?><option><?= V::e($k) ?></option><?php endforeach; ?></select></label></p>
+  <p><button class="btn btn-primary" type="submit" name="do" value="uebernehmen">Als zentrale Komponente übernehmen</button> <button class="btn" type="submit" name="do" value="verwerfen">Verwerfen</button></p>
+</form>
+<?php endforeach; ?>
+<?php endif; ?>
+<?php if (in_array($conn['type'], ['openai', 'anthropic', 'google', 'foundry', 'research', 'crawler', 'mcp'], true) && $conn['status'] !== 'revoked'): ?>
+<h2>In Komponente umwandeln</h2>
+<p>Diese Verbindung stammt aus der früheren Modellierung „ein Anbieter = eine Verbindung“. Sie lässt sich als Komponente auf einer Runtime weiterführen. Die Komponente startet deaktiviert, du ergänzt Aufgabe und Anweisungen, und die alte Verbindung wird widerrufen.</p>
+<form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/umwandeln" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <p><label>Ziel-Runtime <select class="field" name="target" required><?php foreach ($runtimes as $r): if ((int) $r['id'] === (int) $conn['id']) { continue; } ?><option value="<?= (int) $r['id'] ?>"><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label></p>
+  <p><label><input type="checkbox" name="confirm" value="1" required> Ja, umwandeln und die alte Verbindung widerrufen</label></p>
+  <p><button class="btn btn-primary" type="submit">Umwandeln</button></p>
+</form>
 <?php endif; ?>
 <?php if ($conn['type'] === 'author_app'): ?>
 <h2>Zuordnung der Author App</h2>

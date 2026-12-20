@@ -8,7 +8,7 @@ export class PushClient {
   /** @param {{api:(path:string, body?:object)=>Promise<{status:number, body:any}>, db, repo, sched, outbox, version:string, now?:()=>number, log?:(m:string)=>void, diagnostics?:()=>object}} o */
   constructor({ api, db, repo, sched, outbox, version, now = Date.now, log = () => {}, diagnostics = () => ({}), central = null }) {
     Object.assign(this, { api, db, repo, sched, outbox, version, now, log, diagnostics, central });
-    this.blocked = false; this.lastSyncMs = null; this.lastOkMs = null; this.lastError = null; this.forceSync = true;
+    this.blocked = false; this.publishQueue = []; this.lastSyncMs = null; this.lastOkMs = null; this.lastError = null; this.forceSync = true;
   }
 
   state() { return this.sched.reason === 'grant_expired' ? 'grant_expired' : this.sched.reason === 'outbox_full' ? 'outbox_full' : 'running'; }
@@ -31,11 +31,22 @@ export class PushClient {
     this.blocked = false; this.lastError = null; this.lastOkMs = this.now();
     const until = parseUtc(r.body.grant?.valid_until); if (until) this.sched.setGrant(until);
     this.#applyCommands(Array.isArray(r.body.commands) ? r.body.commands : []);
+    await this.#publishDefinitions();
     if (this.central) {
       if (this.sentReleased?.length) this.central.ackReleased(this.sentReleased);
       if (r.body.desired) { this.central.handle(r.body.desired); this.forceSync = true; } // Ergebnis (angewendet/Fehler) sofort melden
     }
     return { ok: true, status: 200 };
+  }
+
+  /** Definition auf Anforderung senden: nur die geprüften Felder der Definition (nie Ergebnisse, Schlüssel oder Zugangsdaten); bei Fehlern erneut beim nächsten Befehl. */
+  async #publishDefinitions() {
+    const keys = [...new Set(this.publishQueue)]; this.publishQueue = [];
+    for (const key of keys) {
+      const a = this.repo.get(key); if (!a) continue;
+      const { intervalMinutes, ...def } = a.def; // veraltetes Feld; der Zeitplan steht in „schedule“
+      try { const r = await this.api('/api/connect/agent/definition', { agent_key: key, config_version: a.version, definition: def }); this.log(`definition ${key} -> HTTP ${r.status}`); } catch { this.log(`definition ${key}: Server nicht erreichbar`); }
+    }
   }
 
   /** Befehle genau einmal anwenden (ADR-AGENT-007): bekannte IDs werden nur erneut bestätigt. */
@@ -59,6 +70,7 @@ export class PushClient {
       case 'pause': case 'resume': { const bad = need(); if (bad) return bad; this.repo.setPaused(key, c.kind === 'pause'); return { code: 'ok' }; }
       case 'cancel_run': { const bad = need(); if (bad) return bad; return { code: 'ok', data: { cancelled: this.sched.cancel(key) } }; }
       case 'refresh_status': return { code: 'ok' };
+      case 'publish_definition': { const bad = need(); if (bad) return bad; this.publishQueue.push(key); return { code: 'ok' }; } // Senden folgt nach dem Befehlsdurchlauf
       case 'request_diagnostics': return { code: 'ok', data: this.#diag() };
       default: return { code: 'unsupported' }; // unbekannte Befehle werden nie ausgeführt
     }

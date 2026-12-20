@@ -26,7 +26,7 @@ final class ConnectApi
     public function handle(string $path, array $req): array
     {
         $isDraft = (bool) preg_match('#^/api/connect/drafts(/[0-9A-Z]{26})?$#', $path, $dm);
-        $isPush = (bool) preg_match('#^/api/connect/agent/(sync|events|results|commands/ack)$#', $path, $pm);
+        $isPush = (bool) preg_match('#^/api/connect/agent/(sync|events|results|commands/ack|definition)$#', $path, $pm);
         if (strlen($req['body']) > ($isDraft ? \BlogSite\Editorial\DraftRepository::MAX_BYTES + 1 : ($isPush ? ($pm[1] === 'results' ? 12 * 1024 * 1024 : 131072) : 16384))) {
             return [413, ['error' => 'too_large']];
         }
@@ -132,6 +132,9 @@ final class ConnectApi
                     break;
                 case 'events':
                     $out = [200, $this->push->events($cid, $in)];
+                    break;
+                case 'definition':
+                    $out = [200, $this->push->propose($cid, $in)];
                     break;
                 case 'commands/ack':
                     $out = [200, $this->push->ack($cid, $in)];
