@@ -9,6 +9,10 @@ switch ($argv[1] ?? '') {
         $r = $svc->begin('test-interop-' . bin2hex(random_bytes(2)), 'docker', ['agent.sync', 'agent.result'], 'interop');
         echo $r['id'] . ' ' . $r['code'];
         break;
+    case 'begin-author':
+        $r = $svc->begin('test-interop-author-' . bin2hex(random_bytes(2)), 'author_app', [], 'interop');
+        echo $r['id'] . ' ' . $r['code'];
+        break;
     case 'confirm':
         echo $svc->confirm((int) $argv[2]) ? 'ok' : 'fail';
         break;

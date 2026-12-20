@@ -9,7 +9,7 @@ const BASE = process.env.WS || 'http://127.0.0.1:8765';
 const m = new Map();
 const db = { get: async (i) => m.get(i), put: async (r) => void m.set(r.id, r), del: async (i) => void m.delete(i), list: async () => [...m.values()] };
 const inst = new Instances({ db });
-const [id, code] = php('tests/e2e/connect-tool.php', 'begin').split(' ');
+const [id, code] = php('tests/e2e/connect-tool.php', 'begin-author').split(' ');
 try {
   const r = await inst.pair({ baseUrl: BASE, name: 'author-interop', code });
   ok(!!r.id && r.fingerprint.length === 64, 'Pairing aus der Author App akzeptiert (Zertifikat und Besitznachweis)');
