@@ -223,8 +223,16 @@ final class ProtectedRoutes
                     header('Location: ' . $to);
                     return;
                 }
-                $audit->log('agent.login.code', 'failure');
-                $page('code', ['rid' => $rid, 'error' => 'Der Code ist falsch oder abgelaufen.']);
+                $audit->log('agent.login.code', 'failure', null, null, (string) $svc->lastCodeFailure);
+                $why = (string) $svc->lastCodeFailure;
+                $msg = match (true) {
+                    $why === 'expired' => 'Der Code ist abgelaufen. Fordere unten einen neuen Code an.',
+                    $why === 'attempts' => 'Zu viele falsche Eingaben für diesen Code. Fordere unten einen neuen Code an (frühestens 60 Sekunden nach dem letzten).',
+                    $why === 'stage_issued' => 'Dieser Code wurde bereits verwendet. Starte die Anmeldung in der Agent-Oberfläche neu.',
+                    $why === 'no_request' => 'Die Anmeldung ist abgelaufen. Starte sie in der Agent-Oberfläche neu.',
+                    default => 'Der Code ist falsch. Verwende den Code aus der neuesten E-Mail.',
+                };
+                $page('code', ['rid' => $rid, 'error' => $msg]);
                 return;
             case '/auth/agent/einladung':
             case '/auth/agent/passwort-neu':

@@ -55,6 +55,9 @@ final class AgentUsers
     /** Ergebnis des letzten Code-Versands dieser Instanz: null = kein Versand versucht, false = technisch fehlgeschlagen. Nur nach erfolgreicher Passwortprüfung auswertbar. */
     public ?bool $lastCodeMailOk = null;
 
+    /** Technischer Grund der letzten fehlgeschlagenen Codeprüfung (nur für Audit; nie Code oder Hash). */
+    public ?string $lastCodeFailure = null;
+
     private function mail(array $user, string $type, array $vars): bool
     {
         if ($this->mailer === null || !$this->senderAllowed()) {
@@ -332,26 +335,47 @@ final class AgentUsers
      */
     public function verifyCode(string $rid, string $code): ?string
     {
+        $this->lastCodeFailure = 'no_request';
         $req = $this->request($rid);
-        if (!$req || $req['stage'] !== 'code_sent') {
+        if (!$req) {
+            return null;
+        }
+        if ($req['stage'] !== 'code_sent') {
+            $this->lastCodeFailure = 'stage_' . $req['stage']; // z. B. issued: der Code wurde bereits eingelöst
             return null;
         }
         // Fehlversuch zählen, bevor geprüft wird (kein Raten durch parallele Anfragen)
         $cnt = $this->pdo->prepare("UPDATE agent_auth_requests SET code_attempts = code_attempts + 1 WHERE id = ? AND stage = 'code_sent' AND code_attempts < ?");
         $cnt->execute([$rid, self::CODE_ATTEMPTS]);
-        if ($cnt->rowCount() !== 1 || $req['user_id'] === null || $req['code_hash'] === null) {
+        if ($cnt->rowCount() !== 1) {
+            $this->lastCodeFailure = 'attempts';
+            return null;
+        }
+        if ($req['user_id'] === null || $req['code_hash'] === null) {
+            $this->lastCodeFailure = 'no_code';
+            return null;
+        }
+        if ($req['code_expires_at'] === null || (string) $req['code_expires_at'] <= $this->ts()) {
+            $this->lastCodeFailure = 'expired';
             return null;
         }
         $code = preg_replace('/\s+/', '', $code) ?? '';
-        if (preg_match('/^\d{6}$/', $code) !== 1 || !hash_equals((string) $req['code_hash'], $this->h('code|' . $rid . '|' . $code))) {
+        if (preg_match('/^\d{6}$/', $code) !== 1) {
+            $this->lastCodeFailure = 'format';
+            return null;
+        }
+        if (!hash_equals((string) $req['code_hash'], $this->h('code|' . $rid . '|' . $code))) {
+            $this->lastCodeFailure = 'mismatch';
             return null;
         }
         $auth = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $up = $this->pdo->prepare("UPDATE agent_auth_requests SET stage = 'issued', code_hash = NULL, auth_code_hash = ?, auth_expires_at = ? WHERE id = ? AND stage = 'code_sent' AND code_expires_at > ?");
         $up->execute([$this->h('auth|' . $auth), $this->ts(self::AUTH_TTL), $rid, $this->ts()]);
         if ($up->rowCount() !== 1) {
+            $this->lastCodeFailure = 'race';
             return null;
         }
+        $this->lastCodeFailure = null;
         $this->pdo->prepare('UPDATE agent_users SET last_login_at = ? WHERE id = ?')->execute([$this->ts(), $req['user_id']]);
         return $req['redirect_uri'] . '?' . http_build_query(['code' => $auth, 'state' => $req['state_value']]);
     }
