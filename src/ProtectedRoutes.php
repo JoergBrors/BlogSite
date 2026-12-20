@@ -84,6 +84,7 @@ final class ProtectedRoutes
             $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             $path === '/admin' && $method === 'GET' => $this->adminHome(),
+            $path === '/admin/system' && $method === 'GET' => $this->systemPage(),
             $path === '/admin/benutzer' && $method === 'GET' => $this->usersPage(),
             str_starts_with($path, '/auth/agent') => $this->agentAuth($path, $method),
             (bool) preg_match('#^/admin/agent-benutzer(?:/(\d{1,9})/([a-z]+))?$#', $path, $am) => $this->agentUsersAdmin($method, isset($am[1]) ? (int) $am[1] : 0, $am[2] ?? ''),
@@ -96,6 +97,24 @@ final class ProtectedRoutes
     /* ---------------- Admin und Audit ---------------- */
 
     private function adminHome(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('control.view')) {
+            $this->audit()->log('access.admin', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $period = is_string($_GET['zeitraum'] ?? null) ? $_GET['zeitraum'] : '24h';
+        $data = (new \BlogSite\Connect\Cockpit(Db::pdo(), $this->clock()))->data($period);
+        $this->render('cockpit', 'Cockpit', ['identity' => $id, 'csrf' => Session::csrfToken(), 'd' => $data]);
+    }
+
+    private function systemPage(): void
     {
         $this->session();
         $id = Session::identity();
@@ -118,7 +137,7 @@ final class ProtectedRoutes
             'agents' => (int) $a['n'], 'agents_on' => (int) $a['on_'], 'mcp' => (int) $m['n'], 'mcp_on' => (int) $m['on_'],
             'review' => (new \BlogSite\Agents\Monitor($pdo, $this->clock(), $this->tz()))->reviewSummary(),
             'secrets' => array_merge((new \BlogSite\Security\SecretInventory(static fn(string $k) => Env::get($k), dirname(__DIR__) . '/public', $this->clock()))->check(), (new \BlogSite\Connect\ConnectService($pdo, $this->clock()))->expiryItems())];
-        $this->render('admin', 'Administration', ['identity' => $id, 'csrf' => Session::csrfToken(), 'system' => $system]);
+        $this->render('system', 'Systemzustand', ['identity' => $id, 'csrf' => Session::csrfToken(), 'system' => $system]);
     }
 
     private function agentUsers(): \BlogSite\Identity\AgentUsers

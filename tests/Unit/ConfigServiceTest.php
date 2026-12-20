@@ -40,6 +40,7 @@ final class ConfigServiceTest extends TestCase
             return;
         }
         $this->pdo->exec("DELETE FROM agent_users WHERE email LIKE '%@agent-test.invalid'");
+        $this->pdo->exec("DELETE FROM age_recipients WHERE name LIKE 'tst-%'");
         $this->pdo->exec("DELETE FROM workloads WHERE workload_key LIKE 'tst-%'");
         $this->pdo->exec("DELETE FROM provider_profiles WHERE name LIKE 'tst-%'");
         $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'test-cfg-%'");
@@ -253,6 +254,35 @@ final class ConfigServiceTest extends TestCase
         $this->pdo->exec("DELETE FROM workloads WHERE workload_key = " . $this->pdo->quote($key));
         $this->expectException(\InvalidArgumentException::class);
         $this->cfg->convertConnection($runtime, $runtime, 'admin'); // kein Altyp
+    }
+
+    public function testRecipientsAreValidatedUsedAndRotated(): void
+    {
+        $k1 = 'age1' . str_repeat('q', 58);
+        $k2 = 'age1' . str_repeat('p', 58);
+        $id = $this->cfg->addRecipient('tst-redaktion', $k1, 'admin');
+        foreach ([['tst-x', 'AGE-SECRET-KEY-1ABCDEF'], ['tst-y', 'age1kurz'], ['', $k2]] as [$n, $k]) {
+            try {
+                $this->cfg->addRecipient($n, $k, 'admin');
+                $this->fail('ungültig akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        try {
+            $this->cfg->addRecipient('tst-doppelt', $k1, 'admin');
+            $this->fail('Duplikat akzeptiert');
+        } catch (\InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+        }
+        $this->assertSame([$k1], $this->cfg->recipientKeys([$id]));
+        $this->cfg->saveWorkload('tst-rec', 'custom', 'Rec', $this->def(['recipients' => [$k1]]), 'admin');
+        $row = array_values(array_filter($this->cfg->recipients(), static fn($r) => $r['name'] === 'tst-redaktion'))[0];
+        $this->assertSame(['Rec'], $row['used_by']);
+        $this->assertSame(1, $this->cfg->rotateRecipient($id, 'tst-redaktion-neu', $k2, 'admin'));
+        $this->assertSame([$k2], $this->cfg->workload('tst-rec')['def']['recipients']);
+        $this->assertSame(2, (int) $this->cfg->workload('tst-rec')['w']['current_version']);
+        $this->assertSame([], $this->cfg->recipientKeys([$id]), 'stillgelegter Empfänger wird nicht mehr vergeben');
     }
 
     public function testAgentUsersAreShippedInPackageAndWithdrawalBumpsVersion(): void

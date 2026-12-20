@@ -18,7 +18,7 @@ use BlogSite\View as V;
 <link rel="stylesheet" href="/assets/css/components.css">
 <?php if (V::$shell !== null): ?><link rel="stylesheet" href="/assets/css/admin.css"><?php endif; ?>
 <script src="/assets/js/theme.js"></script>
-<?php if (V::$shell !== null): ?><script src="/assets/js/admin.js" defer></script><?php endif; ?>
+<?php if (V::$shell !== null): ?><script src="/assets/js/admin.js" defer></script><script src="/assets/js/admin-forms.js" defer></script><?php endif; ?>
 </head>
 <body class="app-page">
 <a class="skip" href="#main">Zum Inhalt springen</a>

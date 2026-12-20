@@ -66,6 +66,29 @@ a.mc-kpi:hover { border-color: var(--accent); }
 .mc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .mc-help { color: var(--ink-muted); font-size: 0.875rem; }
 
+/* Balkenhöhen in 5-%-Schritten (Inline-Stile sind per CSP nicht erlaubt) */
+.mc-bar span.h0 { height: 0%; }
+.mc-bar span.h1 { height: 5%; }
+.mc-bar span.h2 { height: 10%; }
+.mc-bar span.h3 { height: 15%; }
+.mc-bar span.h4 { height: 20%; }
+.mc-bar span.h5 { height: 25%; }
+.mc-bar span.h6 { height: 30%; }
+.mc-bar span.h7 { height: 35%; }
+.mc-bar span.h8 { height: 40%; }
+.mc-bar span.h9 { height: 45%; }
+.mc-bar span.h10 { height: 50%; }
+.mc-bar span.h11 { height: 55%; }
+.mc-bar span.h12 { height: 60%; }
+.mc-bar span.h13 { height: 65%; }
+.mc-bar span.h14 { height: 70%; }
+.mc-bar span.h15 { height: 75%; }
+.mc-bar span.h16 { height: 80%; }
+.mc-bar span.h17 { height: 85%; }
+.mc-bar span.h18 { height: 90%; }
+.mc-bar span.h19 { height: 95%; }
+.mc-bar span.h20 { height: 100%; }
+
 @media (max-width: 1023px) {
   .mc-shell, .mc-shell[data-collapsed="true"] { grid-template-columns: minmax(0, 1fr); }
   .mc-side { position: fixed; z-index: 30; inset: 0 auto 0 0; width: 17rem; transform: translateX(-100%); transition: transform var(--motion-base) var(--ease); box-shadow: var(--shadow); }
@@ -75,3 +98,13 @@ a.mc-kpi:hover { border-color: var(--accent); }
   .mc-main { padding: var(--space-4); }
 }
 @media (prefers-reduced-motion: reduce) { .mc-side { transition: none; } }
+
+/* Reiter, Zeitplaneditor (U5) */
+.mc-tabs { display: flex; gap: var(--space-2, .5rem); flex-wrap: wrap; border-bottom: 1px solid var(--line, currentColor); margin-bottom: var(--space-4, 1rem); }
+.mc-tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: .6rem .9rem; font: inherit; color: inherit; cursor: pointer; min-height: 44px; }
+.mc-tab[aria-selected="true"] { border-bottom-color: var(--accent, currentColor); font-weight: 600; }
+.mc-tab:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.mc-panel[hidden], [data-sched-row][hidden] { display: none; }
+.mc-short { max-width: 8rem; }
+.mc-check { display: inline-flex; align-items: center; gap: .3rem; margin-right: .8rem; min-height: 44px; }
+.mc-sched { display: grid; gap: var(--space-3, .75rem); }

@@ -310,6 +310,100 @@ final class ConfigService
         $this->pdo->prepare('DELETE FROM runtime_users WHERE connection_id = ? AND oid = ?')->execute([$conn, $oid]);
     }
 
+    // ---- Öffentliche Empfängerschlüssel (ADR-UX-005) -------------------------------------------------------------------------------
+
+    private const AGE_KEY = '/^age1[02-9ac-hj-np-z]{58}$/';
+
+    /** @return list<array<string,mixed>> mit Anzahl der Komponenten, die den Schlüssel verwenden */
+    public function recipients(): array
+    {
+        $rows = $this->pdo->query('SELECT id, name, public_key, fingerprint, status, created_at FROM age_recipients ORDER BY status, name')->fetchAll();
+        $use = [];
+        foreach ($this->listWorkloads() as $w) {
+            foreach ((array) (json_decode((string) ($w['definition'] ?? ''), true)['recipients'] ?? []) as $k) {
+                $use[$k][] = (string) $w['name'];
+            }
+        }
+        foreach ($rows as &$r) {
+            $r['used_by'] = $use[$r['public_key']] ?? [];
+        }
+        return $rows;
+    }
+
+    public static function fingerprint(string $key): string
+    {
+        return implode('-', str_split(substr(hash('sha256', $key), 0, 16), 4));
+    }
+
+    public function addRecipient(string $name, string $key, ?string $by): int
+    {
+        $name = trim($name);
+        $key = trim($key);
+        if ($name === '' || mb_strlen($name) > 60) {
+            throw new \InvalidArgumentException('Bitte einen Anzeigenamen (höchstens 60 Zeichen) angeben.');
+        }
+        if (preg_match(self::AGE_KEY, $key) !== 1) {
+            throw new \InvalidArgumentException('Das ist kein öffentlicher age-Schlüssel (er beginnt mit „age1“). Einen privaten Schlüssel (AGE-SECRET-KEY-…) niemals hier eintragen.');
+        }
+        try {
+            $this->pdo->prepare('INSERT INTO age_recipients (name, public_key, fingerprint, created_by, created_at) VALUES (?,?,?,?,?)')->execute([$name, $key, str_replace('-', '', self::fingerprint($key)), $by, $this->ts()]);
+        } catch (\PDOException) {
+            throw new \InvalidArgumentException('Name oder Schlüssel ist bereits vorhanden.');
+        }
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /** @param list<int> $ids @return list<string> öffentliche Schlüssel aktiver Empfänger */
+    public function recipientKeys(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $st = $this->pdo->prepare("SELECT public_key FROM age_recipients WHERE status = 'active' AND id = ?");
+        $keys = [];
+        foreach ($ids as $id) {
+            $st->execute([(int) $id]);
+            $k = $st->fetchColumn();
+            if (is_string($k) && $k !== '') {
+                $keys[] = $k;
+            }
+        }
+        return $keys;
+    }
+
+    public function retireRecipient(int $id): void
+    {
+        $this->pdo->prepare("UPDATE age_recipients SET status = 'retired' WHERE id = ?")->execute([$id]);
+    }
+
+    /**
+     * Schlüsselrotation: legt den neuen Empfänger an, ersetzt den alten Schlüssel in allen Komponenten (neue Versionen) und stilllegt den alten.
+     * Die Runtimes übernehmen den Wechsel erst nach lokaler Freigabe (ADR-PLATFORM-009).
+     * @return int Anzahl geänderter Komponenten
+     */
+    public function rotateRecipient(int $oldId, string $newName, string $newKey, ?string $by): int
+    {
+        $st = $this->pdo->prepare('SELECT public_key FROM age_recipients WHERE id = ?');
+        $st->execute([$oldId]);
+        $old = $st->fetchColumn();
+        if ($old === false) {
+            throw new \InvalidArgumentException('Empfänger unbekannt.');
+        }
+        $this->addRecipient($newName, $newKey, $by);
+        $n = 0;
+        foreach ($this->listWorkloads() as $w) {
+            $def = json_decode((string) ($w['definition'] ?? ''), true) ?: [];
+            if (!in_array($old, (array) ($def['recipients'] ?? []), true)) {
+                continue;
+            }
+            $def['recipients'] = array_values(array_unique(array_map(static fn($k) => $k === $old ? trim($newKey) : $k, (array) $def['recipients'])));
+            $this->saveWorkload((string) $w['workload_key'], (string) $w['kind'], (string) $w['name'], $def, $by);
+            $n++;
+        }
+        $this->retireRecipient($oldId);
+        return $n;
+    }
+
     /** @return list<array<string,mixed>> Komponenten mit aktueller Zuweisung (aktiv/wartend/in Übergabe). */
     public function listWorkloads(): array
     {
@@ -453,6 +547,9 @@ final class ConfigService
         $lines = static fn(mixed $v): array => array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $v) ?: []), static fn($x) => $x !== ''));
         $d = ['name' => trim((string) ($p['dname'] ?? '')), 'task' => trim((string) ($p['task'] ?? '')), 'instructions' => trim((string) ($p['instructions'] ?? '')), 'provider' => (string) ($p['provider'] ?? 'mock'),
             'review' => true, 'sources' => $lines($p['sources'] ?? ''), 'tools' => $lines($p['tools'] ?? ''), 'recipients' => $lines($p['recipients'] ?? '')];
+        if (isset($p['recipient_keys']) && is_array($p['recipient_keys'])) { // aus der Empfängerverwaltung gewählte öffentliche Schlüssel (vom Aufrufer aufgelöst)
+            $d['recipients'] = array_values(array_unique(array_merge($p['recipient_keys'], $d['recipients'])));
+        }
         foreach (['model', 'provider_profile', 'description'] as $k) {
             if (trim((string) ($p[$k] ?? '')) !== '') {
                 $d[$k] = trim((string) $p[$k]);
@@ -473,13 +570,47 @@ final class ConfigService
         } elseif (in_array($kind, ['daily', 'weekly'], true)) {
             $s['time'] = trim((string) ($p['stime'] ?? ''));
             if ($kind === 'weekly') {
-                $s['weekday'] = (int) ($p['sweekday'] ?? 0);
+                // Wochentage per Auswahl (sday[]): ein Tag = wöchentlich, mehrere Tage = Cron-Ausdruck (Minute Stunde * * Tage)
+                $days = array_values(array_unique(array_filter(array_map('intval', (array) ($p['sday'] ?? [])), static fn($d) => $d >= 1 && $d <= 7)));
+                sort($days);
+                if (count($days) > 1 && preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $s['time']) === 1) {
+                    $s = ['kind' => 'cron', 'cron' => (int) substr($s['time'], 3) . ' ' . (int) substr($s['time'], 0, 2) . ' * * ' . implode(',', (static function (array $x): array { sort($x); return $x; })(array_map(static fn($d) => $d % 7, $days)))] + (isset($s['timezone']) ? ['timezone' => $s['timezone']] : []);
+                } else {
+                    $s['weekday'] = $days ? $days[0] : (int) ($p['sweekday'] ?? 0);
+                }
             }
         } elseif ($kind === 'cron') {
             $s['cron'] = trim((string) ($p['scron'] ?? ''));
         }
         $d['schedule'] = $s;
         return $d;
+    }
+
+    /** Verständliche Zusammenfassung eines Zeitplans (Vorschau; tatsächliche Läufe meldet die Runtime). @param array<string,mixed> $s */
+    public static function scheduleText(array $s): string
+    {
+        $tz = (string) ($s['timezone'] ?? 'Europe/Berlin');
+        $days = [1 => 'Montag', 2 => 'Dienstag', 3 => 'Mittwoch', 4 => 'Donnerstag', 5 => 'Freitag', 6 => 'Samstag', 7 => 'Sonntag', 0 => 'Sonntag'];
+        switch ($s['kind'] ?? 'manual') {
+            case 'interval':
+                $m = (int) ($s['minutes'] ?? 0);
+                return $m === 60 ? 'Stündlich' : ($m % 60 === 0 && $m > 0 ? 'Alle ' . intdiv($m, 60) . ' Stunden' : 'Alle ' . $m . ' Minuten');
+            case 'daily':
+                return 'Täglich um ' . ($s['time'] ?? '?') . ' Uhr, Zeitzone ' . $tz;
+            case 'weekly':
+                return 'Jeden ' . ($days[(int) ($s['weekday'] ?? 0)] ?? '?') . ' um ' . ($s['time'] ?? '?') . ' Uhr, Zeitzone ' . $tz;
+            case 'cron':
+                $f = preg_split('/\s+/', trim((string) ($s['cron'] ?? ''))) ?: [];
+                if (count($f) === 5 && ctype_digit($f[0]) && ctype_digit($f[1]) && $f[2] === '*' && $f[3] === '*' && preg_match('/^[0-7](,[0-7])*$/', $f[4]) === 1) {
+                    $names = array_map(static fn($d) => substr($days[(int) $d], 0, 2), explode(',', $f[4]));
+                    return 'Jeden ' . implode(', ', $names) . ' um ' . sprintf('%02d:%02d', (int) $f[1], (int) $f[0]) . ' Uhr, Zeitzone ' . $tz;
+                }
+                return 'Cron: ' . ($s['cron'] ?? '') . ' (' . $tz . ')';
+            case 'event':
+                return 'Ereignisgesteuert';
+            default:
+                return 'Nur manuell';
+        }
     }
 
     /** Kanonischer JSON-Text (rekursiv sortierte Schlüssel). @param mixed $v */

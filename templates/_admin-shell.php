@@ -25,6 +25,7 @@ $groups = [
         ['sicherheit', '/audit', 'Audit-Protokoll', '▤', 'audit.read'],
     ],
     'System' => [
+        ['system', '/admin/system', 'Systemzustand', '●', 'admin'],
         ['einstellungen', '/admin/einstellungen', 'Einstellungen', '⚙', 'admin'],
         ['updates', '/support/updates', 'Updates und Deployments', '↻', 'control.view'],
         ['support', '/support', 'Support', '?', 'personal.area'],

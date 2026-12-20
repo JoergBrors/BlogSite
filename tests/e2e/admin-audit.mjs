@@ -12,7 +12,7 @@ php('seed-user.php', 'test-aa-konflikt', 'BlogSite.Author,BlogSite.Publisher');
 try {
   ok((await fetch(WS + '/audit', { redirect: 'manual' })).status === 302, 'Audit ohne Anmeldung → Login');
   for (const [who, name] of [[admin, 'Admin'], [editor, 'Redakteur']]) ok((await get('/audit', who)).status === 403, `${name} darf das Audit nicht lesen (403)`);
-  for (const [who, name] of [[auditor, 'Auditor'], [editor, 'Redakteur']]) ok((await get('/admin', who)).status === 403, `${name} sieht die Administration nicht (403)`);
+  for (const [who, name] of [[auditor, 'Auditor'], [editor, 'Redakteur']]) ok((await get('/admin/system', who)).status === 403, `${name} sieht den Systemzustand nicht (403)`);
   const a = await get('/audit', auditor);
   const html = await a.text();
   ok(a.status === 200 && /<h1>Audit<\/h1>/.test(html), 'Auditor sieht das Audit');
@@ -35,7 +35,7 @@ try {
   ok(ub.status === 200 && /test-aa-konflikt/.test(uh) && /Vier-Augen-Prinzip prüfen/.test(uh), 'Admin sieht Benutzer mit Rollenkonflikt-Hinweis');
   ok(!/<form[^>]*method="post"[^>]*>/i.test(uh.replace(/<form[^>]*\/auth\/logout[^>]*>/i, '')), 'Benutzerübersicht ist schreibgeschützt');
   ok(!/test-aa-konflikt/.test(await (await get('/admin/benutzer?rolle=BlogSite.Reviewer', admin)).text()), 'Rollenfilter wirkt');
-  const adm = await get('/admin', admin);
+  const adm = await get('/admin/system', admin);
   const ah = await adm.text();
   ok(adm.status === 200 && /Systemzustand/.test(ah) && /keine ausstehend/.test(ah), 'Admin sieht Systemzustand ohne ausstehende Migrationen');
   ok(/<h2>Geheimnisse<\/h2>/.test(ah) && /APP_SECRET/.test(ah) && !/PRIVATE KEY|DB_PASS=|<b>(Warning|Notice|Fatal)/.test(ah), 'Administration zeigt den Zustand der Geheimnisse, nie Werte');
