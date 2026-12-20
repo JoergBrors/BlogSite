@@ -146,5 +146,6 @@ Legende wie oben: **I** implementiert · **A** automatisiert · **C** Container 
 
 Docker-Integrationstest: 32 Prüfungen grün. PHPUnit 468, Agent 79, Runner 20.
 
-**Nicht umgesetzt / offen:** Laufhistorie- und Kosten-Reiter, Duplizieren/Archivieren, Monitoring-Filter nach Komponente/Provider, geschätzte Kosten, automatischer Ansichtswechsel, Runtime-Detail mit Reitern, ausführliche Screenshot-Serie aller Seiten in allen Größen.
+**Nachgezogen (Branch `feature/management-center-2`, Migration 024):** Laufhistorie-/Kosten-Reiter, Duplizieren/Archivieren, Monitoring-Filter nach Komponente/Provider, geschätzte Kosten (getrennt ausgewiesen), Ansichtswechsel im Monitormodus, Runtime-Detail mit Reitern; PHPUnit 470, E2E grün.
+**Offen:** Sichtprüfung der neuen Reiter mit echten Daten.
 **Nicht geprüft:** echter Mailversand über brors.net (SPF/DKIM/DMARC), Screenreader und Tastatur-Review, Browser außer Edge, ARM64, Produktion.

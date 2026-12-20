@@ -6,7 +6,7 @@ $c = $d['counts'];
 $jobs = $d['jobs'];
 $periods = ['1h' => 'Stunde', '24h' => '24 Stunden', '7d' => 'Woche', '30d' => 'Monat'];
 $hl = ['online' => ['Online', 'ok', '●'], 'offline' => ['Offline', 'bad', '✕'], 'unsynced' => ['Nicht synchronisiert', 'warn', '!'], 'paused' => ['Pausiert', 'warn', '❚❚'], 'error' => ['Fehler', 'bad', '✕'], 'cert_expired' => ['Zertifikat abgelaufen', 'bad', '✕']];
-$q = static fn(array $o): string => '/admin/monitoring?' . http_build_query(array_filter($o, static fn($v) => $v !== '' && $v !== 0 && $v !== null));
+$q = static function (array $o) use (&$comp, &$prov): string { $o += ['komponente' => $comp, 'provider' => $prov]; return '/admin/monitoring?' . http_build_query(array_filter($o, static fn($v) => $v !== '' && $v !== 0 && $v !== null)); };
 $base = ['zeitraum' => $d['period'], 'runtime' => $only, 'modus' => $monitor ? 'monitor' : '', 'refresh' => $monitor ? $refresh : null];
 $bar = static function (array $pts, string $key): string {
     if (!$pts) {
@@ -31,6 +31,7 @@ $now = V::dateTime($d['generated_at']);
   <span class="mc-help" id="mon-fresh" data-generated="<?= V::e($d['generated_at']) ?>">Stand <?= V::e($now) ?></span>
   <span class="mc-mon-tools">
     <label>Aktualisierung <select class="field" id="mon-refresh"><?php foreach ([10, 30, 60] as $s): ?><option value="<?= $s ?>"<?= $refresh === $s ? ' selected' : '' ?>><?= $s ?> s</option><?php endforeach; ?></select></label>
+    <label class="mc-check"><input type="checkbox" id="mon-rotate"> Ansicht wechseln (15 s)</label>
     <button type="button" class="mc-btn" id="mon-theme">Design wechseln</button>
     <a class="mc-btn" href="<?= V::e($q(['zeitraum' => $d['period'], 'runtime' => $only])) ?>">Monitormodus beenden</a>
   </span>
@@ -44,6 +45,8 @@ $now = V::dateTime($d['generated_at']);
 <form method="get" action="/admin/monitoring" class="mc-filter">
   <input type="hidden" name="zeitraum" value="<?= V::e($d['period']) ?>">
   <label>Runtime <select class="field" name="runtime" data-autosubmit><option value="0">Alle</option><?php foreach ($d['runtimes'] as $r): ?><option value="<?= (int) $r['id'] ?>"<?= $only === (int) $r['id'] ? ' selected' : '' ?>><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label>
+  <label>Komponente <select class="field" name="komponente" data-autosubmit><option value="">Alle</option><?php foreach ($by['components'] as $c1): ?><option value="<?= V::e($c1) ?>"<?= $comp === $c1 ? ' selected' : '' ?>><?= V::e($c1) ?></option><?php endforeach; ?></select></label>
+  <label>Provider <select class="field" name="provider" data-autosubmit><option value="">Alle</option><?php foreach ($by['providers'] as $p1): ?><option value="<?= V::e($p1) ?>"<?= $prov === $p1 ? ' selected' : '' ?>><?= V::e($p1) ?></option><?php endforeach; ?></select></label>
   <noscript><button class="mc-btn" type="submit">Anzeigen</button></noscript>
   <a class="mc-btn" href="<?= V::e($q(['zeitraum' => $d['period'], 'runtime' => $only, 'modus' => 'monitor'])) ?>">Vollbild-Monitormodus</a>
 </form>
@@ -63,6 +66,13 @@ $now = V::dateTime($d['generated_at']);
 <ul class="app-list"><?php foreach ($attention as $a): ?><li><span class="mc-status <?= V::e($a['level']) ?>"><?= $a['level'] === 'bad' ? '✕' : '!' ?></span> <?= $monitor ? V::e($a['text']) : '<a href="' . V::e($a['link']) . '">' . V::e($a['text']) . '</a>' ?></li><?php endforeach; ?></ul>
 <?php endif; ?>
 
+<h2>Läufe und Kosten nach Komponente</h2>
+<?php if (!$by['rows']): ?><div class="mc-empty">Keine gemeldeten Läufe im Zeitraum.</div><?php else: ?>
+<div class="mc-scroll"><table class="mc-table"><thead><tr><th>Komponente</th><th>Provider</th><th>Läufe</th><th>Erfolgreich</th><th>Fehlgeschlagen</th><th>Kosten gemessen</th><th>Ohne Angabe</th><th>Geschätzt</th></tr></thead><tbody>
+<?php foreach ($by['rows'] as $r): $cs = $r['cost']; ?><tr><td><?= V::e($r['component']) ?></td><td><?= V::e($r['provider'] ?: 'nicht verfügbar') ?></td><td><?= (int) $r['runs'] ?></td><td><?= (int) $r['ok'] ?></td><td><?= (int) $r['failed'] ?></td><td><?= number_format($cs['known'] / 100, 2, ',', '.') ?> €</td><td><?= (int) $cs['unknown'] ?></td><td><?= $cs['estimated'] === null ? 'nicht verfügbar' : '≈ ' . number_format($cs['estimated'] / 100, 2, ',', '.') . ' €' ?></td></tr><?php endforeach; ?>
+</tbody></table></div>
+<p class="mc-help">Gemessen = von der Runtime gemeldet. Geschätzt = Läufe ohne Angabe × Durchschnitt der gemessenen Läufe; nie Teil der gemessenen Summe.</p>
+<?php endif; ?>
 <?php if (!$d['runtimes']): ?><div class="mc-empty">Noch keine Runtime gekoppelt.</div><?php endif; ?>
 <?php foreach ($d['runtimes'] as $r): if ($only !== 0 && $only !== $r['id']) { continue; } [$l, $cl, $ic] = $hl[$r['health']] ?? [$r['health'], 'warn', '!']; $pts = $series[$r['id']] ?? []; $last = $pts ? $pts[count($pts) - 1] : null; ?>
 <section class="mc-card" aria-labelledby="rt-<?= (int) $r['id'] ?>">

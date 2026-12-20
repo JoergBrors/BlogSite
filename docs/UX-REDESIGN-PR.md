@@ -10,7 +10,7 @@
 - Support de/en (Management Center, Mailversand), ADR-UX-001…005, ADR-IAM-011…014, ADR-INFRA-007, ADR-SEC-002.
 
 ## Migrationen (additiv, laufen automatisch)
-021 `agent_identity`, 022 `age_recipients`, 023 `runtime_metrics`. Agent-DB wird auf v5 migriert (Sicherung vor Migration).
+021 `agent_identity`, 022 `age_recipients`, 023 `runtime_metrics`, 024 `workload_archive`. Agent-DB wird auf v5 migriert (Sicherung vor Migration).
 
 ## Tests
 PHPUnit 468 · Agent 79 · Runner 20 · E2E (admin-audit, components-admin, monitoring, agents-admin, connect-admin, admin-settings) · Docker-Integrationstest 32/32 · Token-Lint, Kontrast, Release-Parität.
@@ -23,6 +23,6 @@ PHPUnit 468 · Agent 79 · Runner 20 · E2E (admin-audit, components-admin, moni
 5. Nach dem Update neue/geänderte Empfängerschlüssel lokal freigeben.
 
 ## Grenzen
-Nicht umgesetzt: Laufhistorie-/Kosten-Reiter, Duplizieren/Archivieren, Monitoring-Filter nach Komponente/Provider, geschätzte Kosten, automatischer Ansichtswechsel, Runtime-Detail mit Reitern. Nicht geprüft: echter Mailversand, Screenreader, Browser außer Edge, ARM64, Produktion. **Kein Deploy ohne Backup, Dry-Run und Freigabe.**
+Nicht umgesetzt: Provider-bezogene Kosten nur soweit der Agent den Provider meldet. Nicht geprüft: echter Mailversand, Screenreader, Browser außer Edge, ARM64, Produktion. **Kein Deploy ohne Backup, Dry-Run und Freigabe.**
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

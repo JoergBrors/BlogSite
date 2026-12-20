@@ -11,7 +11,9 @@
         var on = b.dataset.tab === id; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1;
       });
     };
+    var seen = {};
     panels.forEach(function (p) {
+      if (seen[p.dataset.panel]) return; seen[p.dataset.panel] = true;
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'mc-tab'; b.setAttribute('role', 'tab');
       b.dataset.tab = p.dataset.panel; b.textContent = p.dataset.title || p.dataset.panel;

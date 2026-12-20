@@ -405,14 +405,72 @@ final class ConfigService
     }
 
     /** @return list<array<string,mixed>> Komponenten mit aktueller Zuweisung (aktiv/wartend/in Übergabe). */
-    public function listWorkloads(): array
+    public function listWorkloads(bool $archived = false): array
     {
-        return $this->pdo->query("SELECT w.id, w.workload_key, w.kind, w.name, w.enabled, w.current_version,
+        $st = $this->pdo->prepare("SELECT w.archived_at, w.id, w.workload_key, w.kind, w.name, w.enabled, w.current_version,
             (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'active' LIMIT 1) AS active_conn,
             (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'pending' LIMIT 1) AS pending_conn,
             (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'handover' LIMIT 1) AS handover_conn,
             (SELECT v.definition FROM workload_versions v WHERE v.workload_id = w.id AND v.version_no = w.current_version) AS definition
-            FROM workloads w ORDER BY w.name")->fetchAll();
+            FROM workloads w WHERE (w.archived_at IS NULL) <> ? ORDER BY w.name");
+        $st->execute([$archived ? 1 : 0]);
+        return $st->fetchAll();
+    }
+
+    /** Verlauf und Kosten einer Komponente (nur gemeldete Läufe). @return array{jobs:list<array<string,mixed>>,cost:array<string,mixed>} */
+    public function history(string $key): array
+    {
+        $st = $this->pdo->prepare('SELECT j.id, j.state, j.trigger_kind, j.created_at, j.finished_at, j.error_code, j.cost_cents FROM agent_jobs j JOIN agents a ON a.id = j.agent_id WHERE a.local_key = ? ORDER BY j.id DESC LIMIT 50');
+        $st->execute([$key]);
+        $jobs = $st->fetchAll();
+        return ['jobs' => $jobs, 'cost' => [
+            'today' => $this->costSummary($key, '', gmdate('Y-m-d') . ' 00:00:00'),
+            'month' => $this->costSummary($key, '', gmdate('Y-m') . '-01 00:00:00'),
+            'all' => $this->costSummary($key, '', '1970-01-01 00:00:00'),
+        ]];
+    }
+
+    /**
+     * Kosten in Cent: gemessen (gemeldete Werte), unbekannt (erfolgreiche Läufe ohne Angabe) und geschätzt
+     * (unbekannte Läufe × Durchschnitt der gemessenen Läufe derselben Auswahl; null, wenn nichts gemessen wurde). Schätzungen sind nie Teil der gemessenen Summe.
+     * @return array{known:int,unknown:int,estimated:?int,runs:int}
+     */
+    public function costSummary(string $component, string $provider, string $since): array
+    {
+        $st = $this->pdo->prepare("SELECT COUNT(*) AS runs, COALESCE(SUM(j.cost_cents), 0) AS known, SUM(j.cost_cents IS NULL) AS unknown, AVG(j.cost_cents) AS avg_known
+            FROM agent_jobs j JOIN agents a ON a.id = j.agent_id LEFT JOIN connect_agent_status s ON s.agent_id = a.id
+            WHERE j.state = 'succeeded' AND j.created_at >= ? AND (? = '' OR a.local_key = ?) AND (? = '' OR s.provider = ?)");
+        $st->execute([$since, $component, $component, $provider, $provider]);
+        $r = $st->fetch() ?: [];
+        $unknown = (int) ($r['unknown'] ?? 0);
+        return ['known' => (int) ($r['known'] ?? 0), 'unknown' => $unknown, 'estimated' => $r['avg_known'] !== null && $unknown > 0 ? (int) round((float) $r['avg_known'] * $unknown) : null, 'runs' => (int) ($r['runs'] ?? 0)];
+    }
+
+    /** Kopie als neue, nicht zugewiesene Komponente. @return array<string,mixed> Ergebnis von saveWorkload */
+    public function duplicate(string $key, string $newKey, ?string $by): array
+    {
+        $w = $this->workload($key);
+        if ($w === null) {
+            throw new \InvalidArgumentException('Komponente nicht gefunden.');
+        }
+        if ($this->workload($newKey) !== null) {
+            throw new \InvalidArgumentException('Diese Kennung ist schon vergeben.');
+        }
+        $name = mb_substr('Kopie von ' . (string) $w['w']['name'], 0, 80);
+        return $this->saveWorkload($newKey, (string) $w['w']['kind'], $name, $w['def'], $by);
+    }
+
+    /** Archivieren: deaktiviert, von der Runtime abgezogen (nach laufendem Lauf), aus Listen ausgeblendet; Historie bleibt. */
+    public function archive(int $workloadId): void
+    {
+        $this->setEnabled($workloadId, false);
+        $this->unassign($workloadId, false);
+        $this->pdo->prepare('UPDATE workloads SET archived_at = ? WHERE id = ?')->execute([$this->ts(), $workloadId]);
+    }
+
+    public function unarchive(int $workloadId): void
+    {
+        $this->pdo->prepare('UPDATE workloads SET archived_at = NULL WHERE id = ?')->execute([$workloadId]);
     }
 
     /** @return array{w:array<string,mixed>,def:array<string,mixed>,versions:list<array<string,mixed>>,assignments:list<array<string,mixed>>}|null */

@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -75,7 +75,7 @@ final class ProtectedRoutes
             $path === '/admin/komponenten' && $method === 'GET' => $this->componentsAdmin('liste', '', $method),
             $path === '/admin/komponenten' && $method === 'POST' => $this->componentsAdmin('neu', '', $method),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})$#', $path, $m) && $method === 'GET' => $this->componentsAdmin('detail', $m[1], $method),
-            (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
+            (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
             $path === '/admin/provider' && in_array($method, ['GET', 'POST'], true) => $this->providersAdmin('speichern', '', $method),
             (bool) preg_match('#^/admin/provider/([a-z0-9][a-z0-9-]{1,39})/aktiv$#', $path, $m) && $method === 'POST' => $this->providersAdmin('aktiv', $m[1], $method),
             $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
@@ -525,7 +525,7 @@ final class ProtectedRoutes
             }
             $message = $_SESSION['flash'] ?? null;
             unset($_SESSION['flash']);
-            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'rtWorkloads' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->workloadsOf((int) $d['conn']['id']), 'proposals' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->proposals((int) $d['conn']['id']), 'runtimes' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes(), 'knownUsers' => (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->list(''), 'rtConfig' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeConfig((int) $d['conn']['id'])] + $d);
+            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'rtMetrics' => (static fn($s) => $s ? end($s) : null)((new \BlogSite\Connect\Metrics(Db::pdo(), $this->clock()))->series((int) $d['conn']['id'], '1h')), 'rtWorkloads' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->workloadsOf((int) $d['conn']['id']), 'proposals' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->proposals((int) $d['conn']['id']), 'runtimes' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes(), 'knownUsers' => (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->list(''), 'rtConfig' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeConfig((int) $d['conn']['id'])] + $d);
             return;
         }
         $message = $_SESSION['flash'] ?? null;
@@ -594,6 +594,21 @@ final class ProtectedRoutes
                         (new \BlogSite\Connect\AgentPush(Db::pdo(), $this->clock()))->enqueueCommand((int) $open[0]['connection_id'], $key, 'run_now', $id->oid);
                         $this->audit()->log('workload.run_now', 'success', $id->oid, $key);
                         $_SESSION['flash'] = ['message' => 'Lauf angefordert. Die Runtime startet ihn bei der nächsten Synchronisation.', 'ok' => true];
+                    } elseif ($verb === 'duplizieren') {
+                        $nk = (string) ($_POST['new_key'] ?? '');
+                        $cfg->duplicate($key, $nk, $id->oid);
+                        $this->audit()->log('workload.duplicate', 'success', $id->oid, $key, $nk);
+                        $_SESSION['flash'] = ['message' => 'Kopie angelegt. Sie ist keiner Runtime zugewiesen und läuft erst nach der Zuweisung.', 'ok' => true];
+                        $to = '/admin/komponenten/' . $nk;
+                    } elseif ($verb === 'archivieren') {
+                        $cfg->archive($wid);
+                        $this->audit()->log('workload.archive', 'success', $id->oid, $key);
+                        $_SESSION['flash'] = ['message' => 'Komponente archiviert. Die Runtime beendet sie nach dem laufenden Lauf; die Historie bleibt erhalten.', 'ok' => true];
+                        $to = '/admin/komponenten';
+                    } elseif ($verb === 'wiederherstellen') {
+                        $cfg->unarchive($wid);
+                        $this->audit()->log('workload.unarchive', 'success', $id->oid, $key);
+                        $_SESSION['flash'] = ['message' => 'Komponente wiederhergestellt (deaktiviert, nicht zugewiesen).', 'ok' => true];
                     } elseif ($verb === 'aktiv') {
                         $cfg->setEnabled($wid, ($_POST['on'] ?? '') === '1');
                         $this->audit()->log('workload.toggle', 'success', $id->oid, $key);
@@ -620,10 +635,11 @@ final class ProtectedRoutes
                 $this->plain(404, 'Komponente nicht gefunden.');
                 return;
             }
-            $this->render('komponente-detail', 'Komponente: ' . $w['w']['name'], $common + $w);
+            $this->render('komponente-detail', 'Komponente: ' . $w['w']['name'], $common + $w + ['hist' => $cfg->history($key)]);
             return;
         }
-        $this->render('komponenten', 'Komponenten', $common + ['items' => $cfg->listWorkloads()]);
+        $arch = ($_GET['archiv'] ?? '') === '1';
+        $this->render('komponenten', 'Komponenten', $common + ['items' => $cfg->listWorkloads($arch), 'archive' => $arch]);
     }
 
     /** Monitoring und Vollbild-Monitormodus (ADR-UX-006): nur lesend, nur gemeldete technische Zahlen. */
@@ -647,13 +663,16 @@ final class ProtectedRoutes
         $clock = $this->clock();
         $d = (new \BlogSite\Connect\Cockpit(Db::pdo(), $clock))->data($period);
         $m = new \BlogSite\Connect\Metrics(Db::pdo(), $clock);
+        $comp = is_string($_GET['komponente'] ?? null) && preg_match('/^[a-z0-9][a-z0-9-]{1,40}$/', $_GET['komponente']) === 1 ? $_GET['komponente'] : '';
+        $prov = is_string($_GET['provider'] ?? null) && preg_match('/^[a-z0-9_-]{1,30}$/', $_GET['provider']) === 1 ? $_GET['provider'] : '';
+        $by = (new \BlogSite\Connect\Cockpit(Db::pdo(), $clock))->jobsBy($period, $comp, $prov);
         $series = [];
         foreach ($d['runtimes'] as $r) {
             if ($only === 0 || $only === $r['id']) {
                 $series[$r['id']] = $m->series((int) $r['id'], $period);
             }
         }
-        $this->render('monitoring', 'Monitoring', ['identity' => $id, 'csrf' => Session::csrfToken(), 'd' => $d, 'series' => $series, 'only' => $only, 'monitor' => $monitor, 'refresh' => $refresh]);
+        $this->render('monitoring', 'Monitoring', ['identity' => $id, 'csrf' => Session::csrfToken(), 'd' => $d, 'series' => $series, 'only' => $only, 'monitor' => $monitor, 'refresh' => $refresh, 'by' => $by, 'comp' => $comp, 'prov' => $prov]);
     }
 
     /** Öffentliche age-Empfängerschlüssel (ADR-UX-005): nie ein privater Schlüssel. */

@@ -13,7 +13,8 @@ $kinds = ['openai' => 'OpenAI', 'anthropic' => 'Anthropic', 'google' => 'Google'
 
 <p><a class="btn btn-primary" href="/admin/komponenten/neu">Neue Komponente (Assistent)</a></p>
 
-<h2>Komponenten</h2>
+<h2><?= !empty($archive) ? 'Archivierte Komponenten' : 'Komponenten' ?></h2>
+<p><?= !empty($archive) ? '<a href="/admin/komponenten">← Aktive Komponenten</a>' : '<a href="/admin/komponenten?archiv=1">Archivierte anzeigen</a>' ?></p>
 <?php if (!$items): ?><p class="meta">Noch keine Komponenten.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">
   <thead><tr><th>Name</th><th>Typ</th><th>Runtime</th><th>Version</th><th>Status</th></tr></thead>

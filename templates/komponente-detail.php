@@ -25,6 +25,13 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
   <p><label><input type="checkbox" name="force" value="1"> Sofort erzwingen, ohne auf die bisherige Runtime zu warten (nur bei dauerhaft ausgefallener Runtime; ein laufender Lauf könnte doppelt entstehen)</label></p>
   <p><button class="btn btn-primary" type="submit">Zuweisen</button></p>
 </form>
+<?php if (!empty($w['archived_at'])): ?>
+<p class="notice" role="status">Diese Komponente ist archiviert.</p>
+<form method="post" action="/admin/komponenten/<?= V::e($key) ?>/wiederherstellen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Wiederherstellen</button></form>
+<?php else: ?>
+<form method="post" action="/admin/komponenten/<?= V::e($key) ?>/archivieren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Archivieren</button></form>
+<form method="post" action="/admin/komponenten/<?= V::e($key) ?>/duplizieren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><label class="mc-help">Neue Kennung <input class="field mc-short" name="new_key" maxlength="27" pattern="[a-z0-9][a-z0-9\-]{1,26}" required></label> <button class="btn" type="submit">Duplizieren</button></form>
+<?php endif; ?>
 <?php if ($open): ?>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/abziehen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Von der Runtime entfernen</button></form>
 <?php endif; ?>
@@ -46,4 +53,20 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <table class="checks"><thead><tr><th>Version</th><th>Geändert</th><th>Prüfsumme</th></tr></thead><tbody>
 <?php foreach ($versions as $v): ?><tr><td><?= (int) $v['version_no'] ?><?= (int) $v['version_no'] === (int) $w['current_version'] ? ' (aktuell)' : '' ?></td><td><?= V::e(V::dateTime($v['created_at'])) ?></td><td><code><?= V::e(substr((string) $v['checksum'], 0, 12)) ?>…</code></td></tr><?php endforeach; ?>
 </tbody></table>
+</section>
+
+<?php $eur = static fn(int $c): string => number_format($c / 100, 2, ',', '.') . ' €'; $stL = ['queued' => 'wartet', 'leased' => 'läuft', 'running' => 'läuft', 'retry_wait' => 'wartet auf Wiederholung', 'succeeded' => 'erfolgreich', 'failed' => 'fehlgeschlagen', 'cancelled' => 'abgebrochen']; ?>
+<section class="mc-panel" data-panel="historie" data-title="Laufhistorie">
+<h2>Laufhistorie</h2>
+<?php if (!$hist['jobs']): ?><p class="meta">Noch keine gemeldeten Läufe.</p><?php else: ?>
+<div class="table-scroll"><table class="checks"><thead><tr><th>Start</th><th>Auslöser</th><th>Ergebnis</th><th>Fehlercode</th><th>Kosten</th></tr></thead><tbody>
+<?php foreach ($hist['jobs'] as $j): ?><tr><td><?= V::e(V::dateTime($j['created_at'])) ?></td><td><?= $j['trigger_kind'] === 'manual' ? 'manuell' : 'Zeitplan' ?></td><td><?= V::e($stL[$j['state']] ?? $j['state']) ?></td><td><?= V::e((string) ($j['error_code'] ?? '–')) ?></td><td><?= $j['cost_cents'] === null ? 'unbekannt' : V::e($eur((int) $j['cost_cents'])) ?></td></tr><?php endforeach; ?>
+</tbody></table></div><?php endif; ?>
+</section>
+<section class="mc-panel" data-panel="kosten" data-title="Kosten">
+<h2>Kosten</h2>
+<div class="table-scroll"><table class="checks"><thead><tr><th>Zeitraum</th><th>Erfolgreiche Läufe</th><th>Gemessen</th><th>Ohne Kostenangabe</th><th>Geschätzt (nur Läufe ohne Angabe)</th></tr></thead><tbody>
+<?php foreach (['today' => 'Heute', 'month' => 'Dieser Monat', 'all' => 'Gesamt'] as $k => $l): $c = $hist['cost'][$k]; ?><tr><td><?= $l ?></td><td><?= (int) $c['runs'] ?></td><td><?= V::e($eur($c['known'])) ?></td><td><?= (int) $c['unknown'] ?></td><td><?= $c['estimated'] === null ? 'nicht verfügbar' : '≈ ' . V::e($eur($c['estimated'])) ?></td></tr><?php endforeach; ?>
+</tbody></table></div>
+<p class="meta">„Gemessen“ sind nur von der Runtime gemeldete Kosten. Die Schätzung nutzt den Durchschnitt der gemessenen Läufe und ist nie Teil der gemessenen Summe; ohne gemessene Läufe gibt es keine Schätzung.</p>
 </section>

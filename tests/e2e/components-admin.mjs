@@ -96,6 +96,17 @@ ok(/role="alert"/.test(await (await req('/admin/empfaenger', admin)).text()), 'P
 await post('/admin/empfaenger', admin, { csrf: admin.csrf, name: 'tst-empf', public_key: rk });
 ok(/tst-empf/.test(await (await req('/admin/empfaenger', admin)).text()), 'Empfänger angelegt');
 ok((await post('/admin/komponenten/tst-comp/ausfuehren', admin, { csrf: admin.csrf })).status === 302, 'Jetzt ausführen ohne Zuweisung wird abgefangen');
+// Verlauf, Kosten, Duplizieren, Archivieren
+const dd = await (await req('/admin/komponenten/tst-comp', admin)).text();
+ok(/data-panel="historie"/.test(dd) && /data-panel="kosten"/.test(dd) && /Gemessen/.test(dd), 'Detail: Reiter Laufhistorie und Kosten');
+ok((await post('/admin/komponenten/tst-comp/duplizieren', admin, { csrf: 'x', new_key: 'tst-copy' })).status === 403, 'Duplizieren ohne CSRF → 403');
+await post('/admin/komponenten/tst-comp/duplizieren', admin, { csrf: admin.csrf, new_key: 'tst-copy' });
+ok(/Kopie von/.test(await (await req('/admin/komponenten/tst-copy', admin)).text()), 'Duplizieren legt eine Kopie an');
+await post('/admin/komponenten/tst-copy/archivieren', admin, { csrf: admin.csrf });
+ok(!/tst-copy/.test(await (await req('/admin/komponenten', admin)).text()) && /tst-copy/.test(await (await req('/admin/komponenten?archiv=1', admin)).text()), 'Archivieren blendet aus der Liste aus');
+await post('/admin/komponenten/tst-copy/wiederherstellen', admin, { csrf: admin.csrf });
+ok(/tst-copy/.test(await (await req('/admin/komponenten', admin)).text()), 'Wiederherstellen');
+ok((await req('/admin/monitoring?komponente=tst-comp&provider=mock', admin)).status === 200 && (await req('/admin/monitoring?komponente=%3Cx%3E', admin)).status === 200, 'Monitoring-Filter nach Komponente und Provider');
 php('cleanup.php');
 console.log(failed ? `\n${failed} FEHLER` : '\nalle bestanden');
 process.exit(failed ? 1 : 0);

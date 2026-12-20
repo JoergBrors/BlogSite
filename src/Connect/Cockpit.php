@@ -120,4 +120,26 @@ final class Cockpit
             'jobs' => $jobs + ['now_running' => (int) $running], 'series' => $series, 'review' => $review, 'attention' => $attention,
             'cost' => ['today_cents' => (int) $today['cents'], 'today_unknown' => (int) $today['unknown'], 'month_cents' => (int) $month['cents'], 'month_unknown' => (int) $month['unknown']]];
     }
+
+    /**
+     * Läufe und Kosten je Komponente im Zeitraum, optional gefiltert (nur gemeldete Daten).
+     * @return array{rows:list<array<string,mixed>>,components:list<string>,providers:list<string>}
+     */
+    public function jobsBy(string $period, string $component = '', string $provider = ''): array
+    {
+        $since = $this->ts(-(self::PERIODS[$period] ?? self::PERIODS['24h']));
+        $st = $this->pdo->prepare("SELECT a.local_key AS comp, COALESCE(s.provider, '') AS provider, COUNT(*) AS n, SUM(j.state = 'succeeded') AS ok, SUM(j.state = 'failed') AS bad
+            FROM agent_jobs j JOIN agents a ON a.id = j.agent_id LEFT JOIN connect_agent_status s ON s.agent_id = a.id
+            WHERE j.created_at >= ? AND a.local_key IS NOT NULL AND (? = '' OR a.local_key = ?) AND (? = '' OR s.provider = ?)
+            GROUP BY a.local_key, s.provider ORDER BY n DESC LIMIT 50");
+        $st->execute([$since, $component, $component, $provider, $provider]);
+        $cfg = new ConfigService($this->pdo, $this->now);
+        $rows = [];
+        foreach ($st->fetchAll() as $r) {
+            $rows[] = ['component' => (string) $r['comp'], 'provider' => (string) $r['provider'], 'runs' => (int) $r['n'], 'ok' => (int) $r['ok'], 'failed' => (int) $r['bad'], 'cost' => $cfg->costSummary((string) $r['comp'], (string) $r['provider'], $since)];
+        }
+        $comps = array_map('strval', $this->pdo->query('SELECT DISTINCT local_key FROM agents WHERE local_key IS NOT NULL ORDER BY local_key')->fetchAll(PDO::FETCH_COLUMN));
+        $provs = array_map('strval', $this->pdo->query("SELECT DISTINCT provider FROM connect_agent_status WHERE provider IS NOT NULL AND provider <> '' ORDER BY provider")->fetchAll(PDO::FETCH_COLUMN));
+        return ['rows' => $rows, 'components' => $comps, 'providers' => $provs];
+    }
 }

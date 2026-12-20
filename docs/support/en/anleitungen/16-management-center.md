@@ -8,10 +8,15 @@ The **Management Center** is the BlogSite administration. Navigation is on the l
 ## Monitoring and monitor mode
 **Operations → Monitoring** shows CPU, memory and storage per runtime over time (hour, 24 hours, week, month), each with a table alternative. Only technical numbers are collected; content, prompts and sources are never sent. Raw values are kept 7 days, hourly values 90 days.
 
-**Full-screen monitor mode** hides the navigation and suits a second screen. It is read-only, refreshes every 10, 30 or 60 seconds and shows data freshness. If a refresh fails it says the data is not current. When your session expires the page reloads and asks you to sign in. “End monitor mode” returns.
+You can filter by runtime, component and provider. The runtime detail page has tabs (overview, components, users, configuration, monitoring, diagnostics, certificates, history).
+
+**Full-screen monitor mode** hides the navigation and suits a second screen. It is read-only, refreshes every 10, 30 or 60 seconds and shows data freshness. If a refresh fails it says the data is not current. When your session expires the page reloads and asks you to sign in. Optionally “Rotate view” cycles through the runtimes every 15 seconds. “End monitor mode” returns.
 
 ## Creating a component (wizard)
 **Agent platform → Components → New component.** The tabs walk you through type and name, task, schedule, sources, MCP tools and security. Then assign it to a runtime. If something is missing (for example a recipient key) the component shows **Setup required**: it starts no runs and causes no cost until you fix it.
+
+## Component detail
+The detail page has tabs for overview, configuration, schedule, sources, MCP tools, security, run history, cost and versions. **Cost** separates *measured* (reported by the runtime), *no figure* and *estimated*. The estimate is only the average of measured runs times the number of runs without a figure and is never part of the measured total. **Duplicate** creates an unassigned copy. **Archive** hides the component (the runtime stops it after the current run, history is kept); restore it under “Show archived”.
 
 ## Schedule editor
 Choose manual, every X minutes (minimum 5), daily, specific weekdays or cron. A summary describes the plan in words. Several weekdays are stored as cron (Sunday = 0). The time zone is that of the runtime.

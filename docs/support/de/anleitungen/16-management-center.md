@@ -8,10 +8,15 @@ Das Cockpit unter **Betrieb → Cockpit** zeigt auf einen Blick: Runtimes online
 ## Monitoring und Monitormodus
 **Betrieb → Monitoring** zeigt CPU, Arbeitsspeicher und Speicher je Runtime als Verlauf (Stunde, 24 Stunden, Woche, Monat) und zu jedem Diagramm eine Tabelle. Gemessen werden nur technische Zahlen; Inhalte, Prompts und Quellen werden nie übertragen. Rohwerte bleiben 7 Tage, Stundenwerte 90 Tage.
 
-Der **Vollbild-Monitormodus** (Schaltfläche „Vollbild-Monitormodus“) blendet die Navigation aus und eignet sich für einen zweiten Bildschirm. Er ist nur lesend, lädt alle 10, 30 oder 60 Sekunden nach und zeigt die Datenaktualität. Schlägt eine Aktualisierung fehl, steht dort „Daten sind nicht aktuell“. Läuft deine Sitzung ab, lädt die Seite neu und verlangt die Anmeldung. „Monitormodus beenden“ führt zurück.
+Filter gibt es nach Runtime, Komponente und Provider. Die Runtime-Detailseite hat Reiter (Übersicht, Komponenten, Benutzer, Konfiguration, Monitoring, Diagnose, Zertifikate, Historie).
+
+Der **Vollbild-Monitormodus** (Schaltfläche „Vollbild-Monitormodus“) blendet die Navigation aus und eignet sich für einen zweiten Bildschirm. Er ist nur lesend, lädt alle 10, 30 oder 60 Sekunden nach und zeigt die Datenaktualität. Schlägt eine Aktualisierung fehl, steht dort „Daten sind nicht aktuell“. Läuft deine Sitzung ab, lädt die Seite neu und verlangt die Anmeldung. Optional wechselt „Ansicht wechseln“ alle 15 Sekunden reihum zwischen den Runtimes. „Monitormodus beenden“ führt zurück.
 
 ## Komponente anlegen (Assistent)
 **Agentenplattform → Komponenten → Neue Komponente.** Die Reiter führen durch Typ und Name, Aufgabe, Zeitplan, Quellen, MCP-Tools und Sicherheit. Danach weist du die Komponente einer Runtime zu. Fehlt etwas (zum Beispiel ein Empfängerschlüssel), zeigt die Komponente **Einrichtung erforderlich**: Sie startet keine Läufe und verursacht keine Kosten, bis du es behebst.
+
+## Komponente im Detail
+Die Detailseite hat Reiter für Übersicht, Konfiguration, Zeitplan, Quellen, MCP-Tools, Sicherheit, Laufhistorie, Kosten und Versionen. **Kosten** unterscheidet *gemessen* (von der Runtime gemeldet), *ohne Angabe* und *geschätzt*. Die Schätzung ist nur der Durchschnitt der gemessenen Läufe mal Anzahl der Läufe ohne Angabe und nie Teil der gemessenen Summe. **Duplizieren** legt eine nicht zugewiesene Kopie an. **Archivieren** blendet die Komponente aus (die Runtime beendet sie nach dem laufenden Lauf, die Historie bleibt); unter „Archivierte anzeigen“ stellst du sie wieder her.
 
 ## Zeitplaneditor
 Du wählst: manuell, alle X Minuten (mindestens 5), täglich, an bestimmten Wochentagen oder Cron. Eine Zusammenfassung beschreibt den Plan in Worten. Mehrere Wochentage werden als Cron gespeichert (Sonntag = 0). Die Zeitzone gilt für die Runtime.

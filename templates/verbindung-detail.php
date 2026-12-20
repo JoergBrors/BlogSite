@@ -12,6 +12,7 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 <p><a href="/admin/verbindungen">← Alle Verbindungen</a></p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 
+<section class="mc-panel" data-panel="uebersicht" data-title="Übersicht">
 <h2>Zustand</h2>
 <ul class="app-list">
 <?php foreach ($hints as $h): ?>
@@ -26,6 +27,8 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
   <tr><th scope="row">Angelegt</th><td><?= V::e(V::dateTime($conn['created_at'])) ?></td></tr>
 </tbody></table>
 
+</section>
+<section class="mc-panel" data-panel="konfiguration" data-title="Konfiguration">
 <h2>Funktionen</h2>
 <?php if (!$allowed): ?>
   <p class="meta">Dieser Verbindungstyp hat keine Server-Funktionen (z. B. die Author App sendet nur Anfragen, die eine menschliche Anmeldung erfordern).</p>
@@ -40,7 +43,9 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
   <p><button class="btn btn-primary" type="submit">Funktionen speichern</button></p>
 </form>
 <?php endif; ?>
+</section>
 <?php if (in_array('agent.sync', $have, true)): $cs = $rtConfig['config_state'] ?? null; ?>
+<section class="mc-panel" data-panel="komponenten" data-title="Komponenten">
 <h2>Komponenten und Konfiguration</h2>
 <table class="checks"><tbody>
   <tr><th scope="row">Gewünschte Version</th><td><?= isset($rtConfig['desired_version']) ? (int) $rtConfig['desired_version'] : '–' ?></td></tr>
@@ -50,6 +55,8 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 <?php if (($rtConfig['config_state'] ?? '') === 'pending_approval'): ?><p class="notice" role="status">Die Runtime wartet auf eine lokale Freigabe sicherheitskritischer Werte (Endpunkte, Quellen, Werkzeuge). Die bisherige Konfiguration läuft weiter. Freigabe in der lokalen Oberfläche der Runtime.</p><?php endif; ?>
 <?php if ($rtWorkloads): ?><ul class="app-list"><?php foreach ($rtWorkloads as $x): ?><li><a href="/admin/komponenten/<?= V::e($x['workload_key']) ?>"><?= V::e($x['name']) ?></a> – <?= V::e(['active' => 'aktiv', 'pending' => 'wartet auf Übergabe', 'handover' => 'wird abgegeben'][$x['state']] ?? $x['state']) ?></li><?php endforeach; ?></ul>
 <?php else: ?><p class="meta">Keine Komponenten zugewiesen. <a href="/admin/komponenten">Komponente anlegen und zuweisen</a>.</p><?php endif; ?>
+</section>
+<section class="mc-panel" data-panel="benutzer" data-title="Benutzer">
 <h3>Zugriff auf die lokale Oberfläche</h3>
 <p class="meta">Wer sich an der Oberfläche dieser Runtime anmelden darf und mit welchem Recht (Administrator: alles lokal; Operator: Läufe steuern; Viewer: nur lesen). Die Liste enthält nur Kennungen und Rollen und wandert mit der Konfiguration zur Runtime.</p>
 <?php if ($rtConfig['users'] ?? []): ?><ul class="app-list"><?php foreach ($rtConfig['users'] as $u): ?><li><code><?= V::e($u['oid']) ?></code> – <?= V::e(['admin' => 'Administrator', 'operator' => 'Operator', 'viewer' => 'Viewer'][$u['role']] ?? $u['role']) ?>
@@ -62,6 +69,8 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
   <p><button class="btn btn-primary" type="submit">Zugriff erteilen</button></p>
 </form>
 <?php $central = array_column($rtWorkloads, 'workload_key'); $local = array_values(array_filter($rtConfig['mirror'] ?? [], static fn($m) => !in_array($m['local_key'], $central, true))); ?>
+</section>
+<section class="mc-panel" data-panel="komponenten" data-title="Komponenten">
 <?php if ($local): ?>
 <h3>Lokal angelegte Agenten</h3>
 <p class="meta">Diese Agenten existieren nur auf der Runtime. Du kannst ihre Definition anfordern (ohne Geheimnisse und Ergebnisse) und als zentrale Komponente übernehmen; nichts geschieht automatisch.</p>
@@ -76,8 +85,10 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
   <p><button class="btn btn-primary" type="submit" name="do" value="uebernehmen">Als zentrale Komponente übernehmen</button> <button class="btn" type="submit" name="do" value="verwerfen">Verwerfen</button></p>
 </form>
 <?php endforeach; ?>
+</section>
 <?php endif; ?>
 <?php if (in_array($conn['type'], ['openai', 'anthropic', 'google', 'foundry', 'research', 'crawler', 'mcp'], true) && $conn['status'] !== 'revoked'): ?>
+<section class="mc-panel" data-panel="komponenten" data-title="Komponenten">
 <h2>In Komponente umwandeln</h2>
 <p>Diese Verbindung stammt aus der früheren Modellierung „ein Anbieter = eine Verbindung“. Sie lässt sich als Komponente auf einer Runtime weiterführen. Die Komponente startet deaktiviert, du ergänzt Aufgabe und Anweisungen, und die alte Verbindung wird widerrufen.</p>
 <form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/umwandeln" class="stack">
@@ -86,8 +97,10 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
   <p><label><input type="checkbox" name="confirm" value="1" required> Ja, umwandeln und die alte Verbindung widerrufen</label></p>
   <p><button class="btn btn-primary" type="submit">Umwandeln</button></p>
 </form>
+</section>
 <?php endif; ?>
 <?php if ($conn['type'] === 'author_app'): ?>
+<section class="mc-panel" data-panel="konfiguration" data-title="Konfiguration">
 <h2>Zuordnung der Author App</h2>
 <form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/zuordnung" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
@@ -96,9 +109,33 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
   <p class="meta">Die App darf nur verschlüsselte Entwürfe dieses Eigentümers anlegen oder aktualisieren. Einreichen, Prüfen und Freigeben bleiben in der Weboberfläche mit den üblichen Rollen und dem Vier-Augen-Prinzip.</p>
   <p><button class="btn btn-primary" type="submit">Zuordnung speichern</button></p>
 </form>
+</section>
 <?php endif; ?>
 <p class="meta">Veröffentlichen ist keine mögliche Funktion: Agenten und Apps können nur einreichen.</p>
 
+<section class="mc-panel" data-panel="monitoring" data-title="Monitoring">
+<h2>Monitoring</h2>
+<?php $mp = $rtMetrics ?? null; ?>
+<?php if (!$mp): ?><p class="meta">Keine Messwerte (nicht verfügbar). Die Runtime meldet sie ab Agent-Version mit Cockpit.</p><?php else: ?>
+<table class="checks"><tbody>
+  <tr><th scope="row">CPU</th><td><?= $mp['cpu'] === null ? 'nicht verfügbar' : (int) $mp['cpu'] . ' %' ?></td></tr>
+  <tr><th scope="row">Arbeitsspeicher</th><td><?= $mp['mem'] === null ? 'nicht verfügbar' : (int) $mp['mem'] . ' %' ?></td></tr>
+  <tr><th scope="row">Speicher</th><td><?= $mp['disk'] === null ? 'nicht verfügbar' : (int) $mp['disk'] . ' %' ?></td></tr>
+  <tr><th scope="row">Laufende Jobs</th><td><?= (int) $mp['jobs'] ?></td></tr>
+  <tr><th scope="row">Stand</th><td><?= V::e(V::dateTime($mp['t'])) ?></td></tr>
+</tbody></table>
+<?php endif; ?>
+<p><a href="/admin/monitoring?runtime=<?= (int) $conn['id'] ?>">Verlauf im Monitoring öffnen</a></p>
+</section>
+<section class="mc-panel" data-panel="diagnose" data-title="Diagnose">
+<h2>Diagnose</h2>
+<?php $caps = json_decode((string) ($rtConfig['capabilities'] ?? ''), true); ?>
+<?php if (!is_array($caps)): ?><p class="meta">Keine Fähigkeiten gemeldet (nicht verfügbar).</p><?php else: ?>
+<table class="checks"><tbody><?php foreach ($caps as $k => $v): ?><tr><th scope="row"><?= V::e((string) $k) ?></th><td><?= V::e(is_scalar($v) ? (string) $v : json_encode($v, JSON_UNESCAPED_UNICODE)) ?></td></tr><?php endforeach; ?></tbody></table>
+<?php endif; ?>
+<p class="meta">Geheimnisse und Inhalte werden hier nie angezeigt. Die ausführliche Diagnose liegt in der lokalen Oberfläche unter „Diagnose“.</p>
+</section>
+<section class="mc-panel" data-panel="zertifikate" data-title="Zertifikate">
 <h2>Zertifikate</h2>
 <?php if (!$certs): ?><p class="meta">Noch kein Zertifikat registriert.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">
@@ -109,6 +146,8 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 </table></div>
 <?php endif; ?>
 
+</section>
+<section class="mc-panel" data-panel="historie" data-title="Historie">
 <h2>Letzte Ereignisse</h2>
 <?php if (!$events): ?><p class="meta">Keine Ereignisse für diese Verbindung.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">
@@ -118,3 +157,4 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
   <?php endforeach; ?></tbody>
 </table></div>
 <?php endif; ?>
+</section>

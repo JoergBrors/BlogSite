@@ -28,6 +28,7 @@ ok((await post('/admin/verbindungen', admin, { csrf: admin.csrf, name: 'x', type
 { const mine = rows.find((r) => again.split('<tr>').find((t) => t.includes('/' + r + '/loeschen'))?.includes(name));
   const d = await req('/admin/verbindungen/' + mine, admin); const dh = await d.text();
   ok(d.status === 200 && /<h1>Verbindung: /.test(dh) && /Wartet auf Kopplung/.test(dh) && /no-store/.test(d.headers.get('cache-control') ?? ''), 'Diagnoseseite: Zustand und Hinweis');
+  ok((dh.match(/<section/g) ?? []).length === (dh.match(/<\/section>/g) ?? []).length && /data-panel="monitoring"/.test(dh) && /data-panel="uebersicht"/.test(dh), 'Runtime-Detail mit Reitern (Tags ausgeglichen)');
   ok((await req('/admin/verbindungen/' + mine, editor)).status === 403, 'Diagnoseseite: Redakteur 403');
   ok((await req('/admin/verbindungen/999999999', admin)).status === 404, 'Diagnoseseite: unbekannte Verbindung 404');
   ok((await post('/admin/verbindungen/' + mine + '/funktionen', admin, { 'scopes[]': 'agent.result' })).status === 403, 'Funktionen ändern ohne CSRF → 403');
