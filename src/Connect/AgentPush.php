@@ -138,6 +138,10 @@ final class AgentPush
             $this->pdo->rollBack();
             throw $e;
         }
+        try { // Messwerte sind optional und dürfen die Synchronisation nie stören
+            (new Metrics($this->pdo, $this->now))->record($conn, $in['metrics'] ?? null, self::int($sch['outbox_pending'] ?? 0, 1000000), self::int($sch['outbox_failed'] ?? 0, 1000000));
+        } catch (\Throwable) {
+        }
         $out = ['api' => ConnectApi::SERVER_API, 'server_time' => gmdate('Y-m-d\TH:i:s\Z'), 'grant' => ['valid_until' => str_replace(' ', 'T', $grantUntil) . 'Z'], 'commands' => $this->deliverCommands($conn)];
         $desired = $this->config()->onSync($conn, $in); // Control Plane (ADR-PLATFORM-004): nur bei Abweichung
         if ($desired !== null) {

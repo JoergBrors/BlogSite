@@ -16,13 +16,17 @@ use BlogSite\View as V;
 <link rel="stylesheet" href="/assets/css/base.css">
 <link rel="stylesheet" href="/assets/css/layout.css">
 <link rel="stylesheet" href="/assets/css/components.css">
-<?php if (V::$shell !== null): ?><link rel="stylesheet" href="/assets/css/admin.css"><?php endif; ?>
+<?php if (V::$shell !== null || V::$bare): ?><link rel="stylesheet" href="/assets/css/admin.css"><?php endif; ?>
 <script src="/assets/js/theme.js"></script>
-<?php if (V::$shell !== null): ?><script src="/assets/js/admin.js" defer></script><script src="/assets/js/admin-forms.js" defer></script><?php endif; ?>
+<?php if (V::$bare): ?><script src="/assets/js/monitor.js" defer></script><?php elseif (V::$shell !== null): ?><script src="/assets/js/admin.js" defer></script><script src="/assets/js/admin-forms.js" defer></script><?php endif; ?>
 </head>
 <body class="app-page">
 <a class="skip" href="#main">Zum Inhalt springen</a>
-<?php if (V::$shell !== null): ?>
+<?php if (V::$bare): ?>
+<main id="main" class="mc-monitor" tabindex="-1">
+<?= $content ?>
+</main>
+<?php elseif (V::$shell !== null): ?>
 <?= V::render('_admin-shell', ['identity' => $identity ?? null, 'csrf' => $csrf ?? '', 'content' => $content, 'active' => V::$shell]) ?>
 <?php else: ?>
 <header class="appbar">

@@ -63,6 +63,9 @@ try {
   tool('profile', 'tst-int-prof', 'mock', 'mockkey');
   tool('workload', 'tst-int-w1', def({ provider_profile: 'tst-int-prof' })); tool('workload', 'tst-int-w2', def({ name: 'Zweite', schedule: { kind: 'interval', minutes: 30 } }));
   tool('assign', 'tst-int-w1', String(A.id)); tool('assign', 'tst-int-w2', String(A.id));
+  const a1 = A.ui; // Empfängerschlüssel sind lokal zu bestätigen (ADR-UX-005)
+  await until(() => { const x = state(A.id); return x.runtime?.config_state === 'pending_approval' && x; }, 90_000, 'wartet auf Empfängerfreigabe');
+  await a1.post('/central/approve', { kind: 'recipient', value: RECIPIENT });
   let s = await until(() => { const x = state(A.id); return x.runtime?.applied_version === x.desired && x.runtime?.config_state === 'synced' && x.mirror.filter((m) => m.enabled === 1).length === 2 && x; }, 120_000, 'A übernimmt beide Workloads');
   ok(!!s, '2. beide Workloads zentral angelegt und von Runtime A mit bestätigter Version übernommen');
   ok(/mockkey":false/.test(s?.runtime?.capabilities ?? ''), '2. gemeldete Fähigkeit: Secret „mockkey“ fehlt (nur boolesch)');
@@ -79,6 +82,12 @@ try {
   ok(s?.tasks === 2 && s.jobs.filter((j) => j.state === 'succeeded').length === 2, '3. beide Workloads liefern je ein Ergebnis zur Prüfung (Chiffrat), keine Dopplung');
   ok(/mockkey":true/.test(s?.runtime?.capabilities ?? ''), '3. Secret-Vorhandensein wird gemeldet');
   ok(tool('leak', SECRET) === '0', '3. der Secret-Wert kommt in keiner Tabelle der Datenbank vor');
+
+  // 3b. Messwerte (ADR-UX-006) und lokales Cockpit (U7)
+  s = await until(() => { const x = state(A.id); return x.metrics?.length > 0 && x; }, 90_000, 'Messwerte');
+  ok(!!s && s.metrics.every((m) => m.mem_pct === null || (m.mem_pct >= 0 && m.mem_pct <= 100)), '3b. Runtime meldet technische Messwerte (Speicher, Jobs, Laufzeit); keine Inhalte');
+  const cockpitHtml = await a2.get('/?b=uebersicht');
+  ok(/Agent Cockpit/.test(cockpitHtml) && /tst-int-w1/.test(cockpitHtml) && /zentral verwaltet/.test(cockpitHtml) && /Ressourcen/.test(cockpitHtml), '3b. lokales Agent Cockpit zeigt Kacheln, Ressourcen und Komponenten');
 
   // 4. Zentrale Zeitplanänderung
   tool('workload', 'tst-int-w2', def({ name: 'Zweite', schedule: { kind: 'daily', time: '06:30', timezone: 'Europe/Berlin' } }));
@@ -143,6 +152,7 @@ try {
   void synced;
 
   // 7. Übergabe A → B ohne Doppelausführung
+  const b1 = B.ui; await b1.post('/central/approve', { kind: 'recipient', value: RECIPIENT }); // B kennt den Empfänger noch nicht
   ok(tool('assign', 'tst-int-w2', String(B.id)) === 'pending', '7. Zuweisung an B startet eine Übergabe (wartet auf Freigabe durch A)');
   s = await until(() => { const x = state(B.id); return x.assign.some((a) => a.k === 'tst-int-w2' && a.state === 'active') && x.mirror.some((m) => m.local_key === 'tst-int-w2' && m.enabled === 1) && x; }, 180_000, 'B wird aktiv und übernimmt');
   const sa = state(A.id);

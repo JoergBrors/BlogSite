@@ -59,3 +59,14 @@ th { color: var(--ink-muted); font-weight: 600; }
 .n.e { border: 1px solid var(--research); border-left-width: 8px; background: var(--research-soft); }
 .badge { display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--research); border-radius: var(--radius-pill); background: var(--research-soft); font-size: 0.75rem; font-weight: 700; }
 @media (prefers-contrast: more) { button.sec, input, select, textarea { border-color: currentColor; } }
+
+/* Agent Cockpit (U7): gleiche Statusfarben und Kachelsprache wie das Management Center */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-4); }
+.tile { background: var(--surface); border: 1px solid var(--line); border-left-width: 6px; border-radius: var(--radius-s); padding: var(--space-3) var(--space-4); }
+.tile.ok { border-left-color: var(--ok); } .tile.warn { border-left-color: var(--warn); } .tile.bad { border-left-color: var(--bad); }
+.tile .lab { color: var(--ink-muted); font-size: 0.875rem; } .tile .val { font-size: 1.75rem; font-weight: 700; line-height: 1.2; } .tile .sub { color: var(--ink-muted); font-size: 0.875rem; }
+.meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--space-4); }
+.meter label { margin: 0 0 var(--space-1); font-weight: 400; }
+progress { width: 100%; height: 0.75rem; accent-color: var(--accent); }
+.st { display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius-pill); border: 1px solid var(--line); font-weight: 600; }
+.st.ok { background: var(--ok-soft); border-color: var(--ok); } .st.warn { background: var(--warn-soft); border-color: var(--warn); } .st.bad { background: var(--bad-soft); border-color: var(--bad); }

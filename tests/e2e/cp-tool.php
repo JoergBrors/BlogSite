@@ -50,6 +50,7 @@ switch ($argv[1] ?? '') {
             'jobs' => $q('SELECT a.local_key, j.state, j.error_code, j.trigger_kind FROM agent_jobs j JOIN agents a ON a.id = j.agent_id WHERE a.connection_id = ? ORDER BY j.id', [$c]),
             'tasks' => (int) $q('SELECT COUNT(*) AS n FROM review_tasks t JOIN agents a ON a.id = t.agent_id WHERE a.connection_id = ?', [$c])[0]['n'],
             'assign' => $q('SELECT w.workload_key AS k, a.state, a.epoch FROM workload_assignments a JOIN workloads w ON w.id = a.workload_id WHERE a.connection_id = ? ORDER BY a.id', [$c]),
+            'metrics' => $q('SELECT cpu_pct, mem_pct, disk_pct, running_jobs, uptime_s FROM runtime_metrics WHERE connection_id = ? ORDER BY ts DESC LIMIT 3', [$c]),
             'commands' => $q('SELECT kind, status, result_code FROM connect_commands WHERE connection_id = ? ORDER BY created_at', [$c]),
         ]);
         break;

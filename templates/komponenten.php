@@ -11,15 +11,7 @@ $kinds = ['openai' => 'OpenAI', 'anthropic' => 'Anthropic', 'google' => 'Google'
 <p class="lead">Eine Komponente ist eine fachliche Aufgabe (z. B. Recherche mit einem KI-Anbieter). Sie braucht kein eigenes Zertifikat: Du legst sie hier an und weist sie einer Runtime zu. Die Runtime führt sie lokal aus; BlogSite plant und startet nichts.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 
-<h2>Neue Komponente</h2>
-<form method="post" action="/admin/komponenten" class="stack">
-  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <p><label>Kennung (a–z, 0–9, Bindestrich) <input class="field" name="key" maxlength="27" pattern="[a-z0-9][a-z0-9\-]{1,26}" required></label></p>
-  <p><label>Name <input class="field" name="name" maxlength="80" required></label></p>
-  <p><label>Typ <select class="field" name="kind"><?php foreach (CS::KINDS as $k): ?><option value="<?= V::e($k) ?>"><?= V::e($kinds[$k] ?? $k) ?></option><?php endforeach; ?></select></label></p>
-  <?= V::render('_workload-fields', ['def' => ['provider' => 'mock'], 'providers' => $providers]) ?>
-  <p><button class="btn btn-primary" type="submit">Komponente anlegen</button></p>
-</form>
+<p><a class="btn btn-primary" href="/admin/komponenten/neu">Neue Komponente (Assistent)</a></p>
 
 <h2>Komponenten</h2>
 <?php if (!$items): ?><p class="meta">Noch keine Komponenten.</p><?php else: ?>

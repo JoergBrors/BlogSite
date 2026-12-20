@@ -38,6 +38,9 @@ const MIGRATIONS = [
   `CREATE TABLE audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts_ms INTEGER NOT NULL, actor TEXT NOT NULL, role TEXT, action TEXT NOT NULL, target TEXT, outcome TEXT NOT NULL);`,
   // v4: zentrale MCP-Wünsche (nur Anzeige; Freigabe und Durchsetzung bleiben lokal)
   `ALTER TABLE central_state ADD COLUMN mcp TEXT NOT NULL DEFAULT '[]';`,
+  // v5: lokale Freigabe auch für öffentliche Empfängerschlüssel (ADR-UX-005)
+  `CREATE TABLE trust_allow_new (kind TEXT NOT NULL CHECK (kind IN ('endpoint','source','recipient')), value TEXT NOT NULL, created_ms INTEGER NOT NULL, PRIMARY KEY (kind, value));
+   INSERT INTO trust_allow_new SELECT kind, value, created_ms FROM trust_allow; DROP TABLE trust_allow; ALTER TABLE trust_allow_new RENAME TO trust_allow;`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

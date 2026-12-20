@@ -66,6 +66,9 @@ final class View
     /** Aktiver Bereich der Administration; gesetzt von templates/_admin-nav.php, gelesen vom Layout (Sidebar-Shell, ADR-UX-001). */
     public static ?string $shell = null;
 
+    /** Vollbild-Monitormodus ohne Sidebar (ADR-UX-006); gesetzt von templates/monitoring.php. */
+    public static bool $bare = false;
+
     /** Zusätzliche Sidebar-Einträge je Gruppe (für später ergänzte Bereiche). @var array<string,list<array{0:string,1:string,2:string,3:string,4:string}>> */
     public static array $extraNav = [];
 

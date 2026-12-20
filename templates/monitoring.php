@@ -1,0 +1,80 @@
+<?php
+use BlogSite\View as V;
+
+/** @var array<string,mixed> $d @var array<int,list<array<string,mixed>>> $series */
+$c = $d['counts'];
+$jobs = $d['jobs'];
+$periods = ['1h' => 'Stunde', '24h' => '24 Stunden', '7d' => 'Woche', '30d' => 'Monat'];
+$hl = ['online' => ['Online', 'ok', '●'], 'offline' => ['Offline', 'bad', '✕'], 'unsynced' => ['Nicht synchronisiert', 'warn', '!'], 'paused' => ['Pausiert', 'warn', '❚❚'], 'error' => ['Fehler', 'bad', '✕'], 'cert_expired' => ['Zertifikat abgelaufen', 'bad', '✕']];
+$q = static fn(array $o): string => '/admin/monitoring?' . http_build_query(array_filter($o, static fn($v) => $v !== '' && $v !== 0 && $v !== null));
+$base = ['zeitraum' => $d['period'], 'runtime' => $only, 'modus' => $monitor ? 'monitor' : '', 'refresh' => $monitor ? $refresh : null];
+$bar = static function (array $pts, string $key): string {
+    if (!$pts) {
+        return '<div class="mc-empty">Keine Messwerte im Zeitraum (nicht verfügbar).</div>';
+    }
+    $h = '<div class="mc-bar" role="img" aria-label="Verlauf ' . V::e($key) . '">';
+    foreach ($pts as $p) {
+        $v = $p[$key];
+        $h .= '<span class="h' . ($v === null ? 0 : (int) round($v / 5)) . ($v !== null && $v >= 90 ? ' bad' : '') . '"></span>';
+    }
+    return $h . '</div>';
+};
+$attention = array_values(array_filter($d['attention'], static fn($a) => $a['level'] !== 'info'));
+if ($monitor) { V::$bare = true; }
+else { echo V::render('_admin-nav', ['active' => 'monitoring']); }
+$now = V::dateTime($d['generated_at']);
+?>
+<?php if ($monitor): ?>
+<header class="mc-mon-head">
+  <h1>Agent Monitoring</h1>
+  <span class="mc-status <?= $attention ? ($attention[0]['level'] === 'bad' ? 'bad' : 'warn') : 'ok' ?>"><?= $attention ? ($attention[0]['level'] === 'bad' ? '✕ Störung' : '! Aufmerksamkeit') : '● Alles in Ordnung' ?></span>
+  <span class="mc-help" id="mon-fresh" data-generated="<?= V::e($d['generated_at']) ?>">Stand <?= V::e($now) ?></span>
+  <span class="mc-mon-tools">
+    <label>Aktualisierung <select class="field" id="mon-refresh"><?php foreach ([10, 30, 60] as $s): ?><option value="<?= $s ?>"<?= $refresh === $s ? ' selected' : '' ?>><?= $s ?> s</option><?php endforeach; ?></select></label>
+    <button type="button" class="mc-btn" id="mon-theme">Design wechseln</button>
+    <a class="mc-btn" href="<?= V::e($q(['zeitraum' => $d['period'], 'runtime' => $only])) ?>">Monitormodus beenden</a>
+  </span>
+</header>
+<?php else: ?>
+<div class="mc-top"><div class="mc-crumbs">Management Center / Betrieb</div></div>
+<h1>Monitoring</h1>
+<p class="lead">Gemeldete technische Zahlen der Runtimes. Nicht Gemeldetes erscheint als „nicht verfügbar“ und wird nie als 0 dargestellt. Inhalte, Prompts und private Daten werden nicht erfasst.</p>
+<nav class="mc-tabs" aria-label="Zeitraum"><?php foreach ($periods as $k => $l): ?><a href="<?= V::e($q(['zeitraum' => $k, 'runtime' => $only])) ?>"<?= $d['period'] === $k ? ' aria-current="page"' : '' ?>><?= V::e($l) ?></a><?php endforeach; ?></nav>
+<form method="get" action="/admin/monitoring" class="mc-filter">
+  <input type="hidden" name="zeitraum" value="<?= V::e($d['period']) ?>">
+  <label>Runtime <select class="field" name="runtime" data-autosubmit><option value="0">Alle</option><?php foreach ($d['runtimes'] as $r): ?><option value="<?= (int) $r['id'] ?>"<?= $only === (int) $r['id'] ? ' selected' : '' ?>><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label>
+  <noscript><button class="mc-btn" type="submit">Anzeigen</button></noscript>
+  <a class="mc-btn" href="<?= V::e($q(['zeitraum' => $d['period'], 'runtime' => $only, 'modus' => 'monitor'])) ?>">Vollbild-Monitormodus</a>
+</form>
+<?php endif; ?>
+<div id="mon-body" aria-live="off">
+<div class="mc-grid">
+  <div class="mc-card mc-kpi<?= $c['offline'] ? ' bad' : '' ?>"><div class="lab">Runtimes online</div><div class="val"><?= (int) $c['online'] ?>/<?= (int) $c['total'] ?></div><div class="sub"><?= $c['offline'] ? (int) $c['offline'] . ' nicht erreichbar' : 'alle erreichbar' ?></div></div>
+  <div class="mc-card mc-kpi"><div class="lab">Laufende Jobs</div><div class="val"><?= (int) $jobs['now_running'] ?></div><div class="sub"><?= (int) $jobs['succeeded'] ?> erfolgreich im Zeitraum</div></div>
+  <div class="mc-card mc-kpi<?= $jobs['failed'] ? ' bad' : '' ?>"><div class="lab">Fehlgeschlagene Jobs</div><div class="val"><?= (int) $jobs['failed'] ?></div><div class="sub">im Zeitraum</div></div>
+  <div class="mc-card mc-kpi<?= $c['transfers_failed'] ? ' warn' : '' ?>"><div class="lab">Übertragungen</div><div class="val"><?= (int) $c['transfers_pending'] ?></div><div class="sub">wartend · <?= (int) $c['transfers_failed'] ?> fehlgeschlagen</div></div>
+  <div class="mc-card mc-kpi"><div class="lab">KI-Kosten heute</div><div class="val"><?= number_format($d['cost']['today_cents'] / 100, 2, ',', '.') ?> €</div><div class="sub">gemessen<?= $d['cost']['today_unknown'] ? ' · ' . (int) $d['cost']['today_unknown'] . ' Läufe ohne Kostenangabe' : '' ?></div></div>
+  <div class="mc-card mc-kpi<?= $d['review']['overdue'] ? ' warn' : '' ?>"><div class="lab">Prüfaufgaben offen</div><div class="val"><?= (int) $d['review']['open'] ?></div><div class="sub"><?= $d['review']['overdue'] ? 'mindestens eine seit über 3 Tagen' : 'keine überfällig' ?></div></div>
+</div>
+
+<?php if ($attention): ?>
+<h2>Kritische Meldungen</h2>
+<ul class="app-list"><?php foreach ($attention as $a): ?><li><span class="mc-status <?= V::e($a['level']) ?>"><?= $a['level'] === 'bad' ? '✕' : '!' ?></span> <?= $monitor ? V::e($a['text']) : '<a href="' . V::e($a['link']) . '">' . V::e($a['text']) . '</a>' ?></li><?php endforeach; ?></ul>
+<?php endif; ?>
+
+<?php if (!$d['runtimes']): ?><div class="mc-empty">Noch keine Runtime gekoppelt.</div><?php endif; ?>
+<?php foreach ($d['runtimes'] as $r): if ($only !== 0 && $only !== $r['id']) { continue; } [$l, $cl, $ic] = $hl[$r['health']] ?? [$r['health'], 'warn', '!']; $pts = $series[$r['id']] ?? []; $last = $pts ? $pts[count($pts) - 1] : null; ?>
+<section class="mc-card" aria-labelledby="rt-<?= (int) $r['id'] ?>">
+  <h2 id="rt-<?= (int) $r['id'] ?>"><?= $monitor ? V::e($r['name']) : '<a href="/admin/verbindungen/' . (int) $r['id'] . '">' . V::e($r['name']) . '</a>' ?> <span class="mc-status <?= $cl ?>"><?= $ic ?> <?= V::e($l) ?></span></h2>
+  <p class="mc-help">Version <?= V::e($r['version'] ?? 'nicht verfügbar') ?> · Letzter Kontakt <?= $r['reported_at'] ? V::e(V::dateTime($r['reported_at'])) : 'nicht verfügbar' ?> · <?= (int) $r['workloads'] ?> Komponenten · <?= (int) $r['running'] ?> laufen</p>
+  <div class="mc-grid three">
+    <?php foreach (['cpu' => 'CPU', 'mem' => 'Arbeitsspeicher', 'disk' => 'Speicher'] as $k => $lab): $v = $last[$k] ?? null; ?>
+    <div><div class="lab"><?= $lab ?> <strong><?= $v === null ? 'nicht verfügbar' : (int) $v . ' %' ?></strong></div><?= $bar($pts, $k) ?></div>
+    <?php endforeach; ?>
+  </div>
+  <?php if (!$monitor && $pts): ?><details><summary>Als Tabelle anzeigen</summary><div class="mc-scroll"><table class="mc-table"><thead><tr><th>Zeit (UTC)</th><th>CPU %</th><th>RAM %</th><th>Speicher %</th><th>Jobs</th><th>Outbox</th></tr></thead><tbody>
+  <?php foreach (array_reverse($pts) as $p): ?><tr><td><?= V::e($p['t']) ?></td><td><?= $p['cpu'] ?? '–' ?></td><td><?= $p['mem'] ?? '–' ?></td><td><?= $p['disk'] ?? '–' ?></td><td><?= (int) $p['jobs'] ?></td><td><?= (int) $p['outbox'] ?></td></tr><?php endforeach; ?>
+  </tbody></table></div></details><?php endif; ?>
+</section>
+<?php endforeach; ?>
+</div>

@@ -174,3 +174,17 @@ test('Zentrale MCP-Wünsche werden gespeichert und angezeigt, auch solange das P
   assert.equal(central.handle(pkg).state, 'pending_approval');
   assert.equal(central.state().mcp[0].name, 'srv', 'Wunsch sichtbar für die lokale Entscheidung');
 });
+
+test('Neue öffentliche Empfängerschlüssel warten auf lokale Freigabe (ADR-UX-005)', () => {
+  const { repo, central } = env();
+  const key = 'age1' + 'q'.repeat(58);
+  const r = central.handle(pack(1, [wl('wl-a', { recipients: [key] })]));
+  assert.equal(r.state, 'pending_approval'); assert.equal(repo.get('wl-a'), null);
+  assert.deepEqual(central.state().gaps.map((g) => `${g.kind}:${g.value}`), [`recipient:${key}`]);
+  assert.equal(central.approve("recipient", key).ok, true);
+  assert.deepEqual(repo.get('wl-a').def.recipients, [key]);
+  // geänderter Schlüssel (Rotation) braucht erneut Freigabe, der alte Stand bleibt aktiv
+  const key2 = 'age1' + 'p'.repeat(58);
+  assert.equal(central.handle(pack(2, [wl('wl-a', { recipients: [key2] }, { version: 2 })])).state, 'pending_approval');
+  assert.deepEqual(repo.get('wl-a').def.recipients, [key]);
+});

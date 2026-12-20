@@ -6,11 +6,13 @@ $can = static fn(string $p): bool => $identity !== null && $identity->can($p);
 $groups = [
     'Betrieb' => [
         ['admin', '/admin', 'Cockpit', '▣', 'control.view'],
+        ['monitoring', '/admin/monitoring', 'Monitoring', '▤', 'control.view'],
         ['agenten', '/admin/agenten', 'Zeitpläne und Jobs', '◷', 'control.view'],
     ],
     'Agentenplattform' => [
         ['verbindungen', '/admin/verbindungen', 'Runtimes', '◇', 'control.view'],
         ['komponenten', '/admin/komponenten', 'Komponenten', '▦', 'control.view'],
+        ['empfaenger', '/admin/empfaenger', 'Empfängerschlüssel', '⚿', 'control.view'],
         ['provider', '/admin/provider', 'KI-Provider', '✦', 'control.view'],
         ['mcp', '/admin/agenten/mcp-quellen', 'MCP-Integrationen', '⌘', 'control.view'],
     ],

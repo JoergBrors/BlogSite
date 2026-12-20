@@ -39,7 +39,7 @@ export class Central {
 
   /** Lokale Freigabe eines kritischen Wertes; wendet ein wartendes Paket an, sobald nichts mehr fehlt. */
   approve(kind, value) {
-    if (!['endpoint', 'source'].includes(kind) || typeof value !== 'string' || !value) throw new Error('Freigabeart ungültig');
+    if (!['endpoint', 'source', 'recipient'].includes(kind) || typeof value !== 'string' || !value) throw new Error('Freigabeart ungültig');
     this.db.run('INSERT OR IGNORE INTO trust_allow (kind, value, created_ms) VALUES (?,?,?)', kind, value.toLowerCase(), this.now());
     return this.retryPending();
   }
@@ -58,6 +58,7 @@ export class Central {
     for (const p of pkg.providers ?? []) for (const e of p.endpoints ?? []) add('endpoint', hostOf(e) ?? String(e).toLowerCase(), null);
     for (const w of pkg.workloads) {
       for (const s of w.definition.sources ?? []) { const h = hostOf(s); if (h) add('source', h, w.key); }
+      for (const r of w.definition.recipients ?? []) add('recipient', String(r), w.key); // öffentliche age-Schlüssel: lokal bestätigen, bevor Ergebnisse dafür verschlüsselt werden
       for (const t of w.definition.tools ?? []) if (reg && reg.get(t)?.status !== 'approved') add('tool', t, w.key); // Freigabe: lokale MCP-Verwaltung
     }
     return gaps;

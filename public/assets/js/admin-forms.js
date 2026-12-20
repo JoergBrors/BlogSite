@@ -59,6 +59,8 @@
     });
     update();
   }
+  // Filter ohne Inline-Handler (CSP): Auswahl sendet das Formular
+  [].forEach.call(document.querySelectorAll('select[data-autosubmit]'), function (sel) { sel.addEventListener('change', function () { sel.form.submit(); }); });
   // Warnung bei ungespeicherten Änderungen
   var form = document.querySelector('form[data-dirty]');
   if (form) {

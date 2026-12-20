@@ -7,6 +7,7 @@ import { AgentRepo } from './repo.mjs';
 import { Outbox } from './outbox.mjs';
 import { Scheduler } from './scheduler.mjs';
 import { PushClient } from './push.mjs';
+import { Metrics } from './metrics.mjs';
 import { Central } from './central.mjs';
 import { toRunnerDefinition, resolvedFromRegistry } from './localdef.mjs';
 
@@ -33,7 +34,8 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
   };
   const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log });
   const makeApi = apiFactory ?? (() => createApi({ baseUrl: conn.store.state().baseUrl, sign: conn.signer() }));
-  const push = new PushClient({ api: async (p, b) => makeApi()(p, b), db, repo, sched, outbox, version, now, log, central, diagnostics: () => ({ profile, worker }) });
+  const metrics = new Metrics({ dataDir: dir, now, running: () => (db.get("SELECT COUNT(*) AS n FROM runs WHERE state = 'running'")?.n ?? 0) });
+  const push = new PushClient({ api: async (p, b) => makeApi()(p, b), db, repo, sched, outbox, version, now, log, central, metrics, diagnostics: () => ({ profile, worker }) });
 
   let stopping = false, beat = now(), lastCheck = 0, lastPurge = 0, loopDone = Promise.resolve();
   const sleep = async (ms) => { const step = Math.min(250, ms); for (let i = 0; i < ms / step && !stopping; i++) await new Promise((r) => setTimeout(r, step)); };
@@ -56,7 +58,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
   }
 
   return {
-    db, repo, outbox, sched, push, central,
+    db, repo, outbox, sched, push, central, metrics,
     start() { loopDone = loop(); return loopDone; },
     cycle,
     async stop(waitMs = 20_000) { stopping = true; await Promise.race([Promise.allSettled([sched.idle(), loopDone]), new Promise((r) => setTimeout(r, waitMs))]); try { db.close(); } catch { /* bereits geschlossen */ } },

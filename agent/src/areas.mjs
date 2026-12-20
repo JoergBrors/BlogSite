@@ -22,6 +22,7 @@ export function areaOfPath(p) {
   return 'uebersicht';
 }
 
+import { health } from './health.mjs';
 const STATE = { scheduled: 'geplant', running: 'läuft', retry_wait: 'wartet auf Wiederholung', succeeded: 'erfolgreich', failed: 'fehlgeschlagen', cancelled: 'abgebrochen', skipped: 'übersprungen' };
 const TRIGGER = { schedule: 'Zeitplan', manual: 'manuell', command: 'Befehl aus BlogSite' };
 const TRANSFER = { none: '–', pending: 'wartet', delivered: 'übertragen', failed: 'fehlgeschlagen' };
@@ -39,7 +40,7 @@ export function renderArea(area, c) {
     if (!runtime) return '';
     const c = runtime.central.state(), tr = runtime.central.trusted();
     const label = { none: 'noch keine zentrale Konfiguration', synced: 'synchron', pending_approval: '<strong>wartet auf deine Freigabe</strong>', error: `<strong>Fehler</strong> (${esc(c.error ?? '')}${c.detail ? ': ' + esc(c.detail) : ''}); die letzte gültige Version bleibt aktiv` }[c.state] ?? esc(c.state);
-    const kindL = { endpoint: 'Provider-Endpunkt', source: 'Quellen-Host', tool: 'MCP-Tool' };
+    const kindL = { endpoint: 'Provider-Endpunkt', source: 'Quellen-Host', recipient: 'Empfängerschlüssel (öffentlich)', tool: 'MCP-Tool' };
     const gaps = c.gaps.map((g) => `<tr><td>${esc(kindL[g.kind])}</td><td><code>${esc(g.value)}</code>${g.workload ? ' (' + esc(g.workload) + ')' : ''}</td><td>${g.kind === 'tool' ? 'erst unter „MCP-Tools“ freigeben' : (isAdmin(sess.role) ? f('/central/approve', 'Freigeben', '', `<input type="hidden" name="kind" value="${esc(g.kind)}"><input type="hidden" name="value" value="${esc(g.value)}">`) : 'Administrator nötig')}</td></tr>`).join('');
     const trows = tr.map((t) => `<tr><td>${esc(kindL[t.kind])}</td><td><code>${esc(t.value)}</code></td><td>${isAdmin(sess.role) ? f('/central/revoke', 'Entziehen', 'sec', `<input type="hidden" name="kind" value="${esc(t.kind)}"><input type="hidden" name="value" value="${esc(t.value)}">`) : ''}</td></tr>`).join('');
     return `<h3>Zentrale Konfiguration</h3><table>${row('Angewendete Version', String(c.appliedVersion))}${row('Zustand', label)}</table>
@@ -47,6 +48,34 @@ ${gaps ? `<p>BlogSite möchte folgende sicherheitskritische Werte verwenden. Bis
 ${trows ? `<h4>Lokal freigegeben</h4><table>${trows}</table>` : ''}`;
   };
   const notes = notice ? `<p class="n${notice.level === 'error' ? ' e' : ''}" role="${notice.level === 'error' ? 'alert' : 'status'}">${esc(notice.text)}</p>` : '';
+
+  const cockpit = () => {
+    const base = `<table>${row('Verbindung', i.paired ? 'gekoppelt mit ' + esc(i.baseUrl ?? '') : '<strong>nicht gekoppelt</strong> – siehe „Verbindungen“')}${row('Profil', esc(profile))}${row('Version', esc(version))}${runtime ? runtimeRows(runtime, row, esc) : ''}${row('MCP', gateway ? 'aktiv' : 'nicht aktiv')}</table>`;
+    if (!runtime) return `<h2>Übersicht</h2>${notes}${base}`;
+    const snaps = sched.snapshot(), m = runtime.metrics?.sample() ?? null, st = runtime.outbox.stats();
+    let setup = 0, paused = 0, active = 0;
+    const comps = snaps.map((a) => {
+      const def = runtime.repo.get(a.key)?.def ?? {}, h = health(def);
+      const state = a.paused ? ['warn', 'pausiert'] : h.state === 'setup_required' ? ['warn', '⚠ Einrichtung erforderlich'] : a.running ? ['ok', 'läuft gerade'] : ['ok', 'aktiv'];
+      a.paused ? paused++ : h.state === 'setup_required' ? setup++ : active++;
+      return `<tr><td><strong>${esc(a.key)}</strong>${runtime.repo.origin(a.key) === 'central' ? ' <span class="badge">zentral verwaltet</span>' : ''}</td><td><span class="st ${state[0]}">${esc(state[1])}</span></td><td>${esc(a.schedule ?? '–')}</td><td>${esc(a.next_run_utc ? when(a.next_run_utc) : '–')}</td><td>${esc(a.last_success_utc ? when(a.last_success_utc) : '–')}</td></tr>`;
+    }).join('');
+    const failed = sched.db.get("SELECT COUNT(*) AS n FROM runs WHERE state = 'failed' AND finished_ms > ?", Date.now() - 86400000)?.n ?? 0;
+    const cs = runtime.central.state();
+    const meter = (label, v) => `<div class="meter"><label for="m-${label}">${esc(label)}: <strong>${v === null || v === undefined ? 'nicht verfügbar' : v + ' %'}</strong></label>${v === null || v === undefined ? '' : `<progress id="m-${label}" max="100" value="${v}">${v} %</progress>`}</div>`;
+    const tile = (cls, lab, val, sub) => `<div class="tile ${cls}"><div class="lab">${esc(lab)}</div><div class="val">${val}</div><div class="sub">${esc(sub)}</div></div>`;
+    return `<h2>Agent Cockpit</h2>${notes}
+<div class="tiles">${tile(i.paired ? 'ok' : 'warn', 'Verbindung', i.paired ? 'verbunden' : 'getrennt', i.paired ? 'Letzter Kontakt ' + (i.lastContact ?? '–') : 'Noch nicht gekoppelt')}
+${tile(setup ? 'warn' : '', 'Komponenten', String(active), `aktiv · ${paused} pausiert${setup ? ' · ' + setup + ' mit Einrichtung erforderlich' : ''}`)}
+${tile('', 'Laufende Jobs', String(snaps.filter((a) => a.running).length), 'gerade in Ausführung')}
+${tile(failed ? 'bad' : '', 'Fehlgeschlagen (24 h)', String(failed), 'Läufe')}
+${tile(st.failed ? 'warn' : '', 'Übertragungen', String(st.pending), `wartend · ${st.failed} fehlgeschlagen`)}
+${tile(cs.state === 'synced' ? 'ok' : cs.state === 'none' ? '' : 'warn', 'Zentrale Konfiguration', cs.state === 'none' ? '–' : 'v' + cs.appliedVersion, cs.state === 'synced' ? 'synchron' : cs.state === 'pending_approval' ? 'wartet auf deine Freigabe' : cs.state === 'error' ? 'Fehler' : 'nicht vorhanden')}</div>
+<h3>Ressourcen</h3><div class="meters">${meter('CPU', m?.cpu_pct)}${meter('Arbeitsspeicher', m?.mem_pct)}${meter('Speicher', m?.disk_pct)}</div>
+<p class="meta">Betriebszeit ${m ? Math.floor(m.uptime_s / 3600) + ' h ' + Math.floor((m.uptime_s % 3600) / 60) + ' min' : 'nicht verfügbar'} · Diese Zahlen werden auch an BlogSite gemeldet (nur Technik, keine Inhalte).</p>
+<h3>Komponenten</h3>${comps ? `<div class="scroll"><table><tr><th>Name</th><th>Status</th><th>Zeitplan</th><th>Nächster Lauf</th><th>Letzter Erfolg</th></tr>${comps}</table></div>` : none('Noch keine Komponenten. Lege sie zentral in BlogSite an oder unter „Agenten“.')}
+<h3>Details</h3>${base}`;
+  };
 
   switch (area) {
     case 'verbindungen': return `<h2>Verbindungen</h2>${notes}<table>${row('BlogSite', esc(i.baseUrl ?? '–'))}${row('Name', esc(i.name ?? '–'))}${row('Status', i.paired ? 'gekoppelt' : 'nicht gekoppelt')}${row('Letzter Kontakt', esc(i.lastContact ?? '–'))}${row('Funktionen', esc(i.scopes.join(', ') || '–'))}</table>
@@ -102,6 +131,6 @@ ${wrows ? `<h3>Zentral gewünscht (BlogSite)</h3><p>Zugewiesene Komponenten möc
 ${admin ? `<p>${f('/auth/recovery-set', auth.hasRecovery() ? 'Recovery-Passphrase neu erzeugen' : 'Recovery-Passphrase erzeugen', 'sec')}</p>` : ''}${audit}`;
     }
     case 'diagnose': return `<h2>Diagnose</h2><p>Ohne Geheimnisse. Auch unter <a href="/diagnose">/diagnose</a> als JSON.</p><pre>${esc(JSON.stringify(diag(), null, 2))}</pre>`;
-    default: return `<h2>Übersicht</h2>${notes}<table>${row('Verbindung', i.paired ? 'gekoppelt mit ' + esc(i.baseUrl ?? '') : '<strong>nicht gekoppelt</strong> – siehe „Verbindungen“')}${row('Profil', esc(profile))}${row('Version', esc(version))}${runtime ? runtimeRows(runtime, row, esc) : ''}${row('MCP', gateway ? 'aktiv' : 'nicht aktiv')}${row('Agenten', String(definitions?.list().length ?? 0))}</table>`;
+    default: return cockpit();
   }
 }

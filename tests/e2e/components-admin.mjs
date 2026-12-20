@@ -83,6 +83,19 @@ await post(`/admin/verbindungen/${rt}/benutzer`, radm, { csrf: radm.csrf, oid: '
 ok(/role="alert"/.test(await (await req('/admin/verbindungen/' + rt, radm)).text()), 'ungültige Rolle abgelehnt');
 await post(`/admin/verbindungen/${rt}/benutzer-entfernen`, radm, { csrf: radm.csrf, oid: 'test-cp-person' });
 ok(!/test-cp-person/.test(await (await req('/admin/verbindungen/' + rt, radm)).text()), 'Runtime-Zugriff entzogen');
+// U5: Assistent, Empfängerverwaltung, Reiter
+const nh = await req('/admin/komponenten/neu', admin);
+const nt = await nh.text();
+ok(nh.status === 200 && /data-panel="zeitplan"/.test(nt) && /name="sday\[\]"/.test(nt), 'Assistent: Schritte und Zeitplaneditor');
+ok((await req('/admin/komponenten/neu', editor)).status === 403, 'Assistent: Redakteur 403');
+ok(/data-panel="uebersicht"/.test(await (await req('/admin/komponenten/tst-comp', admin)).text()), 'Detail mit Reitern');
+const rk = 'age1' + 'q'.repeat(58);
+ok((await req('/admin/empfaenger', editor)).status === 403, 'Empfänger: Redakteur 403');
+await post('/admin/empfaenger', admin, { csrf: admin.csrf, name: 'tst-empf', public_key: 'AGE-SECRET-KEY-1ABC' });
+ok(/role="alert"/.test(await (await req('/admin/empfaenger', admin)).text()), 'Privater Schlüssel abgelehnt');
+await post('/admin/empfaenger', admin, { csrf: admin.csrf, name: 'tst-empf', public_key: rk });
+ok(/tst-empf/.test(await (await req('/admin/empfaenger', admin)).text()), 'Empfänger angelegt');
+ok((await post('/admin/komponenten/tst-comp/ausfuehren', admin, { csrf: admin.csrf })).status === 302, 'Jetzt ausführen ohne Zuweisung wird abgefangen');
 php('cleanup.php');
 console.log(failed ? `\n${failed} FEHLER` : '\nalle bestanden');
 process.exit(failed ? 1 : 0);
