@@ -1,3 +1,23 @@
-<p>Agents pick up jobs (research, summaries) and deliver <strong>drafts</strong> for human review. They only have the permissions “claim job” and “deliver result” – never publishing or scheduling.</p>
-<p>Profiles: <code>connect</code> (connection only), <code>worker</code>/<code>research</code> (process jobs), <code>mcp</code> (MCP gateway), <code>all-in-one</code>. The <code>crawler</code> profile only checks the https sources named in an agent (those hosts only, public addresses only). Create agents in the local interface under “Agenten”: name, task, instructions, provider (OpenAI, Anthropic, Google, Azure AI Foundry), sources, approved tools, schedule and limits. Human review is mandatory; agents never publish.</p>
-<p>An agent definition is plain configuration (task, provider, allowed sources and tools, limits). It always requires review of the results. Private content is not sent to AI providers.</p>
+<p>An agent is a program on your computer (Docker container) that works <strong>on its own schedule</strong> and <strong>pushes</strong> its results to BlogSite. BlogSite starts nothing and pulls nothing; it needs neither cron nor a GitHub runner. Results arrive as <strong>encrypted drafts</strong> for human review; agents never publish.</p>
+<h2>Who leads what?</h2>
+<ul>
+<li><strong>The agent</strong> owns definitions, schedules, runs, retries and limits. Everything lives in a local database in the data volume (<code>agent.db</code>).</li>
+<li><strong>BlogSite</strong> owns the connection, certificate, permissions, monitoring, receiving results, review and publishing. In the admin area under “Schedules and jobs” you only see what the agent reported: state, last contact, last run and – only while its scheduler is running – the next run.</li>
+</ul>
+<h2>Create an agent</h2>
+<p>Local interface, area <strong>Agenten</strong>: name, task, instructions, provider (OpenAI, Anthropic, Google, Azure AI Foundry), sources, approved MCP tools, recipient keys (age) and limits. Area <strong>Zeitpläne</strong>: interval (5–1440 minutes), daily, weekly, cron (five fields, at most every 5 minutes) or manual only, with a time zone. Daylight saving time is handled: a skipped local time runs at the first valid moment, a repeated one runs once.</p>
+<p>The local interface has twelve areas: Overview, Connections, Agents, Schedules, Running jobs, Run history, Providers, MCP servers, MCP tools, Pending transfers, Certificates and Diagnostics. Credentials are never shown.</p>
+<h2>Control commands from BlogSite</h2>
+<p>In the admin area you can trigger <strong>Run now</strong>, <strong>Pause</strong>, <strong>Resume</strong>, <strong>Cancel run</strong>, <strong>Refresh status</strong> and <strong>Request diagnostics</strong> per agent. The agent fetches commands at its next sync (about every 20 seconds), runs each exactly once and acknowledges it. A command is valid for 24 hours.</p>
+<h2>When something fails</h2>
+<ul>
+<li><strong>Server unreachable:</strong> the agent keeps working. Results wait in “Pending transfers” and are resent with retries; nothing is lost and nothing is created twice (every run has a fixed identity).</li>
+<li><strong>Agent was off:</strong> at start it catches up at most one missed run, and only within the configured catch-up window.</li>
+<li><strong>Execution grant:</strong> on every successful sync BlogSite issues a grant for 72 hours. If it expires (long offline, revoked connection), no new paid runs start. Local test runs with the mock provider remain possible.</li>
+<li><strong>Connection revoked:</strong> the agent stops transferring and says so in the interface.</li>
+</ul>
+<h2>Profiles</h2>
+<p><code>connect</code> (connection only), <code>worker</code>/<code>research</code> (execute runs), <code>mcp</code> (MCP gateway), <code>crawler</code> (checks only the https sources named in an agent, public addresses only), <code>all-in-one</code>.</p>
+<h2>Without Docker, for example Azure Functions</h2>
+<p>A timer trigger in Azure can run the agent too, as long as it uses the same interface: pair, sync regularly and send results signed (see the Connect API). The schedule then lives in the function's timer; BlogSite shows reported data like for any other agent.</p>
+<p>An agent definition is plain configuration. Private content is not sent to AI providers.</p>

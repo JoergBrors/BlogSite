@@ -108,12 +108,12 @@ test('Oberfläche: MCP-Freigabe nur mit Sitzung und CSRF; neue Tools erscheinen 
   await ui.listen(); const base = `http://127.0.0.1:${port}`;
   try {
     const sid = (await fetch(base + `/?t=${ui.startToken}`, { redirect: 'manual' })).headers.get('set-cookie').split(';')[0];
-    let html = await (await fetch(base + '/', { headers: { cookie: sid } })).text();
+    let html = await (await fetch(base + '/?b=mcp-server', { headers: { cookie: sid } })).text();
     const csrf = /name="csrf" value="([0-9a-f]+)"/.exec(html)[1];
     const post = (path, f, c = sid) => fetch(base + path, { method: 'POST', redirect: 'manual', headers: { cookie: c, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() });
     assert.equal((await post('/mcp/discover', { server: 's' })).status, 403, 'ohne CSRF');
     assert.equal((await post('/mcp/discover', { csrf, server: 's' })).status, 303);
-    html = await (await fetch(base + '/', { headers: { cookie: sid } })).text();
+    html = await (await fetch(base + '/?b=mcp-tools', { headers: { cookie: sid } })).text();
     assert.match(html, /entdeckt – gesperrt/); assert.ok(!html.includes('<script>alert'), 'Beschreibung maskiert');
     assert.equal(g.registry.get('s/search').status, 'discovered');
     assert.equal((await post('/mcp/approve', { csrf: 'x', tool: 's/search', scope: 'a.b' })).status, 403);
@@ -160,23 +160,23 @@ test('Gateway.fromDir: localAllow wird gefiltert, nur wohlgeformte host:port-Ein
   assert.deepEqual(Gateway.fromDir(d).opts.localAllow, ['127.0.0.1:3000', 'host.docker.internal:8080']);
 });
 
-test('Agenten-Editor: speichern nur mit Sitzung/CSRF, Review Pflicht, nur freigegebene Tools, Texte maskiert, Datei 0600', async () => {
+test('Agenten-Editor: speichern nur mit Sitzung/CSRF, Review Pflicht, nur freigegebene Tools, Texte maskiert, Datenbank 0600', async () => {
   const { createServer } = await import('node:net');
   const { createUi } = await import('../src/ui.mjs');
   const { Store } = await import('../src/store.mjs');
   const { Connection } = await import('../src/connect.mjs');
-  const { DefinitionStore } = await import('../src/definitions.mjs');
+  const { Db } = await import('../src/db.mjs'); const { AgentRepo } = await import('../src/repo.mjs');
   const { statSync } = await import('node:fs');
   const dir = tmp();
   const g = new Gateway({ dir, servers: [{ id: 's', type: 'http', url: 'https://x' }], clientFactory: () => ({ start: async () => {}, close() {}, request: async () => ({ tools: [TOOL] }) }) });
   await g.discover('s'); g.registry.approve('s/search', { scope: 'research.read' });
-  const defs = new DefinitionStore(dir);
+  const defs = new AgentRepo(new Db(join(dir, 'agent.db')));
   const port = await new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
   const ui = createUi({ conn: new Connection({ store: new Store(dir) }), gateway: g, definitions: defs, profile: 'research', version: '0', port });
   await ui.listen(); const base = `http://127.0.0.1:${port}`;
   try {
     const sid = (await fetch(base + `/?t=${ui.startToken}`, { redirect: 'manual' })).headers.get('set-cookie').split(';')[0];
-    let html = await (await fetch(base + '/', { headers: { cookie: sid } })).text();
+    let html = await (await fetch(base + '/?b=agenten', { headers: { cookie: sid } })).text();
     const csrf = /name="csrf" value="([0-9a-f]+)"/.exec(html)[1];
     assert.match(html, /Neuer Agent/); assert.match(html, /value="s\/search"/, 'freigegebenes Tool wählbar');
     const post = (path, f) => fetch(base + path, { method: 'POST', redirect: 'manual', headers: { cookie: sid, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() });
@@ -186,8 +186,8 @@ test('Agenten-Editor: speichern nur mit Sitzung/CSRF, Review Pflicht, nur freige
     await post('/agents/save', { ...ok, tools: 's/unbekannt' }); assert.equal(defs.list().length, 0, 'nicht freigegebenes Tool abgelehnt');
     await post('/agents/save', { ...ok, provider: 'evil' }); assert.equal(defs.list().length, 0);
     assert.equal((await post('/agents/save', ok)).status, 303);
-    assert.equal(defs.get('recherche-1').provider, 'azure-foundry'); assert.deepEqual(defs.get('recherche-1').tools, ['s/search']);
-    if (process.platform !== 'win32') assert.equal(statSync(join(dir, 'definitions.json')).mode & 0o777, 0o600);
+    assert.equal(defs.get('recherche-1').def.provider, 'azure-foundry'); assert.deepEqual(defs.get('recherche-1').def.tools, ['s/search']);
+    if (process.platform !== 'win32') assert.equal(statSync(join(dir, 'agent.db')).mode & 0o777, 0o600);
     html = await (await fetch(base + '/?edit=recherche-1', { headers: { cookie: sid } })).text();
     assert.ok(!html.includes('<b>1</b>'), 'Name maskiert'); assert.match(html, /Agent bearbeiten/);
     await post('/agents/delete', { csrf, id: 'recherche-1' }); assert.equal(defs.list().length, 0);

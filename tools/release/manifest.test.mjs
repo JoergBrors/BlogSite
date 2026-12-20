@@ -14,7 +14,7 @@ test('Manifest enthält Komponenten, Prüfsummen und API-Kompatibilität; Image 
   const d = mkdir();
   const m = buildManifest({ version: '1.2.3', commit: SHA, artifacts: listArtifacts(d), image: 'ghcr.io/joergbrors/blogsite-agent', digest: DIG, migrationNames: ['001_a.sql', '002_b.sql'] });
   assert.equal(m.components.agent.reference, `ghcr.io/joergbrors/blogsite-agent:1.2.3@${DIG}`);
-  assert.deepEqual(m.compatibility.connect_api, { min: 1, max: 1 });
+  assert.deepEqual(m.compatibility.connect_api, { min: 2, max: 2 });
   assert.equal(m.components.core.latestMigration, '002_b.sql');
   assert.equal(m.components.author_app.package, 'blogsite-author-app-1.2.3.zip');
   assert.throws(() => buildManifest({ version: '1.2.3', commit: SHA, artifacts: [], image: 'ghcr.io/x', digest: undefined }), /Digest/);

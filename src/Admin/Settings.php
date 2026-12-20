@@ -31,7 +31,6 @@ final class Settings
         'MEDIA_MAX_MB' => ['app', 'Maximale Mediengröße (MB)', 'int', '1–50'],
         'ENTRA_TENANT_ID' => ['entra', 'Mandanten-ID (Tenant)', 'guid', 'Falsche Werte sperren die Anmeldung aus.'],
         'ENTRA_CLIENT_ID' => ['entra', 'Anwendungs-ID (Client)', 'guid', 'Falsche Werte sperren die Anmeldung aus.'],
-        'AGENT_API_AUDIENCE' => ['entra', 'Zielgruppe der Maschinentokens (Agent-API)', 'text', 'api://<Client-ID> oder https://…'],
         'AUDIT_RETENTION_DAYS' => ['retention', 'Audit-Aufbewahrung (Tage)', 'int-opt', 'Mindestens 90. Leer = nie löschen.'],
         'AUDIT_ARCHIVE_RETENTION_DAYS' => ['retention', 'Aufbewahrung der Audit-Archive (Tage)', 'int-opt', 'Mindestens 365. Leer = nie löschen.'],
         'NOTIFY_MAIL_TO' => ['mail', 'Teampostfach (bis zu 5 Adressen)', 'email-list', 'Kommagetrennt. Leer = keine E-Mails.'],
@@ -156,9 +155,6 @@ final class Settings
                 }
                 if ($key === 'DB_NAME' || $key === 'DB_USER') {
                     return preg_match('/^[A-Za-z0-9_.@-]{1,64}$/', $v) === 1 ? null : 'nur Buchstaben, Ziffern, _ . @ -';
-                }
-                if ($key === 'AGENT_API_AUDIENCE') {
-                    return preg_match('#^(api://[A-Za-z0-9._-]{1,100}|https://[A-Za-z0-9._/-]{1,150})$#', $v) === 1 ? null : 'api://… oder https://…';
                 }
                 return mb_strlen($v) <= 200 ? null : 'zu lang.';
         }

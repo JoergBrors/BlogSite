@@ -8,3 +8,7 @@ Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-1
 - Berechtigungsvorlagen je Typ; einzelne Scopes sind sichtbar und änderbar.
 
 Verwandt: [ADR-CONNECT-001](ADR-CONNECT-001-integration-platform.md), [ADR-CONNECT-003](ADR-CONNECT-003-pairing.md).
+
+## Fortschreibung (autonome Agenten, Dezember 2026)
+
+Zeitpläne und Jobs im Admin zeigen **nur Gemeldetes** (Heartbeat, Scheduler-Zustand, letzter Lauf, nächster Lauf nur bei bestätigt laufendem Scheduler) und bieten Steuerbefehle (ADR-AGENT-007). Zentrales Anlegen und Auslösen entfällt. Status: online, offline (>180 s), pausiert, Fehler, nicht synchronisiert, Zertifikat abgelaufen. Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).

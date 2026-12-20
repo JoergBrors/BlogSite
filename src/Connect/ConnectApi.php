@@ -8,7 +8,7 @@ use BlogSite\Security\{AuditLog, RateLimiter};
 /** /api/connect/*: Kopplung (ohne Signatur, mit Kopplungscode), Status und Zertifikatserneuerung (signiert). Antworten JSON. */
 final class ConnectApi
 {
-    public const SERVER_API = 1;
+    public const SERVER_API = 2; // 2: autonome Agenten (Push, ADR-CONNECT-009); additiv zu 1
 
     public function __construct(
         private readonly ConnectService $svc,
@@ -17,6 +17,8 @@ final class ConnectApi
         private readonly RateLimiter $limiter,
         private readonly string $subject,
         private readonly ?\BlogSite\Editorial\DraftRepository $drafts = null,
+        private readonly ?AgentPush $push = null,
+        private readonly ?\Closure $afterResult = null, // z. B. Benachrichtigung; Fehler dürfen die Antwort nie beeinflussen
     ) {
     }
 
@@ -24,7 +26,8 @@ final class ConnectApi
     public function handle(string $path, array $req): array
     {
         $isDraft = (bool) preg_match('#^/api/connect/drafts(/[0-9A-Z]{26})?$#', $path, $dm);
-        if (strlen($req['body']) > ($isDraft ? \BlogSite\Editorial\DraftRepository::MAX_BYTES + 1 : 16384)) {
+        $isPush = (bool) preg_match('#^/api/connect/agent/(sync|events|results|commands/ack)$#', $path, $pm);
+        if (strlen($req['body']) > ($isDraft ? \BlogSite\Editorial\DraftRepository::MAX_BYTES + 1 : ($isPush ? ($pm[1] === 'results' ? 12 * 1024 * 1024 : 131072) : 16384))) {
             return [413, ['error' => 'too_large']];
         }
         if ($path === '/api/connect/pair') {
@@ -33,6 +36,9 @@ final class ConnectApi
         $routes = ['/api/connect/status' => ['GET'], '/api/connect/renew' => ['POST']];
         if ($isDraft) {
             $routes[$path] = isset($dm[1]) ? ['POST'] : ['GET', 'POST']; // Liste/Neuanlage ohne ID, Aktualisierung mit ID
+        }
+        if ($isPush) {
+            $routes[$path] = ['POST'];
         }
         if (!isset($routes[$path])) {
             return [404, ['error' => 'not_found']];
@@ -52,6 +58,9 @@ final class ConnectApi
         }
         if ($isDraft) {
             return $this->draft($who, $req, $dm[1] ?? null);
+        }
+        if ($isPush) {
+            return $this->agentPush($who, $req['body'], $pm[1]);
         }
         if ($path === '/api/connect/status') {
             return [200, ['status' => $who['status'], 'name' => $who['name'], 'scopes' => $who['scopes'], 'api' => self::SERVER_API]];
@@ -95,6 +104,54 @@ final class ConnectApi
         }
         $this->audit->log($r['created'] ? 'draft.create' : 'draft.update', 'success', $who['oid'], $r['id'], 'via_connect,owner=' . substr(hash('sha256', $owner), 0, 8));
         return [$r['created'] ? 201 : 200, $r];
+    }
+
+    /**
+     * Push-Schnittstelle autonomer Agenten (ADR-CONNECT-009): nur über die eigene, aktive Verbindung; kein globaler Scope, keine Veröffentlichung.
+     * @param array<string,mixed> $who @return array{0:int,1:array<string,mixed>}
+     */
+    private function agentPush(array $who, string $body, string $op): array
+    {
+        $need = $op === 'results' ? 'agent.result' : 'agent.sync';
+        if (!in_array($need, $who['scopes'], true) || $who['status'] !== 'active' || $this->push === null) {
+            $this->audit->log('connect.agent.' . $op, 'denied', $who['oid'], null, 'no_scope');
+            return [403, ['error' => 'forbidden']];
+        }
+        if (!$this->limiter->allow('connect-push', $who['oid'], 120, 60)) {
+            return [429, ['error' => 'rate_limited']];
+        }
+        $in = json_decode($body, true);
+        if (!is_array($in) || array_is_list($in)) {
+            return [400, ['error' => 'bad_request']];
+        }
+        $cid = (int) $who['connection_id'];
+        try {
+            switch ($op) {
+                case 'sync':
+                    $out = [200, $this->push->sync($cid, $in)];
+                    break;
+                case 'events':
+                    $out = [200, $this->push->events($cid, $in)];
+                    break;
+                case 'commands/ack':
+                    $out = [200, $this->push->ack($cid, $in)];
+                    break;
+                default:
+                    $out = $this->push->result($cid, $in);
+                    if (in_array($out[0], [200, 201], true) && $out[1]['duplicate'] === false && $this->afterResult) {
+                        try {
+                            ($this->afterResult)();
+                        } catch (\Throwable $e) {
+                            error_log('BlogSite after-result failed: ' . $e::class);
+                        }
+                    }
+            }
+        } catch (\InvalidArgumentException) {
+            $this->audit->log('connect.agent.' . $op, 'denied', $who['oid'], null, 'bad_request');
+            return [400, ['error' => 'bad_request']];
+        }
+        $this->audit->log('connect.agent.' . $op, $out[0] < 400 ? 'success' : 'denied', $who['oid'], null, $out[0] < 400 ? ($out[1]['duplicate'] ?? false ? 'duplicate' : 'ok') : (string) ($out[1]['error'] ?? 'error'));
+        return $out;
     }
 
     /** @return array{0:int,1:array<string,mixed>} */

@@ -1,0 +1,85 @@
+// Push-Client (ADR-AGENT-004, ADR-CONNECT-009): der Agent initiiert jede Verbindung. Synchronisation, Befehle, Outbox-Versand.
+import { iso } from './schedule.mjs';
+
+const API_MIN = 2;
+const parseUtc = (s) => { const t = Date.parse(s); return Number.isFinite(t) ? t : null; };
+
+export class PushClient {
+  /** @param {{api:(path:string, body?:object)=>Promise<{status:number, body:any}>, db, repo, sched, outbox, version:string, now?:()=>number, log?:(m:string)=>void, diagnostics?:()=>object}} o */
+  constructor({ api, db, repo, sched, outbox, version, now = Date.now, log = () => {}, diagnostics = () => ({}) }) {
+    Object.assign(this, { api, db, repo, sched, outbox, version, now, log, diagnostics });
+    this.blocked = false; this.lastSyncMs = null; this.lastOkMs = null; this.lastError = null; this.forceSync = true;
+  }
+
+  state() { return this.sched.reason === 'grant_expired' ? 'grant_expired' : this.sched.reason === 'outbox_full' ? 'outbox_full' : 'running'; }
+
+  body() {
+    const st = this.outbox.stats();
+    return { agent_version: this.version, scheduler: { state: this.state(), outbox_pending: st.pending, outbox_failed: st.failed },
+      agents: this.sched.snapshot().map((a) => ({ key: a.key, config_version: a.version, provider: a.provider, model: a.model, paused: a.paused, schedule: a.schedule, next_run_utc: a.next_run_utc,
+        last_started_utc: a.last_started_utc, last_success_utc: a.last_success_utc, last_error: a.last_error, running: a.running, pending_transfers: a.pending_transfers })) };
+  }
+
+  /** Synchronisation + Heartbeat + Befehle. @returns {Promise<{ok:boolean, status:number}>} */
+  async sync() {
+    this.lastSyncMs = this.now(); this.forceSync = false;
+    let r; try { r = await this.api('/api/connect/agent/sync', this.body()); } catch { this.lastError = 'network'; return { ok: false, status: 0 }; }
+    if (r.status === 401 || r.status === 403) { this.blocked = true; this.lastError = 'rejected'; return { ok: false, status: r.status }; }
+    if (r.status !== 200 || !r.body) { this.lastError = `http_${r.status}`; return { ok: false, status: r.status }; }
+    if (!Number.isInteger(r.body.api) || r.body.api < API_MIN) { this.blocked = true; this.lastError = 'server_too_old'; return { ok: false, status: r.status }; }
+    this.blocked = false; this.lastError = null; this.lastOkMs = this.now();
+    const until = parseUtc(r.body.grant?.valid_until); if (until) this.sched.setGrant(until);
+    this.#applyCommands(Array.isArray(r.body.commands) ? r.body.commands : []);
+    return { ok: true, status: 200 };
+  }
+
+  /** Befehle genau einmal anwenden (ADR-AGENT-007): bekannte IDs werden nur erneut bestätigt. */
+  #applyCommands(list) {
+    const t = this.now();
+    for (const c of list) {
+      if (typeof c?.id !== 'string' || !/^[0-9a-f]{26}$/.test(c.id) || this.db.get('SELECT 1 AS x FROM commands WHERE id = ?', c.id)) continue;
+      const exp = parseUtc(c.expires_at);
+      if (exp === null || exp <= t) { this.db.run('INSERT INTO commands (id, agent_key, kind, expires_ms, status, result_code, received_ms) VALUES (?,?,?,?,\'expired\',\'expired\',?)', c.id, c.agent_key ?? null, String(c.kind).slice(0, 24), exp ?? 0, t); continue; }
+      const { code, data } = this.#run(c);
+      this.db.run('INSERT INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES (?,?,?,?,?,?,?,?,?)', c.id, c.agent_key ?? null, String(c.kind).slice(0, 24), JSON.stringify(data ?? {}).slice(0, 2048), exp, code === 'ok' ? 'applied' : 'rejected', code, t, t);
+      this.log(`befehl ${c.kind} -> ${code}`);
+      if (['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status'].includes(c.kind)) this.forceSync = true; // Status sofort melden
+    }
+  }
+  #run(c) {
+    const key = typeof c.agent_key === 'string' ? c.agent_key : null;
+    const need = () => (key && this.repo.get(key) ? null : { code: key ? 'unknown_agent' : 'needs_agent' });
+    switch (c.kind) {
+      case 'run_now': { const bad = need(); if (bad) return bad; const r = this.sched.runNow(key, 'cmd-' + c.id, 'command'); if (r.ok) this.sched.pump(); return { code: r.ok ? 'ok' : r.code }; }
+      case 'pause': case 'resume': { const bad = need(); if (bad) return bad; this.repo.setPaused(key, c.kind === 'pause'); return { code: 'ok' }; }
+      case 'cancel_run': { const bad = need(); if (bad) return bad; return { code: 'ok', data: { cancelled: this.sched.cancel(key) } }; }
+      case 'refresh_status': return { code: 'ok' };
+      case 'request_diagnostics': return { code: 'ok', data: this.#diag() };
+      default: return { code: 'unsupported' }; // unbekannte Befehle werden nie ausgeführt
+    }
+  }
+  #diag() {
+    const o = this.outbox.stats(), n = (s) => this.db.get('SELECT COUNT(*) AS n FROM runs WHERE state = ?', s).n;
+    return { version: this.version, db_version: this.db.version, runs: { running: n('running'), scheduled: n('scheduled'), retry_wait: n('retry_wait'), failed: n('failed'), succeeded: n('succeeded') }, outbox: { pending: o.pending, failed: o.failed, bytes: o.bytes }, ...this.diagnostics() };
+  }
+
+  /** Unbestätigte Befehlsquittungen senden. */
+  async ackPending() {
+    const rows = this.db.all('SELECT id, result_code, params FROM commands WHERE ack_sent = 0 AND status IN (\'applied\',\'rejected\') LIMIT 50');
+    if (!rows.length) return;
+    let r; try { r = await this.api('/api/connect/agent/commands/ack', { acks: rows.map((x) => ({ id: x.id, code: x.result_code ?? 'ok', ...(x.params && x.params !== '{}' ? { data: JSON.parse(x.params) } : {}) })) }); } catch { return; }
+    if (r.status === 200 && r.body?.stored) for (const x of rows) this.db.run('UPDATE commands SET ack_sent = 1 WHERE id = ?', x.id);
+    else if (r.status === 401 || r.status === 403) this.blocked = true;
+  }
+
+  /** Outbox senden (nur wenn nicht abgelehnt). */
+  async flush() {
+    if (this.blocked) return { sent: 0, delivered: 0, revoked: true };
+    const res = await this.outbox.pump(async (item, payload) => {
+      const r = item.kind === 'event' ? await this.api('/api/connect/agent/events', { events: [payload] }) : await this.api('/api/connect/agent/results', payload);
+      return r;
+    });
+    if (res.revoked) this.blocked = true;
+    return res;
+  }
+}

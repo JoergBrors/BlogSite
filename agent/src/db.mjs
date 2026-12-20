@@ -1,0 +1,58 @@
+// Lokale SQLite-Datenbank des Agenten (ADR-AGENT-005): node:sqlite, WAL, synchronous=FULL, versionierte Migrationen.
+// Enthält keine Provider-Zugangsdaten, keine privaten age-Schlüssel und keine Klartext-Ergebnisse.
+import { DatabaseSync } from 'node:sqlite';
+import { copyFileSync, existsSync, chmodSync } from 'node:fs';
+
+const MIGRATIONS = [
+  `CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE agents (key TEXT PRIMARY KEY, paused INTEGER NOT NULL DEFAULT 0, current_version INTEGER NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
+   CREATE TABLE agent_versions (agent_key TEXT NOT NULL REFERENCES agents(key) ON DELETE CASCADE, version INTEGER NOT NULL, definition TEXT NOT NULL, created_ms INTEGER NOT NULL, PRIMARY KEY (agent_key, version));
+   CREATE TABLE schedule_state (agent_key TEXT PRIMARY KEY REFERENCES agents(key) ON DELETE CASCADE, last_window_ms INTEGER, evaluated_ms INTEGER);
+   CREATE TABLE runs (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, agent_key TEXT NOT NULL, run_key TEXT NOT NULL, config_version INTEGER NOT NULL,
+     trigger TEXT NOT NULL CHECK (trigger IN ('schedule','manual','command')), window_ms INTEGER, trigger_id TEXT,
+     state TEXT NOT NULL CHECK (state IN ('scheduled','running','retry_wait','succeeded','failed','cancelled','skipped')),
+     attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL, available_ms INTEGER NOT NULL,
+     started_ms INTEGER, finished_ms INTEGER, error_code TEXT, cost_cents INTEGER, transfer TEXT NOT NULL DEFAULT 'none' CHECK (transfer IN ('none','pending','delivered','failed')),
+     created_ms INTEGER NOT NULL, UNIQUE (agent_key, run_key));
+   CREATE INDEX ix_runs_state ON runs (state, available_ms);
+   CREATE INDEX ix_runs_agent ON runs (agent_key, id);
+   CREATE TABLE outbox (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, dedupe TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('event','result')), agent_key TEXT NOT NULL, run_key TEXT,
+     payload TEXT NOT NULL, bytes INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('pending','delivered','failed')),
+     attempts INTEGER NOT NULL DEFAULT 0, next_ms INTEGER NOT NULL, last_error TEXT, receipt TEXT, created_ms INTEGER NOT NULL, delivered_ms INTEGER);
+   CREATE INDEX ix_outbox_due ON outbox (state, next_ms);
+   CREATE TABLE commands (id TEXT PRIMARY KEY, agent_key TEXT, kind TEXT NOT NULL, params TEXT NOT NULL DEFAULT '{}', expires_ms INTEGER NOT NULL,
+     status TEXT NOT NULL CHECK (status IN ('applied','rejected','expired')), result_code TEXT, ack_sent INTEGER NOT NULL DEFAULT 0, received_ms INTEGER NOT NULL, applied_ms INTEGER);
+   CREATE TABLE grant_state (id INTEGER PRIMARY KEY CHECK (id = 1), valid_until_ms INTEGER NOT NULL, confirmed_ms INTEGER NOT NULL);`,
+];
+export const SCHEMA_VERSION = MIGRATIONS.length;
+
+export class Db {
+  constructor(path) {
+    this.path = path;
+    const existed = path !== ':memory:' && existsSync(path);
+    this.sql = new DatabaseSync(path);
+    if (path !== ':memory:') { try { chmodSync(path, 0o600); } catch { /* Windows */ } }
+    this.sql.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+    const v = this.sql.prepare('PRAGMA user_version').get().user_version;
+    if (v > SCHEMA_VERSION) throw new Error(`Datenbankversion ${v} ist neuer als dieses Programm (${SCHEMA_VERSION}); bitte das Image aktualisieren`);
+    if (existed && v < SCHEMA_VERSION && v > 0) { this.sql.exec('PRAGMA wal_checkpoint(TRUNCATE)'); copyFileSync(path, `${path}.bak-v${v}`); } // Sicherung vor der Migration
+    for (let i = v; i < SCHEMA_VERSION; i++) {
+      this.sql.exec('BEGIN IMMEDIATE');
+      try { this.sql.exec(MIGRATIONS[i]); this.sql.exec(`PRAGMA user_version=${i + 1}`); this.sql.exec('COMMIT'); } catch (e) { this.sql.exec('ROLLBACK'); throw e; }
+    }
+  }
+  get version() { return this.sql.prepare('PRAGMA user_version').get().user_version; }
+  run(q, ...a) { return this.sql.prepare(q).run(...a); }
+  get(q, ...a) { return this.sql.prepare(q).get(...a); }
+  all(q, ...a) { return this.sql.prepare(q).all(...a); }
+  /** Transaktion mit sofortiger Schreibsperre; wirft weiter und rollt zurück. */
+  tx(fn) {
+    this.sql.exec('BEGIN IMMEDIATE');
+    try { const r = fn(); this.sql.exec('COMMIT'); return r; } catch (e) { try { this.sql.exec('ROLLBACK'); } catch { /* schon zurückgerollt */ } throw e; }
+  }
+  /** Konsistente Sicherung im laufenden Betrieb (ADR-AGENT-005 Nr. 8). */
+  async backup(target) { const { backup } = await import('node:sqlite'); await backup(this.sql, target); }
+  close() { this.sql.close(); }
+}

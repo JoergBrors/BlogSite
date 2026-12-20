@@ -59,4 +59,13 @@ final class AuthorizationTest extends TestCase
     {
         $this->assertSame([A::ADMIN], A::filterRoles(['BlogSite.Admin', 'Evil', 5, 'BlogSite.Admin']));
     }
+
+    public function testNoCentralSchedulerPermissionsExistAnymore(): void
+    {
+        foreach (['agent.tick', 'agent.claim', 'agent.result'] as $perm) {
+            foreach (A::ROLES as $role) {
+                $this->assertFalse(A::can([$role], $perm), "$perm darf keiner Rolle zugeordnet sein");
+            }
+        }
+    }
 }

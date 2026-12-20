@@ -6,3 +6,7 @@ Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-1
 - **Grafischer Editor** in der lokalen Agent-Oberfläche und (nur Metadaten) im Admin; keine JSON-Pflicht.
 - **Grenzen**: Agenten haben nur Scopes `job.claim`, `job.result`, `config.read`; **niemals** Veröffentlichung. Ergebnisse landen als verschlüsselte Entwürfe/Rohdaten zur menschlichen Prüfung ([ADR-IAM-001-010](ADR-IAM-001-010-identity-and-access-management.md), 4-Augen). Kosten- und Laufzeitlimits werden vom Agenten erzwungen und von BlogSite am Job gegengeprüft.
 - Keine privaten Inhalte an Provider ohne ausdrückliche Freigabe je Definition.
+
+## Fortschreibung (autonome Agenten, Dezember 2026)
+
+Die Agentendefinition ist jetzt **lokal führend** (SQLite `agent.db`, versioniert; Migration aus `definitions.json`). Neu in der Definition: Zeitplan (Intervall, täglich, wöchentlich, Cron mit Mindestabstand 5 Minuten, manuell, Ereignis), Zeitzone, Nachholfenster, Empfänger, Versuche, Parallelität, Tageskostenlimit. BlogSite führt keine zentrale Definition mehr; es spiegelt nur gemeldete Agenten (ADR-AGENT-003, -005). Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).

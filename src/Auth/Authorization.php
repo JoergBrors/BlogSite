@@ -29,10 +29,6 @@ final class Authorization
         'admin' => [self::ADMIN],
         'audit.read' => [self::AUDITOR],
         'agent.submit' => [self::AGENT],
-        // Getrennte Berechtigungen für Maschinen (ADR-INFRA-005): Scheduler-Tick, Job-Claim, Ergebnis-Upload. Keine Publikation.
-        'agent.tick' => [self::AGENT],
-        'agent.claim' => [self::AGENT],
-        'agent.result' => [self::AGENT],
         'agent.results.read' => [self::EDITOR],
         'agent.manage' => [self::ADMIN],
     ];

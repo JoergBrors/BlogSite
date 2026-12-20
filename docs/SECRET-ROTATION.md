@@ -16,7 +16,7 @@ Grundsätze: keine Geheimnisse im Repository, in Logs, im Audit oder im PWA-Cach
 | Datenbankpasswort `DB_PASS` | `config/.env.local`, MariaDB | Datenbankzugriff (Least Privilege) | 12 Monate oder bei Verdacht | Admin |
 | SMTP-Passwort `SMTP_PASS` (nur `plain`) | `config/.env.local` | SMTP-Anmeldung | 6 Monate; besser auf XOAUTH2 wechseln | Admin |
 | Provider-API-Schlüssel (Anthropic/OpenAI) | **nur** Runner-Umgebung (GitHub Actions Secret o. Ä.) | Modellaufrufe | 90 Tage | Admin/Betreiber des Runners |
-| Runner-Identität (Workload Identity) | Entra Federated Credential | Maschinen-Token für Agenten-API | kein Geheimnis; Subject-Bindung prüfen | Admin |
+| Runner-Identität (Workload Identity) – entfällt seit Slice 5 (ADR-AGENT-003), Federated Credential in Entra entfernen | Entra Federated Credential | früher Maschinen-Token für die entfernte Agenten-API | kein Geheimnis; Subject-Bindung prüfen | Admin |
 | `config/setup.secret` | lokal, 0600, außerhalb Webroot | HMAC für Rate-Limits **vor** der Konfiguration (nur Setup) | wird mit Setup-Abschluss durch `APP_SECRET` ersetzt; danach löschen | Admin |
 | Bootstrap-Token | nur Hash, Setup | einmalige Einrichtung | einmalig, nach Setup ungültig | – |
 | Private age-Schlüssel der Redakteure/Autoren | **nur lokal**, verschlüsselt (Passphrase), Offline-Backup | Entschlüsselung von Entwürfen/Ergebnissen | bei Verlust/Verdacht, sonst nach Bedarf (siehe 3.6) | jede Person |

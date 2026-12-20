@@ -1,0 +1,365 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Connect;
+
+use BlogSite\Editorial\DraftRepository;
+use PDO;
+
+/**
+ * Push-Schnittstelle autonomer Agenten (ADR-CONNECT-009). Der Agent ist führend (Definitionen, Zeitplan, Läufe); BlogSite spiegelt nur Gemeldetes,
+ * nimmt Ergebnisse idempotent an (vorhandene Tabellen agent_jobs/agent_results/review_tasks) und liefert Steuerbefehle aus.
+ * Jede Methode arbeitet ausschließlich auf der übergebenen, bereits authentifizierten Verbindung (Objektzugehörigkeit).
+ */
+final class AgentPush
+{
+    public const GRANT_HOURS = 72;
+    public const MAX_RESULT_BYTES = 8 * 1024 * 1024;
+    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics'];
+    public const COMMAND_TTL = 86400;
+    private const KEY = '/^[a-z0-9][a-z0-9-]{1,27}$/';
+    private const SCHEDULES = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
+    private const SCHED_STATES = ['running', 'paused', 'grant_expired', 'outbox_full', 'stopped'];
+
+    public function __construct(private readonly PDO $pdo, private readonly \Closure $now, private readonly int $grantHours = self::GRANT_HOURS)
+    {
+    }
+
+    private function ts(?\DateTimeImmutable $t = null): string
+    {
+        return ($t ?? ($this->now)())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
+    /** ISO-8601 in UTC („…Z“) → DATETIME oder null. @throws \InvalidArgumentException bei ungültiger Angabe */
+    private static function utc(mixed $v, bool $nullable = true): ?string
+    {
+        if ($v === null && $nullable) {
+            return null;
+        }
+        if (!is_string($v) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/', $v)) {
+            throw new \InvalidArgumentException('time');
+        }
+        return (new \DateTimeImmutable($v))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
+    private static function int(mixed $v, int $max): int
+    {
+        if (!is_int($v) || $v < 0 || $v > $max) {
+            throw new \InvalidArgumentException('int');
+        }
+        return $v;
+    }
+
+    private static function str(mixed $v, string $re, bool $nullable = false): ?string
+    {
+        if ($v === null && $nullable) {
+            return null;
+        }
+        if (!is_string($v) || !preg_match($re, $v)) {
+            throw new \InvalidArgumentException('str');
+        }
+        return $v;
+    }
+
+    /** Spiegelzeile im Register (nicht führend). Schlüssel c{Verbindung}-{lokaler Schlüssel}. */
+    private function ensureAgent(int $conn, string $local, int $version, string $summary = '{}'): int
+    {
+        $st = $this->pdo->prepare('SELECT id FROM agents WHERE connection_id = ? AND local_key = ?');
+        $st->execute([$conn, $local]);
+        $id = $st->fetchColumn();
+        $t = $this->ts();
+        if ($id === false) {
+            $this->pdo->prepare('INSERT INTO agents (agent_key, enabled, current_version, created_at, connection_id, local_key) VALUES (?,1,?,?,?,?)')->execute(["c{$conn}-{$local}", $version, $t, $conn, $local]);
+            $id = (int) $this->pdo->lastInsertId();
+        }
+        $id = (int) $id;
+        $this->pdo->prepare('INSERT IGNORE INTO agent_versions (agent_id, version_no, definition, created_by, created_at) VALUES (?,?,?,?,?)')->execute([$id, $version, $summary, 'connect:' . $conn, $t]);
+        return $id;
+    }
+
+    /**
+     * Registrierung/Abgleich + Heartbeat. @param array<string,mixed> $in
+     * @return array<string,mixed> @throws \InvalidArgumentException
+     */
+    public function sync(int $conn, array $in): array
+    {
+        $sch = $in['scheduler'] ?? null;
+        $agents = $in['agents'] ?? null;
+        if (!is_array($sch) || !is_array($agents) || !array_is_list($agents) || count($agents) > 50) {
+            throw new \InvalidArgumentException('shape');
+        }
+        $state = self::str($sch['state'] ?? null, '/^[a-z_]{3,20}$/');
+        if (!in_array($state, self::SCHED_STATES, true)) {
+            throw new \InvalidArgumentException('state');
+        }
+        $ver = self::str($in['agent_version'] ?? null, '/^[A-Za-z0-9._+-]{1,40}$/', true);
+        $now = ($this->now)();
+        $t = $this->ts($now);
+        $grantUntil = $this->ts($now->modify("+{$this->grantHours} hours"));
+        $seen = [];
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare('INSERT INTO connect_runtime (connection_id, reported_at, agent_version, scheduler_state, outbox_pending, outbox_failed, grant_valid_until) VALUES (?,?,?,?,?,?,?)
+                ON DUPLICATE KEY UPDATE reported_at = VALUES(reported_at), agent_version = VALUES(agent_version), scheduler_state = VALUES(scheduler_state), outbox_pending = VALUES(outbox_pending), outbox_failed = VALUES(outbox_failed), grant_valid_until = VALUES(grant_valid_until)')
+                ->execute([$conn, $t, $ver, $state, self::int($sch['outbox_pending'] ?? 0, 1000000), self::int($sch['outbox_failed'] ?? 0, 1000000), $grantUntil]);
+            foreach ($agents as $a) {
+                if (!is_array($a)) {
+                    throw new \InvalidArgumentException('agent');
+                }
+                $key = self::str($a['key'] ?? null, self::KEY);
+                $v = self::int($a['config_version'] ?? null, 1000000);
+                $kind = self::str($a['schedule'] ?? null, '/^[a-z]{3,12}$/');
+                if ($v < 1 || !in_array($kind, self::SCHEDULES, true) || !is_bool($a['paused'] ?? null)) {
+                    throw new \InvalidArgumentException('agent');
+                }
+                $provider = self::str($a['provider'] ?? null, '/^[a-z0-9-]{2,30}$/', true);
+                $model = self::str($a['model'] ?? null, '/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,79}$/', true);
+                $summary = json_encode(['provider' => $provider, 'model' => $model, 'schedule' => ['kind' => $kind]], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                $id = $this->ensureAgent($conn, $key, $v, $summary);
+                $this->pdo->prepare('UPDATE agents SET enabled = 1, current_version = ? WHERE id = ?')->execute([$v, $id]);
+                $this->pdo->prepare('INSERT INTO connect_agent_status (agent_id, connection_id, reported_at, paused, schedule_kind, provider, next_run_at, last_started_at, last_success_at, last_error_code, running_count, pending_transfers)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE reported_at = VALUES(reported_at), paused = VALUES(paused), schedule_kind = VALUES(schedule_kind), provider = VALUES(provider), next_run_at = VALUES(next_run_at),
+                    last_started_at = VALUES(last_started_at), last_success_at = VALUES(last_success_at), last_error_code = VALUES(last_error_code), running_count = VALUES(running_count), pending_transfers = VALUES(pending_transfers)')
+                    ->execute([$id, $conn, $t, $a['paused'] ? 1 : 0, $kind, $provider, self::utc($a['next_run_utc'] ?? null), self::utc($a['last_started_utc'] ?? null), self::utc($a['last_success_utc'] ?? null),
+                        self::str($a['last_error'] ?? null, '/^[a-z0-9_.:-]{1,40}$/', true), self::int($a['running'] ?? 0, 255), self::int($a['pending_transfers'] ?? 0, 1000000)]);
+                $seen[] = $id;
+            }
+            // lokal entfernte Agenten: Spiegel deaktivieren (Historie bleibt)
+            $q = $this->pdo->prepare('SELECT id FROM agents WHERE connection_id = ? AND enabled = 1');
+            $q->execute([$conn]);
+            foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $existing) {
+                if (!in_array((int) $existing, $seen, true)) {
+                    $this->pdo->prepare('UPDATE agents SET enabled = 0 WHERE id = ?')->execute([(int) $existing]);
+                    $this->pdo->prepare('DELETE FROM connect_agent_status WHERE agent_id = ?')->execute([(int) $existing]);
+                }
+            }
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+        return ['api' => ConnectApi::SERVER_API, 'server_time' => gmdate('Y-m-d\TH:i:s\Z'), 'grant' => ['valid_until' => str_replace(' ', 'T', $grantUntil) . 'Z'], 'commands' => $this->deliverCommands($conn)];
+    }
+
+    /** Ausstehende Befehle ausliefern (abgelaufene werden nie ausgeliefert, sondern als abgelaufen markiert). @return list<array<string,mixed>> */
+    private function deliverCommands(int $conn): array
+    {
+        $t = $this->ts();
+        $this->pdo->prepare("UPDATE connect_commands SET status = 'expired' WHERE connection_id = ? AND status IN ('pending','delivered') AND expires_at <= ?")->execute([$conn, $t]);
+        $st = $this->pdo->prepare("SELECT id, agent_key, kind, params, expires_at FROM connect_commands WHERE connection_id = ? AND status IN ('pending','delivered') ORDER BY created_at LIMIT 50");
+        $st->execute([$conn]);
+        $rows = $st->fetchAll();
+        if ($rows) {
+            $this->pdo->prepare("UPDATE connect_commands SET status = 'delivered', delivered_at = COALESCE(delivered_at, ?) WHERE connection_id = ? AND status = 'pending'")->execute([$t, $conn]);
+        }
+        return array_map(static fn($r) => ['id' => $r['id'], 'agent_key' => $r['agent_key'], 'kind' => $r['kind'], 'params' => json_decode((string) $r['params'], true) ?: new \stdClass(), 'expires_at' => str_replace(' ', 'T', (string) $r['expires_at']) . 'Z'], $rows);
+    }
+
+    /** Idempotenzschlüssel ausschließlich serverseitig (verbindungsgebunden, ADR-CONNECT-009). */
+    public static function runKey(int $conn, string $agent, int $version, string $trigger, ?string $windowUtc, ?string $triggerId): string
+    {
+        return hash('sha256', "blogsite-connect-run/1\n{$conn}\n{$agent}\n{$version}\n" . ($trigger === 'schedule' ? 'w:' . $windowUtc : 'm:' . $triggerId));
+    }
+
+    /** @param array<string,mixed> $e @return array{0:string,1:?string,2:string} [Trigger, Fenster (DATETIME)/null, Kennung] */
+    private function runIdentity(array $e): array
+    {
+        $trigger = self::str($e['trigger'] ?? null, '/^(schedule|manual|command)$/');
+        if ($trigger === 'schedule') {
+            return [$trigger, self::utc($e['window_utc'] ?? null, false), ''];
+        }
+        return [$trigger, null, (string) self::str($e['trigger_id'] ?? null, '/^[A-Za-z0-9._:-]{1,64}$/')];
+    }
+
+    /**
+     * Läufe beginnen/enden (Batch ≤ 50). @param array<string,mixed> $in @return array<string,mixed>
+     * @throws \InvalidArgumentException
+     */
+    public function events(int $conn, array $in): array
+    {
+        $events = $in['events'] ?? null;
+        if (!is_array($events) || !array_is_list($events) || $events === [] || count($events) > 50) {
+            throw new \InvalidArgumentException('shape');
+        }
+        $n = 0;
+        foreach ($events as $e) {
+            if (!is_array($e)) {
+                throw new \InvalidArgumentException('event');
+            }
+            $type = self::str($e['type'] ?? null, '/^run_(started|failed|cancelled|skipped)$/');
+            $key = self::str($e['agent_key'] ?? null, self::KEY);
+            $v = self::int($e['config_version'] ?? null, 1000000);
+            [$trigger, $window, $tid] = $this->runIdentity($e);
+            $at = self::utc($e['at'] ?? null, false);
+            $code = self::str($e['code'] ?? null, '/^[a-z0-9_.:-]{1,40}$/', true);
+            $attempt = isset($e['attempt']) ? self::int($e['attempt'], 100) : 1;
+            $id = $this->ensureAgent($conn, $key, max(1, $v));
+            $ik = self::runKey($conn, $key, $v, $trigger, $window, $tid);
+            $kind = $trigger === 'schedule' ? 'schedule' : 'manual';
+            $this->pdo->prepare("INSERT IGNORE INTO agent_jobs (agent_id, config_version, idempotency_key, trigger_kind, window_utc, state, attempts, max_attempts, available_at, worker_oid, created_at) VALUES (?,?,?,?,?,'queued',0,10,?,?,?)")
+                ->execute([$id, $v, $ik, $kind, $window, $at, 'connect:' . $conn, $this->ts()]);
+            // nie ein abgeschlossenes Ergebnis überschreiben; Zustand nur vorwärts
+            if ($type === 'run_started') {
+                $this->pdo->prepare("UPDATE agent_jobs SET state = 'running', attempts = GREATEST(attempts, ?), started_at = COALESCE(started_at, ?), error_code = NULL WHERE idempotency_key = ? AND state IN ('queued','running','retry_wait','failed')")->execute([$attempt, $at, $ik]);
+            } else {
+                $state = $type === 'run_failed' ? 'failed' : 'cancelled';
+                $this->pdo->prepare('UPDATE agent_jobs SET state = ?, finished_at = ?, attempts = GREATEST(attempts, ?), error_code = ? WHERE idempotency_key = ? AND state IN (\'queued\',\'running\',\'retry_wait\')')->execute([$state, $at, $attempt, $type === 'run_skipped' ? 'missed' : ($code ?? 'runner_error'), $ik]);
+            }
+            ++$n;
+        }
+        return ['stored' => true, 'receipt' => 'ev-' . $n, 'count' => $n];
+    }
+
+    /**
+     * Ergebnis idempotent speichern; Prüfaufgabe in derselben Transaktion (ADR-CONNECT-009).
+     * @param array<string,mixed> $in @return array{0:int,1:array<string,mixed>} [HTTP-Status, Antwort]
+     * @throws \InvalidArgumentException
+     */
+    public function result(int $conn, array $in): array
+    {
+        $key = self::str($in['agent_key'] ?? null, self::KEY);
+        $v = self::int($in['config_version'] ?? null, 1000000);
+        [$trigger, $window, $tid] = $this->runIdentity($in);
+        $raw = is_string($in['ciphertext_b64'] ?? null) ? base64_decode($in['ciphertext_b64'], true) : false;
+        if ($v < 1 || $raw === false || $raw === '') {
+            throw new \InvalidArgumentException('shape');
+        }
+        if (strlen($raw) > self::MAX_RESULT_BYTES || !DraftRepository::isAge($raw)) {
+            return [422, ['error' => 'not_age_ciphertext']]; // nie Klartext ablegen
+        }
+        $hash = hash('sha256', $raw);
+        if (!is_string($in['cipher_sha256'] ?? null) || !hash_equals($hash, $in['cipher_sha256'])) {
+            return [422, ['error' => 'digest_mismatch']];
+        }
+        $cost = isset($in['cost_cents']) && is_int($in['cost_cents']) && $in['cost_cents'] >= 0 ? $in['cost_cents'] : null;
+        $run = is_string($in['provider_run_id'] ?? null) && preg_match('/^[A-Za-z0-9._:-]{1,80}$/', $in['provider_run_id']) ? $in['provider_run_id'] : null;
+        $fin = self::utc($in['finished_at'] ?? null, false);
+        $ik = self::runKey($conn, $key, $v, $trigger, $window, $tid);
+        $this->pdo->beginTransaction();
+        try {
+            $agentId = $this->ensureAgent($conn, $key, $v);
+            $this->pdo->prepare("INSERT IGNORE INTO agent_jobs (agent_id, config_version, idempotency_key, trigger_kind, window_utc, state, attempts, max_attempts, available_at, worker_oid, created_at) VALUES (?,?,?,?,?,'running',1,10,?,?,?)")
+                ->execute([$agentId, $v, $ik, $trigger === 'schedule' ? 'schedule' : 'manual', $window, $fin, 'connect:' . $conn, $this->ts()]);
+            $st = $this->pdo->prepare('SELECT id, state FROM agent_jobs WHERE idempotency_key = ? FOR UPDATE');
+            $st->execute([$ik]);
+            $job = $st->fetch();
+            $r = $this->pdo->prepare('SELECT id, cipher_sha256 FROM agent_results WHERE job_id = ?');
+            $r->execute([$job['id']]);
+            $existing = $r->fetch();
+            if ($existing) { // Wiederholung: dieselbe Bestätigung; abweichender Inhalt = Konflikt, nichts wird verändert
+                $this->pdo->rollBack();
+                return hash_equals((string) $existing['cipher_sha256'], $hash)
+                    ? [200, ['stored' => true, 'duplicate' => true, 'receipt' => 'res-' . $existing['id']]]
+                    : [409, ['error' => 'conflict']];
+            }
+            $this->pdo->prepare('INSERT INTO agent_results (job_id, agent_id, ciphertext, cipher_sha256, created_at) VALUES (?,?,?,?,?)')->execute([$job['id'], $agentId, $raw, $hash, $this->ts()]);
+            $rid = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO review_tasks (result_id, agent_id, created_at) VALUES (?,?,?)')->execute([$rid, $agentId, $this->ts()]);
+            $this->pdo->prepare("UPDATE agent_jobs SET state = 'succeeded', finished_at = ?, provider_run_id = ?, cost_cents = ?, error_code = NULL WHERE id = ?")->execute([$fin, $run, $cost, $job['id']]);
+            $this->pdo->commit();
+            return [201, ['stored' => true, 'duplicate' => false, 'receipt' => 'res-' . $rid]];
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** Befehlsbestätigungen (idempotent, nur eigene Befehle). @param array<string,mixed> $in @return array<string,mixed> */
+    public function ack(int $conn, array $in): array
+    {
+        $acks = $in['acks'] ?? null;
+        if (!is_array($acks) || !array_is_list($acks) || count($acks) > 50) {
+            throw new \InvalidArgumentException('shape');
+        }
+        $res = [];
+        foreach ($acks as $a) {
+            $id = is_array($a) ? self::str($a['id'] ?? null, '/^[0-9a-f]{26}$/') : throw new \InvalidArgumentException('ack');
+            $code = self::str($a['code'] ?? 'ok', '/^[a-z0-9_.:-]{1,40}$/');
+            $data = isset($a['data']) ? json_encode($a['data'], JSON_UNESCAPED_SLASHES) : null;
+            if ($data !== null && strlen($data) > 2048) {
+                throw new \InvalidArgumentException('data');
+            }
+            $u = $this->pdo->prepare("UPDATE connect_commands SET status = 'acknowledged', acked_at = COALESCE(acked_at, ?), result_code = COALESCE(result_code, ?), result_data = COALESCE(result_data, ?) WHERE id = ? AND connection_id = ? AND status IN ('pending','delivered','acknowledged')");
+            $u->execute([$this->ts(), $code, $data, $id, $conn]);
+            $res[$id] = $u->rowCount() > 0 || $this->commandExists($conn, $id) ? 'ok' : 'unknown'; // fremde/unbekannte IDs sind nicht unterscheidbar
+        }
+        return ['stored' => true, 'receipt' => 'ack-' . count($res), 'results' => $res];
+    }
+
+    private function commandExists(int $conn, string $id): bool
+    {
+        $st = $this->pdo->prepare('SELECT 1 FROM connect_commands WHERE id = ? AND connection_id = ? AND status = \'acknowledged\'');
+        $st->execute([$id, $conn]);
+        return $st->fetchColumn() !== false;
+    }
+
+    // ---- Administration ------------------------------------------------------------------------------------------------------------------
+
+    /** @return string Befehls-ID @throws \InvalidArgumentException */
+    public function enqueueCommand(int $conn, ?string $agentKey, string $kind, string $byOid, array $params = []): string
+    {
+        if (!in_array($kind, self::KINDS, true) || ($agentKey !== null && !preg_match(self::KEY, $agentKey))) {
+            throw new \InvalidArgumentException('command');
+        }
+        $json = json_encode($params === [] ? new \stdClass() : $params, JSON_UNESCAPED_SLASHES);
+        if (strlen((string) $json) > 1024) {
+            throw new \InvalidArgumentException('params');
+        }
+        $now = ($this->now)();
+        $id = sprintf('%010x', $now->getTimestamp()) . bin2hex(random_bytes(8));
+        $this->pdo->prepare('INSERT INTO connect_commands (id, connection_id, agent_key, kind, params, expires_at, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$id, $conn, $agentKey, $kind, $json, $this->ts($now->modify('+' . self::COMMAND_TTL . ' seconds')), $byOid, $this->ts($now)]);
+        return $id;
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function commands(int $conn, int $limit = 20): array
+    {
+        $t = $this->ts();
+        $this->pdo->prepare("UPDATE connect_commands SET status = 'expired' WHERE connection_id = ? AND status IN ('pending','delivered') AND expires_at <= ?")->execute([$conn, $t]);
+        $st = $this->pdo->prepare('SELECT id, agent_key, kind, status, created_at, delivered_at, acked_at, result_code, expires_at FROM connect_commands WHERE connection_id = ? ORDER BY created_at DESC LIMIT ' . (int) $limit);
+        $st->execute([$conn]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Gemeldete Laufzeitsicht (nur Tatsachen). Zustände: online, offline, paused, error, unsynced, cert_expired.
+     * @return list<array<string,mixed>>
+     */
+    public function overview(): array
+    {
+        $now = ($this->now)();
+        $out = [];
+        $rows = $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.last_seen_at, rt.reported_at, rt.agent_version, rt.scheduler_state, rt.outbox_pending, rt.outbox_failed, rt.grant_valid_until, (SELECT MAX(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current') AS cert_not_after FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id WHERE c.type != 'author_app' AND c.status IN ('active','pending','disabled') ORDER BY c.name")->fetchAll();
+        foreach ($rows as $c) {
+            $cid = (int) $c['id'];
+            $st = $this->pdo->prepare('SELECT a.id, a.local_key, a.current_version, a.enabled, s.* FROM agents a LEFT JOIN connect_agent_status s ON s.agent_id = a.id WHERE a.connection_id = ? AND a.enabled = 1 ORDER BY a.local_key');
+            $st->execute([$cid]);
+            $cmd = $this->pdo->prepare("SELECT COUNT(*) FROM connect_commands WHERE connection_id = ? AND status IN ('pending','delivered') AND expires_at > ?");
+            $cmd->execute([$cid, $this->ts($now)]);
+            $rep = $c['reported_at'] ? new \DateTimeImmutable((string) $c['reported_at'], new \DateTimeZone('UTC')) : null;
+            $out[] = $c + ['agents' => $st->fetchAll(), 'pending_commands' => (int) $cmd->fetchColumn(), 'commands' => $this->commands($cid, 10), 'health' => $this->health($c, $rep, $now)];
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $c */
+    private function health(array $c, ?\DateTimeImmutable $reported, \DateTimeImmutable $now): string
+    {
+        if ($c['cert_not_after'] !== null && (string) $c['cert_not_after'] <= $this->ts($now)) {
+            return 'cert_expired';
+        }
+        if ($reported === null) {
+            return 'unsynced';
+        }
+        if ($c['status'] === 'disabled' || $c['scheduler_state'] === 'paused') {
+            return 'paused';
+        }
+        if ($now->getTimestamp() - $reported->getTimestamp() > 180) {
+            return 'offline';
+        }
+        return $c['scheduler_state'] === 'running' && (int) $c['outbox_failed'] === 0 ? 'online' : 'error';
+    }
+}

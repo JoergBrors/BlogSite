@@ -39,7 +39,7 @@ final class SettingsTest extends TestCase
     {
         return [['APP_URL', 'http://example.org'], ['APP_URL', 'https://a.org/pfad'], ['APP_URL', 'javascript:alert(1)'], ['DB_PORT', '0'], ['DB_PORT', 'abc'], ['DB_NAME', 'a;drop'],
             ['DB_HOST', 'host name'], ['ENTRA_TENANT_ID', 'kaputt'], ['AUDIT_RETENTION_DAYS', '30'], ['AUDIT_ARCHIVE_RETENTION_DAYS', '100'], ['SESSION_REVALIDATE_SECONDS', '10'],
-            ['NOTIFY_MAIL_TO', 'a@example.org,b'], ['NOTIFY_MAIL_TRANSPORT', 'ftp'], ['APP_TIMEZONE', 'Mars/Base'], ['AGENT_API_AUDIENCE', 'ftp://x'], ['MAIL_CERT_PATH', '../../etc/passwd'], ['MAIL_KEY_PATH', 'config/certs/../x.key'], ['MAIL_CERT_PATH', 'public/x.crt'], ['MAIL_KEY_PATH', '/var/www/public/x.key'], ['DB_USER', "a\nb"]];
+            ['NOTIFY_MAIL_TO', 'a@example.org,b'], ['NOTIFY_MAIL_TRANSPORT', 'ftp'], ['APP_TIMEZONE', 'Mars/Base'], ['MAIL_CERT_PATH', '../../etc/passwd'], ['MAIL_KEY_PATH', 'config/certs/../x.key'], ['MAIL_CERT_PATH', 'public/x.crt'], ['MAIL_KEY_PATH', '/var/www/public/x.key'], ['DB_USER', "a\nb"]];
     }
 
     public function testSecretEmptyKeepsAndNewIsReturnedButNeverRequiredToMatch(): void

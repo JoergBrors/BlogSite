@@ -8,7 +8,6 @@ import { openai } from '../src/adapters/openai.mjs';
 import { google } from '../src/adapters/google.mjs';
 import { azure } from '../src/adapters/azure.mjs';
 import { loadInstructions, normalizeOutput, buildMessages, mapHttpError } from '../src/adapters/llm.mjs';
-import { runOnce } from '../src/runner.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'agents-'));
 writeFileSync(join(dir, 'a.md'), '@source https://example.org/q1\nSchreibe einen Entwurf.\n');
@@ -91,19 +90,12 @@ test('Anweisungsdatei: @source-Zeilen werden getrennt, nur https, Obergrenze', (
   assert.throws(() => loadInstructions('d.md', dir), (e) => e.code === 'runner_error');
 });
 
-test('End-to-end im Runner: Provider-Ausgabe wird verschlüsselt hochgeladen, Providerfehler werden korrekt gemeldet', async () => {
-  const { generateIdentity, identityToRecipient } = await import('age-encryption');
-  const rcpt = await identityToRecipient(await generateIdentity());
-  const calls = [];
-  const api = async (path, body) => { calls.push({ path, body }); if (path.endsWith('/claim')) return { status: 200, body: { job: { id: 3, fence: 1, attempt: 1, definition: def({ recipients: [rcpt] }) } } }; return { status: 200, body: { state: path.endsWith('/fail') ? (body.retryable ? 'retry' : 'failed') : 'succeeded' } }; };
+test('Anthropic-Adapter: Ausgabe mit Lauf-ID, Rate-Limit liefert wiederholbaren Fehler mit Retry-After', async () => {
   const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antOK()));
-  assert.equal(await runOnce({ api, adapters: { x: anthropic({ env, fetchImpl: f, dir }) } }), 'succeeded');
-  const up = calls.find((c) => c.path.endsWith('/result')).body;
-  assert.equal(up.provider_run_id, 'msg_01ABC'); assert.ok(!JSON.stringify(calls).includes('Testartikel'), 'kein Klartext zum Server');
-  calls.length = 0;
+  const out = await anthropic({ env, fetchImpl: f, dir }).run({ definition: def({}), attempt: 1, signal: new AbortController().signal, mcp: [] });
+  assert.equal(out.providerRunId, 'msg_01ABC'); assert.match(out.text, /Testartikel/);
   const f429 = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : J({}, 429, { 'retry-after': '30' })));
-  assert.equal(await runOnce({ api, adapters: { x: anthropic({ env, fetchImpl: f429, dir }) } }), 'retry');
-  assert.deepEqual(calls.find((c) => c.path.endsWith('/fail')).body, { fence: 1, code: 'provider_rate_limited', retryable: true, retry_after: 30 });
+  await assert.rejects(anthropic({ env, fetchImpl: f429, dir }).run({ definition: def({}), attempt: 1, signal: new AbortController().signal, mcp: [] }), (e) => e.code === 'provider_rate_limited' && e.retryable === true && e.retryAfter === 30);
 });
 
 test('Google und Azure: Endpunkt, Schlüssel nur im Header, Azure lehnt fremde Hosts ab', async () => {

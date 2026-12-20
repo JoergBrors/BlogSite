@@ -10,3 +10,7 @@ Status: angenommen (Freigabe durch den Auftraggeber 2026-12-19) · Datum: 2026-1
 6. **Ausgehend only**: kein Port-Forwarding nötig.
 
 Verwandt: [ADR-CONNECT-005](ADR-CONNECT-005-mcp-gateway.md), [ADR-RELEASE-002](ADR-RELEASE-002-container-registry.md), [ADR-INFRA-006](ADR-INFRA-006-agent-pool.md).
+
+## Fortschreibung (autonome Agenten, Dezember 2026)
+
+Der Container ist ein eigenständiger Scheduler mit lokaler Datenbank, Health-Endpunkt `/healthz` (503, wenn die Schleife hängt), Schleife für Synchronisation (20 s) und Scheduler (2 s) und kontrolliertem Beenden bei SIGTERM. Das Datenvolumen enthält `agent.db` (0600) und ist mit Sicherung vor Migrationen zu sichern. Oberfläche: zwölf Bereiche (Slice 6). Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).

@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { join, basename } from 'node:path';
 
 export const SCHEMA = 1;
-export const CONNECT_API = { min: 1, max: 1 };
+export const CONNECT_API = { min: 2, max: 2 }; // 2: Push-Schnittstelle autonomer Agenten (ADR-CONNECT-009)
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 

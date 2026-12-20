@@ -20,8 +20,20 @@
 <td>Certificate renewal (signed with the current key)</td>
 </tr>
 <tr>
-<td><code>/api/agent/jobs/*</code></td>
-<td>Claim jobs and deliver results (signed, only with matching permissions)</td>
+<td><code>POST /api/connect/agent/sync</code></td>
+<td>Registration, heartbeat, scheduler state; response carries the execution grant and commands (function <code>agent.sync</code>)</td>
+</tr>
+<tr>
+<td><code>POST /api/connect/agent/events</code></td>
+<td>Run started, failed, cancelled, skipped</td>
+</tr>
+<tr>
+<td><code>POST /api/connect/agent/results</code></td>
+<td>Result as age ciphertext; <code>201</code> new, <code>200</code> duplicate, <code>409</code> different content for the same run identity (function <code>agent.result</code>)</td>
+</tr>
+<tr>
+<td><code>POST /api/connect/agent/commands/ack</code></td>
+<td>Acknowledge a command</td>
 </tr>
 </tbody>
 </table></div>

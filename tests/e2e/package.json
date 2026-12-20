@@ -13,7 +13,6 @@
   "author": "node author.mjs",
   "security": "node security.mjs",
   "acceptance": "node acceptance.mjs",
-  "agent": "node agent-contract.mjs",
   "report": "node report.mjs",
   "restore": "node restore.mjs",
   "smoke:firefox": "set BROWSER=firefox&& node smoke.mjs"
