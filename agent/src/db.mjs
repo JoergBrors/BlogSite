@@ -34,6 +34,8 @@ const MIGRATIONS = [
      pending TEXT, pending_version INTEGER, released TEXT NOT NULL DEFAULT '[]', providers TEXT NOT NULL DEFAULT '[]', users TEXT NOT NULL DEFAULT '[]', updated_ms INTEGER);
    INSERT INTO central_state (id) VALUES (1);
    CREATE TABLE trust_allow (kind TEXT NOT NULL CHECK (kind IN ('endpoint','source')), value TEXT NOT NULL, created_ms INTEGER NOT NULL, PRIMARY KEY (kind, value));`,
+  // v3: lokales Audit der Oberfläche (ADR-PLATFORM-006)
+  `CREATE TABLE audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts_ms INTEGER NOT NULL, actor TEXT NOT NULL, role TEXT, action TEXT NOT NULL, target TEXT, outcome TEXT NOT NULL);`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

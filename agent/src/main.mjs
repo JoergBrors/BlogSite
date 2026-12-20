@@ -10,6 +10,7 @@ import { Store } from './store.mjs';
 import { createUi } from './ui.mjs';
 import { Gateway } from './gateway/gateway.mjs';
 import { createRuntime } from './runtime.mjs';
+import { LocalAuth, Audit } from './auth.mjs';
 
 const PROFILES = { connect: { worker: false }, worker: { worker: true }, research: { worker: true }, crawler: { worker: false, crawler: true }, mcp: { worker: false, mcp: true }, 'all-in-one': { worker: true, mcp: true } };
 const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -23,7 +24,8 @@ const port = Number(process.env.AGENT_UI_PORT ?? 8787);
 const gateway = PROFILES[profile].mcp ? Gateway.fromDir(store.dir) : null;
 const adapters = { mock, anthropic: anthropic(), openai: openai(), google: google(), 'azure-foundry': azure() }; // Provider-Zugangsdaten nur aus der Umgebung, nie aus Konfiguration oder Server
 const runtime = createRuntime({ dir: store.dir, conn, profile, worker: PROFILES[profile].worker, version, gateway, adapters, log });
-const ui = createUi({ conn, gateway, definitions: runtime.repo, runtime, profile, version, port, bind: process.env.AGENT_UI_BIND ?? '127.0.0.1', log });
+const auth = new LocalAuth({ store, db: runtime.db, central: runtime.central, audit: new Audit(runtime.db), port: Number(process.env.AGENT_PUBLIC_PORT ?? port) });
+const ui = createUi({ auth, conn, gateway, definitions: runtime.repo, runtime, profile, version, port, bind: process.env.AGENT_UI_BIND ?? '127.0.0.1', log });
 await ui.listen();
 log(`BlogSite Agent ${version}, Profil ${profile}`);
 log(`Einrichtung: http://127.0.0.1:${port}/?t=${ui.startToken}`);

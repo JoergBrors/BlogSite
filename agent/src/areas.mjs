@@ -5,12 +5,13 @@ import { mcpSection } from './gateway/mcp-ui.mjs';
 
 export const AREAS = [
   ['uebersicht', 'Übersicht'], ['verbindungen', 'Verbindungen'], ['agenten', 'Agenten'], ['zeitplaene', 'Zeitpläne'], ['laufend', 'Laufende Jobs'], ['historie', 'Laufhistorie'],
-  ['provider', 'Provider'], ['mcp-server', 'MCP-Server'], ['mcp-tools', 'MCP-Tools'], ['uebertragungen', 'Ausstehende Übertragungen'], ['zertifikate', 'Zertifikate'], ['diagnose', 'Diagnose'],
+  ['provider', 'Provider'], ['mcp-server', 'MCP-Server'], ['mcp-tools', 'MCP-Tools'], ['uebertragungen', 'Ausstehende Übertragungen'], ['zertifikate', 'Zertifikate'], ['benutzer', 'Benutzer und Berechtigungen'], ['diagnose', 'Diagnose'],
 ];
 export const isArea = (a) => AREAS.some(([k]) => k === a);
 /** Bereich, zu dem ein POST-Pfad gehört (Rücksprung nach der Aktion). */
 export function areaOfPath(p) {
   if (p === '/renew') return 'zertifikate';
+  if (p.startsWith('/auth/')) return 'benutzer';
   if (['/pair', '/test', '/unpair'].includes(p)) return 'verbindungen';
   if (p === '/mcp/discover') return 'mcp-server';
   if (p.startsWith('/mcp/')) return 'mcp-tools';
@@ -25,7 +26,7 @@ const TRANSFER = { none: '–', pending: 'wartet', delivered: 'übertragen', fai
 const PROVIDER_KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY', 'AZURE_AI_API_KEY'];
 
 export function renderArea(area, c) {
-  const { esc, row, i, runtime, definitions, gateway, sess, f, env, profile, version, edit, notice, diag, when, runtimeRows } = c;
+  const { auth, esc, row, i, runtime, definitions, gateway, sess, f, env, profile, version, edit, notice, diag, when, runtimeRows } = c;
   const ts = (ms) => (ms ? when(new Date(ms).toISOString()) : '–');
   const none = (t) => `<p>${esc(t)}</p>`;
   const sched = runtime?.sched;
@@ -65,6 +66,17 @@ ${i.paired ? `<p>${f('/renew', 'Zertifikat erneuern')}</p><p>Der private Schlüs
       const list = [...runtime.outbox.list('pending', 50), ...runtime.outbox.list('failed', 50)];
       const rows = list.map((x) => `<tr><td>${esc(x.kind)}</td><td><code>${esc(x.agent_key ?? '–')}</code></td><td>${esc(x.state === 'failed' ? 'fehlgeschlagen' : 'wartet')}</td><td>${x.attempts}</td><td>${esc(x.state === 'failed' ? '–' : ts(x.next_ms))}</td><td>${esc(x.last_error ?? '–')}</td></tr>`).join('');
       return `<h2>Ausstehende Übertragungen</h2><p>${o.pending} wartend, ${o.failed} fehlgeschlagen. Nichts geht verloren: Ergebnisse bleiben hier gespeichert, bis BlogSite den Empfang bestätigt.</p>${rows ? `<table><tr><th>Art</th><th>Agent</th><th>Zustand</th><th>Versuche</th><th>Nächster Versuch</th><th>Letzter Fehler</th></tr>${rows}</table>` : ''}${o.failed ? `<p>${f('/outbox/retry', 'Fehlgeschlagene erneut versuchen')}</p>` : ''}`;
+    }
+    case 'benutzer': {
+      if (!auth) return '<h2>Benutzer und Berechtigungen</h2>' + none('Nicht verfügbar.');
+      const u = auth.users(), cfg = auth.config(), role = { admin: 'Administrator', operator: 'Operator', viewer: 'Viewer' };
+      const admin = sess.role === 'admin';
+      const list = u.list.length ? `<table><tr><th>Kennung</th><th>Recht</th></tr>${u.list.map((x) => `<tr><td><code>${esc(x.oid)}</code></td><td>${esc(role[x.role] ?? x.role)}</td></tr>`).join('')}</table>` : none('Noch niemand zugeordnet (Zuordnung in BlogSite unter Runtimes).');
+      const audit = auth.audit ? `<h3>Letzte Aktionen</h3><table><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Ergebnis</th></tr>${auth.audit.recent(25).map((a) => `<tr><td>${esc(ts(a.ts_ms))}</td><td><code>${esc(a.actor)}</code></td><td>${esc(a.action)}</td><td>${esc(a.outcome)}</td></tr>`).join('')}</table>` : '';
+      return `<h2>Benutzer und Berechtigungen</h2><table>${row('Persönliche Anmeldung', cfg ? 'eingerichtet (Microsoft Entra ID)' : 'nicht eingerichtet – Zugang nur über den Start-Token')}${row('Start-Token', auth.oidcActive() ? 'abgeschaltet' : 'aktiv (nur Ersteinrichtung)')}${row('Recovery-Zugang', auth.hasRecovery() ? 'eingerichtet' : 'nicht eingerichtet')}${row('Benutzerliste', u.lastOkMs ? (u.fresh ? 'aktuell, zuletzt bestätigt ' + esc(ts(u.lastOkMs)) : '<strong>veraltet</strong> (zuletzt ' + esc(ts(u.lastOkMs)) + '), nur Recovery') : 'noch nicht synchronisiert')}</table>
+<h3>Zugelassene Personen</h3>${list}
+${admin ? `<h3>Anmeldung einrichten</h3><form method="post" action="/auth/config" autocomplete="off"><input type="hidden" name="csrf" value="${esc(sess.csrf)}"><label for="t">Verzeichnis-ID (Tenant)</label><input id="t" name="tenant" size="40" value="${esc(cfg?.tenantId ?? '')}" required><label for="c">Anwendungs-ID (Client)</label><input id="c" name="client" size="40" value="${esc(cfg?.clientId ?? '')}" required><p><button type="submit">Speichern</button></p></form>
+<p>Voraussetzung ist eine Entra-App-Registrierung als öffentlicher Client mit Umleitungs-URI <code>${esc(auth.redirectUri())}</code>. Ein Client-Geheimnis wird nicht verwendet.</p><p>${f('/auth/recovery-set', auth.hasRecovery() ? 'Recovery-Passphrase neu erzeugen' : 'Recovery-Passphrase erzeugen', 'sec')}</p>` : ''}${audit}`;
     }
     case 'diagnose': return `<h2>Diagnose</h2><p>Ohne Geheimnisse. Auch unter <a href="/diagnose">/diagnose</a> als JSON.</p><pre>${esc(JSON.stringify(diag(), null, 2))}</pre>`;
     default: return `<h2>Übersicht</h2>${notes}<table>${row('Verbindung', i.paired ? 'gekoppelt mit ' + esc(i.baseUrl ?? '') : '<strong>nicht gekoppelt</strong> – siehe „Verbindungen“')}${row('Profil', esc(profile))}${row('Version', esc(version))}${runtime ? runtimeRows(runtime, row, esc) : ''}${row('MCP', gateway ? 'aktiv' : 'nicht aktiv')}${row('Agenten', String(definitions?.list().length ?? 0))}</table>`;

@@ -8,6 +8,7 @@ import { agentsSection } from './agents-ui.mjs';
 import { fromForm } from './definitions.mjs';
 import { crawl } from './crawler.mjs';
 import { AREAS, isArea, areaOfPath, renderArea } from './areas.mjs';
+import { mayPost, SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from './auth.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
@@ -31,9 +32,12 @@ function runtimeRows(rt, row, esc) {
     + row('Ausstehende Übertragungen', `${o.pending} wartend, ${o.failed} fehlgeschlagen`);
 }
 
-export function createUi({ conn, gateway = null, definitions = null, fetchImpl: ui_fetch, resolve: ui_resolve, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = null }) {
+export function createUi({ conn, gateway = null, definitions = null, fetchImpl: ui_fetch, resolve: ui_resolve, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = null, auth = null, now = Date.now }) {
   const startToken = randomBytes(24).toString('hex');
-  const sessions = new Map(); // sid -> csrf
+  const sessions = new Map(); // sid -> { csrf, role, actor, born, seen }
+  const audit = (sess, action, target, outcome) => { try { auth?.audit?.log(sess?.actor ?? '-', sess?.role ?? null, action, target, outcome); } catch { /* Audit darf die Oberfläche nie blockieren */ } };
+  const newSession = (role, actor) => { const sid = randomBytes(24).toString('hex'); sessions.set(sid, { csrf: randomBytes(24).toString('hex'), role, actor, born: now(), seen: now() }); return sid; };
+  const cookie = (sid) => `sid=${sid}; HttpOnly; SameSite=Strict; Path=/`;
   const allowedHost = (h) => new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}$`).test(h ?? '');
   const html = (body) => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BlogSite Agent</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1b2030}h1{font-size:1.5rem}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #d5d9e6}
@@ -50,8 +54,8 @@ label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d
     const f = (action, label, cls = '', extra = '') => `<form method="post" action="${action}" style="display:inline"><input type="hidden" name="csrf" value="${esc(sess.csrf)}">${extra}<button class="${cls}" type="submit">${esc(label)}</button></form>`;
     const nav = `<nav aria-label="Bereiche"><ul>${AREAS.map(([k, l]) => `<li><a href="/?b=${k}"${k === area ? ' aria-current="page"' : ''}>${esc(l)}</a></li>`).join('')}</ul></nav>`;
     const notice = i.paired ? expiryNotice(i.certNotAfter) : null;
-    const body = renderArea(area, { esc, row, i, runtime, definitions, gateway, sess, f, env, profile, version, edit, notice, diag, when, runtimeRows });
-    return html(`<h1>BlogSite Agent</h1>${nav}${flash ? `<p class="n${flash.ok ? '' : ' e'}" role="${flash.ok ? 'status' : 'alert'}">${esc(flash.msg)}</p>` : ''}${notice && area !== 'verbindungen' && area !== 'zertifikate' && area !== 'uebersicht' ? `<p class="n${notice.level === 'error' ? ' e' : ''}" role="status">${esc(notice.text)}</p>` : ''}<main>${body}</main>`);
+    const body = renderArea(area, { auth, esc, row, i, runtime, definitions, gateway, sess, f, env, profile, version, edit, notice, diag, when, runtimeRows });
+    return html(`<h1>BlogSite Agent</h1>${sess.role ? `<p><small>Angemeldet: <code>${esc(sess.actor)}</code> (${esc({ admin: 'Administrator', operator: 'Operator', viewer: 'Viewer' }[sess.role] ?? sess.role)}) ${f('/auth/logout', 'Abmelden', 'sec')}</small></p>` : ''}${nav}${flash ? `<p class="n${flash.ok ? '' : ' e'}" role="${flash.ok ? 'status' : 'alert'}">${esc(flash.msg)}</p>` : ''}${notice && area !== 'verbindungen' && area !== 'zertifikate' && area !== 'uebersicht' ? `<p class="n${notice.level === 'error' ? ' e' : ''}" role="status">${esc(notice.text)}</p>` : ''}<main>${body}</main>`);
   }
 
   const send = (res, code, body, type = 'text/html; charset=utf-8', extra = {}) => {
@@ -68,13 +72,31 @@ label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d
       const url = new URL(req.url, `http://${req.headers.host}`);
       if (url.pathname === '/healthz') { const h = runtime ? runtime.health() : { ok: true }; return send(res, h.ok ? 200 : 503, h.ok ? 'ok' : JSON.stringify(h), 'text/plain'); }
       let sid = cookieOf(req).sid;
-      if (url.pathname === '/' && url.searchParams.has('t') && eq(url.searchParams.get('t'), startToken)) {
-        sid = randomBytes(24).toString('hex');
-        sessions.set(sid, randomBytes(24).toString('hex'));
-        return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': `sid=${sid}; HttpOnly; SameSite=Strict; Path=/` });
+      if (auth?.configured() && req.method === 'GET' && url.pathname === '/auth/login') { try { return send(res, 303, '', 'text/plain', { location: auth.begin() }); } catch (e) { return send(res, 503, html(`<h1>BlogSite Agent</h1><p class="n e">${esc(e.message)}</p>`)); } }
+      if (auth && req.method === 'GET' && url.pathname === '/auth/callback') {
+        try { const u = await auth.finish(url.searchParams.get('code'), url.searchParams.get('state')); return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(newSession(u.role, u.actor)) }); }
+        catch (e) { const why = { not_authorized: 'Dieses Konto ist für diese Runtime nicht freigegeben.', offline_expired: 'Die Benutzerliste ist veraltet (länger als 12 Stunden keine Synchronisation mit BlogSite). Bitte den Recovery-Zugang nutzen.' }[e.code] ?? 'Anmeldung fehlgeschlagen.'; log('anmeldung abgelehnt: ' + (e.code ?? 'fehler')); return send(res, 403, html(`<h1>BlogSite Agent</h1><p class="n e" role="alert">${esc(why)}</p>`)); }
       }
-      if (!sid || !sessions.has(sid)) return send(res, 401, html('<h1>BlogSite Agent</h1><p>Öffne den Link mit Zugriffstoken aus dem Start-Log des Containers (<code>docker logs</code>).</p>'));
-      const sess = { csrf: sessions.get(sid) };
+      if (auth?.hasRecovery() && req.method === 'POST' && url.pathname === '/auth/recovery') {
+        const origin = req.headers.origin; if (origin && (new URL(origin).host !== req.headers.host && req.headers['sec-fetch-site'] !== 'same-origin')) return send(res, 403, 'Origin nicht erlaubt', 'text/plain');
+        let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 2000) return send(res, 413, 'zu groß', 'text/plain'); }
+        const r = auth.verifyRecovery(new URLSearchParams(raw).get('passphrase') ?? '');
+        if (r === 'ok') return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(newSession('admin', 'recovery')) });
+        return send(res, r === 'locked' ? 429 : 403, html('<h1>BlogSite Agent</h1><p class="n e" role="alert">Zugang abgelehnt.</p>'));
+      }
+      if (url.pathname === '/' && url.searchParams.has('t') && eq(url.searchParams.get('t'), startToken)) {
+        if (auth?.oidcActive()) return send(res, 401, html('<h1>BlogSite Agent</h1><p class="n e" role="alert">Der Start-Token ist abgeschaltet, weil die persönliche Anmeldung eingerichtet ist.</p>'));
+        sid = newSession('admin', 'start-token'); audit(sessions.get(sid), 'login', null, 'ok');
+        return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(sid) });
+      }
+      const live = sid ? sessions.get(sid) : null;
+      if (live && (now() - live.born > SESSION_ABSOLUTE_MS || now() - live.seen > SESSION_IDLE_MS)) { sessions.delete(sid); audit(live, 'session', null, 'expired'); }
+      if (!sid || !sessions.has(sid)) {
+        const login = auth?.configured() ? `<p><a href="/auth/login">Mit Microsoft anmelden</a></p>` : '';
+        const rec = auth?.hasRecovery() ? `<form method="post" action="/auth/recovery" autocomplete="off"><label for="pp">Recovery-Passphrase (nur für den Notfall)</label><input id="pp" name="passphrase" type="password" autocomplete="off"> <button class="sec" type="submit">Anmelden</button></form>` : '';
+        return send(res, 401, html(`<h1>BlogSite Agent</h1>${login}${auth?.oidcActive() ? '' : '<p>Öffne den Link mit Zugriffstoken aus dem Start-Log des Containers (<code>docker logs</code>).</p>'}${rec}`));
+      }
+      const sess = sessions.get(sid); sess.seen = now();
       if (req.method === 'GET' && url.pathname === '/') { const fl = flashes.get(sid); flashes.delete(sid); const ed = url.searchParams.get('edit'); const b = url.searchParams.get('b'); const okEd = ed && /^[a-z0-9-]{2,40}$/.test(ed) ? ed : null; return send(res, 200, page(sess, fl, okEd, okEd ? 'agenten' : (isArea(b) ? b : 'uebersicht'))); }
       if (req.method === 'GET' && url.pathname === '/diagnose') {
         return send(res, 200, JSON.stringify(diag(), null, 2), 'application/json; charset=utf-8');
@@ -84,13 +106,17 @@ label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d
         const originHost = (() => { try { return new URL(origin).host; } catch { return null; } })();
         // Origin „null“ (Formular unter no-referrer): nur zulassen, wenn der Browser same-origin bestätigt.
         if (origin && (originHost ? originHost !== req.headers.host : req.headers['sec-fetch-site'] !== 'same-origin')) return send(res, 403, 'Origin nicht erlaubt', 'text/plain');
+        if (!mayPost(sess.role, url.pathname)) { audit(sess, url.pathname, null, 'denied'); return send(res, 403, 'Dafür fehlt dir das Recht in dieser Oberfläche.', 'text/plain'); }
         let raw = ''; let size = 0;
         for await (const chunk of req) { size += chunk.length; if (size > 24000) return send(res, 413, 'zu groß', 'text/plain'); raw += chunk; }
         const form = new URLSearchParams(raw);
         if (!eq(form.get('csrf') ?? '', sess.csrf)) return send(res, 403, 'Ungültige Anfrage', 'text/plain');
         let flash;
         try {
-          if (url.pathname === '/pair') { const r = await conn.pair({ baseUrl: form.get('url') ?? '', name: (form.get('name') ?? '').trim(), code: form.get('code') ?? '' }); flash = { ok: true, msg: `Gekoppelt. Bitte die Verbindung in BlogSite bestätigen. Fingerabdruck: ${r.fingerprint.slice(0, 16)}…` }; log('gekoppelt'); }
+          if (url.pathname === '/auth/logout') { sessions.delete(sid); audit(sess, 'logout', null, 'ok'); return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': 'sid=; Max-Age=0; Path=/' }); }
+          else if (auth && url.pathname === '/auth/config') { auth.setConfig((form.get('tenant') ?? '').trim(), (form.get('client') ?? '').trim()); flash = { ok: true, msg: 'Anmeldung eingerichtet. Richte auch den Recovery-Zugang ein, bevor du dich abmeldest.' }; }
+          else if (auth && url.pathname === '/auth/recovery-set') { flash = { ok: true, msg: `Recovery-Passphrase (wird nur jetzt angezeigt, bitte sicher aufbewahren): ${auth.setRecovery()}` }; }
+          else if (url.pathname === '/pair') { const r = await conn.pair({ baseUrl: form.get('url') ?? '', name: (form.get('name') ?? '').trim(), code: form.get('code') ?? '' }); flash = { ok: true, msg: `Gekoppelt. Bitte die Verbindung in BlogSite bestätigen. Fingerabdruck: ${r.fingerprint.slice(0, 16)}…` }; log('gekoppelt'); }
           else if (url.pathname === '/test') { const r = await conn.check(); flash = r.ok ? { ok: true, msg: `Verbindung in Ordnung (Status: ${r.status}).` } : { ok: false, msg: r.error }; }
           else if (url.pathname === '/renew') { const r = await conn.renew(); flash = { ok: true, msg: `Zertifikat erneuert (gültig bis ${r.notAfter.toISOString().slice(0, 10)}).` }; }
           else if (url.pathname === '/unpair') { conn.store.wipe(); flash = { ok: true, msg: 'Entkoppelt, Schlüssel gelöscht. Die Verbindung in BlogSite bitte widerrufen oder entfernen.' }; }
@@ -110,6 +136,7 @@ label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d
           else if (runtime && url.pathname === '/outbox/retry') { const n = runtime.outbox.list('failed', 100).filter((x) => runtime.outbox.retry(x.id)).length; flash = { ok: true, msg: n ? `${n} Übertragung(en) werden erneut versucht.` : 'Nichts zu wiederholen.' }; }
           else return send(res, 404, 'Nicht gefunden', 'text/plain');
         } catch (e) { flash = { ok: false, msg: String(e.message ?? e).slice(0, 200) }; }
+        audit(sess, url.pathname, null, flash.ok ? 'ok' : 'error');
         flashes.set(sid, flash);
         return send(res, 303, '', 'text/plain', { location: '/?b=' + areaOfPath(url.pathname) });
       }

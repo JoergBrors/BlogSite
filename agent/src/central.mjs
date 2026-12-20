@@ -27,6 +27,9 @@ export class Central {
   }
   #set(f) { const keys = Object.keys(f); this.db.run(`UPDATE central_state SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_ms = ? WHERE id = 1`, ...keys.map((k) => f[k]), this.now()); }
 
+  /** Letzte erfolgreiche Synchronisation (Aktualität der Benutzerliste, ADR-PLATFORM-006). */
+  touchSynced() { this.db.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('users_ok_ms', ?)", String(this.now())); }
+
   /** Lokale Freigabe eines kritischen Wertes; wendet ein wartendes Paket an, sobald nichts mehr fehlt. */
   approve(kind, value) {
     if (!['endpoint', 'source'].includes(kind) || typeof value !== 'string' || !value) throw new Error('Freigabeart ungültig');

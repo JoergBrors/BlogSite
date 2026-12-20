@@ -33,6 +33,7 @@ export class PushClient {
     this.#applyCommands(Array.isArray(r.body.commands) ? r.body.commands : []);
     await this.#publishDefinitions();
     if (this.central) {
+      this.central.touchSynced();
       if (this.sentReleased?.length) this.central.ackReleased(this.sentReleased);
       if (r.body.desired) { this.central.handle(r.body.desired); this.forceSync = true; } // Ergebnis (angewendet/Fehler) sofort melden
     }
