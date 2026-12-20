@@ -52,6 +52,9 @@ final class AgentUsers
     }
 
     /** @param array<string,string> $vars */
+    /** Ergebnis des letzten Code-Versands dieser Instanz: null = kein Versand versucht, false = technisch fehlgeschlagen. Nur nach erfolgreicher Passwortprüfung auswertbar. */
+    public ?bool $lastCodeMailOk = null;
+
     private function mail(array $user, string $type, array $vars): bool
     {
         if ($this->mailer === null || !$this->senderAllowed()) {
@@ -308,7 +311,8 @@ final class AgentUsers
         if ($up->rowCount() !== 1) {
             return false;
         }
-        return $this->mail($u, 'login_code', ['code' => $code, 'minutes' => (string) (self::CODE_TTL / 60)]);
+        $this->lastCodeMailOk = $this->mail($u, 'login_code', ['code' => $code, 'minutes' => (string) (self::CODE_TTL / 60)]);
+        return $this->lastCodeMailOk;
     }
 
     /** Neuen Code anfordern (Wartezeit 60 s). */

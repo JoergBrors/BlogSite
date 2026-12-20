@@ -239,4 +239,14 @@ final class AgentUsersTest extends TestCase
         $this->assertFalse($svc->senderAllowed());
         $this->assertTrue($this->svc->senderAllowed());
     }
+
+    public function testFailedCodeMailIsReportedAfterPasswordSuccess(): void
+    {
+        [, $conn] = $this->activeUser();
+        $svc = new AgentUsers($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), null, '', str_repeat('s', 40), 'https://example.test');
+        [, $c] = $this->pkce();
+        $rid = $svc->begin((int) $conn, 'state-failed-mail-1', $c, 'http://localhost:8787/auth/callback');
+        $this->assertTrue($svc->password((string) $rid, 'a@agent-test.invalid', 'ein-langes-passwort-1'));
+        $this->assertFalse($svc->lastCodeMailOk, 'kein Maildienst: der Versandfehler wird gemeldet statt still zu bleiben');
+    }
 }

@@ -185,6 +185,11 @@ final class ProtectedRoutes
                 }
                 if ($svc->password($rid, $email, $str('password', 220))) {
                     $audit->log('agent.login.password', 'success', null, null, 'h=' . substr(hash('sha256', $email), 0, 8));
+                    if ($svc->lastCodeMailOk === false) { // Passwort stimmt: der Hinweis verrät nichts über fremde Konten
+                        $audit->log('agent.login.mail', 'failure', null, null, 'send_failed');
+                        $page('code', ['rid' => $rid, 'error' => 'Der Sicherheitscode konnte nicht per E-Mail versendet werden. Bitte informiere einen Administrator (Maildienst und Absender prüfen).']);
+                        return;
+                    }
                     $page('code', ['rid' => $rid]);
                     return;
                 }
@@ -203,6 +208,11 @@ final class ProtectedRoutes
                 }
                 if (($_POST['neu'] ?? '') === '1') {
                     $ok = $svc->resendCode($rid);
+                    if ($svc->lastCodeMailOk === false) {
+                        $audit->log('agent.login.mail', 'failure', null, null, 'send_failed');
+                        $page('code', ['rid' => $rid, 'error' => 'Der Sicherheitscode konnte nicht per E-Mail versendet werden. Bitte informiere einen Administrator (Maildienst und Absender prüfen).']);
+                        return;
+                    }
                     $page('code', ['rid' => $rid, 'info' => $ok ? 'Ein neuer Code wurde gesendet.' : 'Ein neuer Code kann frühestens nach 60 Sekunden angefordert werden.']);
                     return;
                 }
