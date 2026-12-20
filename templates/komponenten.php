@@ -31,7 +31,7 @@ $kinds = ['openai' => 'OpenAI', 'anthropic' => 'Anthropic', 'google' => 'Google'
       <td><?= V::e($kinds[$w['kind']] ?? $w['kind']) ?></td>
       <td><?= $w['active_conn'] ? V::e($names[(int) $w['active_conn']] ?? '#' . $w['active_conn']) : ($w['pending_conn'] ? 'Übergabe an ' . V::e($names[(int) $w['pending_conn']] ?? '') : '<span class="meta">nicht zugewiesen</span>') ?></td>
       <td><?= (int) $w['current_version'] ?></td>
-      <td><?= (int) $w['enabled'] ? 'aktiv' : 'deaktiviert' ?></td>
+      <td><?php $hi = \BlogSite\Connect\Hints::health(json_decode((string) ($w['definition'] ?? ''), true) ?: []); ?><?= (int) $w['enabled'] ? ($hi ? '<strong>⚠ Einrichtung erforderlich</strong><br><span class="meta">' . V::e(\BlogSite\Connect\Hints::label($hi[0])) . '</span>' : 'aktiv') : 'deaktiviert' ?></td>
     </tr>
   <?php endforeach; ?></tbody>
 </table></div>

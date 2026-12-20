@@ -1,3 +1,11 @@
-// Docker-HEALTHCHECK: die lokale Oberfläche muss antworten.
-const port = process.env.AGENT_UI_PORT ?? 8787;
-try { const r = await fetch(`http://127.0.0.1:${port}/healthz`, { signal: AbortSignal.timeout(4000) }); process.exit(r.ok ? 0 : 1); } catch { process.exit(1); }
+// Konfigurations-Vorabprüfung (ADR-UX-005): erkennt dauerhafte Einrichtungsfehler, bevor ein Lauf entsteht oder Kosten anfallen.
+// Reine Funktion ohne Seiteneffekte; liefert nur Codes (keine Geheimnisse).
+/** @returns {{state:'ok'|'setup_required', issues:string[]}} */
+export function health(def, { secretOk = () => true } = {}) {
+  const issues = [];
+  if (!Array.isArray(def?.recipients) || def.recipients.length === 0) issues.push('no_recipients');
+  if (def?.provider_profile && secretOk(def.provider_profile) === false) issues.push('secret_missing');
+  return { state: issues.length ? 'setup_required' : 'ok', issues };
+}
+/** Fehlercodes, die erst nach einer Korrektur verschwinden – sie dürfen nie zu automatischen Wiederholungsläufen führen. */
+export const PERMANENT = new Set(['no_recipients', 'secret_missing']);

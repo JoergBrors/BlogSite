@@ -227,3 +227,15 @@ test('Pünktlichkeit: ein knapp verspätet erkanntes Fenster wird auch bei catch
   e.sched.tick(); e.advance(15); e.clock.t += 1151; // Fenster 15 Minuten später, erkannt 1,2 s danach
   assert.deepEqual(e.sched.step(), { created: 1, skipped: 0 });
 });
+
+test('Einrichtung erforderlich (ADR-UX-005): ohne Empfängerschlüssel entstehen keine Läufe und kein Adapteraufruf', async () => {
+  const e = env(); e.repo.save('a-1', { ...every15, recipients: [] });
+  e.sched.tick();
+  for (let i = 0; i < 4; i++) { e.advance(15); e.sched.tick(); await e.sched.idle(); }
+  assert.equal(runs(e).length, 0); assert.equal(e.calls.length, 0);
+  assert.deepEqual(e.sched.runNow('a-1', 'x'), { ok: false, code: 'setup_required', issues: ['no_recipients'] });
+  // nach der Korrektur läuft der Zeitplan kontrolliert weiter
+  e.repo.save('a-1', every15); e.sched.tick();
+  for (let i = 0; i < 2; i++) { e.advance(15); e.sched.tick(); await e.sched.idle(); }
+  assert.equal(runs(e).length, 2); assert.equal(e.calls.length, 2);
+});

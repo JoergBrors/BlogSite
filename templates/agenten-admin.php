@@ -47,7 +47,7 @@ $btn = static fn(int $cid, ?string $key, string $kind, string $label, string $cs
           <td><?= $a['reported_at'] === null ? 'nicht gemeldet' : ($a['paused'] ? 'pausiert' : ((int) $a['running_count'] > 0 ? 'läuft' : 'bereit')) ?></td>
           <td><?= $live && $a['next_run_at'] ? V::e($dt($a['next_run_at'])) : '–' ?></td>
           <td><?= V::e($dt($a['last_started_at'] ?? null)) ?></td><td><?= V::e($dt($a['last_success_at'] ?? null)) ?></td>
-          <td><?= V::e($a['last_error_code'] ?? '') ?></td><td><?= (int) ($a['pending_transfers'] ?? 0) ?></td>
+          <td><?= V::e(\BlogSite\Connect\Hints::label($a['last_error_code'] ?? '')) ?></td><td><?= (int) ($a['pending_transfers'] ?? 0) ?></td>
           <td>
             <?= $btn((int) $c['id'], $a['local_key'], 'run_now', 'Jetzt ausführen', $csrf) ?>
             <?= $a['paused'] ? $btn((int) $c['id'], $a['local_key'], 'resume', 'Fortsetzen', $csrf) : $btn((int) $c['id'], $a['local_key'], 'pause', 'Pausieren', $csrf) ?>
@@ -78,7 +78,7 @@ $btn = static fn(int $cid, ?string $key, string $kind, string $label, string $cs
     <tr>
       <td><code><?= (int) $j['id'] ?></code></td><td><?= V::e($j['local_key'] ?? $j['agent_key']) ?></td><td><?= V::e($stateLabel[$j['state']] ?? $j['state']) ?></td>
       <td><?= $j['trigger_kind'] === 'manual' ? 'manuell' : 'Zeitplan' ?></td><td><?= (int) $j['attempts'] ?>/<?= (int) $j['max_attempts'] ?></td>
-      <td><?= V::e(V::dateTime($j['started_at'])) ?></td><td><?= V::e(V::dateTime($j['finished_at'])) ?></td><td><?= V::e($j['error_code'] ?? '') ?></td><td><?= V::e($cost($j['cost_cents'])) ?></td>
+      <td><?= V::e(V::dateTime($j['started_at'])) ?></td><td><?= V::e(V::dateTime($j['finished_at'])) ?></td><td><?= V::e(\BlogSite\Connect\Hints::label($j['error_code'] ?? '')) ?></td><td><?= V::e($cost($j['cost_cents'])) ?></td>
     </tr>
   <?php endforeach; ?>
   </tbody>

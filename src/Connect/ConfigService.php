@@ -316,7 +316,8 @@ final class ConfigService
         return $this->pdo->query("SELECT w.id, w.workload_key, w.kind, w.name, w.enabled, w.current_version,
             (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'active' LIMIT 1) AS active_conn,
             (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'pending' LIMIT 1) AS pending_conn,
-            (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'handover' LIMIT 1) AS handover_conn
+            (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'handover' LIMIT 1) AS handover_conn,
+            (SELECT v.definition FROM workload_versions v WHERE v.workload_id = w.id AND v.version_no = w.current_version) AS definition
             FROM workloads w ORDER BY w.name")->fetchAll();
     }
 

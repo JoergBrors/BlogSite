@@ -1,4 +1,5 @@
 // Lokaler Scheduler (ADR-AGENT-003/-005/-006). Zeit kommt ausschließlich aus now() (testbar); die Schleife ist nur ein Taktgeber.
+import { health } from './health.mjs';
 import { createHash } from 'node:crypto';
 import { latestFire, nextFire, iso } from './schedule.mjs';
 import { backoffMs } from './outbox.mjs';
@@ -57,6 +58,7 @@ export class Scheduler {
     const a = this.repo.get(agentKey);
     if (!a) return { ok: false, code: 'unknown_agent' };
     if (a.paused) return { ok: false, code: 'paused' };
+    const h = health(a.def); if (h.state !== 'ok') return { ok: false, code: 'setup_required', issues: h.issues };
     const id = this.#createRun(agentKey, a.version, a.def, trigger, null, triggerId);
     return id ? { ok: true, id } : { ok: false, code: 'duplicate' };
   }
@@ -79,6 +81,7 @@ export class Scheduler {
     for (const a of this.repo.list()) {
       const s = a.def.schedule;
       if (a.paused || !['interval', 'daily', 'weekly', 'cron'].includes(s.kind)) continue;
+      if (health(a.def).state !== 'ok') continue; // Einrichtung erforderlich: keine Fenster, keine Wiederholungsläufe, keine Kosten
       const w = latestFire(s, t);
       if (w === null) continue;
       const st = this.db.get('SELECT last_window_ms AS w FROM schedule_state WHERE agent_key = ?', a.id);

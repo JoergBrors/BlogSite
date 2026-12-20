@@ -9,6 +9,9 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <h1>Komponente: <?= V::e($w['name']) ?></h1>
 <?= V::render('_admin-nav', ['active' => 'komponenten']) ?>
 <p><a href="/admin/komponenten">← Alle Komponenten</a></p>
+<?php foreach (\BlogSite\Connect\Hints::health($def) as $code): $h = \BlogSite\Connect\Hints::describe($code); ?>
+<div class="notice" role="alert"><strong>⚠ <?= V::e($h['title']) ?></strong><br>Die Komponente führt keine Läufe aus und verursacht keine Kosten, bis das behoben ist. <a href="<?= V::e($h['link']) ?>"><?= V::e($h['action']) ?></a></div>
+<?php endforeach; ?>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 
 <h2>Zuweisung</h2>
@@ -26,7 +29,7 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <?php endif; ?>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/aktiv" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="on" value="<?= (int) $w['enabled'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= (int) $w['enabled'] ? 'Deaktivieren (pausiert auf der Runtime)' : 'Aktivieren' ?></button></form>
 
-<h2>Konfiguration</h2>
+<h2 id="konfiguration">Konfiguration</h2>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/speichern" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <p><label>Name <input class="field" name="name" maxlength="80" required value="<?= V::e($w['name']) ?>"></label></p>
