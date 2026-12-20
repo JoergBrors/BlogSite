@@ -25,6 +25,15 @@ const MIGRATIONS = [
    CREATE TABLE commands (id TEXT PRIMARY KEY, agent_key TEXT, kind TEXT NOT NULL, params TEXT NOT NULL DEFAULT '{}', expires_ms INTEGER NOT NULL,
      status TEXT NOT NULL CHECK (status IN ('applied','rejected','expired')), result_code TEXT, ack_sent INTEGER NOT NULL DEFAULT 0, received_ms INTEGER NOT NULL, applied_ms INTEGER);
    CREATE TABLE grant_state (id INTEGER PRIMARY KEY CHECK (id = 1), valid_until_ms INTEGER NOT NULL, confirmed_ms INTEGER NOT NULL);`,
+  // v2: zentrale Konfiguration (ADR-PLATFORM-003/004/009)
+  `ALTER TABLE agents ADD COLUMN origin TEXT NOT NULL DEFAULT 'local' CHECK (origin IN ('local','central'));
+   ALTER TABLE agents ADD COLUMN central_epoch INTEGER;
+   ALTER TABLE agents ADD COLUMN central_version INTEGER;
+   ALTER TABLE agents ADD COLUMN retiring INTEGER NOT NULL DEFAULT 0;
+   CREATE TABLE central_state (id INTEGER PRIMARY KEY CHECK (id = 1), applied_version INTEGER NOT NULL DEFAULT 0, checksum TEXT, state TEXT NOT NULL DEFAULT 'none', error TEXT, detail TEXT,
+     pending TEXT, pending_version INTEGER, released TEXT NOT NULL DEFAULT '[]', providers TEXT NOT NULL DEFAULT '[]', users TEXT NOT NULL DEFAULT '[]', updated_ms INTEGER);
+   INSERT INTO central_state (id) VALUES (1);
+   CREATE TABLE trust_allow (kind TEXT NOT NULL CHECK (kind IN ('endpoint','source')), value TEXT NOT NULL, created_ms INTEGER NOT NULL, PRIMARY KEY (kind, value));`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

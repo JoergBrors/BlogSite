@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { Db } from '../src/db.mjs';
+import { AgentRepo } from '../src/repo.mjs';
+import { Central } from '../src/central.mjs';
+
+const T0 = Date.parse('2026-12-20T10:00:00Z');
+const def = (o = {}) => ({ name: 'W', task: 't', instructions: 'i', provider: 'mock', review: true, schedule: { kind: 'interval', minutes: 30 }, ...o });
+const wl = (key, o = {}, extra = {}) => ({ key, kind: 'research', name: key, enabled: true, version: 1, epoch: 1, definition: def(o), ...extra });
+const pack = (version, workloads, o = {}) => { const text = JSON.stringify({ schema: 1, connection: 7, workloads, providers: [], users: [], ...o }); return { version, checksum: createHash('sha256').update(text).digest('hex'), package: text }; };
+function env(opts = {}) {
+  const db = new Db(':memory:'), repo = new AgentRepo(db, () => T0);
+  const central = new Central({ db, repo, registry: () => opts.registry ?? new Map(), connectionId: () => 7, adapters: ['mock'], secretPresent: (r) => r === 'have', now: () => T0 });
+  return { db, repo, central };
+}
+
+test('Paket wird atomar angewendet; mehrere Workloads, Quelle zentral, lokal schreibgeschützt', () => {
+  const { repo, central, db } = env();
+  assert.deepEqual(central.handle(pack(1, [wl('wl-a'), wl('wl-b', { schedule: { kind: 'daily', time: '06:30' } })])), { ok: true, state: 'synced' });
+  assert.deepEqual(repo.list().map((a) => a.id), ['wl-a', 'wl-b']);
+  assert.equal(repo.origin('wl-a'), 'central');
+  assert.throws(() => repo.save('wl-a', def()), /Zentral verwaltet/);
+  assert.throws(() => repo.remove('wl-a'), /Zentral verwaltet/);
+  assert.equal(central.state().appliedVersion, 1);
+  // gleiche Version/Prüfsumme: kein Effekt; Inhaltsänderung: neue lokale Konfigurationsversion
+  central.handle(pack(1, [wl('wl-a'), wl('wl-b', { schedule: { kind: 'daily', time: '06:30' } })]));
+  assert.equal(repo.get('wl-a').version, 1);
+  central.handle(pack(2, [wl('wl-a', { task: 'neu' }, { version: 2 }), wl('wl-b', { schedule: { kind: 'daily', time: '06:30' } })]));
+  assert.equal(repo.get('wl-a').version, 2); assert.equal(repo.get('wl-b').version, 1);
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM agent_versions').n, 3);
+});
+
+test('Prüfsumme, Downgrade, falsche Verbindung und ungültige Definition werden abgewiesen; letzte gültige Version bleibt', () => {
+  const { repo, central } = env();
+  central.handle(pack(3, [wl('wl-a')]));
+  const tampered = pack(4, [wl('wl-a', { task: 'x' })]); tampered.package = tampered.package.replace('"x"', '"y"');
+  assert.equal(central.handle(tampered).error, 'checksum');
+  assert.equal(central.handle(pack(2, [wl('wl-a')])).error, 'downgrade');
+  assert.equal(central.handle(pack(3, [wl('wl-a', { task: 'anders' })])).error, 'downgrade', 'gleiche Version, anderer Inhalt');
+  assert.equal(central.handle(pack(5, [wl('wl-a')], { connection: 8 })).error, 'wrong_connection');
+  const bad = central.handle(pack(6, [wl('wl-a', { task: 'ok' }), wl('wl-b', { review: false })]));
+  assert.equal(bad.error, 'invalid');
+  assert.equal(repo.get('wl-a').def.task, 't', 'Rollback: kein Workload teilweise angewendet');
+  assert.equal(repo.get('wl-b'), null);
+  assert.equal(central.state().appliedVersion, 3); assert.equal(central.state().state, 'error');
+  assert.equal(central.handle(pack(7, [wl('wl-a', { publish: true })])).error, 'invalid');
+});
+
+test('Transaktionsfehler mitten im Anwenden rollt alles zurück', () => {
+  const { repo, central } = env();
+  central.handle(pack(1, [wl('wl-a')]));
+  const orig = repo.saveCentral.bind(repo); let n = 0;
+  repo.saveCentral = (...a) => { if (++n === 2) throw new Error('boom'); return orig(...a); };
+  const r = central.handle(pack(2, [wl('wl-a', { task: 'neu' }), wl('wl-b')]));
+  assert.equal(r.ok, false); assert.equal(repo.get('wl-a').def.task, 't'); assert.equal(repo.get('wl-b'), null); assert.equal(central.state().appliedVersion, 1);
+});
+
+test('Lokale Definition mit gleicher Kennung wird nicht überschrieben', () => {
+  const { repo, central } = env(); repo.save('wl-a', def());
+  assert.equal(central.handle(pack(1, [wl('wl-a')])).error, 'local_conflict');
+  assert.equal(repo.origin('wl-a'), 'local');
+});
+
+test('Kritische Werte (Provider-Endpunkt, Quellenhost, nicht freigegebenes Tool) warten auf lokale Freigabe', () => {
+  const reg = new Map([['srv/ok', { status: 'approved' }]]);
+  const { repo, central } = env({ registry: reg });
+  const p = pack(1, [wl('wl-a', { sources: ['https://News.Example.org/feed'], tools: ['srv/ok', 'srv/neu'] })], { providers: [{ name: 'p1', provider: 'openai', endpoints: ['https://api.example.com/v1'], secret_ref: 'have' }] });
+  const r = central.handle(p);
+  assert.equal(r.state, 'pending_approval'); assert.equal(repo.get('wl-a'), null); assert.equal(central.state().appliedVersion, 0);
+  assert.deepEqual(central.state().gaps.map((g) => `${g.kind}:${g.value}`).sort(), ['endpoint:api.example.com', 'source:news.example.org', 'tool:srv/neu']);
+  central.approve('endpoint', 'api.example.com'); central.approve('source', 'news.example.org');
+  assert.equal(central.state().state, 'pending_approval', 'Tool noch offen');
+  reg.set('srv/neu', { status: 'approved' }); // lokale MCP-Freigabe
+  assert.equal(central.retryPending().ok, true);
+  assert.equal(repo.get('wl-a').def.sources[0], 'https://News.Example.org/feed'); assert.equal(central.state().appliedVersion, 1);
+  assert.deepEqual(central.capabilities().secrets, { have: true });
+});
+
+test('Entfernter Workload wird erst nach Lauf und Ergebnisübertragung freigegeben und als released gemeldet', () => {
+  const { db, repo, central } = env();
+  central.handle(pack(1, [wl('wl-a', {}, { epoch: 4 }), wl('wl-b')]));
+  db.run("INSERT INTO runs (agent_key, run_key, config_version, trigger, state, max_attempts, available_ms, created_ms) VALUES ('wl-a','k',1,'manual','running',3,0,0)");
+  central.handle(pack(2, [wl('wl-b')]));
+  assert.equal(repo.get('wl-a').paused, true, 'gestoppt, aber Lauf darf enden'); assert.deepEqual(central.released(), []);
+  db.run("UPDATE runs SET state = 'succeeded'"); db.run("INSERT INTO outbox (dedupe, kind, agent_key, payload, bytes, state, next_ms, created_ms) VALUES ('d','result','wl-a','{}',2,'pending',0,0)");
+  central.sweep(); assert.deepEqual(central.released(), [], 'Ergebnis noch nicht übertragen');
+  db.run("UPDATE outbox SET state = 'delivered'"); const part = central.syncPart();
+  assert.deepEqual(part.released, [{ key: 'wl-a', epoch: 4 }]); assert.equal(repo.get('wl-a'), null); assert.equal(part.config.applied_version, 2);
+  central.ackReleased(part.released); assert.deepEqual(central.released(), []);
+});
+
+test('Deaktivierung zentral pausiert; Neustart (neue Instanz) erhält den Zustand', () => {
+  const { db, repo, central } = env();
+  central.handle(pack(1, [wl('wl-a')]));
+  central.handle(pack(2, [wl('wl-a', {}, { enabled: false, version: 2 })]));
+  assert.equal(repo.get('wl-a').paused, true);
+  const again = new Central({ db, repo, connectionId: () => 7, now: () => T0 });
+  assert.equal(again.state().appliedVersion, 2); assert.equal(again.syncPart().config.state, 'synced');
+});
+
+test('Sync: desired wird angewendet, Stand und released im nächsten Sync gemeldet, Server ohne desired ändert nichts', async () => {
+  const { PushClient } = await import('../src/push.mjs');
+  const { db, repo, central } = env(); const bodies = []; let desired = pack(1, [wl('wl-a')]);
+  const sched = { reason: null, snapshot: () => [], setGrant() {} }, outbox = { stats: () => ({ pending: 0, failed: 0, bytes: 0 }) };
+  const push = new PushClient({ api: async (p, b) => { bodies.push(b); return { status: 200, body: { api: 2, grant: { valid_until: new Date(T0 + 1e9).toISOString() }, commands: [], ...(desired ? { desired } : {}) } }; }, db, repo, sched, outbox, version: '1', now: () => T0, central });
+  await push.sync();
+  assert.equal(bodies[0].config.applied_version, 0); assert.equal(repo.get('wl-a').version, 1); assert.equal(push.forceSync, true);
+  desired = pack(2, []); await push.sync(); // entfernt → released
+  await push.sync(); const last = bodies.at(-1);
+  assert.equal(last.config.applied_version, 2); assert.deepEqual(last.released, [{ key: 'wl-a', epoch: 1 }]);
+  desired = null; await push.sync(); assert.deepEqual(central.released(), []); assert.equal(central.state().appliedVersion, 2);
+});

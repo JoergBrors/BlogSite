@@ -14,6 +14,7 @@ export class AgentRepo {
   /** Prüft und speichert; gleiche Definition → keine neue Version. */
   save(id, input, registry) {
     if (!ID.test(id)) throw new Error('Kennung: 2–40 Zeichen a–z, 0–9, Bindestrich');
+    if (this.origin(id) === 'central') throw new Error('Zentral verwaltet: nur in BlogSite änderbar');
     const v = validateDefinition(input);
     if (!v.ok) throw new Error(v.errors.join('; '));
     const bad = registry ? v.def.tools.filter((k) => registry.get(k)?.status !== 'approved') : v.def.tools;
@@ -29,7 +30,16 @@ export class AgentRepo {
       return { def: v.def, version: n, changed: true };
     });
   }
-  remove(id) { this.db.run('DELETE FROM agents WHERE key = ?', id); }
+  origin(id) { return this.db.get('SELECT origin FROM agents WHERE key = ?', id)?.origin ?? null; }
+  /** Zentral verwalteter Workload (nur aus Central.handle, innerhalb einer Transaktion; schon geprüft). Neue Version nur bei geändertem Inhalt. */
+  saveCentral(id, def, { epoch, version, enabled }) {
+    const json = JSON.stringify(def), t = this.now(), cur = this.get(id);
+    if (!cur) { this.db.run("INSERT INTO agents (key, paused, current_version, created_ms, updated_ms, origin, central_epoch, central_version) VALUES (?,?,1,?,?,'central',?,?)", id, enabled ? 0 : 1, t, t, epoch, version); this.db.run('INSERT INTO agent_versions VALUES (?,?,?,?)', id, 1, json, t); return; }
+    if (JSON.stringify(cur.def) !== json) { const n = cur.version + 1; this.db.run('INSERT INTO agent_versions VALUES (?,?,?,?)', id, n, json, t); this.db.run('UPDATE agents SET current_version = ? WHERE key = ?', n, id); }
+    const wasVersion = this.db.get('SELECT central_version AS v FROM agents WHERE key = ?', id).v;
+    this.db.run('UPDATE agents SET central_epoch = ?, central_version = ?, retiring = 0, updated_ms = ?' + (wasVersion !== version || cur.paused === !enabled ? ', paused = ?' : '') + ' WHERE key = ?', ...[epoch, version, t, ...(wasVersion !== version || cur.paused === !enabled ? [enabled ? 0 : 1] : []), id]);
+  }
+  remove(id) { if (this.origin(id) === 'central') throw new Error('Zentral verwaltet: nur in BlogSite änderbar'); this.db.run('DELETE FROM agents WHERE key = ?', id); }
   setPaused(id, paused) { return this.db.run('UPDATE agents SET paused = ?, updated_ms = ? WHERE key = ?', paused ? 1 : 0, this.now(), id).changes === 1; }
   /** Einmaliger Import der früheren definitions.json (ADR-AGENT-005 Nr. 2). Alte Zeitpläne waren nie aktiv und werden als „manuell“ übernommen. */
   importLegacy(dir) {
