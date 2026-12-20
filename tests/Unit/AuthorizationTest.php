@@ -12,7 +12,7 @@ final class AuthorizationTest extends TestCase
     /** Zeilen der Matrix aus ADR-IAM-003 */
     public static function matrix(): iterable
     {
-        $h = [A::USER, A::AUTHOR, A::EDITOR, A::REVIEWER, A::PUBLISHER, A::ADMIN, A::AUDITOR];
+        $h = [A::USER, A::AUTHOR, A::EDITOR, A::REVIEWER, A::PUBLISHER, A::ADMIN, A::AUDITOR, A::RUNTIME_ADMIN, A::WORKLOAD_ADMIN, A::WORKLOAD_OPERATOR, A::MCP_ADMIN, A::SECURITY_ADMIN, A::VIEWER];
         foreach ([
             'personal.area' => $h,
             'draft.create' => [A::AUTHOR, A::EDITOR],
@@ -20,8 +20,14 @@ final class AuthorizationTest extends TestCase
             'review.perform' => [A::REVIEWER],
             'publish' => [A::PUBLISHER],
             'admin' => [A::ADMIN],
-            'audit.read' => [A::AUDITOR],
+            'audit.read' => [A::AUDITOR, A::SECURITY_ADMIN],
             'agent.submit' => [A::AGENT],
+            'control.view' => [A::ADMIN, A::RUNTIME_ADMIN, A::WORKLOAD_ADMIN, A::WORKLOAD_OPERATOR, A::MCP_ADMIN, A::SECURITY_ADMIN, A::AUDITOR, A::VIEWER],
+            'runtime.manage' => [A::ADMIN, A::RUNTIME_ADMIN],
+            'workload.manage' => [A::ADMIN, A::WORKLOAD_ADMIN],
+            'workload.operate' => [A::ADMIN, A::WORKLOAD_ADMIN, A::WORKLOAD_OPERATOR],
+            'mcp.manage' => [A::ADMIN, A::MCP_ADMIN],
+            'security.manage' => [A::ADMIN, A::SECURITY_ADMIN],
         ] as $perm => $allowed) {
             foreach (A::ROLES as $role) {
                 yield "$perm/$role" => [$role, $perm, in_array($role, $allowed, true)];
@@ -67,5 +73,19 @@ final class AuthorizationTest extends TestCase
                 $this->assertFalse(A::can([$role], $perm), "$perm darf keiner Rolle zugeordnet sein");
             }
         }
+    }
+
+    public function testControlRolesNeverGetEditorialOrPlatformAdminRights(): void
+    {
+        foreach ([A::RUNTIME_ADMIN, A::WORKLOAD_ADMIN, A::WORKLOAD_OPERATOR, A::MCP_ADMIN, A::SECURITY_ADMIN, A::VIEWER, A::AUDITOR] as $role) {
+            foreach (['draft.create', 'content.edit', 'review.perform', 'publish', 'admin'] as $p) {
+                $this->assertFalse(A::can([$role], $p), "$role / $p");
+            }
+        }
+        $this->assertFalse(A::can([A::VIEWER], 'workload.operate'));
+        $this->assertFalse(A::can([A::WORKLOAD_OPERATOR], 'workload.manage'), 'Operator darf nicht konfigurieren');
+        $this->assertFalse(A::can([A::WORKLOAD_ADMIN], 'runtime.manage'), 'Rollen sind getrennt');
+        $this->assertFalse(A::can([A::AGENT], 'control.view'), 'Die Anwendungsidentität bleibt ohne Control-Plane-Rechte');
+        $this->assertTrue(A::can([A::ADMIN], 'runtime.manage') && A::can([A::ADMIN], 'mcp.manage'), 'Platform Administrator = ADMIN');
     }
 }

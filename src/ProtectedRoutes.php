@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition))|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition))|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -62,7 +62,7 @@ final class ProtectedRoutes
             str_starts_with($path, '/api/connect/') => $this->connectApi($path, $method),
             $path === '/admin/verbindungen' && in_array($method, ['GET', 'POST'], true) => $this->connectAdmin(null, $method),
             (bool) preg_match('#^/admin/verbindungen/(\d{1,9})$#', $path, $m) && $method === 'GET' => $this->connectAdmin('detail:' . $m[1], $method),
-            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
+            (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
             (bool) preg_match('#^/admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
             (bool) preg_match('#^/admin/oauth/mail/(start|callback)$#', $path, $m) && $method === 'GET' => $this->mailOauth($m[1]),
@@ -220,7 +220,7 @@ final class ProtectedRoutes
             $this->redirect('/auth/login');
             return;
         }
-        if (!$id->can('agent.manage')) {
+        if (!$id->can($method === 'POST' ? (preg_match('/^(vorschlag|umwandeln|benutzer|benutzer-entfernen):/', (string) $action) === 1 ? (preg_match('/^(vorschlag|umwandeln):/', (string) $action) === 1 ? 'workload.manage' : 'runtime.manage') : 'runtime.manage') : 'control.view')) {
             $this->audit()->log('access.connect', 'denied', $id->oid, null, 'no_role');
             $this->plain(403, 'Daf�r fehlt dir eine Rolle.');
             return;
@@ -273,6 +273,18 @@ final class ProtectedRoutes
                     }
                     $this->redirect('/admin/verbindungen/' . (int) $arg);
                     return;
+                } elseif ($verb === 'benutzer') {
+                    (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->setUser((int) $arg, (string) ($_POST['oid'] ?? ''), (string) ($_POST['role'] ?? ''), $id->oid);
+                    $this->audit()->log('runtime.user', 'success', $id->oid, $arg, (string) ($_POST['role'] ?? ''));
+                    $_SESSION['flash'] = ['message' => 'Zugriff auf die lokale Oberfläche der Runtime gespeichert. Sie übernimmt ihn bei der nächsten Synchronisation.', 'ok' => true];
+                    $this->redirect('/admin/verbindungen/' . (int) $arg);
+                    return;
+                } elseif ($verb === 'benutzer-entfernen') {
+                    (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->removeUser((int) $arg, (string) ($_POST['oid'] ?? ''));
+                    $this->audit()->log('runtime.user.remove', 'success', $id->oid, $arg);
+                    $_SESSION['flash'] = ['message' => 'Zugriff entfernt. Er endet an der Runtime mit der nächsten Synchronisation.', 'ok' => true];
+                    $this->redirect('/admin/verbindungen/' . (int) $arg);
+                    return;
                 } elseif ($verb === 'umwandeln') {
                     if (($_POST['confirm'] ?? '') !== '1') {
                         throw new \InvalidArgumentException('Bitte die Umwandlung ausdrücklich bestätigen.');
@@ -315,7 +327,7 @@ final class ProtectedRoutes
             }
             $message = $_SESSION['flash'] ?? null;
             unset($_SESSION['flash']);
-            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'rtWorkloads' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->workloadsOf((int) $d['conn']['id']), 'proposals' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->proposals((int) $d['conn']['id']), 'runtimes' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes(), 'rtConfig' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeConfig((int) $d['conn']['id'])] + $d);
+            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'rtWorkloads' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->workloadsOf((int) $d['conn']['id']), 'proposals' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->proposals((int) $d['conn']['id']), 'runtimes' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes(), 'knownUsers' => (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->list(''), 'rtConfig' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeConfig((int) $d['conn']['id'])] + $d);
             return;
         }
         $message = $_SESSION['flash'] ?? null;
@@ -333,7 +345,7 @@ final class ProtectedRoutes
             $this->redirect('/auth/login');
             return;
         }
-        if (!$id->can('agent.manage')) {
+        if (!$id->can($method === 'POST' ? ($verb === 'aktiv' ? 'workload.operate' : 'workload.manage') : 'control.view')) {
             $this->audit()->log('access.components', 'denied', $id->oid, null, 'no_role');
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;
@@ -411,7 +423,7 @@ final class ProtectedRoutes
             $this->redirect('/auth/login');
             return;
         }
-        if (!$id->can('agent.manage')) {
+        if (!$id->can($method === 'POST' ? 'workload.manage' : 'control.view')) {
             $this->audit()->log('access.providers', 'denied', $id->oid, null, 'no_role');
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;
@@ -793,7 +805,7 @@ final class ProtectedRoutes
             $this->redirect('/auth/login');
             return;
         }
-        if (!$id->can('agent.manage')) {
+        if (!$id->can($method === 'POST' ? (str_starts_with((string) $action, 'mcp') ? 'mcp.manage' : 'workload.operate') : 'control.view')) {
             $this->audit()->log('access.agents', 'denied', $id->oid, null, 'no_role');
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;

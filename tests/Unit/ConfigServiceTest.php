@@ -253,4 +253,24 @@ final class ConfigServiceTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->cfg->convertConnection($runtime, $runtime, 'admin'); // kein Altyp
     }
+
+    public function testRuntimeUsersAreValidatedAndShippedInPackage(): void
+    {
+        $c = $this->conn();
+        $this->cfg->setUser($c, 'oid-b', 'viewer', 'admin');
+        $this->cfg->setUser($c, 'oid-a', 'operator', 'admin');
+        $this->cfg->setUser($c, 'oid-a', 'admin', 'admin'); // Änderung statt Duplikat
+        $this->assertSame([['oid' => 'oid-a', 'role' => 'admin'], ['oid' => 'oid-b', 'role' => 'viewer']], json_decode($this->cfg->packageFor($c), true)['users']);
+        $v = $this->cfg->current($c)['version'];
+        $this->cfg->removeUser($c, 'oid-b');
+        $this->assertSame($v + 1, $this->cfg->current($c)['version'], 'Entzug erhöht die gewünschte Version');
+        foreach ([['x', 'root'], ['bad oid!', 'viewer']] as [$o, $r]) {
+            try {
+                $this->cfg->setUser($c, $o, $r, 'admin');
+                $this->fail('ungültig akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

@@ -24,4 +24,9 @@ use BlogSite\View as V;
 </table>
 </div>
 <?php endif; ?>
+<h2>Rollen der Control Plane</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Rollen"><table class="checks"><thead><tr><th>Rolle</th><th>Darf</th></tr></thead><tbody>
+<?php foreach ([['Admin', 'Platform Administrator: alles in der Control Plane, ohne redaktionelle Rechte'], ['RuntimeAdmin', 'Runtimes koppeln, bestätigen, widerrufen; Zugriff auf lokale Oberflächen zuordnen'], ['WorkloadAdmin', 'Komponenten und KI-Provider anlegen, ändern, zuweisen; Definitionen übernehmen'], ['WorkloadOperator', 'Komponenten starten, pausieren, abbrechen und beobachten (nicht konfigurieren)'], ['McpAdmin', 'MCP-Server und Werkzeuge freigeben'], ['SecurityAdmin', 'Audit-Protokoll einsehen, Sicherheitsstatus'], ['Auditor', 'Audit-Protokoll lesen'], ['Viewer', 'Control Plane nur lesen']] as [$r, $d]): ?>
+<tr><td><code><?= V::e($r) ?></code></td><td><?= V::e($d) ?></td></tr><?php endforeach; ?></tbody></table></div>
+<p class="meta">Die Rollen werden wie alle anderen ausschließlich in Microsoft Entra ID vergeben (App Roles). Der Zugriff auf die lokale Oberfläche einer Runtime wird dagegen je Runtime unter „Runtimes“ zugeordnet.</p>
 <p><a href="/admin">← Administration</a></p>

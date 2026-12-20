@@ -14,10 +14,22 @@ final class Authorization
     public const ADMIN = 'BlogSite.Admin';
     public const AUDITOR = 'BlogSite.Auditor';
     public const AGENT = 'BlogSite.Agent';
+    // Control Plane (ADR-PLATFORM-007). „Platform Administrator“ ist die bestehende Rolle ADMIN (Alias, kein zweites Rollensystem).
+    public const RUNTIME_ADMIN = 'BlogSite.RuntimeAdmin';
+    public const WORKLOAD_ADMIN = 'BlogSite.WorkloadAdmin';
+    public const WORKLOAD_OPERATOR = 'BlogSite.WorkloadOperator';
+    public const MCP_ADMIN = 'BlogSite.McpAdmin';
+    public const SECURITY_ADMIN = 'BlogSite.SecurityAdmin';
+    public const VIEWER = 'BlogSite.Viewer';
 
-    public const ROLES = [self::USER, self::AUTHOR, self::EDITOR, self::REVIEWER, self::PUBLISHER, self::ADMIN, self::AUDITOR, self::AGENT];
+    public const ROLES = [self::USER, self::AUTHOR, self::EDITOR, self::REVIEWER, self::PUBLISHER, self::ADMIN, self::AUDITOR, self::AGENT,
+        self::RUNTIME_ADMIN, self::WORKLOAD_ADMIN, self::WORKLOAD_OPERATOR, self::MCP_ADMIN, self::SECURITY_ADMIN, self::VIEWER];
 
-    private const HUMAN = [self::USER, self::AUTHOR, self::EDITOR, self::REVIEWER, self::PUBLISHER, self::ADMIN, self::AUDITOR];
+    /** Rollen der Control Plane; keine hat redaktionelle Rechte. */
+    public const CONTROL = [self::ADMIN, self::RUNTIME_ADMIN, self::WORKLOAD_ADMIN, self::WORKLOAD_OPERATOR, self::MCP_ADMIN, self::SECURITY_ADMIN, self::AUDITOR, self::VIEWER];
+
+    private const HUMAN = [self::USER, self::AUTHOR, self::EDITOR, self::REVIEWER, self::PUBLISHER, self::ADMIN, self::AUDITOR,
+        self::RUNTIME_ADMIN, self::WORKLOAD_ADMIN, self::WORKLOAD_OPERATOR, self::MCP_ADMIN, self::SECURITY_ADMIN, self::VIEWER];
 
     /** Admin erhält bewusst keine redaktionellen Rechte (ADR-IAM-003). */
     private const MATRIX = [
@@ -27,10 +39,15 @@ final class Authorization
         'review.perform' => [self::REVIEWER],
         'publish' => [self::PUBLISHER],
         'admin' => [self::ADMIN],
-        'audit.read' => [self::AUDITOR],
+        'audit.read' => [self::AUDITOR, self::SECURITY_ADMIN],
         'agent.submit' => [self::AGENT],
         'agent.results.read' => [self::EDITOR],
-        'agent.manage' => [self::ADMIN],
+        'control.view' => self::CONTROL,
+        'runtime.manage' => [self::ADMIN, self::RUNTIME_ADMIN],
+        'workload.manage' => [self::ADMIN, self::WORKLOAD_ADMIN],
+        'workload.operate' => [self::ADMIN, self::WORKLOAD_ADMIN, self::WORKLOAD_OPERATOR],
+        'mcp.manage' => [self::ADMIN, self::MCP_ADMIN],
+        'security.manage' => [self::ADMIN, self::SECURITY_ADMIN],
     ];
 
     /** @param list<mixed> $claim @return list<string> nur bekannte App Roles */

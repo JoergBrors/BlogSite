@@ -461,6 +461,12 @@ final class Wizard
             Authorization::PUBLISHER => ['Publisher', 'Geprüfte Artikel veröffentlichen'],
             Authorization::ADMIN => ['Administrator', 'Anwendung administrieren'],
             Authorization::AUDITOR => ['Auditor', 'Audit-Protokolle einsehen'],
+            Authorization::RUNTIME_ADMIN => ['Runtime Administrator', 'Runtimes koppeln, bestätigen, widerrufen'],
+            Authorization::WORKLOAD_ADMIN => ['Workload Administrator', 'Komponenten und KI-Provider verwalten und zuweisen'],
+            Authorization::WORKLOAD_OPERATOR => ['Workload Operator', 'Komponenten starten, pausieren und beobachten'],
+            Authorization::MCP_ADMIN => ['MCP Administrator', 'MCP-Server und Werkzeuge freigeben'],
+            Authorization::SECURITY_ADMIN => ['Security Administrator', 'Sicherheit, Zertifikate und Audit einsehen'],
+            Authorization::VIEWER => ['Viewer', 'Control Plane nur lesen'],
             Authorization::AGENT => ['KI-Agent', 'Aktualisierungsvorschläge einreichen (Anwendungsidentität, kein Veröffentlichungsrecht)'],
         ];
         $out = [];

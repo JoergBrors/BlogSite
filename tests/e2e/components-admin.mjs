@@ -65,6 +65,24 @@ const rh = await (await req('/admin/verbindungen/' + rt, admin)).text();
 ok(/Komponenten und Konfiguration/.test(rh) && /test-cp-testme/.test(rh), 'Runtime-Detail listet die Komponente');
 await post('/admin/agenten/befehl', admin, { csrf: admin.csrf, connection: rt, kind: 'publish_definition', agent_key: 'tst-x' });
 ok(/Befehl hinterlegt/.test(await flash(admin, '/admin/agenten')), 'Befehl „Definition anfordern“ wird angenommen');
+// Rollen der Control Plane (ADR-PLATFORM-007)
+const viewer = mk('test-cp-viewer', 'BlogSite.Viewer'), oper = mk('test-cp-oper', 'BlogSite.WorkloadOperator'), radm = mk('test-cp-radm', 'BlogSite.RuntimeAdmin'), wadm = mk('test-cp-wadm', 'BlogSite.WorkloadAdmin');
+ok((await req('/admin/komponenten', viewer)).status === 200 && (await req('/admin/verbindungen', viewer)).status === 200, 'Viewer darf lesen');
+ok((await post('/admin/komponenten', viewer, { ...base, csrf: viewer.csrf, key: 'tst-v' })).status === 403 && (await post('/admin/verbindungen', viewer, { csrf: viewer.csrf, name: 'test-cp-v', type: 'docker' })).status === 403, 'Viewer darf nichts ändern');
+ok((await post('/admin/komponenten/tst-comp/speichern', oper, { ...base, csrf: oper.csrf })).status === 403, 'Operator darf nicht konfigurieren');
+ok((await post('/admin/komponenten/tst-comp/aktiv', oper, { csrf: oper.csrf, on: '1' })).status === 302, 'Operator darf aktivieren/pausieren');
+ok((await post('/admin/agenten/befehl', oper, { csrf: oper.csrf, connection: rt, kind: 'refresh_status' })).status === 302, 'Operator darf Befehle senden');
+ok((await post('/admin/agenten/mcp', oper, { csrf: oper.csrf, name: 'test-x', url: 'https://x.example' })).status === 403, 'Operator darf keine MCP-Server freigeben');
+ok((await post('/admin/komponenten/tst-comp/speichern', wadm, { ...base, csrf: wadm.csrf, task: 'WA' })).status === 302 && (await post('/admin/verbindungen/' + rt + '/aktiv', wadm, { csrf: wadm.csrf, on: '1' })).status === 403, 'WorkloadAdmin konfiguriert, verwaltet aber keine Runtimes');
+ok((await post('/admin/verbindungen/' + rt + '/aktiv', radm, { csrf: radm.csrf, on: '1' })).status === 302 && (await post('/admin/komponenten', radm, { ...base, csrf: radm.csrf, key: 'tst-r' })).status === 403, 'RuntimeAdmin verwaltet Runtimes, aber keine Komponenten');
+ok((await req('/admin', viewer)).status === 403 && (await req('/workspace/entwuerfe', viewer)).status !== 200, 'Control-Rollen haben weder Plattform-Admin noch redaktionelle Rechte');
+// Zugriff auf die lokale Oberfläche
+await post(`/admin/verbindungen/${rt}/benutzer`, radm, { csrf: radm.csrf, oid: 'test-cp-person', role: 'operator' });
+ok(/test-cp-person/.test(await (await req('/admin/verbindungen/' + rt, radm)).text()), 'Runtime-Zugriff erteilt');
+await post(`/admin/verbindungen/${rt}/benutzer`, radm, { csrf: radm.csrf, oid: 'test-cp-person', role: 'root' });
+ok(/role="alert"/.test(await (await req('/admin/verbindungen/' + rt, radm)).text()), 'ungültige Rolle abgelehnt');
+await post(`/admin/verbindungen/${rt}/benutzer-entfernen`, radm, { csrf: radm.csrf, oid: 'test-cp-person' });
+ok(!/test-cp-person/.test(await (await req('/admin/verbindungen/' + rt, radm)).text()), 'Runtime-Zugriff entzogen');
 php('cleanup.php');
 console.log(failed ? `\n${failed} FEHLER` : '\nalle bestanden');
 process.exit(failed ? 1 : 0);

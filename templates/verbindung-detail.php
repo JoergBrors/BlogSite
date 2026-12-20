@@ -50,6 +50,17 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 <?php if (($rtConfig['config_state'] ?? '') === 'pending_approval'): ?><p class="notice" role="status">Die Runtime wartet auf eine lokale Freigabe sicherheitskritischer Werte (Endpunkte, Quellen, Werkzeuge). Die bisherige Konfiguration läuft weiter. Freigabe in der lokalen Oberfläche der Runtime.</p><?php endif; ?>
 <?php if ($rtWorkloads): ?><ul class="app-list"><?php foreach ($rtWorkloads as $x): ?><li><a href="/admin/komponenten/<?= V::e($x['workload_key']) ?>"><?= V::e($x['name']) ?></a> – <?= V::e(['active' => 'aktiv', 'pending' => 'wartet auf Übergabe', 'handover' => 'wird abgegeben'][$x['state']] ?? $x['state']) ?></li><?php endforeach; ?></ul>
 <?php else: ?><p class="meta">Keine Komponenten zugewiesen. <a href="/admin/komponenten">Komponente anlegen und zuweisen</a>.</p><?php endif; ?>
+<h3>Zugriff auf die lokale Oberfläche</h3>
+<p class="meta">Wer sich an der Oberfläche dieser Runtime anmelden darf und mit welchem Recht (Administrator: alles lokal; Operator: Läufe steuern; Viewer: nur lesen). Die Liste enthält nur Kennungen und Rollen und wandert mit der Konfiguration zur Runtime.</p>
+<?php if ($rtConfig['users'] ?? []): ?><ul class="app-list"><?php foreach ($rtConfig['users'] as $u): ?><li><code><?= V::e($u['oid']) ?></code> – <?= V::e(['admin' => 'Administrator', 'operator' => 'Operator', 'viewer' => 'Viewer'][$u['role']] ?? $u['role']) ?>
+  <form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/benutzer-entfernen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="oid" value="<?= V::e($u['oid']) ?>"><button class="btn" type="submit">Entfernen</button></form></li><?php endforeach; ?></ul>
+<?php else: ?><p class="meta">Noch niemand zugeordnet.</p><?php endif; ?>
+<form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/benutzer" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <p><label>Person <input class="field" name="oid" list="known-users" maxlength="64" required autocomplete="off"></label><datalist id="known-users"><?php foreach ($knownUsers as $ku): ?><option value="<?= V::e($ku['oid']) ?>"><?php endforeach; ?></datalist>
+     <label>Recht <select class="field" name="role"><option value="admin">Administrator</option><option value="operator">Operator</option><option value="viewer">Viewer</option></select></label></p>
+  <p><button class="btn btn-primary" type="submit">Zugriff erteilen</button></p>
+</form>
 <?php $central = array_column($rtWorkloads, 'workload_key'); $local = array_values(array_filter($rtConfig['mirror'] ?? [], static fn($m) => !in_array($m['local_key'], $central, true))); ?>
 <?php if ($local): ?>
 <h3>Lokal angelegte Agenten</h3>
