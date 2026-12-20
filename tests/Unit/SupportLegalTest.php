@@ -84,7 +84,7 @@ final class SupportLegalTest extends TestCase
     {
         $f = sys_get_temp_dir() . '/m-' . bin2hex(random_bytes(4)) . '.json';
         $this->assertNull(Support::downloads($f, 'https://dl.example/rel'), 'ohne Manifest nichts');
-        file_put_contents($f, json_encode(['version' => '1.2.3', 'commit' => str_repeat('a', 40), 'compatibility' => ['connect_api' => '1'], 'artifacts' => [
+        file_put_contents($f, json_encode(['version' => '1.2.3', 'commit' => str_repeat('a', 40), 'compatibility' => ['connect_api' => '2'], 'artifacts' => [
             ['name' => 'blogsite-author-app-1.2.3.zip', 'sha256' => str_repeat('b', 64), 'size' => 10],
             ['name' => '../evil.sh', 'sha256' => str_repeat('c', 64)],
             ['name' => 'ok.zip', 'sha256' => 'zzz'],
@@ -107,15 +107,15 @@ final class SupportLegalTest extends TestCase
             'components' => ['agent' => ['reference' => $ref, 'platforms' => ['linux/amd64', 'linux/arm64', 'windows/x']], 'compose' => 'docker-compose.agent.yml'],
             'artifacts' => [['name' => 'a.zip', 'sha256' => str_repeat('b', 64), 'size' => 1]]]);
         $ref = 'ghcr.io/x/agent:1.2.3@sha256:' . str_repeat('c', 64);
-        file_put_contents($f, $mk(['min' => 1, 'max' => 1], $ref));
+        file_put_contents($f, $mk(['min' => 1, 'max' => 2], $ref));
         $d = Support::downloads($f, '');
         $this->assertTrue($d['compatible']);
         $this->assertSame($ref, $d['image']);
         $this->assertSame(['linux/amd64', 'linux/arm64'], $d['platforms']);
         $this->assertSame('docker-compose.agent.yml', $d['compose']);
-        file_put_contents($f, $mk(['min' => 1, 'max' => 1], 'ghcr.io/x/agent:latest'));
+        file_put_contents($f, $mk(['min' => 1, 'max' => 2], 'ghcr.io/x/agent:latest'));
         $this->assertNull(Support::downloads($f, '')['image'], 'ohne Digest wird keine Image-Referenz angezeigt');
-        file_put_contents($f, $mk(['min' => 2, 'max' => 3], $ref));
+        file_put_contents($f, $mk(['min' => 3, 'max' => 4], $ref));
         $d = Support::downloads($f, 'https://dl.example/rel');
         $this->assertFalse($d['compatible']);
         $this->assertSame([], $d['files'], 'inkompatible Releases bieten keine Dateien an');

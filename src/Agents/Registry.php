@@ -53,7 +53,7 @@ final class Registry
     /** @return list<array{id:int,agent_key:string,enabled:int,current_version:int,definition:array<string,mixed>}> */
     public function all(): array
     {
-        $rows = $this->pdo->query('SELECT a.id, a.agent_key, a.enabled, a.current_version, v.definition FROM agents a JOIN agent_versions v ON v.agent_id = a.id AND v.version_no = a.current_version ORDER BY a.agent_key')->fetchAll();
+        $rows = $this->pdo->query('SELECT a.id, a.agent_key, a.enabled, a.current_version, v.definition FROM agents a JOIN agent_versions v ON v.agent_id = a.id AND v.version_no = a.current_version WHERE a.connection_id IS NULL ORDER BY a.agent_key')->fetchAll(); // Spiegel autonomer Agenten (Connect) werden separat angezeigt
         return array_map(static fn($r) => [...$r, 'id' => (int) $r['id'], 'current_version' => (int) $r['current_version'], 'definition' => json_decode($r['definition'], true)], $rows);
     }
 

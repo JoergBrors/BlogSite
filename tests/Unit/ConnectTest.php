@@ -213,7 +213,8 @@ final class ConnectTest extends TestCase
 
     public function testJobApiAcceptsSignedIdentityByScopeAndNeverPublishes(): void
     {
-        [, $cid, $id] = $this->paired('agent.claim');
+        [, $cid, $id] = $this->paired();
+        $this->pdo->prepare('UPDATE connect_connections SET scopes = ? WHERE id = ?')->execute(['agent.claim', $cid]); // veralteter Abrufweg bis zur Ablösung (ADR-AGENT-003)
         $this->svc->confirm($cid);
         $now = fn() => (new \DateTimeImmutable('@' . $this->t))->setTimezone(new \DateTimeZone('UTC'));
         $api = new AgentApi(new JobQueue($this->pdo, $now), new Scheduler($this->pdo, $now, new \DateTimeZone('UTC')), new Registry($this->pdo, $now),
@@ -310,8 +311,8 @@ final class ConnectTest extends TestCase
         $this->assertNull($this->svc->diagnose(999999999));
         $this->svc->confirm($cid);
         $this->assertStringContainsString('noch nie kontaktiert', implode(' ', array_column($this->svc->diagnose($cid)['hints'], 'text')));
-        $this->svc->setScopes($cid, ['agent.claim', 'agent.publish', 'agent.tick', 'quatsch']);
-        $this->assertSame('agent.claim', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . $cid)->fetchColumn(), 'unbekannte Funktionen (auch Veröffentlichen) werden verworfen');
+        $this->svc->setScopes($cid, ['agent.sync', 'agent.claim', 'agent.publish', 'agent.tick', 'quatsch']);
+        $this->assertSame('agent.sync', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . $cid)->fetchColumn(), 'unbekannte Funktionen (auch Veröffentlichen) werden verworfen');
         $this->svc->revoke($cid);
         $this->assertStringContainsString('Widerrufen', implode(' ', array_column($this->svc->diagnose($cid)['hints'], 'text')));
     }

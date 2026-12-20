@@ -1,0 +1,250 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests;
+
+use BlogSite\{Db, Env};
+use BlogSite\Connect\{AgentPush, Certificates, ConnectApi, ConnectService, ConnectVerifier, HttpSignature};
+use BlogSite\Editorial\DraftRepository;
+use BlogSite\Security\{AuditLog, RateLimiter};
+use PHPUnit\Framework\TestCase;
+
+/** Push-Schnittstelle autonomer Agenten (ADR-CONNECT-009): Registrierung, Idempotenz, Konflikt, Objektzugehörigkeit, Befehle. Synthetische Schlüssel und Daten. */
+final class AgentPushTest extends TestCase
+{
+    private ?\PDO $pdo = null;
+    private int $t;
+    private ConnectService $svc;
+    private ConnectApi $api;
+    private AgentPush $push;
+    private const BASE = 'https://blog.example';
+
+    protected function setUp(): void
+    {
+        Env::load(dirname(__DIR__, 2) . '/config');
+        try {
+            $this->pdo = Db::pdo();
+            $this->pdo->query('SELECT 1 FROM connect_commands LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Datenbank mit Migration 017.');
+        }
+        $this->t = time();
+        $now = fn() => (new \DateTimeImmutable('@' . $this->t))->setTimezone(new \DateTimeZone('UTC'));
+        $this->svc = new ConnectService($this->pdo, $now);
+        $this->push = new AgentPush($this->pdo, $now);
+        $this->api = new ConnectApi($this->svc, new ConnectVerifier($this->pdo, $now, new AuditLog($this->pdo), new RateLimiter($this->pdo, 'test-secret')), new AuditLog($this->pdo), new RateLimiter($this->pdo, 'test-secret'), 'test-subject', null, $this->push);
+        $this->clean();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->clean();
+    }
+
+    private function clean(): void
+    {
+        $this->pdo?->exec("DELETE a FROM agents a JOIN connect_connections c ON c.id = a.connection_id WHERE c.name LIKE 'test-%'");
+        $this->pdo?->exec("DELETE FROM connect_connections WHERE name LIKE 'test-%'");
+    }
+
+    private function identity(): array
+    {
+        $cnf = getenv('OPENSSL_CONF') ?: null;
+        $opt = $cnf ? ['config' => $cnf] : [];
+        $key = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC] + $opt);
+        $x = openssl_csr_sign(openssl_csr_new(['commonName' => 'test-agent'], $key, $opt), null, $key, 365, $opt);
+        openssl_x509_export($x, $cert);
+        openssl_pkey_export($key, $priv, null, $opt);
+        return ['key' => $priv, 'cert' => $cert, 'fp' => Certificates::inspect($cert)['fingerprint']];
+    }
+
+    /** @return array{id:int,ident:array<string,string>} aktive Verbindung */
+    private function connection(string $scopes = 'agent.sync,agent.result'): array
+    {
+        $b = $this->svc->begin('test-' . bin2hex(random_bytes(3)), 'docker', explode(',', $scopes), 'admin-oid');
+        $id = $this->identity();
+        $base = "blogsite-connect-pair-v1\n" . ConnectService::hashCode($b['code']) . "\n" . $id['fp'] . "\n" . $this->t;
+        openssl_sign($base, $der, openssl_pkey_get_private($id['key']), OPENSSL_ALGO_SHA256);
+        $this->assertNotNull($this->svc->pair($b['code'], $id['cert'], base64_encode(HttpSignature::derToRaw($der)), $this->t));
+        $this->svc->confirm($b['id']);
+        $this->pdo->prepare('UPDATE connect_connections SET scopes = ? WHERE id = ?')->execute([$scopes, $b['id']]);
+        return ['id' => $b['id'], 'ident' => $id];
+    }
+
+    /** @return array{0:int,1:array<string,mixed>} */
+    private function call(array $c, string $op, array $body): array
+    {
+        $json = json_encode($body, JSON_UNESCAPED_SLASHES);
+        $uri = self::BASE . '/api/connect/agent/' . $op;
+        $h = HttpSignature::sign('POST', $uri, $json, 'application/json', $c['ident']['key'], $c['ident']['fp'], $this->t, bin2hex(random_bytes(12)));
+        return $this->api->handle('/api/connect/agent/' . $op, ['method' => 'POST', 'uri' => $uri, 'body' => $json, 'headers' => array_change_key_case($h + ['Content-Type' => 'application/json'])]);
+    }
+
+    private function age(string $seed = 'a'): string
+    {
+        return "age-encryption.org/v1\n-> X25519 " . str_repeat('A', 43) . "\n" . base64_encode($seed) . "\n--- " . str_repeat('B', 43) . "\n" . str_repeat($seed, 40);
+    }
+
+    private function payload(string $key = 'recherche', string $window = '2026-12-20T10:00:00.000Z', string $seed = 'a', int $v = 1): array
+    {
+        $raw = $this->age($seed);
+        return ['agent_key' => $key, 'config_version' => $v, 'trigger' => 'schedule', 'window_utc' => $window, 'ciphertext_b64' => base64_encode($raw), 'cipher_sha256' => hash('sha256', $raw), 'cost_cents' => 0, 'provider_run_id' => 'r1', 'finished_at' => '2026-12-20T10:00:05.000Z'];
+    }
+
+    private function syncBody(?array $agents = null): array
+    {
+        return ['agent_version' => '0.2.0', 'scheduler' => ['state' => 'running', 'outbox_pending' => 1, 'outbox_failed' => 0], 'agents' => $agents ?? [['key' => 'recherche', 'config_version' => 1, 'provider' => 'mock', 'paused' => false, 'schedule' => 'interval', 'next_run_utc' => '2026-12-20T10:15:00.000Z', 'last_started_utc' => null, 'last_success_utc' => null, 'last_error' => null, 'running' => 0, 'pending_transfers' => 0]]];
+    }
+
+    private function rows(string $sql, array $p = []): int
+    {
+        $st = $this->pdo->prepare($sql);
+        $st->execute($p);
+        return (int) $st->fetchColumn();
+    }
+
+    public function testSyncRegistersMirrorAndReportsOnlyFacts(): void
+    {
+        $c = $this->connection();
+        [$s, $r] = $this->call($c, 'sync', $this->syncBody());
+        $this->assertSame(200, $s);
+        $this->assertSame(ConnectApi::SERVER_API, $r['api']);
+        $this->assertArrayHasKey('valid_until', $r['grant']);
+        $ov = array_values(array_filter($this->push->overview(), fn($x) => (int) $x['id'] === $c['id']))[0];
+        $this->assertSame('online', $ov['health']);
+        $this->assertSame('recherche', $ov['agents'][0]['local_key']);
+        $this->assertSame('2026-12-20 10:15:00', $ov['agents'][0]['next_run_at']);
+        // lokal entfernte Agenten werden im Spiegel deaktiviert, Historie bleibt
+        $this->call($c, 'sync', $this->syncBody([]));
+        $this->assertSame(0, $this->rows('SELECT COUNT(*) FROM agents WHERE connection_id = ? AND enabled = 1', [$c['id']]));
+        $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM agents WHERE connection_id = ?', [$c['id']]));
+    }
+
+    public function testResultIsIdempotentAndCreatesExactlyOneReviewTask(): void
+    {
+        $c = $this->connection();
+        $this->call($c, 'sync', $this->syncBody());
+        [$s1, $r1] = $this->call($c, 'results', $this->payload());
+        $this->assertSame(201, $s1);
+        $this->assertFalse($r1['duplicate']);
+        [$s2, $r2] = $this->call($c, 'results', $this->payload());
+        $this->assertSame(200, $s2);
+        $this->assertTrue($r2['duplicate']);
+        $this->assertSame($r1['receipt'], $r2['receipt'], 'dieselbe Empfangsbestätigung');
+        $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM review_tasks t JOIN agents a ON a.id = t.agent_id WHERE a.connection_id = ?', [$c['id']]));
+        $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id = ?', [$c['id']]));
+    }
+
+    public function testSameRunWithDifferentContentIsConflictAndChangesNothing(): void
+    {
+        $c = $this->connection();
+        $this->call($c, 'results', $this->payload('recherche', '2026-12-20T10:00:00.000Z', 'a'));
+        [$s, $r] = $this->call($c, 'results', $this->payload('recherche', '2026-12-20T10:00:00.000Z', 'b'));
+        $this->assertSame(409, $s);
+        $this->assertSame('conflict', $r['error']);
+        $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id = ?', [$c['id']]));
+        $stored = $this->pdo->prepare('SELECT cipher_sha256 FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id = ?');
+        $stored->execute([$c['id']]);
+        $this->assertSame(hash('sha256', $this->age('a')), $stored->fetchColumn(), 'ursprüngliches Ergebnis unverändert');
+    }
+
+    public function testNewWindowOrManualTriggerCreatesNewTask(): void
+    {
+        $c = $this->connection();
+        $this->call($c, 'results', $this->payload('recherche', '2026-12-20T10:00:00.000Z', 'a'));
+        $this->call($c, 'results', $this->payload('recherche', '2026-12-20T10:15:00.000Z', 'b'));
+        $m = $this->payload('recherche', '2026-12-20T10:00:00.000Z', 'c');
+        unset($m['window_utc']);
+        $m['trigger'] = 'manual';
+        $m['trigger_id'] = 'cmd-1';
+        $this->assertSame(201, $this->call($c, 'results', $m)[0]);
+        $this->assertSame(3, $this->rows('SELECT COUNT(*) FROM review_tasks t JOIN agents a ON a.id = t.agent_id WHERE a.connection_id = ?', [$c['id']]));
+    }
+
+    public function testPlainTextAndTamperedResultsAreRejected(): void
+    {
+        $c = $this->connection();
+        $plain = $this->payload();
+        $plain['ciphertext_b64'] = base64_encode('# Klartext');
+        $plain['cipher_sha256'] = hash('sha256', '# Klartext');
+        $this->assertSame(422, $this->call($c, 'results', $plain)[0]);
+        $bad = $this->payload();
+        $bad['cipher_sha256'] = str_repeat('0', 64);
+        $this->assertSame(422, $this->call($c, 'results', $bad)[0]);
+        $this->assertSame(0, $this->rows('SELECT COUNT(*) FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id = ?', [$c['id']]));
+    }
+
+    public function testEventsTrackRunsAndNeverRevertASucceededRun(): void
+    {
+        $c = $this->connection();
+        $ev = ['type' => 'run_started', 'agent_key' => 'recherche', 'config_version' => 1, 'trigger' => 'schedule', 'window_utc' => '2026-12-20T10:00:00.000Z', 'at' => '2026-12-20T10:00:01.000Z', 'attempt' => 1];
+        $this->assertSame(200, $this->call($c, 'events', ['events' => [$ev]])[0]);
+        $st = fn() => $this->pdo->query("SELECT state FROM agent_jobs WHERE worker_oid = 'connect:{$c['id']}'")->fetchColumn();
+        $this->assertSame('running', $st());
+        $this->call($c, 'results', $this->payload());
+        $this->assertSame('succeeded', $st());
+        $this->call($c, 'events', ['events' => [$ev, ['type' => 'run_failed', 'code' => 'late'] + $ev]]);
+        $this->assertSame('succeeded', $st(), 'verspätetes Ereignis ändert ein fertiges Ergebnis nicht');
+        $this->assertSame(1, $this->rows("SELECT COUNT(*) FROM agent_jobs WHERE worker_oid = 'connect:{$c['id']}'"));
+    }
+
+    public function testConnectionsAreIsolatedAndScopesEnforced(): void
+    {
+        $a = $this->connection();
+        $b = $this->connection();
+        $this->call($a, 'results', $this->payload());
+        $this->call($b, 'results', $this->payload()); // gleicher Schlüssel und gleiches Fenster auf anderer Verbindung → eigener Lauf
+        $this->assertSame(2, $this->rows('SELECT COUNT(*) FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id IN (?,?)', [$a['id'], $b['id']]));
+        $this->assertNotSame(AgentPush::runKey($a['id'], 'x', 1, 'schedule', 'w', null), AgentPush::runKey($b['id'], 'x', 1, 'schedule', 'w', null));
+        // Befehle einer anderen Verbindung lassen sich nicht bestätigen
+        $cmd = $this->push->enqueueCommand($a['id'], 'recherche', 'run_now', 'admin-oid');
+        $res = $this->call($b, 'commands/ack', ['acks' => [['id' => $cmd, 'code' => 'ok']]]);
+        $this->assertSame('unknown', $res[1]['results'][$cmd]);
+        $this->assertSame('pending', $this->pdo->query("SELECT status FROM connect_commands WHERE id = '{$cmd}'")->fetchColumn());
+        // Scope: ohne agent.sync keine Synchronisation, ohne agent.result keine Ergebnisse
+        $r = $this->connection('agent.result');
+        $this->assertSame(403, $this->call($r, 'sync', $this->syncBody())[0]);
+        $s = $this->connection('agent.sync');
+        $this->assertSame(403, $this->call($s, 'results', $this->payload())[0]);
+        $this->assertSame(0, $this->rows('SELECT COUNT(*) FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id IN (?,?)', [$r['id'], $s['id']]));
+    }
+
+    public function testCommandsAreDeliveredOnceAcknowledgedAndExpire(): void
+    {
+        $c = $this->connection();
+        $id = $this->push->enqueueCommand($c['id'], 'recherche', 'run_now', 'admin-oid');
+        $this->assertSame('pending', $this->push->commands($c['id'])[0]['status']);
+        $r = $this->call($c, 'sync', $this->syncBody())[1];
+        $this->assertSame($id, $r['commands'][0]['id']);
+        $this->assertSame('delivered', $this->push->commands($c['id'])[0]['status']);
+        $this->assertSame($id, $this->call($c, 'sync', $this->syncBody())[1]['commands'][0]['id'], 'unbestätigt wird erneut geliefert (Agent führt nicht doppelt aus)');
+        $ack = ['acks' => [['id' => $id, 'code' => 'ok', 'data' => ['x' => 1]]]];
+        $this->assertSame('ok', $this->call($c, 'commands/ack', $ack)[1]['results'][$id]);
+        $this->assertSame('ok', $this->call($c, 'commands/ack', $ack)[1]['results'][$id], 'idempotent');
+        $this->assertSame([], $this->call($c, 'sync', $this->syncBody())[1]['commands']);
+        $old = $this->push->enqueueCommand($c['id'], null, 'refresh_status', 'admin-oid');
+        $this->pdo->prepare('UPDATE connect_commands SET expires_at = ? WHERE id = ?')->execute([gmdate('Y-m-d H:i:s', $this->t - 5), $old]);
+        $this->assertSame([], $this->call($c, 'sync', $this->syncBody())[1]['commands'], 'abgelaufene Befehle werden nie ausgeliefert');
+        $this->assertSame('expired', $this->pdo->query("SELECT status FROM connect_commands WHERE id = '{$old}'")->fetchColumn());
+        $this->expectException(\InvalidArgumentException::class);
+        $this->push->enqueueCommand($c['id'], null, 'publish', 'admin-oid'); // unbekannte Befehle gibt es nicht; nie Veröffentlichung
+    }
+
+    public function testRevokedConnectionCannotPush(): void
+    {
+        $c = $this->connection();
+        $this->assertSame(200, $this->call($c, 'sync', $this->syncBody())[0]);
+        $this->svc->revoke($c['id']);
+        $this->assertSame(401, $this->call($c, 'results', $this->payload())[0]);
+        $this->assertSame(0, $this->rows('SELECT COUNT(*) FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id = ?', [$c['id']]));
+    }
+
+    public function testMalformedInputIsRejectedWithoutSideEffects(): void
+    {
+        $c = $this->connection();
+        $this->assertSame(400, $this->call($c, 'sync', ['scheduler' => ['state' => 'nope'], 'agents' => []])[0]);
+        $this->assertSame(400, $this->call($c, 'sync', $this->syncBody([['key' => 'Bad Key', 'config_version' => 1, 'schedule' => 'interval', 'paused' => false]]))[0]);
+        $this->assertSame(400, $this->call($c, 'events', ['events' => []])[0]);
+        $this->assertSame(0, $this->rows('SELECT COUNT(*) FROM agents WHERE connection_id = ?', [$c['id']]));
+    }
+}

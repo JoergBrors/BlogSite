@@ -13,23 +13,24 @@ final class ConnectService
 {
     /** Erlaubte Scopes entsprechen den Berechtigungen der Job-API. Veröffentlichen gibt es hier nie. */
     public const SCOPES = [
-        'agent.claim' => 'Aufträge abholen und melden',
+        'agent.sync' => 'Agenten registrieren, Status melden, Steuerbefehle abholen',
+        'agent.claim' => 'Aufträge abholen und melden (veraltet, wird entfernt)',
         'agent.result' => 'Ergebnisse übertragen',
         'author.submit' => 'Verschlüsselte Entwürfe für den zugeordneten Autor übertragen (nie veröffentlichen)',
     ];
     public const TYPES = [
-        'docker' => ['Docker-Agent', ['agent.claim', 'agent.result']],
-        'mcp' => ['MCP-Server / Gateway', ['agent.claim', 'agent.result']],
+        'docker' => ['Docker-Agent', ['agent.sync', 'agent.result']],
+        'mcp' => ['MCP-Server / Gateway', ['agent.sync', 'agent.result']],
         'author_app' => ['Author App', ['author.submit']],
-        'azure_function' => ['Azure Function', ['agent.claim', 'agent.result']],
-        'azure_webapp' => ['Azure Web App', ['agent.claim', 'agent.result']],
-        'foundry' => ['Azure AI Foundry Agent', ['agent.claim', 'agent.result']],
-        'openai' => ['OpenAI Agent', ['agent.claim', 'agent.result']],
-        'google' => ['Google Agent', ['agent.claim', 'agent.result']],
-        'anthropic' => ['Anthropic-Agent', ['agent.claim', 'agent.result']],
-        'research' => ['Recherche-Agent', ['agent.claim', 'agent.result']],
-        'crawler' => ['Crawler', ['agent.claim', 'agent.result']],
-        'custom' => ['Individuelle Anwendung', ['agent.claim', 'agent.result']],
+        'azure_function' => ['Azure Function', ['agent.sync', 'agent.result']],
+        'azure_webapp' => ['Azure Web App', ['agent.sync', 'agent.result']],
+        'foundry' => ['Azure AI Foundry Agent', ['agent.sync', 'agent.result']],
+        'openai' => ['OpenAI Agent', ['agent.sync', 'agent.result']],
+        'google' => ['Google Agent', ['agent.sync', 'agent.result']],
+        'anthropic' => ['Anthropic-Agent', ['agent.sync', 'agent.result']],
+        'research' => ['Recherche-Agent', ['agent.sync', 'agent.result']],
+        'crawler' => ['Crawler', ['agent.sync', 'agent.result']],
+        'custom' => ['Individuelle Anwendung', ['agent.sync', 'agent.result']],
     ];
     public const CODE_TTL = 900;
 
