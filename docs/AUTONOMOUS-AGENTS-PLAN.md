@@ -17,7 +17,7 @@ Branch `feature/autonomous-agents` (Stand 2026-12-20). Ausgangspunkt: Seit Entfe
 ## Abnahmetests (20)
 | # | Prüfung | Beleg | Lücke |
 |---|---|---|---|
-| 1 | Kopplung und Registrierung | E2E `agent-interop` (Node ↔ PHP); **Container-Test** (Image `blogsite-agent:dev` ↔ lokaler PHP-Server, Kopplung über die Agent-Oberfläche, Bestätigung, Registrierung sichtbar) | nicht gegen brors.org |
+| 1 | Kopplung und Registrierung | E2E `agent-interop` (Node ↔ PHP); **Container-Test** (Image `blogsite-agent:dev` ↔ lokaler PHP-Server, Kopplung über die Agent-Oberfläche, Bestätigung, Registrierung sichtbar) | Live: siehe „Deploy und Betriebsprüfung“ (Synchronisation mit brors.org bestätigt) |
 | 2 | 15-Minuten-Intervall erzeugt lokal Jobs | Unit `scheduler.test` (Testuhr); Container-Test mit täglichem Lauf (kam pünktlich, ohne Runner und Cron) | 15 Minuten real nicht abgewartet |
 | 3 | Ergebnisse ohne GitHub-Runner und ohne STRATO-Cron | E2E `agent-interop`; Container-Test (geplanter und manueller Lauf kamen als Chiffrat mit je einer Prüfaufgabe an) | nicht gegen brors.org |
 | 4 | Manuelle Auslösung aus BlogSite | E2E `agent-interop` und `agents-admin` | – |
@@ -70,3 +70,33 @@ Ablauf und Ergebnis:
 6. Befehl `run_now` aus BlogSite: nach der nächsten Synchronisation ausgeführt, Befehl `acknowledged`, Ergebnis `ok`.
 Aufgeräumt: Container, Hilfscontainer, Volume, Testverbindung samt Spiegel-Agent, eigener PHP-Prozess.
 Nicht erprobt: ARM64-Image, brors.org, langer Serverausfall (> Grant-Dauer), Wiederherstellung in ein neues Volume, Windows-Firewall-/Docker-Netzwerke anderer Rechner.
+
+## Deploy und Betriebsprüfung (20.12.2026)
+**Ablauf (alle Schritte mit ausdrücklicher Freigabe des Auftraggebers)**
+1. Push des Branches `feature/autonomous-agents`, PR #4, Checks `php`, `node`, `image` grün; Merge nach `main` als Merge-Commit `b34362c`. `ci-blogsite` auf `main` grün.
+2. Dry-Run `deploy-strato` (Lauf 50616819488, `dry_run=true`): Build mit PHPUnit grün, Deploy-Job übersprungen. Paket geprüft: Prüfsumme stimmt, Migrationen bis 018, keine Alt-Klassen (`JobQueue`, `Scheduler`, `AgentApi`), in `config/` nur `.env.example` und `.htaccess`.
+3. Backup durch den Auftraggeber (STRATO-Datenbank-Export und Kopie von `config/`); ich habe keinen Zugriff auf die Produktionsdatenbank. Bestätigt, nicht von mir geprüft.
+4. Deploy `deploy-strato` (Lauf 50617151493, `dry_run=false`, Commit `b34362c`): Build grün, Freigabe in `strato-production` durch den Auftraggeber, Deploy grün.
+
+**Prüfung nach dem Deploy (von außen, ohne Anmeldung)**
+- `https://brors.org/` 200; Support-Seite „Agenten“ zeigt den neuen Text.
+- `POST /api/connect/agent/sync` und `/results` ohne Signatur: 401 (Route existiert, geschützt). Alter Weg `POST /api/agent/jobs/claim`: 405 (vorher 503).
+- Migrationen 017/018 laufen beim ersten Request automatisch. Direkt nicht prüfbar (kein Datenbankzugriff, kein Admin-Login); indirekt bestätigt durch Punkt „Container“ (Server liefert die Funktionen `agent.sync` und `agent.result` an die bestehende Verbindung).
+
+**Container des Auftraggebers**
+Der frühere Container `vigilant_shtern` existierte nicht mehr; das Volume `blogsite-agent-data` mit der Kopplung war vorhanden. Neu gestartet (Image `blogsite-agent:dev`, gebaut aus `b34362c` plus Pünktlichkeitskorrektur):
+```
+docker run -d --name blogsite-agent --restart unless-stopped --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  -v blogsite-agent-data:/data -e AGENT_PROFILE=worker -e AGENT_UI_BIND=0.0.0.0 -e AGENT_UI_PORT=8787 -e AGENT_DATA_DIR=/data \
+  -p 127.0.0.1:8787:8787 blogsite-agent:dev
+```
+Provider-Schlüssel gehören in eine `--env-file`, nie in den Befehl oder ins Repo.
+Ergebnis nach 45 s (über die lokale Oberfläche): Container `healthy`; Übersicht „gekoppelt mit https://brors.org“, Scheduler läuft, letzte Synchronisation 11:16 UTC, Ausführungsfreigabe bis 23.12., 0 wartende/fehlgeschlagene Übertragungen. Die alte Kopplung (Name „LocalTest“) funktionierte ohne Neukopplung.
+Beobachtung: Die Oberfläche zeigte zunächst die lokal gespeicherte Funktionsliste der Kopplung (`agent.claim, agent.result`); nach „Verbindung testen“ stand dort `agent.result, agent.sync`. **Verbesserungsvorschlag:** den Funktionsstand bei jeder Synchronisation aktualisieren statt nur beim Test.
+Das Volume enthielt keine übernehmbare Agentendefinition; es sind keine Agenten angelegt, also auf brors.org noch kein Lauf und keine Ergebnisse.
+
+**Noch nicht geprüft / offen**
+- Admin-Oberfläche auf brors.org (Verbindungen, „Zeitpläne und Jobs“) – braucht Anmeldung des Auftraggebers.
+- Kompletter Weg Agent → brors.org mit Testagent (würde eine Prüfaufgabe in Produktion anlegen; nur nach Freigabe, danach verwerfen).
+- Alte Entra-Runner-Identität/Federated Credential in Entra entfernen (manuell).
+- Einstellbare Grant-Dauer, ARM64-Image, Oberfläche im Browser/Screenreader, Verbindungsfenster im Agenten.

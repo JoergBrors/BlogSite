@@ -177,3 +177,6 @@ Nicht geprüft in diesem Test:
 - Browser-Test der Author App gegen brors.org inklusive CORS;
 - Der Job-API-Weg per Bearer (503 `not_configured`) ist nicht der Connect-Weg und wurde nicht untersucht.
 - Hinweis zur Bedienung: Die Admin-Seite „Zeitpläne und Jobs“ aktualisiert sich nicht selbst (kein Monitor); Aufräumen: Agent deaktivieren, Verbindung widerrufen und entfernen, Docker-Volume löschen.
+
+## Nachtrag: autonome Agenten (Dezember 2026)
+Der zentrale Abrufweg, der Scheduler und die Entra-Maschinenidentität sind abgelöst durch lokal führende Agenten mit Push (Connect-API 2). Plan, Abnahmetabelle, Integrationstest, Deploy und Betriebsprüfung: `docs/AUTONOMOUS-AGENTS-PLAN.md`. Der im Live-Test festgestellte Befund (niemand erzeugt geplante Jobs) ist damit behoben: der Agent plant selbst.
