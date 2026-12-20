@@ -1,0 +1,185 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests;
+
+use BlogSite\{Db, Env};
+use BlogSite\Connect\{AgentPush, ConfigService};
+use PHPUnit\Framework\TestCase;
+
+/** Control Plane: Desired-Paket, Version/Prüfsumme, Zuweisung mit Epoche und Übergabe (ADR-PLATFORM-003..005). Synthetische Daten. */
+final class ConfigServiceTest extends TestCase
+{
+    private ?\PDO $pdo = null;
+    private ConfigService $cfg;
+    private AgentPush $push;
+
+    protected function setUp(): void
+    {
+        Env::load(dirname(__DIR__, 2) . '/config');
+        try {
+            $this->pdo = Db::pdo();
+            $this->pdo->query('SELECT 1 FROM workloads LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Datenbank mit Migration 019.');
+        }
+        $now = fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->cfg = new ConfigService($this->pdo, $now);
+        $this->push = new AgentPush($this->pdo, $now);
+        $this->clean();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->clean();
+    }
+
+    private function clean(): void
+    {
+        if (!$this->pdo) {
+            return;
+        }
+        $this->pdo->exec("DELETE FROM workloads WHERE workload_key LIKE 'tst-%'");
+        $this->pdo->exec("DELETE FROM provider_profiles WHERE name LIKE 'tst-%'");
+        $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'test-cfg-%'");
+    }
+
+    private function conn(string $scopes = 'agent.sync,agent.result'): int
+    {
+        $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?, 'docker', 'active', ?, 'x', NOW())")->execute(['test-cfg-' . bin2hex(random_bytes(3)), $scopes]);
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /** @return array<string,mixed> */
+    private function def(array $o = []): array
+    {
+        return $o + ['name' => 'Test', 'task' => 'Prüfe Quellen', 'instructions' => 'Fasse zusammen.', 'provider' => 'mock', 'review' => true, 'schedule' => ['kind' => 'interval', 'minutes' => 30]];
+    }
+
+    private function syncIn(array $config = [], array $extra = []): array
+    {
+        return $extra + ['agent_version' => '0.3.0', 'scheduler' => ['state' => 'running'], 'agents' => [], 'config' => $config];
+    }
+
+    public function testVersionOnlyChangesWithContent(): void
+    {
+        $c = $this->conn();
+        $w = $this->cfg->saveWorkload('tst-a', 'research', 'A', $this->def(), 'admin');
+        $this->cfg->assign($w['id'], $c);
+        $v1 = $this->cfg->current($c);
+        $this->assertSame($v1['version'], $this->cfg->current($c)['version'], 'unverändert = gleiche Version');
+        $this->assertSame(64, strlen($v1['checksum']));
+        $this->cfg->saveWorkload('tst-a', 'research', 'A', $this->def(['task' => 'Neu']), 'admin');
+        $v2 = $this->cfg->current($c);
+        $this->assertSame($v1['version'] + 1, $v2['version']);
+        $this->assertNotSame($v1['checksum'], $v2['checksum']);
+        $this->assertStringNotContainsString('secret', strtolower($v2['package']) . '');
+    }
+
+    public function testSyncDeliversDesiredOnlyOnDeviation(): void
+    {
+        $c = $this->conn();
+        $w = $this->cfg->saveWorkload('tst-b', 'openai', 'B', $this->def(), 'admin');
+        $this->cfg->assign($w['id'], $c);
+        $out = $this->push->sync($c, $this->syncIn(['applied_version' => 0]));
+        $this->assertArrayHasKey('desired', $out);
+        $d = $out['desired'];
+        $this->assertSame(hash('sha256', $d['package']), $d['checksum']);
+        $again = $this->push->sync($c, $this->syncIn(['applied_version' => $d['version'], 'checksum' => $d['checksum'], 'state' => 'synced']));
+        $this->assertArrayNotHasKey('desired', $again);
+        $full = $this->push->sync($c, $this->syncIn(['applied_version' => $d['version'], 'checksum' => $d['checksum'], 'full' => true]));
+        $this->assertArrayHasKey('desired', $full);
+        $row = $this->pdo->query("SELECT applied_version, config_state FROM connect_runtime WHERE connection_id = {$c}")->fetch();
+        $this->assertSame($d['version'], (int) $row['applied_version']);
+    }
+
+    public function testValidationRejectsUnsafeDefinitions(): void
+    {
+        foreach ([['publish' => true], ['review' => false], ['privateContentToProvider' => true], ['provider' => 'evil'], ['schedule' => ['kind' => 'interval', 'minutes' => 1]], ['recipients' => ['AGE-SECRET-KEY-1AAA']]] as $bad) {
+            try {
+                $this->cfg->saveWorkload('tst-c', 'custom', 'C', $this->def($bad), 'admin');
+                $this->fail('akzeptiert: ' . json_encode($bad));
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        $this->cfg->saveWorkload('Bad Key', 'custom', 'C', $this->def(), 'admin');
+    }
+
+    public function testProviderProfileHoldsOnlySecretReference(): void
+    {
+        $this->cfg->saveProvider('tst-prov', 'openai', 'gpt-x', ['https://api.example.com/v1'], 'openai_main', 1.5);
+        $c = $this->conn();
+        $w = $this->cfg->saveWorkload('tst-d', 'openai', 'D', $this->def(['provider' => 'openai', 'provider_profile' => 'tst-prov']), 'admin');
+        $this->cfg->assign($w['id'], $c);
+        $pkg = json_decode($this->cfg->current($c)['package'], true);
+        $this->assertSame('openai_main', $pkg['providers'][0]['secret_ref']);
+        foreach ([['sk-live-abcdef0123456789', 'secret_ref'], ['x'], ] as [$bad]) {
+            try {
+                $this->cfg->saveProvider('tst-p2', 'openai', null, [], $bad, null);
+                $this->fail('Secret-Wert als Referenz akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        $this->cfg->saveProvider('tst-p3', 'openai', null, ['http://insecure.example'], null, null);
+    }
+
+    public function testHandoverPreventsDoubleExecution(): void
+    {
+        $a = $this->conn();
+        $b = $this->conn();
+        $w = $this->cfg->saveWorkload('tst-e', 'research', 'E', $this->def(), 'admin');
+        $this->assertSame('active', $this->cfg->assign($w['id'], $a));
+        $this->assertSame('unchanged', $this->cfg->assign($w['id'], $a));
+        $this->assertTrue($this->cfg->mayDeliver($a, 'tst-e'));
+        $this->assertFalse($this->cfg->mayDeliver($b, 'tst-e'));
+        $this->assertSame('pending', $this->cfg->assign($w['id'], $b), 'Übergabe: Ziel wartet');
+        $this->assertSame([], json_decode($this->cfg->packageFor($b), true)['workloads'], 'Ziel erhält Workload erst nach Freigabe');
+        $this->assertSame([], json_decode($this->cfg->packageFor($a), true)['workloads'], 'Quelle verliert ihn sofort (stoppt nach laufendem Job)');
+        $this->assertTrue($this->cfg->mayDeliver($a, 'tst-e'), 'Quelle darf laufenden Job noch abliefern');
+        $this->assertFalse($this->cfg->mayDeliver($b, 'tst-e'));
+        $this->cfg->markReleased($a, [['key' => 'tst-e', 'epoch' => 1]]);
+        $this->assertCount(1, json_decode($this->cfg->packageFor($b), true)['workloads']);
+        $this->assertTrue($this->cfg->mayDeliver($b, 'tst-e'));
+        $this->assertFalse($this->cfg->mayDeliver($a, 'tst-e'));
+        $this->assertSame(2, json_decode($this->cfg->packageFor($b), true)['workloads'][0]['epoch']);
+    }
+
+    public function testForcedHandoverAndUnassign(): void
+    {
+        $a = $this->conn();
+        $b = $this->conn();
+        $w = $this->cfg->saveWorkload('tst-f', 'research', 'F', $this->def(), 'admin');
+        $this->cfg->assign($w['id'], $a);
+        $this->assertSame('active', $this->cfg->assign($w['id'], $b, true));
+        $this->assertFalse($this->cfg->mayDeliver($a, 'tst-f'));
+        $this->cfg->unassign($w['id'], true);
+        $this->assertFalse($this->cfg->mayDeliver($b, 'tst-f'));
+    }
+
+    public function testRuntimeWithoutFunctionCannotBeAssigned(): void
+    {
+        $c = $this->conn('author.submit');
+        $w = $this->cfg->saveWorkload('tst-g', 'custom', 'G', $this->def(), 'admin');
+        $this->expectException(\InvalidArgumentException::class);
+        $this->cfg->assign($w['id'], $c);
+    }
+
+    public function testStaleRuntimeResultIsRejectedAs409(): void
+    {
+        $a = $this->conn();
+        $b = $this->conn();
+        $w = $this->cfg->saveWorkload('tst-h', 'research', 'H', $this->def(), 'admin');
+        $this->cfg->assign($w['id'], $a);
+        $this->cfg->assign($w['id'], $b, true);
+        $raw = "age-encryption.org/v1\n-> X25519 " . str_repeat('A', 43) . "\n" . base64_encode('a') . "\n--- " . str_repeat('B', 43) . "\n" . str_repeat('a', 40);
+        [$s, $body] = $this->push->result($a, ['agent_key' => 'tst-h', 'config_version' => 1, 'trigger' => 'schedule', 'window_utc' => '2026-12-20T10:00:00.000Z', 'ciphertext_b64' => base64_encode($raw), 'cipher_sha256' => hash('sha256', $raw), 'finished_at' => '2026-12-20T10:00:05.000Z']);
+        $this->assertSame(409, $s);
+        $this->assertSame('not_assigned', $body['error']);
+        $this->expectException(\BlogSite\Connect\StaleAssignment::class);
+        $this->push->events($a, ['events' => [['type' => 'run_started', 'agent_key' => 'tst-h', 'config_version' => 1, 'trigger' => 'schedule', 'window_utc' => '2026-12-20T10:00:00.000Z', 'at' => '2026-12-20T10:00:00.000Z']]]);
+    }
+}

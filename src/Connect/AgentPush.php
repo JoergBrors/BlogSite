@@ -138,7 +138,17 @@ final class AgentPush
             $this->pdo->rollBack();
             throw $e;
         }
-        return ['api' => ConnectApi::SERVER_API, 'server_time' => gmdate('Y-m-d\TH:i:s\Z'), 'grant' => ['valid_until' => str_replace(' ', 'T', $grantUntil) . 'Z'], 'commands' => $this->deliverCommands($conn)];
+        $out = ['api' => ConnectApi::SERVER_API, 'server_time' => gmdate('Y-m-d\TH:i:s\Z'), 'grant' => ['valid_until' => str_replace(' ', 'T', $grantUntil) . 'Z'], 'commands' => $this->deliverCommands($conn)];
+        $desired = $this->config()->onSync($conn, $in); // Control Plane (ADR-PLATFORM-004): nur bei Abweichung
+        if ($desired !== null) {
+            $out['desired'] = $desired;
+        }
+        return $out;
+    }
+
+    private function config(): ConfigService
+    {
+        return new ConfigService($this->pdo, $this->now);
     }
 
     /** Ausstehende Befehle ausliefern (abgelaufene werden nie ausgeliefert, sondern als abgelaufen markiert). @return list<array<string,mixed>> */
@@ -193,6 +203,9 @@ final class AgentPush
             $at = self::utc($e['at'] ?? null, false);
             $code = self::str($e['code'] ?? null, '/^[a-z0-9_.:-]{1,40}$/', true);
             $attempt = isset($e['attempt']) ? self::int($e['attempt'], 100) : 1;
+            if (!$this->config()->mayDeliver($conn, $key)) {
+                throw new StaleAssignment();
+            }
             $id = $this->ensureAgent($conn, $key, max(1, $v));
             $ik = self::runKey($conn, $key, $v, $trigger, $window, $tid);
             $kind = $trigger === 'schedule' ? 'schedule' : 'manual';
@@ -226,6 +239,9 @@ final class AgentPush
         }
         if (strlen($raw) > self::MAX_RESULT_BYTES || !DraftRepository::isAge($raw)) {
             return [422, ['error' => 'not_age_ciphertext']]; // nie Klartext ablegen
+        }
+        if (!$this->config()->mayDeliver($conn, $key)) {
+            return [409, ['error' => 'not_assigned']]; // Runtime ist nicht (mehr) die aktive Zuweisung dieses Workloads
         }
         $hash = hash('sha256', $raw);
         if (!is_string($in['cipher_sha256'] ?? null) || !hash_equals($hash, $in['cipher_sha256'])) {

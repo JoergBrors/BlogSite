@@ -149,6 +149,9 @@ final class ConnectApi
         } catch (\InvalidArgumentException) {
             $this->audit->log('connect.agent.' . $op, 'denied', $who['oid'], null, 'bad_request');
             return [400, ['error' => 'bad_request']];
+        } catch (StaleAssignment) {
+            $this->audit->log('connect.agent.' . $op, 'denied', $who['oid'], null, 'not_assigned');
+            return [409, ['error' => 'not_assigned']];
         }
         $this->audit->log('connect.agent.' . $op, $out[0] < 400 ? 'success' : 'denied', $who['oid'], null, $out[0] < 400 ? ($out[1]['duplicate'] ?? false ? 'duplicate' : 'ok') : (string) ($out[1]['error'] ?? 'error'));
         return $out;

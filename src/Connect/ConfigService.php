@@ -1,0 +1,417 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Connect;
+
+use PDO;
+
+/**
+ * Control Plane (ADR-PLATFORM-001..005): gewünschte Konfiguration (Desired State) je Runtime.
+ * Workloads, Zuweisungen mit Epoche, Providerprofile (nur Secret-Referenzen), Runtime-Benutzer.
+ * Das Paket ist ein kanonischer JSON-Text; die Prüfsumme ist SHA-256 über genau diesen Text. Es enthält nie Secrets, Schlüssel oder private Inhalte.
+ */
+final class ConfigService
+{
+    public const KINDS = ['openai', 'anthropic', 'google', 'foundry', 'research', 'crawler', 'mcp_gateway', 'source_watch', 'custom'];
+    public const PROVIDERS = ['mock', 'anthropic', 'openai', 'google', 'azure-foundry'];
+    public const USER_ROLES = ['admin', 'operator', 'viewer'];
+    private const KEY = '/^[a-z0-9][a-z0-9-]{1,26}$/';
+    private const SCHEDULE_KINDS = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
+    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay'];
+
+    /** @param \Closure():\DateTimeImmutable $now */
+    public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
+    {
+    }
+
+    private function ts(): string
+    {
+        return ($this->now)()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
+    /** Prüft und normalisiert eine Workload-Definition (der Agent prüft zusätzlich streng). @param array<string,mixed> $d @return array<string,mixed> @throws \InvalidArgumentException */
+    public static function validateDefinition(array $d): array
+    {
+        $e = [];
+        foreach (array_keys($d) as $k) {
+            if (!in_array($k, self::ALLOWED, true)) {
+                $e[] = "Unbekanntes Feld: {$k}"; // u. a. kein „publish“, kein „code“, keine Schlüssel
+            }
+        }
+        $str = static function (string $k, int $max, bool $req = true) use ($d, &$e): void {
+            if (!isset($d[$k]) || $d[$k] === '') {
+                if ($req) {
+                    $e[] = "{$k} fehlt";
+                }
+            } elseif (!is_string($d[$k]) || mb_strlen($d[$k]) > $max) {
+                $e[] = "{$k} ungültig";
+            }
+        };
+        $str('name', 80);
+        $str('task', 200);
+        $str('instructions', 8000);
+        $str('description', 500, false);
+        $str('model', 80, false);
+        if (!in_array($d['provider'] ?? null, self::PROVIDERS, true)) {
+            $e[] = 'provider ungültig';
+        }
+        if (isset($d['provider_profile']) && (!is_string($d['provider_profile']) || preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', $d['provider_profile']) !== 1)) {
+            $e[] = 'provider_profile ungültig';
+        }
+        foreach (['sources' => 200, 'tools' => 100] as $k => $max) {
+            if (isset($d[$k]) && (!is_array($d[$k]) || !array_is_list($d[$k]) || count($d[$k]) > 50 || array_filter($d[$k], static fn($x) => !is_string($x) || $x === '' || strlen($x) > $max))) {
+                $e[] = "{$k} ungültig";
+            }
+        }
+        $num = static function (string $k, float $lo, float $hi) use ($d, &$e): void {
+            if (isset($d[$k]) && (!(is_int($d[$k]) || is_float($d[$k])) || $d[$k] < $lo || $d[$k] > $hi)) {
+                $e[] = "{$k} außerhalb {$lo}–{$hi}";
+            }
+        };
+        $num('maxCostEur', 0, 100);
+        $num('maxRuntimeSeconds', 10, 3600);
+        $num('catchupMinutes', 0, 1440);
+        $num('maxAttempts', 1, 10);
+        $num('concurrency', 1, 5);
+        $num('maxCostEurPerDay', 0, 1000);
+        if (isset($d['schedule'])) {
+            $s = $d['schedule'];
+            if (!is_array($s) || !in_array($s['kind'] ?? null, self::SCHEDULE_KINDS, true)) {
+                $e[] = 'Zeitplan: Art ungültig';
+            } else {
+                if (isset($s['timezone']) && (!is_string($s['timezone']) || !in_array($s['timezone'], \DateTimeZone::listIdentifiers(), true))) {
+                    $e[] = 'Zeitplan: Zeitzone ungültig';
+                }
+                if ($s['kind'] === 'interval' && (!is_int($s['minutes'] ?? null) || $s['minutes'] < 5 || $s['minutes'] > 1440)) {
+                    $e[] = 'Zeitplan: Intervall 5–1440 Minuten';
+                }
+                if (in_array($s['kind'], ['daily', 'weekly'], true) && (!is_string($s['time'] ?? null) || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $s['time']) !== 1)) {
+                    $e[] = 'Zeitplan: Uhrzeit HH:MM nötig';
+                }
+                if ($s['kind'] === 'weekly' && (!is_int($s['weekday'] ?? null) || $s['weekday'] < 1 || $s['weekday'] > 7)) {
+                    $e[] = 'Zeitplan: Wochentag 1–7';
+                }
+                if ($s['kind'] === 'cron' && (!is_string($s['cron'] ?? null) || count(preg_split('/\s+/', trim($s['cron'])) ?: []) !== 5)) {
+                    $e[] = 'Zeitplan: Cron mit fünf Feldern nötig';
+                }
+            }
+        }
+        if (isset($d['recipients']) && (!is_array($d['recipients']) || !array_is_list($d['recipients']) || count($d['recipients']) > 10
+            || array_filter($d['recipients'], static fn($r) => !is_string($r) || preg_match('/^age1[02-9ac-hj-np-z]{58}$/', $r) !== 1))) {
+            $e[] = 'recipients: nur öffentliche age-Schlüssel';
+        }
+        if (($d['review'] ?? null) !== true) {
+            $e[] = 'review muss true sein (Agenten veröffentlichen nie)';
+        }
+        if (isset($d['privateContentToProvider']) && $d['privateContentToProvider'] !== false) {
+            $e[] = 'Private Inhalte an Provider sind nicht zulässig';
+        }
+        if ($e) {
+            throw new \InvalidArgumentException(implode('; ', $e));
+        }
+        $d['sources'] ??= [];
+        $d['tools'] ??= [];
+        $d['recipients'] = array_values(array_unique($d['recipients'] ?? []));
+        $d['schedule'] ??= ['kind' => 'manual'];
+        return $d;
+    }
+
+    /** @param array<string,mixed> $def @return array{id:int,version:int,created:bool} @throws \InvalidArgumentException */
+    public function saveWorkload(string $key, string $kind, string $name, array $def, ?string $by): array
+    {
+        if (preg_match(self::KEY, $key) !== 1) {
+            throw new \InvalidArgumentException('Kennung: 2–27 Zeichen a–z, 0–9, Bindestrich.');
+        }
+        if (!in_array($kind, self::KINDS, true)) {
+            throw new \InvalidArgumentException('Komponententyp unbekannt.');
+        }
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 80) {
+            throw new \InvalidArgumentException('Name: 1–80 Zeichen.');
+        }
+        $def = self::validateDefinition($def);
+        if (isset($def['provider_profile'])) {
+            $st = $this->pdo->prepare('SELECT 1 FROM provider_profiles WHERE name = ? AND enabled = 1');
+            $st->execute([$def['provider_profile']]);
+            if ($st->fetchColumn() === false) {
+                throw new \InvalidArgumentException('Providerprofil unbekannt oder deaktiviert.');
+            }
+        }
+        $json = self::canonical($def);
+        $t = $this->ts();
+        $this->pdo->beginTransaction();
+        try {
+            $st = $this->pdo->prepare('SELECT id, current_version FROM workloads WHERE workload_key = ? FOR UPDATE');
+            $st->execute([$key]);
+            $row = $st->fetch();
+            if ($row) {
+                $id = (int) $row['id'];
+                $v = (int) $row['current_version'] + 1;
+                $this->pdo->prepare('UPDATE workloads SET current_version = ?, name = ?, kind = ? WHERE id = ?')->execute([$v, $name, $kind, $id]);
+            } else {
+                $this->pdo->prepare('INSERT INTO workloads (workload_key, kind, name, enabled, current_version, created_by, created_at) VALUES (?,?,?,1,1,?,?)')->execute([$key, $kind, $name, $by, $t]);
+                $id = (int) $this->pdo->lastInsertId();
+                $v = 1;
+            }
+            $this->pdo->prepare('INSERT INTO workload_versions (workload_id, version_no, definition, checksum, created_by, created_at) VALUES (?,?,?,?,?,?)')->execute([$id, $v, $json, hash('sha256', $json), $by, $t]);
+            $this->pdo->commit();
+            return ['id' => $id, 'version' => $v, 'created' => $row === false];
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public function setEnabled(int $workloadId, bool $on): void
+    {
+        $this->pdo->prepare('UPDATE workloads SET enabled = ? WHERE id = ?')->execute([$on ? 1 : 0, $workloadId]);
+    }
+
+    /**
+     * Weist einen Workload einer Runtime zu. Ist er schon aktiv auf einer anderen Runtime, beginnt eine Übergabe: die alte Runtime verliert ihn im Paket,
+     * die neue wird erst aktiv, wenn die alte `released` meldet (oder mit $force). @return 'active'|'pending'|'unchanged'
+     * @throws \InvalidArgumentException
+     */
+    public function assign(int $workloadId, int $conn, bool $force = false): string
+    {
+        $st = $this->pdo->prepare("SELECT status, type FROM connect_connections WHERE id = ?");
+        $st->execute([$conn]);
+        $c = $st->fetch();
+        if (!$c || $c['status'] === 'revoked' || !in_array('agent.sync', explode(',', (string) $this->scopes($conn)), true)) {
+            throw new \InvalidArgumentException('Runtime nicht verfügbar oder ohne Funktion „agent.sync“.');
+        }
+        $t = $this->ts();
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare('SELECT id FROM workloads WHERE id = ? FOR UPDATE')->execute([$workloadId]);
+            $rows = $this->pdo->prepare("SELECT id, connection_id, epoch, state FROM workload_assignments WHERE workload_id = ? AND state <> 'released' ORDER BY id");
+            $rows->execute([$workloadId]);
+            $open = $rows->fetchAll();
+            $me = $this->pdo->prepare('SELECT COALESCE(MAX(epoch),0) FROM workload_assignments WHERE workload_id = ?');
+            $me->execute([$workloadId]);
+            $maxEpoch = (int) $me->fetchColumn();
+            foreach ($open as $a) {
+                if ((int) $a['connection_id'] === $conn && in_array($a['state'], ['active', 'pending'], true)) {
+                    $this->pdo->rollBack();
+                    return 'unchanged';
+                }
+            }
+            $holder = array_values(array_filter($open, static fn($a) => in_array($a['state'], ['active', 'handover'], true)));
+            $state = 'active';
+            foreach ($open as $a) { // frühere, nicht abgeschlossene Zuweisungen auf anderen Runtimes
+                if ($a['state'] === 'pending') {
+                    $this->pdo->prepare("UPDATE workload_assignments SET state = 'released', changed_at = ? WHERE id = ?")->execute([$t, $a['id']]);
+                }
+            }
+            if ($holder !== []) {
+                foreach ($holder as $h) {
+                    $this->pdo->prepare('UPDATE workload_assignments SET state = ?, changed_at = ? WHERE id = ?')->execute([$force ? 'released' : 'handover', $t, $h['id']]);
+                }
+                $state = $force ? 'active' : 'pending';
+            }
+            $this->pdo->prepare('INSERT INTO workload_assignments (workload_id, connection_id, epoch, state, created_at, changed_at) VALUES (?,?,?,?,?,?)')->execute([$workloadId, $conn, $maxEpoch + 1, $state, $t, $t]);
+            $this->pdo->commit();
+            return $state;
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** Entfernt einen Workload kontrolliert von seiner Runtime: Übergabe ohne Ziel; die Runtime meldet `released`. */
+    public function unassign(int $workloadId, bool $force = false): void
+    {
+        $this->pdo->prepare('UPDATE workload_assignments SET state = ?, changed_at = ? WHERE workload_id = ? AND state IN (\'active\',\'pending\',\'handover\')')
+            ->execute([$force ? 'released' : 'handover', $this->ts(), $workloadId]);
+        $this->pdo->prepare("UPDATE workload_assignments SET state = 'released' WHERE workload_id = ? AND state = 'pending'")->execute([$workloadId]);
+    }
+
+    private function scopes(int $conn): ?string
+    {
+        $st = $this->pdo->prepare('SELECT scopes FROM connect_connections WHERE id = ?');
+        $st->execute([$conn]);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    }
+
+    /** Meldung einer Runtime: Workloads sind beendet und freigegeben. Aktiviert wartende Nachfolger. @param list<array{key:string,epoch:int}> $released */
+    public function markReleased(int $conn, array $released): void
+    {
+        $t = $this->ts();
+        foreach ($released as $r) {
+            $st = $this->pdo->prepare("SELECT a.id, a.workload_id FROM workload_assignments a JOIN workloads w ON w.id = a.workload_id WHERE a.connection_id = ? AND w.workload_key = ? AND a.epoch = ? AND a.state = 'handover'");
+            $st->execute([$conn, $r['key'], $r['epoch']]);
+            $a = $st->fetch();
+            if (!$a) {
+                continue;
+            }
+            $this->pdo->prepare("UPDATE workload_assignments SET state = 'released', changed_at = ? WHERE id = ?")->execute([$t, $a['id']]);
+            $this->pdo->prepare("UPDATE workload_assignments SET state = 'active', changed_at = ? WHERE workload_id = ? AND state = 'pending' ORDER BY id LIMIT 1")->execute([$t, $a['workload_id']]);
+        }
+    }
+
+    /** Darf diese Runtime für den Schlüssel Läufe melden? Lokale Agenten (kein zentraler Workload) immer; zentrale nur in aktiver oder auslaufender Zuweisung. */
+    public function mayDeliver(int $conn, string $key): bool
+    {
+        $st = $this->pdo->prepare('SELECT id FROM workloads WHERE workload_key = ?');
+        $st->execute([$key]);
+        $w = $st->fetchColumn();
+        if ($w === false) {
+            return true;
+        }
+        $a = $this->pdo->prepare("SELECT 1 FROM workload_assignments WHERE workload_id = ? AND connection_id = ? AND state IN ('active','handover')");
+        $a->execute([(int) $w, $conn]);
+        if ($a->fetchColumn() !== false) {
+            return true;
+        }
+        $any = $this->pdo->prepare('SELECT 1 FROM workload_assignments WHERE workload_id = ?');
+        $any->execute([(int) $w]);
+        return $any->fetchColumn() === false; // nie zugewiesen: wie lokal
+    }
+
+    /** @param array<string,mixed> $in */
+    public function saveProvider(string $name, string $provider, ?string $model, array $endpoints, ?string $secretRef, ?float $maxCostEur): int
+    {
+        if (preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', $name) !== 1 || !in_array($provider, self::PROVIDERS, true)) {
+            throw new \InvalidArgumentException('Name oder Anbieter ungültig.');
+        }
+        if ($secretRef !== null && $secretRef !== '' && (preg_match('/^[a-z0-9][a-z0-9_-]{1,23}$/', $secretRef) !== 1 || preg_match('/^(sk|pk|key|token|ghp|xox)[-_]/', $secretRef) === 1 || preg_match('/\\d{8,}/', $secretRef) === 1)) {
+            throw new \InvalidArgumentException('Secret-Referenz: nur ein Name (a–z, 0–9, _ -), kein Schlüssel.');
+        }
+        foreach ($endpoints as $u) {
+            $p = parse_url((string) $u);
+            if (!is_array($p) || ($p['scheme'] ?? '') !== 'https' || isset($p['user']) || isset($p['pass']) || !isset($p['host']) || strlen((string) $u) > 200) {
+                throw new \InvalidArgumentException('Endpunkte: nur https ohne Benutzerinfo.');
+            }
+        }
+        if ($model !== null && ($model === '' || preg_match('/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,79}$/', $model) !== 1)) {
+            $model = null;
+        }
+        $this->pdo->prepare('INSERT INTO provider_profiles (name, provider, model, endpoints, secret_ref, max_cost_eur, enabled, created_at) VALUES (?,?,?,?,?,?,1,?)
+            ON DUPLICATE KEY UPDATE provider = VALUES(provider), model = VALUES(model), endpoints = VALUES(endpoints), secret_ref = VALUES(secret_ref), max_cost_eur = VALUES(max_cost_eur)')
+            ->execute([$name, $provider, $model, json_encode(array_values($endpoints), JSON_UNESCAPED_SLASHES), $secretRef !== '' ? $secretRef : null, $maxCostEur, $this->ts()]);
+        $st = $this->pdo->prepare('SELECT id FROM provider_profiles WHERE name = ?');
+        $st->execute([$name]);
+        return (int) $st->fetchColumn();
+    }
+
+    public function setUser(int $conn, string $oid, string $role, ?string $by): void
+    {
+        if (!in_array($role, self::USER_ROLES, true) || preg_match('/^[A-Za-z0-9._-]{1,64}$/', $oid) !== 1) {
+            throw new \InvalidArgumentException('Benutzer oder Rolle ungültig.');
+        }
+        $this->pdo->prepare('INSERT INTO runtime_users (connection_id, oid, role, created_by, created_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE role = VALUES(role)')->execute([$conn, $oid, $role, $by, $this->ts()]);
+    }
+
+    public function removeUser(int $conn, string $oid): void
+    {
+        $this->pdo->prepare('DELETE FROM runtime_users WHERE connection_id = ? AND oid = ?')->execute([$conn, $oid]);
+    }
+
+    /** Kanonischer JSON-Text (rekursiv sortierte Schlüssel). @param mixed $v */
+    public static function canonical(mixed $v): string
+    {
+        $sort = static function (mixed $x) use (&$sort): mixed {
+            if (is_array($x)) {
+                $x = array_map($sort, $x);
+                if (!array_is_list($x)) {
+                    ksort($x, SORT_STRING);
+                }
+            }
+            return $x;
+        };
+        return json_encode($sort($v), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+    }
+
+    /** Paket als JSON-Text für die Runtime (ohne Versionsnummer, damit die Prüfsumme nur vom Inhalt abhängt). */
+    public function packageFor(int $conn): string
+    {
+        $ws = $this->pdo->prepare("SELECT w.workload_key, w.kind, w.name, w.enabled, w.current_version, a.epoch, v.definition FROM workload_assignments a JOIN workloads w ON w.id = a.workload_id
+            JOIN workload_versions v ON v.workload_id = w.id AND v.version_no = w.current_version WHERE a.connection_id = ? AND a.state = 'active' ORDER BY w.workload_key");
+        $ws->execute([$conn]);
+        $workloads = [];
+        $profiles = [];
+        foreach ($ws->fetchAll() as $r) {
+            $def = json_decode((string) $r['definition'], true);
+            $workloads[] = ['key' => $r['workload_key'], 'kind' => $r['kind'], 'name' => $r['name'], 'enabled' => (int) $r['enabled'] === 1, 'version' => (int) $r['current_version'], 'epoch' => (int) $r['epoch'], 'definition' => $def];
+            if (isset($def['provider_profile'])) {
+                $profiles[$def['provider_profile']] = true;
+            }
+        }
+        $providers = [];
+        foreach (array_keys($profiles) as $name) {
+            $p = $this->pdo->prepare('SELECT name, provider, model, endpoints, secret_ref, max_cost_eur FROM provider_profiles WHERE name = ? AND enabled = 1');
+            $p->execute([$name]);
+            if ($row = $p->fetch()) {
+                $providers[] = ['name' => $row['name'], 'provider' => $row['provider'], 'model' => $row['model'], 'endpoints' => json_decode((string) $row['endpoints'], true) ?: [], 'secret_ref' => $row['secret_ref'], 'max_cost_eur' => $row['max_cost_eur'] === null ? null : (float) $row['max_cost_eur']];
+            }
+        }
+        $u = $this->pdo->prepare('SELECT oid, role FROM runtime_users WHERE connection_id = ? ORDER BY oid');
+        $u->execute([$conn]);
+        return self::canonical(['schema' => 1, 'connection' => $conn, 'workloads' => $workloads, 'providers' => $providers, 'users' => array_map(static fn($x) => ['oid' => $x['oid'], 'role' => $x['role']], $u->fetchAll())]);
+    }
+
+    /** Aktuelle gewünschte Version (erhöht sie, wenn sich der Inhalt geändert hat). @return array{version:int,checksum:string,package:string} */
+    public function current(int $conn): array
+    {
+        $pkg = $this->packageFor($conn);
+        $sum = hash('sha256', $pkg);
+        $this->pdo->beginTransaction();
+        try {
+            $st = $this->pdo->prepare('SELECT version, checksum FROM runtime_desired WHERE connection_id = ? FOR UPDATE');
+            $st->execute([$conn]);
+            $row = $st->fetch();
+            if (!$row) {
+                $this->pdo->prepare('INSERT INTO runtime_desired (connection_id, version, checksum, updated_at) VALUES (?,1,?,?)')->execute([$conn, $sum, $this->ts()]);
+                $v = 1;
+            } elseif ($row['checksum'] !== $sum) {
+                $v = (int) $row['version'] + 1;
+                $this->pdo->prepare('UPDATE runtime_desired SET version = ?, checksum = ?, updated_at = ? WHERE connection_id = ?')->execute([$v, $sum, $this->ts(), $conn]);
+            } else {
+                $v = (int) $row['version'];
+            }
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+        return ['version' => $v, 'checksum' => $sum, 'package' => $pkg];
+    }
+
+    /**
+     * Sync-Zusatz: Meldung der Runtime verarbeiten und das gewünschte Paket liefern, falls sie nicht auf dem aktuellen Stand ist.
+     * @param array<string,mixed> $in @return array<string,mixed>|null desired
+     */
+    public function onSync(int $conn, array $in): ?array
+    {
+        $cfg = is_array($in['config'] ?? null) ? $in['config'] : [];
+        $applied = isset($cfg['applied_version']) && is_int($cfg['applied_version']) && $cfg['applied_version'] >= 0 && $cfg['applied_version'] < 1_000_000_000 ? $cfg['applied_version'] : null;
+        $sum = isset($cfg['checksum']) && is_string($cfg['checksum']) && preg_match('/^[0-9a-f]{64}$/', $cfg['checksum']) === 1 ? $cfg['checksum'] : null;
+        $state = isset($cfg['state']) && is_string($cfg['state']) && in_array($cfg['state'], ['synced', 'pending_approval', 'error', 'none'], true) ? $cfg['state'] : null;
+        $err = isset($cfg['error']) && is_string($cfg['error']) && preg_match('/^[a-z0-9_.:-]{1,40}$/', $cfg['error']) === 1 ? $cfg['error'] : null;
+        $caps = null;
+        if (is_array($in['capabilities'] ?? null)) {
+            $j = json_encode($in['capabilities'], JSON_UNESCAPED_SLASHES);
+            $caps = $j !== false && strlen($j) <= 4096 ? $j : null;
+        }
+        $this->pdo->prepare('UPDATE connect_runtime SET applied_version = ?, applied_checksum = ?, config_state = ?, config_error = ?, capabilities = COALESCE(?, capabilities) WHERE connection_id = ?')
+            ->execute([$applied, $sum, $state, $err, $caps, $conn]);
+        if (is_array($in['released'] ?? null) && array_is_list($in['released']) && count($in['released']) <= 50) {
+            $list = [];
+            foreach ($in['released'] as $r) {
+                if (is_array($r) && is_string($r['key'] ?? null) && is_int($r['epoch'] ?? null) && preg_match(self::KEY, $r['key']) === 1) {
+                    $list[] = ['key' => $r['key'], 'epoch' => $r['epoch']];
+                }
+            }
+            $this->markReleased($conn, $list);
+        }
+        $cur = $this->current($conn);
+        $full = ($cfg['full'] ?? false) === true;
+        if (!$full && $applied === $cur['version'] && $sum === $cur['checksum']) {
+            return null;
+        }
+        return $cur;
+    }
+}
