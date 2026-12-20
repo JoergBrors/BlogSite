@@ -204,3 +204,20 @@ test('snapshot meldet nur Tatsachen: kein nächster Lauf bei Pause/manuell', asy
   assert.equal(s['a-1'].next_run_utc, null); assert.equal(s['m-1'].next_run_utc, null);
   e.repo.setPaused('a-1', false); assert.equal(e.sched.snapshot()[0].next_run_utc, '2026-12-19T10:15:00.000Z');
 });
+
+test('Backup im laufenden Betrieb und Wiederherstellung: Definitionen, Läufe und Outbox sind danach vollständig', async () => {
+  const e = env(); e.repo.save('a-1', every15); e.sched.setGrant(e.clock.t + 1e9);
+  e.sched.runNow('a-1', 'm1'); e.sched.pump(); await e.sched.idle();
+  const target = join(e.dir, 'backup.db');
+  await e.db.backup(target);
+  e.sched.runNow('a-1', 'm2'); // nach dem Backup entstandener Lauf darf im Backup fehlen
+  const restored = new Db(target);
+  const repo2 = new AgentRepo(restored);
+  assert.equal(repo2.get('a-1').def.name, 'Test');
+  assert.equal(restored.get('SELECT COUNT(*) AS n FROM runs').n, 1);
+  assert.equal(restored.get("SELECT COUNT(*) AS n FROM outbox WHERE kind='result'").n, 1);
+  assert.equal(restored.version, e.db.version);
+  // ein Scheduler auf der wiederhergestellten Datenbank setzt dort an, wo das Backup stand (ausstehende Übertragung bleibt erhalten)
+  assert.equal(new Outbox({ db: restored }).stats().pending >= 1, true);
+  restored.close();
+});
