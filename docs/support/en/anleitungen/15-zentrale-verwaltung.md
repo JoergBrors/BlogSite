@@ -17,8 +17,22 @@ Provider profiles hold provider, model, allowed endpoints, cost limit and only t
 ## Local approval of critical values
 New provider endpoints, source hosts and tools are applied only after **local approval** (“Central configuration” in the local interface). Until then the last valid version stays active. Central configuration cannot widen local limits.
 
-## Roles and local sign-in
-Roles: Platform Administrator, Runtime Administrator, Workload Administrator, Workload Operator, MCP Administrator, Security Administrator, Auditor, Viewer. The user list per runtime is synced. You sign in to the local interface with Microsoft Entra ID (your own app registration as a public client, redirect `http://localhost:<port>/auth/callback`, no secrets). The start token is for first setup only. The **recovery passphrase** is shown once and gives emergency access; after 5 failed attempts it is locked for 10 minutes. If the runtime is offline for more than 12 hours, only emergency access remains.
+## Agent users and local sign-in
+Signing in to the local agent interface works **without Microsoft Entra ID**. No Entra app registration is needed.
+
+**Invite (Administration → Security → Agent users):** enter name, email address, language, runtime and role. The invited person receives an email from `brors.net` and sets their own password (at least 12 characters, password managers welcome). A password is never generated or sent.
+
+**Sign in:** choose “Sign in with BlogSite account” in the local interface. Enter email and password on the BlogSite page; a 6-digit security code follows by email (valid 5 minutes, single use, at most 5 attempts, a new code after 60 seconds at the earliest). The browser then returns to the local interface. The agent redeems the sign-in over its certificate-bound channel; it is valid for exactly this runtime.
+
+**Roles per runtime:** Runtime Administrator, Workload Administrator, Operator, Provider Administrator, MCP Administrator, Security Administrator, Auditor, Viewer. Anything not allowed is denied.
+
+**Locking, revoking, sessions:** role removal, lock and “End sessions” take effect with the next sync (about 20 seconds). Sessions end after 30 minutes idle or 8 hours. If the runtime has not synced for more than 30 minutes, sessions end; signing in again is not possible offline.
+
+**Forgot password:** choose “Forgot password?” on the sign-in page. After a password change all sessions end.
+
+**Emergency access (recovery):** a recovery passphrase is shown once and stored locally only as a hash. It is the only access without a connection to BlogSite; after 5 failed attempts it is locked for 10 minutes. The start token is for first setup only.
+
+**Note:** password plus email code is not phishing-resistant. Always check that you sign in on your own BlogSite address.
 
 ## MCP requests
 Centrally defined MCP servers and tools are **requests**: the runtime shows them but allows them only if approved locally. MCP results are untrusted.

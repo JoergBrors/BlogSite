@@ -17,8 +17,22 @@ Provider-Profile enthalten Anbieter, Modell, erlaubte Endpunkte, Kostenlimit und
 ## Lokale Freigabe kritischer Werte
 Neue Provider-Endpunkte, Quellen-Hosts und Tools wendet die Runtime erst nach **lokaler Freigabe** an („Zentrale Konfiguration“ in der lokalen Oberfläche). Bis dahin gilt die letzte gültige Version. Zentrale Konfiguration kann lokale Grenzen nicht erweitern.
 
-## Rollen und lokale Anmeldung
-Rollen: Platform Administrator, Runtime Administrator, Workload Administrator, Workload Operator, MCP Administrator, Security Administrator, Auditor, Viewer. Die Benutzerliste je Runtime wird mit synchronisiert. An der lokalen Oberfläche meldest du dich per Microsoft Entra ID an (eigene App-Registrierung als öffentlicher Client, Weiterleitung `http://localhost:<Port>/auth/callback`, keine Geheimnisse). Das Start-Token dient nur der Ersteinrichtung. Die **Recovery-Passphrase** wird einmal angezeigt und ermöglicht den Notfallzugang; nach 5 Fehlversuchen ist sie 10 Minuten gesperrt. Ist die Runtime länger als 12 Stunden offline, ist nur noch der Notfallzugang möglich.
+## Agent-Benutzer und lokale Anmeldung
+Die Anmeldung an der lokalen Agent-Oberfläche funktioniert **ohne Microsoft Entra ID**. Eine Entra-App-Registrierung ist nicht nötig.
+
+**Einladen (Administration → Sicherheit → Agent-Benutzer):** Name, E-Mail-Adresse, Sprache sowie Runtime und Rolle angeben. Die eingeladene Person erhält eine E-Mail von `brors.net` und vergibt ihr Passwort selbst (mindestens 12 Zeichen, Passwortmanager erlaubt). Es wird nie ein Passwort erzeugt oder verschickt.
+
+**Anmelden:** In der lokalen Oberfläche „Mit BlogSite-Konto anmelden“ wählen. Auf der BlogSite-Seite E-Mail-Adresse und Passwort eingeben; danach kommt ein 6-stelliger Sicherheitscode per E-Mail (5 Minuten gültig, einmalig, höchstens 5 Versuche, neuer Code frühestens nach 60 Sekunden). Anschließend kehrt der Browser zur lokalen Oberfläche zurück. Der Agent löst die Anmeldung über seinen zertifikatsgebundenen Kanal ein; sie gilt nur für genau diese Runtime.
+
+**Rollen je Runtime:** Runtime Administrator, Workload Administrator, Operator, Provider Administrator, MCP Administrator, Security Administrator, Auditor, Viewer. Was nicht erlaubt ist, ist verboten (deny by default).
+
+**Sperren, Entzug, Sitzungen:** Rollenentzug, Sperre und „Sitzungen beenden“ wirken mit der nächsten Synchronisation (etwa 20 Sekunden). Sitzungen enden nach 30 Minuten Leerlauf oder 8 Stunden. Ist die Runtime länger als 30 Minuten ohne Synchronisation, enden Sitzungen; eine Neuanmeldung ist offline nicht möglich.
+
+**Passwort vergessen:** Auf der Anmeldeseite „Passwort vergessen?“ wählen. Nach einer Passwortänderung enden alle Sitzungen.
+
+**Notfallzugang (Recovery):** Eine Recovery-Passphrase wird einmal angezeigt und lokal nur als Hash gespeichert. Sie ist der einzige Zugang ohne Verbindung zu BlogSite; nach 5 Fehlversuchen ist sie 10 Minuten gesperrt. Das Start-Token gilt nur für die Ersteinrichtung.
+
+**Hinweis:** Passwort und E-Mail-Code sind kein phishing-resistentes Verfahren. Prüfe immer, dass du dich auf deiner BlogSite-Adresse anmeldest.
 
 ## MCP-Wünsche
 Zentral hinterlegte MCP-Server und Tools sind **Wünsche**: Die Runtime zeigt sie an, erlaubt sie aber nur, wenn lokal freigegeben. MCP-Ergebnisse gelten als nicht vertrauenswürdig.

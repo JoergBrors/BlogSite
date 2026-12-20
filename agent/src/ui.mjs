@@ -9,7 +9,7 @@ import { fromForm } from './definitions.mjs';
 import { crawl } from './crawler.mjs';
 import { AREAS, isArea, areaOfPath, renderArea } from './areas.mjs';
 import { readFileSync, existsSync } from 'node:fs';
-import { mayPost, SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from './auth.mjs';
+import { mayPost, isAdmin, SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from './auth.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
@@ -37,7 +37,7 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
   const startToken = randomBytes(24).toString('hex');
   const sessions = new Map(); // sid -> { csrf, role, actor, born, seen }
   const audit = (sess, action, target, outcome) => { try { auth?.audit?.log(sess?.actor ?? '-', sess?.role ?? null, action, target, outcome); } catch { /* Audit darf die Oberfläche nie blockieren */ } };
-  const newSession = (role, actor) => { const sid = randomBytes(24).toString('hex'); sessions.set(sid, { csrf: randomBytes(24).toString('hex'), role, actor, born: now(), seen: now() }); return sid; };
+  const newSession = (role, actor, who = {}) => { const sid = randomBytes(24).toString('hex'); sessions.set(sid, { csrf: randomBytes(24).toString('hex'), role, actor, oid: who.oid ?? null, sv: who.sv ?? null, born: now(), seen: now() }); return sid; };
   const cookie = (sid) => `sid=${sid}; HttpOnly; SameSite=Strict; Path=/`;
   const allowedHost = (h) => new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}$`).test(h ?? '');
   const THEMES = ['system', 'light', 'dark'];
@@ -81,8 +81,8 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
       let sid = cookieOf(req).sid;
       if (auth?.configured() && req.method === 'GET' && url.pathname === '/auth/login') { try { return send(res, 303, '', 'text/plain', { location: auth.begin() }); } catch (e) { return send(res, 503, html(`<p class="n e">${esc(e.message)}</p>`, { theme })); } }
       if (auth && req.method === 'GET' && url.pathname === '/auth/callback') {
-        try { const u = await auth.finish(url.searchParams.get('code'), url.searchParams.get('state')); return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(newSession(u.role, u.actor)) }); }
-        catch (e) { const why = { not_authorized: 'Dieses Konto ist für diese Runtime nicht freigegeben.', offline_expired: 'Die Benutzerliste ist veraltet (länger als 12 Stunden keine Synchronisation mit BlogSite). Bitte den Recovery-Zugang nutzen.' }[e.code] ?? 'Anmeldung fehlgeschlagen.'; log('anmeldung abgelehnt: ' + (e.code ?? 'fehler')); return send(res, 403, html(`<p class="n e" role="alert">${esc(why)}</p>`, { theme })); }
+        try { const u = await auth.finish(url.searchParams.get('code'), url.searchParams.get('state')); return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(newSession(u.role, u.actor, { oid: u.oid, sv: u.sv })) }); }
+        catch (e) { const why = { not_synced: 'Dein Konto ist an dieser Runtime noch nicht bekannt. Die Zuordnung wird mit der nächsten Synchronisation (etwa 20 Sekunden) übernommen – bitte gleich erneut anmelden.', offline_expired: 'Die Benutzerliste ist veraltet (länger als 30 Minuten keine Synchronisation mit BlogSite). Bitte den Recovery-Zugang nutzen.', exchange: 'BlogSite hat die Anmeldung nicht bestätigt (Code abgelaufen, bereits verwendet oder für eine andere Runtime). Bitte neu anmelden.', state: 'Die Anmeldung ist abgelaufen. Bitte neu anmelden.' }[e.code] ?? 'Anmeldung fehlgeschlagen.'; log('anmeldung abgelehnt: ' + (e.code ?? 'fehler')); return send(res, 403, html(`<p class="n e" role="alert">${esc(why)}</p>`, { theme })); }
       }
       if (auth?.hasRecovery() && req.method === 'POST' && url.pathname === '/auth/recovery') {
         const origin = req.headers.origin; if (origin && (new URL(origin).host !== req.headers.host && req.headers['sec-fetch-site'] !== 'same-origin')) return send(res, 403, 'Origin nicht erlaubt', 'text/plain');
@@ -92,16 +92,17 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
         return send(res, r === 'locked' ? 429 : 403, html('<p class="n e" role="alert">Zugang abgelehnt.</p>', { theme }));
       }
       if (url.pathname === '/' && url.searchParams.has('t') && eq(url.searchParams.get('t'), startToken)) {
-        if (auth?.oidcActive()) return send(res, 401, html('<p class="n e" role="alert">Der Start-Token ist abgeschaltet, weil die persönliche Anmeldung eingerichtet ist.</p>', { theme }));
+        if (auth?.loginActive()) return send(res, 401, html('<p class="n e" role="alert">Der Start-Token ist abgeschaltet, weil die persönliche Anmeldung eingerichtet ist.</p>', { theme }));
         sid = newSession('admin', 'start-token'); audit(sessions.get(sid), 'login', null, 'ok');
         return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(sid) });
       }
       const live = sid ? sessions.get(sid) : null;
       if (live && (now() - live.born > SESSION_ABSOLUTE_MS || now() - live.seen > SESSION_IDLE_MS)) { sessions.delete(sid); audit(live, 'session', null, 'expired'); }
+      if (sid && sessions.has(sid) && auth) { const s0 = sessions.get(sid); const v = auth.revalidate(s0); if (!v) { sessions.delete(sid); audit(s0, 'session', null, 'revoked'); } else s0.role = v.role; }
       if (!sid || !sessions.has(sid)) {
-        const login = auth?.configured() ? `<p><a href="/auth/login">Mit Microsoft anmelden</a></p>` : '';
+        const login = auth?.configured() ? `<p><a href="/auth/login">Mit BlogSite-Konto anmelden (Passwort und E-Mail-Code)</a></p>` : '';
         const rec = auth?.hasRecovery() ? `<form method="post" action="/auth/recovery" autocomplete="off"><label for="pp">Recovery-Passphrase (nur für den Notfall)</label><input id="pp" name="passphrase" type="password" autocomplete="off"> <button class="sec" type="submit">Anmelden</button></form>` : '';
-        return send(res, 401, html(`${login}${auth?.oidcActive() ? '' : '<p>Öffne den Link mit Zugriffstoken aus dem Start-Log des Containers (<code>docker logs</code>).</p>'}${rec}`, { theme }));
+        return send(res, 401, html(`${login}${auth?.loginActive() ? '' : '<p>Öffne den Link mit Zugriffstoken aus dem Start-Log des Containers (<code>docker logs</code>).</p>'}${rec}`, { theme }));
       }
       const sess = sessions.get(sid); sess.seen = now();
       if (req.method === 'GET' && url.pathname === '/') { const fl = flashes.get(sid); flashes.delete(sid); const ed = url.searchParams.get('edit'); const b = url.searchParams.get('b'); const okEd = ed && /^[a-z0-9-]{2,40}$/.test(ed) ? ed : null; return send(res, 200, page(sess, fl, okEd, okEd ? 'agenten' : (isArea(b) ? b : 'uebersicht'), theme)); }
@@ -124,7 +125,6 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
           else if (url.pathname === '/auth/logout') { sessions.delete(sid); audit(sess, 'logout', null, 'ok'); return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': 'sid=; Max-Age=0; Path=/' }); }
           else if (runtime && url.pathname === '/central/approve') { const r = runtime.central.approve(form.get('kind') ?? '', form.get('value') ?? ''); flash = { ok: true, msg: r.state === 'synced' ? 'Freigegeben; die zentrale Konfiguration ist jetzt angewendet.' : 'Freigegeben. Es fehlen noch weitere Freigaben.' }; runtime.push.forceSync = true; }
           else if (runtime && url.pathname === '/central/revoke') { runtime.central.revoke(form.get('kind') ?? '', form.get('value') ?? ''); flash = { ok: true, msg: 'Freigabe entzogen. Sie gilt für neue Läufe sofort.' }; }
-          else if (auth && url.pathname === '/auth/config') { auth.setConfig((form.get('tenant') ?? '').trim(), (form.get('client') ?? '').trim()); flash = { ok: true, msg: 'Anmeldung eingerichtet. Richte auch den Recovery-Zugang ein, bevor du dich abmeldest.' }; }
           else if (auth && url.pathname === '/auth/recovery-set') { flash = { ok: true, msg: `Recovery-Passphrase (wird nur jetzt angezeigt, bitte sicher aufbewahren): ${auth.setRecovery()}` }; }
           else if (url.pathname === '/pair') { const r = await conn.pair({ baseUrl: form.get('url') ?? '', name: (form.get('name') ?? '').trim(), code: form.get('code') ?? '' }); flash = { ok: true, msg: `Gekoppelt. Bitte die Verbindung in BlogSite bestätigen. Fingerabdruck: ${r.fingerprint.slice(0, 16)}…` }; log('gekoppelt'); }
           else if (url.pathname === '/test') { const r = await conn.check(); flash = r.ok ? { ok: true, msg: `Verbindung in Ordnung (Status: ${r.status}).` } : { ok: false, msg: r.error }; }

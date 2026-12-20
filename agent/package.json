@@ -12,7 +12,6 @@
     "test": "node --test test/agent.test.mjs test/gateway.test.mjs test/schedule.test.mjs test/scheduler.test.mjs test/push.test.mjs test/central.test.mjs test/auth.test.mjs"
   },
   "dependencies": {
-    "@peculiar/x509": "1.14.0",
-    "jose": "6.3.1"
+    "@peculiar/x509": "1.14.0"
   }
 }

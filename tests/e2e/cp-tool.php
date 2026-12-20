@@ -29,8 +29,12 @@ switch ($argv[1] ?? '') {
     case 'assign': // Schlüssel Verbindung [force]
         echo $cfg->assign($wid($argv[2]), (int) $argv[3], ($argv[4] ?? '') === 'force');
         break;
-    case 'user':
-        $cfg->setUser((int) $argv[2], $argv[3], $argv[4], 'cp-int');
+    case 'invite': // Verbindung E-Mail Rolle: lädt einen Agent-Benutzer ein (Mail geht in den lokalen Fänger MAIL_CAPTURE_FILE)
+        $users = new \BlogSite\Identity\AgentUsers($pdo, $now, \BlogSite\Agents\MailerFactory::fromEnv(), 'security@brors.net', (string) \BlogSite\Env::get('APP_SECRET'), rtrim((string) \BlogSite\Env::get('APP_URL'), '/'));
+        echo $users->invite($argv[3], 'Integration Person', 'de', [(int) $argv[2] => $argv[4]], 'cp-int')['id'];
+        break;
+    case 'revoke': // Benutzer-ID: beendet alle Sitzungen
+        (new \BlogSite\Identity\AgentUsers($pdo, $now, null, '', (string) \BlogSite\Env::get('APP_SECRET'), ''))->revokeSessions((int) $argv[2]);
         echo 'ok';
         break;
     case 'command': // Verbindung Schlüssel Art
@@ -67,6 +71,7 @@ switch ($argv[1] ?? '') {
             $pdo->prepare('DELETE FROM agents WHERE connection_id = ?')->execute([$r['id']]);
             $pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$r['id']]);
         }
+        $pdo->exec("DELETE FROM agent_users WHERE email LIKE '%@agent-int.invalid'");
         $pdo->exec("DELETE FROM workloads WHERE workload_key LIKE 'tst-int-%'");
         $pdo->exec("DELETE FROM provider_profiles WHERE name LIKE 'tst-int-%'");
         echo 'ok';

@@ -1,21 +1,26 @@
-// Persönliche Anmeldung an der lokalen Oberfläche (ADR-PLATFORM-006/009): OIDC Authorization Code + PKCE direkt gegen Microsoft Entra ID.
-// Der Agent hält kein Client-Geheimnis (öffentlicher Client). Tenant- und Client-ID sind keine Geheimnisse. Tokenprüfung mit `jose`
-// (Signatur, Aussteller, Zielgruppe, Ablauf, Nonce, Mandant); keine eigene Kryptografie. Berechtigt ist nur, wer in der zentral
-// gepflegten Benutzerliste dieser Runtime steht; die Liste gilt offline höchstens USERS_TTL_MS nach der letzten erfolgreichen Synchronisation.
+// Persönliche Anmeldung an der lokalen Oberfläche (ADR-IAM-011..014): Agent-Benutzer melden sich auf der BlogSite-Seite mit Passwort und E-Mail-Code an
+// (kein Entra ID). Die Seite leitet mit einem einmaligen Autorisierungscode (PKCE, S256) an http://localhost:<Port>/auth/callback zurück; der Agent löst
+// den Code über seinen zertifikatsgebundenen Connect-Kanal ein. Dadurch ist der Code an genau diese Runtime gebunden, und auf dem Server ist kein
+// Signierschlüssel nötig. Berechtigt ist nur, wer in der zentral gepflegten Benutzerliste dieser Runtime steht (mit passender Sitzungsversion);
+// ohne Synchronisation innerhalb von USERS_TTL_MS endet jede Sitzung (nur der Recovery-Zugang bleibt).
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { createLocalJWKSet, jwtVerify } from 'jose';
 
-export const USERS_TTL_MS = 12 * 3600_000; // Offline-Begrenzung der Benutzerliste
-export const SESSION_ABSOLUTE_MS = 4 * 3600_000;
+export const USERS_TTL_MS = 30 * 60_000; // Offline-Begrenzung: Berechtigungen müssen online bestätigt sein
+export const SESSION_ABSOLUTE_MS = 8 * 3600_000;
 export const SESSION_IDLE_MS = 30 * 60_000;
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LOGIN_BASE = 'https://login.microsoftonline.com';
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 
-/** Rechte je Rolle der lokalen Oberfläche: admin alles, operator Läufe steuern, viewer nur lesen. */
+export const ROLES = ['runtime_admin', 'workload_admin', 'operator', 'provider_admin', 'mcp_admin', 'security_admin', 'auditor', 'viewer'];
+export const ROLE_LABELS = { runtime_admin: 'Runtime Administrator', workload_admin: 'Workload Administrator', operator: 'Operator', provider_admin: 'Provider Administrator', mcp_admin: 'MCP Administrator', security_admin: 'Security Administrator', auditor: 'Auditor', viewer: 'Viewer', admin: 'Administrator (lokal)' };
+/** Rechte je Rolle der lokalen Oberfläche (deny by default). `admin` ist der lokale Start-Token/Recovery-Zugang. */
 export const OPERATOR_POSTS = ['/agents/run', '/agents/pause', '/agents/resume', '/agents/cancel', '/outbox/retry', '/test'];
-export const mayPost = (role, path) => path === '/auth/logout' || path === '/theme' || role === 'admin' || (role === 'operator' && OPERATOR_POSTS.includes(path));
+const PREFIX = { workload_admin: ['/agents/'], provider_admin: ['/provider'], mcp_admin: ['/mcp/'], security_admin: ['/central/', '/auth/recovery-set'] };
+export const isAdmin = (role) => role === 'admin' || role === 'runtime_admin';
+export const mayPost = (role, path) => path === '/auth/logout' || path === '/theme' || isAdmin(role)
+  || (['operator', 'workload_admin'].includes(role) && OPERATOR_POSTS.includes(path)) || (PREFIX[role] ?? []).some((p) => path.startsWith(p));
+/** Darf die Rolle das Audit-Protokoll lesen? */
+export const mayAudit = (role) => isAdmin(role) || ['security_admin', 'auditor'].includes(role);
 
 export class Audit {
   constructor(db, now = Date.now) { this.db = db; this.now = now; }
@@ -27,21 +32,13 @@ export class Audit {
 }
 
 export class LocalAuth {
-  constructor({ store, db, central, audit, fetchImpl = fetch, now = Date.now, port, authorityBase = LOGIN_BASE, env = process.env }) {
-    Object.assign(this, { store, db, central, audit, fetchImpl, now, port, authorityBase, env });
-    this.pending = new Map(); this.fails = []; this.jwks = null;
+  constructor({ store, db, central, audit, conn, now = Date.now, port, env = process.env }) {
+    Object.assign(this, { store, db, central, audit, conn, now, port, env });
+    this.pending = new Map(); this.fails = [];
   }
 
-  config() {
-    const c = this.store.state().auth ?? {};
-    const tenantId = c.tenantId ?? this.env.AGENT_OIDC_TENANT, clientId = c.clientId ?? this.env.AGENT_OIDC_CLIENT;
-    return GUID.test(tenantId ?? '') && GUID.test(clientId ?? '') ? { tenantId: tenantId.toLowerCase(), clientId: clientId.toLowerCase() } : null;
-  }
-  configured() { return !!this.config(); }
-  setConfig(tenantId, clientId) {
-    if (!GUID.test(tenantId) || !GUID.test(clientId)) throw new Error('Tenant-ID und Client-ID müssen GUIDs sein (aus der Entra-App-Registrierung; keine Geheimnisse).');
-    this.store.patchState({ auth: { ...(this.store.state().auth ?? {}), tenantId: tenantId.toLowerCase(), clientId: clientId.toLowerCase() } }); this.jwks = null;
-  }
+  /** Persönliche Anmeldung ist möglich, sobald die Runtime gekoppelt ist. */
+  configured() { return !!(this.conn?.paired && this.store.state().connectionId); }
 
   /** Benutzerliste der Runtime (zentral gepflegt) mit Aktualität. */
   users() {
@@ -50,52 +47,41 @@ export class LocalAuth {
     return { list, fresh: ok > 0 && this.now() - ok <= USERS_TTL_MS, lastOkMs: ok || null };
   }
   /** Ist die persönliche Anmeldung maßgeblich? Dann wird der Start-Token nicht mehr als Zugang akzeptiert (Recovery bleibt). */
-  oidcActive() { return this.configured() && this.users().list.some((u) => u.role === 'admin'); }
-  roleOf(oid) { const { list, fresh } = this.users(); const u = list.find((x) => x.oid === oid); if (!u) return { error: 'not_authorized' }; if (!fresh) return { error: 'offline_expired' }; return { role: u.role }; }
+  loginActive() { return this.configured() && this.users().list.some((u) => u.role === 'runtime_admin'); }
+  roleOf(oid) { const { list, fresh } = this.users(); const u = list.find((x) => x.oid === oid); if (!u) return { error: 'not_authorized' }; if (!fresh) return { error: 'offline_expired' }; return { role: u.role, sv: u.sv, name: u.name }; }
+  /** Ist eine bestehende Sitzung weiterhin berechtigt (Rolle, Sperre, Widerruf, Aktualität)? @returns {{role:string}|null} */
+  revalidate(sess) {
+    if (!sess.oid) return { role: sess.role }; // lokaler Zugang (Start-Token, Recovery)
+    const r = this.roleOf(sess.oid);
+    if (r.error || r.sv !== sess.sv) return null;
+    return { role: r.role };
+  }
 
-  /** Anmeldung beginnen: PKCE (S256), State und Nonce serverseitig gemerkt, 10 Minuten gültig. */
+  /** Anmeldung beginnen: PKCE (S256) und State serverseitig gemerkt, 10 Minuten gültig. @returns {string} Adresse der Anmeldeseite auf BlogSite */
   begin() {
-    const c = this.config(); if (!c) throw new Error('Anmeldung nicht eingerichtet');
+    if (!this.configured()) throw new Error('Anmeldung nicht möglich: Runtime ist nicht gekoppelt');
     for (const [k, v] of this.pending) if (v.exp < this.now()) this.pending.delete(k);
     if (this.pending.size > 50) throw new Error('Zu viele offene Anmeldungen');
-    const state = b64u(randomBytes(24)), nonce = b64u(randomBytes(24)), verifier = b64u(randomBytes(48));
-    this.pending.set(state, { verifier, nonce, exp: this.now() + 600_000 });
-    const q = new URLSearchParams({ client_id: c.clientId, response_type: 'code', redirect_uri: this.redirectUri(), response_mode: 'query', scope: 'openid', state, nonce, code_challenge: b64u(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', prompt: 'select_account' });
-    return `${this.authorityBase}/${c.tenantId}/oauth2/v2.0/authorize?${q}`;
+    const state = b64u(randomBytes(24)), verifier = b64u(randomBytes(48));
+    this.pending.set(state, { verifier, exp: this.now() + 600_000 });
+    const q = new URLSearchParams({ rt: String(this.store.state().connectionId), state, challenge: b64u(createHash('sha256').update(verifier).digest()), redirect: this.redirectUri() });
+    return `${this.store.state().baseUrl}/auth/agent?${q}`;
   }
   redirectUri() { return `http://localhost:${this.port}/auth/callback`; }
 
-  /** @returns {Promise<{actor:string, role:string}>} @throws Error mit code */
+  /** @returns {Promise<{actor:string, role:string, oid:string, sv:number}>} @throws Error mit code */
   async finish(code, state) {
     const p = this.pending.get(state); this.pending.delete(state);
     const fail = (c) => Object.assign(new Error(c), { code: c });
     if (!p || p.exp < this.now() || typeof code !== 'string' || !code) throw fail('state');
-    const c = this.config(); if (!c) throw fail('not_configured');
-    let tok;
-    try {
-      const r = await this.fetchImpl(`${this.authorityBase}/${c.tenantId}/oauth2/v2.0/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ client_id: c.clientId, grant_type: 'authorization_code', code, redirect_uri: this.redirectUri(), code_verifier: p.verifier, scope: 'openid' }) });
-      if (!r.ok) throw fail('token');
-      tok = await r.json();
-    } catch (e) { throw e.code ? e : fail('token'); }
-    if (typeof tok?.id_token !== 'string') throw fail('token');
-    let claims;
-    try {
-      const { payload } = await jwtVerify(tok.id_token, await this.#keys(c), { issuer: `${LOGIN_BASE}/${c.tenantId}/v2.0`, audience: c.clientId, algorithms: ['RS256'], clockTolerance: 60, currentDate: new Date(this.now()) });
-      claims = payload;
-    } catch { throw fail('invalid_token'); }
-    if (claims.tid !== c.tenantId || !eq(claims.nonce ?? '', p.nonce) || typeof claims.oid !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(claims.oid)) throw fail('invalid_token');
-    const r = this.roleOf(claims.oid);
-    if (r.error) { this.audit?.log(claims.oid, null, 'login', null, r.error); throw fail(r.error); }
-    this.audit?.log(claims.oid, r.role, 'login', null, 'ok');
-    return { actor: claims.oid, role: r.role };
-  }
-  async #keys(c) {
-    if (!this.jwks || this.jwks.exp < this.now()) {
-      const r = await this.fetchImpl(`${this.authorityBase}/${c.tenantId}/discovery/v2.0/keys`); if (!r.ok) throw new Error('jwks');
-      this.jwks = { set: createLocalJWKSet(await r.json()), exp: this.now() + 3600_000 };
-    }
-    return this.jwks.set;
+    let r;
+    try { r = await this.conn.request('POST', '/api/connect/agent/auth/exchange', { code, verifier: p.verifier }); } catch { throw fail('exchange'); }
+    const u = r?.body?.user;
+    if (r?.status !== 200 || typeof u?.oid !== 'string' || !/^au-\d{1,9}$/.test(u.oid)) throw fail('exchange');
+    const local = this.roleOf(u.oid); // die lokal bestätigte Liste ist maßgeblich (noch nicht synchronisiert → später erneut versuchen)
+    if (local.error) { this.audit?.log(u.oid, null, 'login', null, local.error); throw fail(local.error === 'not_authorized' ? 'not_synced' : local.error); }
+    this.audit?.log(u.oid, local.role, 'login', null, 'ok');
+    return { actor: local.name ?? u.name ?? u.oid, oid: u.oid, role: local.role, sv: local.sv };
   }
 
   /** Recovery-Zugang für den Notfall (Entra nicht erreichbar, Liste leer/abgelaufen): Passphrase wird einmal angezeigt, nur der scrypt-Hash bleibt. */

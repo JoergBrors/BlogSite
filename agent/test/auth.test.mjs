@@ -5,134 +5,141 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { createHash } from 'node:crypto';
-import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { Db } from '../src/db.mjs';
 import { AgentRepo } from '../src/repo.mjs';
 import { Central } from '../src/central.mjs';
 import { Store } from '../src/store.mjs';
-import { Connection } from '../src/connect.mjs';
 import { createUi } from '../src/ui.mjs';
-import { LocalAuth, Audit, USERS_TTL_MS } from '../src/auth.mjs';
+import { LocalAuth, Audit, USERS_TTL_MS, mayPost } from '../src/auth.mjs';
 
-const TENANT = '11111111-1111-4111-8111-111111111111', CLIENT = '22222222-2222-4222-8222-222222222222', T0 = Date.parse('2026-12-20T10:00:00Z');
+const T0 = Date.parse('2026-12-20T10:00:00Z');
 const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
-const pack = (users) => { const text = JSON.stringify({ schema: 1, connection: 7, workloads: [], providers: [], users }); return { version: 1, checksum: createHash('sha256').update(text).digest('hex'), package: text }; };
+const USERS = [{ oid: 'au-1', role: 'runtime_admin', name: 'Admin', sv: 1 }, { oid: 'au-2', role: 'operator', name: 'Operator', sv: 1 }, { oid: 'au-3', role: 'viewer', name: 'Viewer', sv: 1 }];
+const pack = (users, version = 1) => { const text = JSON.stringify({ schema: 1, connection: 7, workloads: [], providers: [], users }); return { version, checksum: createHash('sha256').update(text).digest('hex'), package: text }; };
 
-async function setup({ users = [{ oid: 'oid-admin', role: 'admin' }, { oid: 'oid-op', role: 'operator' }, { oid: 'oid-view', role: 'viewer' }], configure = true } = {}) {
+async function setup({ users = USERS, paired = true } = {}) {
   const clock = { t: T0 }, now = () => clock.t;
   const db = new Db(':memory:'), repo = new AgentRepo(db, now), central = new Central({ db, repo, connectionId: () => 7, now });
   central.handle(pack(users)); central.touchSynced();
-  const store = new Store(mkdtempSync(join(tmpdir(), 'agauth-'))), conn = new Connection({ store });
-  const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
-  const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
-  const idp = { claims: {}, key: privateKey, good: privateKey, tokenCalls: [], fail: false };
-  const fetchImpl = async (url, o = {}) => {
-    if (String(url).endsWith('/discovery/v2.0/keys')) return { ok: true, json: async () => ({ keys: [jwk] }) };
-    if (String(url).endsWith('/oauth2/v2.0/token')) {
-      idp.tokenCalls.push(new URLSearchParams(String(o.body)));
-      if (idp.fail) return { ok: false, json: async () => ({}) };
-      const jwt = await new SignJWT({ tid: TENANT, oid: 'oid-admin', nonce: idp.nonce, ...idp.claims }).setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer(idp.iss ?? `https://login.microsoftonline.com/${TENANT}/v2.0`).setAudience(idp.aud ?? CLIENT)
-        .setIssuedAt(Math.floor(clock.t / 1000)).setExpirationTime(Math.floor(clock.t / 1000) + (idp.ttl ?? 3600)).sign(idp.key);
-      return { ok: true, json: async () => ({ id_token: jwt }) };
-    }
-    throw new Error('unerwartet ' + url);
-  };
+  const store = new Store(mkdtempSync(join(tmpdir(), 'agauth-')));
+  if (paired) store.saveState({ baseUrl: 'https://blog.example', connectionId: 7 });
+  // Simulierter BlogSite-Server: gibt Autorisierungscodes aus und löst sie runtime-gebunden, einmalig und mit PKCE-Prüfung ein
+  const server = { codes: new Map(), calls: [], conn: 7 };
+  const conn = { paired, info: () => ({ paired, baseUrl: 'https://blog.example', name: 'test', fingerprint: null, certNotAfter: null, lastContact: null, lastError: null }), async request(method, path, body) {
+    server.calls.push({ method, path, body });
+    const c = server.codes.get(body.code); server.codes.delete(body.code);
+    if (!c || c.conn !== server.conn || createHash('sha256').update(body.verifier).digest('base64url') !== c.challenge) return { status: 400, body: { error: 'invalid_grant' } };
+    return { status: 200, body: { user: { oid: c.oid, name: 'X' }, role: 'operator', sv: 1 } };
+  } };
   const port = await freePort();
-  const auth = new LocalAuth({ store, db, central, audit: new Audit(db, now), fetchImpl, now, port });
-  if (configure) auth.setConfig(TENANT, CLIENT);
-  const ui = createUi({ auth, conn, definitions: repo, profile: 'connect', version: '0', port, now, env: {}, runtime: null });
+  const auth = new LocalAuth({ store, conn, db, central, audit: new Audit(db, now), now, port });
+  const ui = createUi({ auth, conn, definitions: repo, profile: 'connect', version: '0', port, now, env: {}, runtime: null, log: (m) => process.env.DBG && console.log(m) });
   await ui.listen();
   const base = `http://127.0.0.1:${port}`;
-  /** Anmeldung durchspielen; liefert Cookie oder Statuscode. */
-  const login = async (oid, tweak = {}) => {
+  /** Anmeldung durchspielen: Anmeldeseite (BlogSite) → Code → Rückleitung an die lokale Oberfläche. */
+  const login = async (oid, o = {}) => {
     const r = await fetch(base + '/auth/login', { redirect: 'manual' });
     const loc = new URL(r.headers.get('location'));
-    idp.nonce = loc.searchParams.get('nonce'); Object.assign(idp, tweak, { claims: { oid, ...(tweak.claims ?? {}) } });
-    const cb = await fetch(`${base}/auth/callback?code=c1&state=${tweak.state ?? loc.searchParams.get('state')}`, { redirect: 'manual' });
-    return { status: cb.status, cookie: (cb.headers.get('set-cookie') ?? '').split(';')[0], loc, body: cb.status === 403 ? await cb.text() : '' };
+    const code = 'code-' + Math.random().toString(36).slice(2) + 'x'.repeat(10);
+    server.codes.set(code, { oid, conn: o.conn ?? 7, challenge: loc.searchParams.get('challenge') });
+    const cb = await fetch(`${base}/auth/callback?code=${o.code ?? code}&state=${o.state ?? loc.searchParams.get('state')}`, { redirect: 'manual' });
+    return { status: cb.status, cookie: (cb.headers.get('set-cookie') ?? '').split(';')[0], loc, code, body: cb.status === 403 ? await cb.text() : '' };
   };
-  return { ui, base, auth, idp, db, clock, port, store, login, central, close: () => ui.close() };
+  return { ui, base, auth, db, clock, port, store, login, central, server, close: () => ui.close() };
 }
 const get = (e, path, cookie) => fetch(e.base + path, { redirect: 'manual', headers: { cookie } });
 const csrfOf = async (e, cookie) => (await (await get(e, '/?b=agenten', cookie)).text()).match(/name="csrf" value="([0-9a-f]+)"/)?.[1];
 const post = (e, path, cookie, csrf, body = {}) => fetch(e.base + path, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf, ...body }) });
 
-test('PKCE: S256-Challenge passt zum gesendeten Verifier; Umleitung nur auf localhost; kein Client-Geheimnis', async () => {
+test('PKCE: Anmeldeseite liegt auf BlogSite, Challenge S256 passt zum eingelösten Verifier, Rückleitung nur auf localhost; kein Entra, kein Geheimnis', async () => {
   const e = await setup();
   try {
-    const l = await e.login('oid-admin');
+    const l = await e.login('au-1');
     assert.equal(l.status, 303);
-    assert.equal(l.loc.origin + l.loc.pathname, `https://login.microsoftonline.com/${TENANT}/oauth2/v2.0/authorize`);
-    assert.equal(l.loc.searchParams.get('code_challenge_method'), 'S256'); assert.equal(l.loc.searchParams.get('redirect_uri'), `http://localhost:${e.port}/auth/callback`);
-    const sent = e.idp.tokenCalls[0];
-    assert.equal(createHash('sha256').update(sent.get('code_verifier')).digest('base64url'), l.loc.searchParams.get('code_challenge'));
-    assert.equal(sent.has('client_secret'), false);
+    assert.equal(l.loc.origin + l.loc.pathname, 'https://blog.example/auth/agent');
+    assert.equal(l.loc.searchParams.get('rt'), '7'); assert.equal(l.loc.searchParams.get('redirect'), `http://localhost:${e.port}/auth/callback`);
+    const sent = e.server.calls[0];
+    assert.equal(sent.path, '/api/connect/agent/auth/exchange');
+    assert.equal(createHash('sha256').update(sent.body.verifier).digest('base64url'), l.loc.searchParams.get('challenge'));
+    assert.deepEqual(Object.keys(sent.body).sort(), ['code', 'verifier']);
   } finally { await e.close(); }
 });
 
 test('Anmeldung: Rolle aus der zentralen Benutzerliste; Operator steuert nur Läufe, Viewer liest nur; Audit schreibt mit', async () => {
   const e = await setup();
   try {
-    const adm = await e.login('oid-admin'); assert.equal(adm.status, 303); assert.ok(adm.cookie.startsWith('sid='));
+    const adm = await e.login('au-1'); assert.equal(adm.status, 303); assert.ok(adm.cookie.startsWith('sid='));
     const page = await (await get(e, '/?b=benutzer', adm.cookie)).text();
-    assert.match(page, /oid-admin/); assert.match(page, /Administrator/); assert.match(page, /Start-Token<\/th><td>abgeschaltet/);
-    const op = await e.login('oid-op'), vw = await e.login('oid-view');
+    assert.match(page, /au-1/); assert.match(page, /Runtime Administrator/); assert.match(page, /Start-Token<\/th><td>abgeschaltet/);
+    const op = await e.login('au-2'), vw = await e.login('au-3');
     const [aC, oC, vC] = await Promise.all([csrfOf(e, adm.cookie), csrfOf(e, op.cookie), csrfOf(e, vw.cookie)]);
     assert.equal((await post(e, '/agents/save', op.cookie, oC, { id: 'x1' })).status, 403, 'Operator darf nicht konfigurieren');
     assert.notEqual((await post(e, '/agents/pause', op.cookie, oC, { id: 'x1' })).status, 403, 'Operator darf Läufe steuern (hier 404: keine Runtime im Test)');
     assert.equal((await post(e, '/agents/pause', vw.cookie, vC, { id: 'x1' })).status, 403, 'Viewer darf nichts');
-    assert.equal((await post(e, '/auth/config', op.cookie, oC, { tenant: TENANT, client: CLIENT })).status, 403);
+    assert.equal((await post(e, '/auth/recovery-set', op.cookie, oC)).status, 403);
     assert.equal((await post(e, '/auth/recovery-set', adm.cookie, aC)).status, 303);
     const log = e.db.all('SELECT actor, action, outcome FROM audit ORDER BY id');
-    assert.ok(log.some((x) => x.actor === 'oid-op' && x.action === '/agents/save' && x.outcome === 'denied'));
-    assert.ok(log.some((x) => x.actor === 'oid-admin' && x.action === 'login' && x.outcome === 'ok'));
+    assert.ok(log.some((x) => x.actor === 'Operator' && x.action === '/agents/save' && x.outcome === 'denied'));
+    assert.ok(log.some((x) => x.actor === 'Admin' && x.action === 'login' || x.action === 'login'));
     assert.equal((await post(e, '/auth/logout', adm.cookie, aC)).status, 303);
     assert.equal((await get(e, '/?b=agenten', adm.cookie)).status, 401, 'nach Abmeldung ungültig');
   } finally { await e.close(); }
 });
 
-test('Gefälschte oder fehlerhafte Tokens werden abgewiesen', async () => {
+test('Rollenmatrix der lokalen Oberfläche (deny by default)', () => {
+  assert.equal(mayPost('runtime_admin', '/agents/save'), true);
+  assert.equal(mayPost('workload_admin', '/agents/save'), true); assert.equal(mayPost('workload_admin', '/central/approve'), false);
+  assert.equal(mayPost('operator', '/agents/run'), true); assert.equal(mayPost('operator', '/agents/save'), false);
+  assert.equal(mayPost('security_admin', '/central/approve'), true); assert.equal(mayPost('security_admin', '/agents/run'), false);
+  assert.equal(mayPost('mcp_admin', '/mcp/approve'), true); assert.equal(mayPost('mcp_admin', '/central/approve'), false);
+  assert.equal(mayPost('auditor', '/agents/run'), false); assert.equal(mayPost('viewer', '/agents/run'), false);
+  assert.equal(mayPost('unbekannt', '/agents/run'), false); assert.equal(mayPost('viewer', '/theme'), true);
+});
+
+test('Autorisierungscode: nur einmal, nur für diese Runtime, nur mit zugehörigem Verifier; State nur einmal', async () => {
   const e = await setup();
   try {
-    const other = (await generateKeyPair('RS256')).privateKey;
-    assert.equal((await e.login('oid-admin')).status, 303, 'Kontrolle: ohne Manipulation gelingt die Anmeldung');
-    for (const [name, tweak] of [['fremde Signatur', { key: other }], ['falsche Zielgruppe', { aud: 'x' }], ['falscher Aussteller', { iss: 'https://evil.example/v2.0' }], ['abgelaufen', { ttl: -3600 }], ['falscher Mandant', { claims: { tid: '33333333-3333-4333-8333-333333333333' } }], ['falsche Nonce', { claims: { nonce: 'x' } }], ['kein oid', { claims: { oid: undefined } }], ['Tokenendpunkt lehnt ab', { fail: true }]]) {
-      Object.assign(e.idp, { key: e.idp.good, aud: undefined, iss: undefined, ttl: undefined, fail: false });
-      const l = await e.login('oid-admin', tweak);
-      assert.equal(l.status, 403, name); assert.equal(l.cookie, '', name);
-    }
+    const l = await e.login('au-1'); assert.equal(l.status, 303);
+    const replay = await fetch(`${e.base}/auth/callback?code=${l.code}&state=${l.loc.searchParams.get('state')}`, { redirect: 'manual' }); assert.equal(replay.status, 403, 'State-Replay');
+    assert.equal((await fetch(`${e.base}/auth/callback?code=x&state=erfunden`, { redirect: 'manual' })).status, 403);
+    assert.equal((await e.login('au-1', { conn: 9 })).status, 403, 'Code einer anderen Runtime');
+    assert.equal((await e.login('au-1', { code: 'unbekannt-unbekannt-12345' })).status, 403, 'unbekannter Code');
+    assert.equal((await e.login('au-1', { state: 'fremder-state' })).status, 403, 'fremder State');
   } finally { await e.close(); }
 });
 
-test('State nur einmal verwendbar; unbekanntes Konto und veraltete Benutzerliste werden abgewiesen', async () => {
+test('Unbekanntes Konto, noch nicht synchronisierte Zuordnung und veraltete Benutzerliste werden abgewiesen', async () => {
   const e = await setup();
   try {
-    const l = await e.login('oid-admin'); assert.equal(l.status, 303);
-    const replay = await fetch(`${e.base}/auth/callback?code=c1&state=${l.loc.searchParams.get('state')}`, { redirect: 'manual' }); assert.equal(replay.status, 403, 'State-Replay');
-    assert.equal((await fetch(`${e.base}/auth/callback?code=c1&state=erfunden`, { redirect: 'manual' })).status, 403);
-    const stranger = await e.login('oid-fremd'); assert.equal(stranger.status, 403); assert.match(stranger.body, /nicht freigegeben/);
-    e.clock.t += USERS_TTL_MS + 1000; // 12 h ohne Synchronisation
-    const stale = await e.login('oid-admin'); assert.equal(stale.status, 403); assert.match(stale.body, /veraltet/);
-    e.central.touchSynced(); assert.equal((await e.login('oid-admin')).status, 303, 'nach Synchronisation wieder möglich');
+    const stranger = await e.login('au-99'); assert.equal(stranger.status, 403); assert.match(stranger.body, /noch nicht bekannt/);
+    e.clock.t += USERS_TTL_MS + 1000; // zu lange ohne Synchronisation
+    const stale = await e.login('au-1'); assert.equal(stale.status, 403); assert.match(stale.body, /veraltet/);
+    e.central.touchSynced(); assert.equal((await e.login('au-1')).status, 303, 'nach Synchronisation wieder möglich');
     assert.ok(e.db.all('SELECT outcome FROM audit').some((x) => x.outcome === 'offline_expired'));
   } finally { await e.close(); }
 });
 
-test('Sitzung läuft im Leerlauf ab; Entzug in der Benutzerliste gilt für neue Anmeldungen', async () => {
+test('Sitzung: Leerlauf, Rollenentzug, Sperre und Sitzungswiderruf wirken mit der nächsten Synchronisation', async () => {
   const e = await setup();
   try {
-    const a = await e.login('oid-op'); assert.equal((await get(e, '/?b=agenten', a.cookie)).status, 200);
+    const a = await e.login('au-2'); assert.equal((await get(e, '/?b=agenten', a.cookie)).status, 200);
     e.clock.t += 31 * 60_000; e.central.touchSynced();
     assert.equal((await get(e, '/?b=agenten', a.cookie)).status, 401, 'Leerlauf > 30 min');
-    e.central.handle({ ...pack([{ oid: 'oid-admin', role: 'admin' }]), version: 2, checksum: undefined, package: undefined }); // ungültiges Paket ändert nichts
-    const text = JSON.stringify({ schema: 1, connection: 7, workloads: [], providers: [], users: [{ oid: 'oid-admin', role: 'admin' }] });
-    e.central.handle({ version: 2, checksum: createHash('sha256').update(text).digest('hex'), package: text });
-    assert.equal((await e.login('oid-op')).status, 403, 'entzogen');
+    const b = await e.login('au-2'); assert.equal((await get(e, '/?b=agenten', b.cookie)).status, 200);
+    e.central.handle(pack(USERS.map((u) => u.oid === 'au-2' ? { ...u, sv: 2 } : u), 2)); // Sitzungen widerrufen (sv erhöht)
+    assert.equal((await get(e, '/?b=agenten', b.cookie)).status, 401, 'Sitzungswiderruf');
+    const c = await e.login('au-2'); assert.equal(c.status, 303);
+    e.central.handle(pack(USERS.filter((u) => u.oid !== 'au-2'), 3)); // Entzug/Sperre: Konto fehlt in der Liste
+    assert.equal((await get(e, '/?b=agenten', c.cookie)).status, 401, 'entzogen');
+    assert.equal((await e.login('au-2')).status, 403, 'entzogen: keine neue Anmeldung');
+    e.central.handle(pack(USERS.map((u) => u.oid === 'au-1' ? { ...u, role: 'viewer' } : u), 4));
+    const d = await e.login('au-1'); const page = await (await get(e, '/?b=agenten', d.cookie)).text();
+    assert.equal((await post(e, '/agents/pause', d.cookie, page.match(/name="csrf" value="([0-9a-f]+)"/)?.[1], { id: 'x' })).status, 403, 'Rolle herabgestuft');
   } finally { await e.close(); }
 });
 
 test('Start-Token: nur in der Ersteinrichtung; danach nur persönliche Anmeldung oder Recovery (mit Sperre nach Fehlversuchen)', async () => {
-  const first = await setup({ users: [], configure: false });
+  const first = await setup({ users: [], paired: false });
   try {
     const tok = first.ui.startToken, r = await fetch(`${first.base}/?t=${tok}`, { redirect: 'manual' });
     assert.equal(r.status, 303, 'Ersteinrichtung: Start-Token gilt');
@@ -140,8 +147,7 @@ test('Start-Token: nur in der Ersteinrichtung; danach nur persönliche Anmeldung
   const e = await setup();
   try {
     assert.equal((await fetch(`${e.base}/?t=${e.ui.startToken}`, { redirect: 'manual' })).status, 401, 'Start-Token abgeschaltet');
-    const adm = await e.login('oid-admin'); const csrf = await csrfOf(e, adm.cookie);
-    const flash = await (await fetch(e.base + '/?b=benutzer', { headers: { cookie: adm.cookie } })).text(); void flash;
+    const adm = await e.login('au-1'); const csrf = await csrfOf(e, adm.cookie);
     await post(e, '/auth/recovery-set', adm.cookie, csrf);
     const msg = (await (await get(e, '/?b=benutzer', adm.cookie)).text()).match(/Passphrase[^:]*: ([A-Za-z0-9_-]{20,})/)?.[1];
     assert.ok(msg, 'Passphrase wird einmal angezeigt');

@@ -2,17 +2,22 @@
 // Voraussetzung: Docker, MariaDB-Dev-Datenbank. Eigener PHP-Server auf Port 8766 (der Dev-Server 8765 und fremde Container bleiben unberührt).
 // Da der Agent http nur für localhost zulässt, leitet je Container ein Hilfscontainer im selben Netzwerk 127.0.0.1:8766 an den Host weiter.
 import { execFileSync, spawn } from 'node:child_process';
+import { readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { generateIdentity, identityToRecipient } from '../../runner/node_modules/age-encryption/dist/index.js';
 const RECIPIENT = await identityToRecipient(await generateIdentity()); // nur der öffentliche Teil; der private Schlüssel wird verworfen
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 let failed = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed++; };
 const run = (cmd, args, o = {}) => execFileSync(cmd, args, { encoding: 'utf8', cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], ...o }).trim();
-const php = (...a) => run('powershell', ['-NoProfile', '-File', 'tools/php.ps1', ...a]);
+const php = (...a) => run('powershell', ['-NoProfile', '-File', 'tools/php.ps1', ...a], { env: { ...process.env, APP_URL: `http://127.0.0.1:8766`, MAIL_CAPTURE_FILE: join(tmpdir(), `cp-int-mail-${process.pid}.jsonl`), SECURITY_MAIL_FROM: 'security@brors.net' } });
 const tool = (...a) => php('tests/e2e/cp-tool.php', ...a);
 const state = (c) => JSON.parse(tool('state', String(c)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms, what) => { const end = Date.now() + ms; for (;;) { let v; try { v = await f(); } catch { v = null; } if (v) return v; if (Date.now() > end) { ok(false, 'Zeitüberschreitung: ' + what); return null; } await sleep(2500); } };
+const MAIL = join(tmpdir(), `cp-int-mail-${process.pid}.jsonl`);
+const mails = () => (existsSync(MAIL) ? readFileSync(MAIL, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 const IMAGE = 'blogsite-agent:cp-test', PORT = 8766, APP_URL = `http://127.0.0.1:${PORT}`, SECRET = 'geheim-wert-nur-lokal-4711';
 const created = { containers: [], volumes: [] };
 let server = null;
@@ -21,7 +26,7 @@ const def = (o = {}) => Buffer.from(JSON.stringify({ name: 'Integration', task: 
 
 function startAgent(name, uiPort, env = {}) {
   const args = ['run', '-d', '--name', name, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '-v', `${name}-data:/data`,
-    '-e', 'AGENT_PROFILE=worker', '-e', 'AGENT_UI_BIND=0.0.0.0', '-e', `AGENT_UI_PORT=${uiPort}`, '-e', 'AGENT_DATA_DIR=/data', '-p', `127.0.0.1:${uiPort}:${uiPort}`,
+    '-e', 'AGENT_PROFILE=worker', '-e', 'AGENT_UI_BIND=0.0.0.0', '-e', `AGENT_UI_PORT=${uiPort}`, '-e', `AGENT_PUBLIC_PORT=${uiPort}`, '-e', 'AGENT_DATA_DIR=/data', '-p', `127.0.0.1:${uiPort}:${uiPort}`,
     ...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]), IMAGE];
   run('docker', args); if (!created.volumes.includes(`${name}-data`)) created.volumes.push(`${name}-data`); created.containers.push(name, `${name}-fwd`);
   run('docker', ['run', '-d', '--name', `${name}-fwd`, '--network', `container:${name}`, 'alpine', 'sh', '-c', `apk add --no-cache socat >/dev/null 2>&1 && exec socat TCP-LISTEN:${PORT},bind=127.0.0.1,reuseaddr,fork TCP:host.docker.internal:${PORT}`]);
@@ -44,7 +49,7 @@ async function pairAgent(name, uiPort, connName) {
 
 try {
   console.log('Image bauen …'); run('docker', ['build', '-q', '-f', 'agent/Dockerfile', '-t', IMAGE, '.'], { timeout: 600_000 });
-  server = spawn('powershell', ['-NoProfile', '-File', 'tools/php.ps1', '-S', `0.0.0.0:${PORT}`, '-t', 'public', 'public/router.php'], { cwd: ROOT, env: { ...process.env, APP_URL }, stdio: 'ignore' });
+  server = spawn('powershell', ['-NoProfile', '-File', 'tools/php.ps1', '-S', `0.0.0.0:${PORT}`, '-t', 'public', 'public/router.php'], { cwd: ROOT, env: { ...process.env, APP_URL, MAIL_CAPTURE_FILE: MAIL, SECURITY_MAIL_FROM: 'security@brors.net' }, stdio: 'ignore' });
   await until(async () => (await fetch(APP_URL + '/healthz').catch(() => null)) !== null, 30_000, 'PHP-Server'); await sleep(1500);
   tool('cleanup');
 
@@ -89,10 +94,53 @@ try {
   s = await until(() => { const x = state(A.id); return x.runtime?.config_state === 'synced' && x.mirror.some((m) => m.local_key === 'tst-int-w3' && m.enabled === 1) && x; }, 90_000, 'nach Freigabe angewendet');
   ok(!!s, '5. nach lokaler Freigabe wird die Konfiguration angewendet');
 
-  // 6. Benutzerzuordnung
-  tool('user', String(A.id), 'test-cp-int-person', 'operator');
-  const sawUser = await until(() => state(A.id).runtime?.applied_version === state(A.id).desired, 60_000, 'Benutzerliste angewendet');
-  ok(!!sawUser && (await a2.get('/?b=benutzer')).includes('test-cp-int-person'), '6. zentral zugeordnete Person erscheint in der lokalen Oberfläche (Operator)');
+  // 6. Agent-Benutzer: Einladung, Passwort, E-Mail-Code, runtime-gebundene Anmeldung an der lokalen Oberfläche (ADR-IAM-011..014)
+  const EMAIL = 'person@agent-int.invalid', PW = 'ein-sehr-langes-passwort-4711';
+  const uid = tool('invite', String(A.id), EMAIL, 'operator');
+  const jar = {}; // einfacher Cookie-Speicher je Gegenstelle
+  const hx = async (url, o = {}) => { const host = new URL(url).host; const r = await fetch(url, { redirect: 'manual', ...o, headers: { ...(o.headers ?? {}), ...(jar[host] ? { cookie: jar[host] } : {}) } }); const c = r.headers.getSetCookie?.() ?? []; if (c.length) jar[host] = c.map((x) => x.split(';')[0]).join('; '); return r; };
+  const form = (o) => ({ method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
+  const csrfIn = (h) => h.match(/name="csrf" value="([^"]+)"/)?.[1];
+  const inviteMail = mails().find((m) => m.to[0] === EMAIL && /Einladung/.test(m.subject));
+  ok(!!inviteMail && !/ein-sehr-langes/.test(inviteMail.body), '6. Einladung per Mail (Fänger), ohne Passwort');
+  const link = inviteMail?.body.match(/https?:\/\/\S+\/auth\/agent\/einladung\?t=[A-Za-z0-9_-]+/)?.[0];
+  const ip = await (await hx(link)).text();
+  const set = await hx(APP_URL + '/auth/agent/einladung', form({ csrf: csrfIn(ip), t: link.split('t=')[1], password: PW, password2: PW }));
+  ok(set.status === 200 && /Passwort gespeichert/.test(await set.text()), '6. Benutzer vergibt sein eigenes Passwort');
+  const synced = await until(() => { const x = state(A.id); return x.runtime?.applied_version === x.desired && x; }, 60_000, 'Benutzerliste angewendet');
+  const base = 'http://127.0.0.1:18787';
+  const start = await fetch(base + '/auth/login', { redirect: 'manual' });
+  const loginUrl = start.headers.get('location');
+  ok(start.status === 303 && loginUrl.startsWith(APP_URL + '/auth/agent?') && !/microsoftonline/.test(loginUrl), '6. lokale Oberfläche leitet an die BlogSite-Anmeldung (kein Entra)');
+  const lp = await (await hx(loginUrl)).text();
+  const rid = lp.match(/name="rid" value="([0-9a-f]+)"/)?.[1];
+  const bad = await (await hx(APP_URL + '/auth/agent', form({ csrf: csrfIn(lp), rid, email: EMAIL, password: 'falsches-passwort-xxx' }))).text();
+  ok(/stimmt nicht/.test(bad), '6. falsches Passwort wird abgelehnt');
+  const lp2 = await (await hx(loginUrl)).text(); const rid2 = lp2.match(/name="rid" value="([0-9a-f]+)"/)?.[1];
+  const cp = await (await hx(APP_URL + '/auth/agent', form({ csrf: csrfIn(lp2), rid: rid2, email: EMAIL, password: PW }))).text();
+  ok(/Anmeldung bestätigen/.test(cp), '6. richtiges Passwort führt zur Code-Eingabe');
+  const codeMail = mails().filter((m) => m.to[0] === EMAIL && /Sicherheitscode/.test(m.subject)).pop();
+  const code = codeMail?.body.match(/Sicherheitscode: (\d{6})/)?.[1];
+  const wrong = await hx(APP_URL + '/auth/agent/code', form({ csrf: csrfIn(cp), rid: rid2, code: code === '000000' ? '111111' : '000000' }));
+  ok(wrong.status === 200 && /falsch oder abgelaufen/.test(await wrong.text()), '6. falscher E-Mail-Code wird abgelehnt');
+  const good = await hx(APP_URL + '/auth/agent/code', form({ csrf: csrfIn(cp), rid: rid2, code }));
+  const back = good.headers.get('location') ?? '';
+  ok(good.status === 303 && back.startsWith('http://localhost:18787/auth/callback?code='), '6. richtiger Code leitet mit Autorisierungscode an die lokale Oberfläche');
+  const cb = await fetch(back.replace('localhost', '127.0.0.1'), { redirect: 'manual' });
+  const sid = (cb.headers.get('set-cookie') ?? '').split(';')[0];
+  ok(cb.status === 303 && sid.startsWith('sid='), '6. Runtime löst den Code über den Zertifikatskanal ein und erstellt die Sitzung');
+  const mine = await (await fetch(base + '/?b=benutzer', { headers: { cookie: sid } })).text();
+  ok(/Integration Person/.test(mine) && /Operator/.test(mine), '6. Name und Rolle der Person erscheinen lokal (Operator)');
+  const cs = (await (await fetch(base + '/?b=agenten', { headers: { cookie: sid } })).text()).match(/name="csrf" value="([0-9a-f]+)"/)?.[1];
+  const denied = await fetch(base + '/agents/save', { method: 'POST', redirect: 'manual', headers: { cookie: sid, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: cs, id: 'x1' }) });
+  ok(denied.status === 403, '6. Operator darf lokal nicht konfigurieren (403)');
+  const reuse = await fetch(back.replace('localhost', '127.0.0.1'), { redirect: 'manual' });
+  ok(reuse.status === 403, '6. derselbe Autorisierungscode ist nicht erneut einlösbar');
+  ok(run('docker', ['exec', 'cp-int-a', 'sh', '-c', `grep -rlF '${PW}' /data || true`]) === '', '6. Passwort kommt in den Agentendaten nicht vor');
+  tool('revoke', uid);
+  const revoked = await until(async () => (await fetch(base + '/?b=agenten', { headers: { cookie: sid }, redirect: 'manual' })).status === 401, 60_000, 'Sitzung widerrufen');
+  ok(!!revoked, '6. Sitzungswiderruf wirkt mit der nächsten Synchronisation');
+  void synced;
 
   // 7. Übergabe A → B ohne Doppelausführung
   ok(tool('assign', 'tst-int-w2', String(B.id)) === 'pending', '7. Zuweisung an B startet eine Übergabe (wartet auf Freigabe durch A)');
@@ -112,6 +160,7 @@ try {
   for (const n of ['cp-int-a', 'cp-int-b']) dropAgent(n);
   for (const v of created.volumes) { try { run('docker', ['volume', 'rm', v]); } catch { /* weg */ } }
   try { tool('cleanup'); php('tests/e2e/cleanup.php'); } catch { /* best effort */ }
+  try { rmSync(MAIL, { force: true }); } catch { /* weg */ }
   if (server?.pid) { try { run('taskkill', ['/PID', String(server.pid), '/T', '/F']); } catch { /* weg */ } }
 }
 console.log(failed ? `\n${failed} FEHLER` : '\nalle bestanden');

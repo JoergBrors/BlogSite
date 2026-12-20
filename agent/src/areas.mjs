@@ -1,5 +1,6 @@
 // Bereiche der lokalen Oberfläche (Slice 6): zwölf Seiten mit gemeinsamer Navigation, ohne JSON-Pflicht und ohne Klartext-Zugangsdaten.
 // Alle Werte werden mit `esc` maskiert; die Oberfläche enthält keine Skripte.
+import { ROLES, ROLE_LABELS, isAdmin, mayAudit } from './auth.mjs';
 import { agentsSection, describeSchedule } from './agents-ui.mjs';
 import { mcpSection } from './gateway/mcp-ui.mjs';
 
@@ -39,8 +40,8 @@ export function renderArea(area, c) {
     const c = runtime.central.state(), tr = runtime.central.trusted();
     const label = { none: 'noch keine zentrale Konfiguration', synced: 'synchron', pending_approval: '<strong>wartet auf deine Freigabe</strong>', error: `<strong>Fehler</strong> (${esc(c.error ?? '')}${c.detail ? ': ' + esc(c.detail) : ''}); die letzte gültige Version bleibt aktiv` }[c.state] ?? esc(c.state);
     const kindL = { endpoint: 'Provider-Endpunkt', source: 'Quellen-Host', tool: 'MCP-Tool' };
-    const gaps = c.gaps.map((g) => `<tr><td>${esc(kindL[g.kind])}</td><td><code>${esc(g.value)}</code>${g.workload ? ' (' + esc(g.workload) + ')' : ''}</td><td>${g.kind === 'tool' ? 'erst unter „MCP-Tools“ freigeben' : (sess.role === 'admin' ? f('/central/approve', 'Freigeben', '', `<input type="hidden" name="kind" value="${esc(g.kind)}"><input type="hidden" name="value" value="${esc(g.value)}">`) : 'Administrator nötig')}</td></tr>`).join('');
-    const trows = tr.map((t) => `<tr><td>${esc(kindL[t.kind])}</td><td><code>${esc(t.value)}</code></td><td>${sess.role === 'admin' ? f('/central/revoke', 'Entziehen', 'sec', `<input type="hidden" name="kind" value="${esc(t.kind)}"><input type="hidden" name="value" value="${esc(t.value)}">`) : ''}</td></tr>`).join('');
+    const gaps = c.gaps.map((g) => `<tr><td>${esc(kindL[g.kind])}</td><td><code>${esc(g.value)}</code>${g.workload ? ' (' + esc(g.workload) + ')' : ''}</td><td>${g.kind === 'tool' ? 'erst unter „MCP-Tools“ freigeben' : (isAdmin(sess.role) ? f('/central/approve', 'Freigeben', '', `<input type="hidden" name="kind" value="${esc(g.kind)}"><input type="hidden" name="value" value="${esc(g.value)}">`) : 'Administrator nötig')}</td></tr>`).join('');
+    const trows = tr.map((t) => `<tr><td>${esc(kindL[t.kind])}</td><td><code>${esc(t.value)}</code></td><td>${isAdmin(sess.role) ? f('/central/revoke', 'Entziehen', 'sec', `<input type="hidden" name="kind" value="${esc(t.kind)}"><input type="hidden" name="value" value="${esc(t.value)}">`) : ''}</td></tr>`).join('');
     return `<h3>Zentrale Konfiguration</h3><table>${row('Angewendete Version', String(c.appliedVersion))}${row('Zustand', label)}</table>
 ${gaps ? `<p>BlogSite möchte folgende sicherheitskritische Werte verwenden. Bis du sie freigibst, läuft die bisherige Konfiguration weiter.</p><table><tr><th>Art</th><th>Wert</th><th>Aktion</th></tr>${gaps}</table>` : ''}
 ${trows ? `<h4>Lokal freigegeben</h4><table>${trows}</table>` : ''}`;
@@ -92,14 +93,13 @@ ${wrows ? `<h3>Zentral gewünscht (BlogSite)</h3><p>Zugewiesene Komponenten möc
     }
     case 'benutzer': {
       if (!auth) return '<h2>Benutzer und Berechtigungen</h2>' + none('Nicht verfügbar.');
-      const u = auth.users(), cfg = auth.config(), role = { admin: 'Administrator', operator: 'Operator', viewer: 'Viewer' };
-      const admin = sess.role === 'admin';
-      const list = u.list.length ? `<table><tr><th>Kennung</th><th>Recht</th></tr>${u.list.map((x) => `<tr><td><code>${esc(x.oid)}</code></td><td>${esc(role[x.role] ?? x.role)}</td></tr>`).join('')}</table>` : none('Noch niemand zugeordnet (Zuordnung in BlogSite unter Runtimes).');
-      const audit = auth.audit ? `<h3>Letzte Aktionen</h3><table><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Ergebnis</th></tr>${auth.audit.recent(25).map((a) => `<tr><td>${esc(ts(a.ts_ms))}</td><td><code>${esc(a.actor)}</code></td><td>${esc(a.action)}</td><td>${esc(a.outcome)}</td></tr>`).join('')}</table>` : '';
-      return `<h2>Benutzer und Berechtigungen</h2><table>${row('Persönliche Anmeldung', cfg ? 'eingerichtet (Microsoft Entra ID)' : 'nicht eingerichtet – Zugang nur über den Start-Token')}${row('Start-Token', auth.oidcActive() ? 'abgeschaltet' : 'aktiv (nur Ersteinrichtung)')}${row('Recovery-Zugang', auth.hasRecovery() ? 'eingerichtet' : 'nicht eingerichtet')}${row('Benutzerliste', u.lastOkMs ? (u.fresh ? 'aktuell, zuletzt bestätigt ' + esc(ts(u.lastOkMs)) : '<strong>veraltet</strong> (zuletzt ' + esc(ts(u.lastOkMs)) + '), nur Recovery') : 'noch nicht synchronisiert')}</table>
-<h3>Zugelassene Personen</h3>${list}
-${admin ? `<h3>Anmeldung einrichten</h3><form method="post" action="/auth/config" autocomplete="off"><input type="hidden" name="csrf" value="${esc(sess.csrf)}"><label for="t">Verzeichnis-ID (Tenant)</label><input id="t" name="tenant" size="40" value="${esc(cfg?.tenantId ?? '')}" required><label for="c">Anwendungs-ID (Client)</label><input id="c" name="client" size="40" value="${esc(cfg?.clientId ?? '')}" required><p><button type="submit">Speichern</button></p></form>
-<p>Voraussetzung ist eine Entra-App-Registrierung als öffentlicher Client mit Umleitungs-URI <code>${esc(auth.redirectUri())}</code>. Ein Client-Geheimnis wird nicht verwendet.</p><p>${f('/auth/recovery-set', auth.hasRecovery() ? 'Recovery-Passphrase neu erzeugen' : 'Recovery-Passphrase erzeugen', 'sec')}</p>` : ''}${audit}`;
+      const u = auth.users();
+      const admin = isAdmin(sess.role);
+      const list = u.list.length ? `<table><tr><th>Name</th><th>Kennung</th><th>Rolle</th></tr>${u.list.map((x) => `<tr><td>${esc(x.name ?? '–')}</td><td><code>${esc(x.oid)}</code></td><td>${esc(ROLE_LABELS[x.role] ?? x.role)}</td></tr>`).join('')}</table>` : none('Noch niemand zugeordnet (Einladung und Zuordnung in BlogSite unter „Agent-Benutzer“).');
+      const audit = auth.audit && mayAudit(sess.role) ? `<h3>Letzte Aktionen</h3><table><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Ergebnis</th></tr>${auth.audit.recent(25).map((a) => `<tr><td>${esc(ts(a.ts_ms))}</td><td><code>${esc(a.actor)}</code></td><td>${esc(a.action)}</td><td>${esc(a.outcome)}</td></tr>`).join('')}</table>` : '';
+      return `<h2>Benutzer und Berechtigungen</h2><table>${row('Persönliche Anmeldung', auth.configured() ? 'über BlogSite (Passwort und E-Mail-Sicherheitscode)' : 'nicht möglich – Runtime nicht gekoppelt')}${row('Start-Token', auth.loginActive() ? 'abgeschaltet' : 'aktiv (nur Ersteinrichtung)')}${row('Recovery-Zugang', auth.hasRecovery() ? 'eingerichtet' : 'nicht eingerichtet')}${row('Benutzerliste', u.lastOkMs ? (u.fresh ? 'aktuell, zuletzt bestätigt ' + esc(ts(u.lastOkMs)) : '<strong>veraltet</strong> (zuletzt ' + esc(ts(u.lastOkMs)) + '), nur Recovery') : 'noch nicht synchronisiert')}</table>
+<h3>Zugelassene Personen</h3>${list}<p class="muted">Konten, Passwörter und Rollen werden zentral in BlogSite verwaltet. Passwörter und Hashes gelangen nie auf diese Runtime.</p>
+${admin ? `<p>${f('/auth/recovery-set', auth.hasRecovery() ? 'Recovery-Passphrase neu erzeugen' : 'Recovery-Passphrase erzeugen', 'sec')}</p>` : ''}${audit}`;
     }
     case 'diagnose': return `<h2>Diagnose</h2><p>Ohne Geheimnisse. Auch unter <a href="/diagnose">/diagnose</a> als JSON.</p><pre>${esc(JSON.stringify(diag(), null, 2))}</pre>`;
     default: return `<h2>Übersicht</h2>${notes}<table>${row('Verbindung', i.paired ? 'gekoppelt mit ' + esc(i.baseUrl ?? '') : '<strong>nicht gekoppelt</strong> – siehe „Verbindungen“')}${row('Profil', esc(profile))}${row('Version', esc(version))}${runtime ? runtimeRows(runtime, row, esc) : ''}${row('MCP', gateway ? 'aktiv' : 'nicht aktiv')}${row('Agenten', String(definitions?.list().length ?? 0))}</table>`;
