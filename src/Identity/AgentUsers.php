@@ -54,6 +54,7 @@ final class AgentUsers
     /** @param array<string,string> $vars */
     /** Ergebnis des letzten Code-Versands dieser Instanz: null = kein Versand versucht, false = technisch fehlgeschlagen. Nur nach erfolgreicher Passwortprüfung auswertbar. */
     public ?bool $lastCodeMailOk = null;
+    public bool $lastNotAssigned = false;
 
     /** Technischer Grund der letzten fehlgeschlagenen Codeprüfung (nur für Audit; nie Code oder Hash). */
     public ?string $lastCodeFailure = null;
@@ -298,6 +299,7 @@ final class AgentUsers
         $a = $this->pdo->prepare('SELECT 1 FROM agent_user_runtimes WHERE user_id = ? AND connection_id = ?');
         $a->execute([$u['id'], $req['connection_id']]);
         $assigned = (bool) $a->fetchColumn();
+        $this->lastNotAssigned = !$assigned;
         $this->pdo->prepare("UPDATE agent_auth_requests SET user_id = ?, stage = 'code_sent' WHERE id = ? AND stage = 'started'")->execute([$assigned ? $u['id'] : null, $rid]);
         if ($assigned) {
             $this->sendCode($rid, $u);
