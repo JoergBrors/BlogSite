@@ -56,7 +56,7 @@ test('Nachholen: höchstens ein verpasstes Fenster, nur innerhalb von catchupMin
   e.sched.pump(); await e.sched.idle();
   e.advance(24 * 60); e.sched.tick(); await e.sched.idle(); // Tag Pause, jüngstes Fenster minutenfrisch
   e.repo.save('a-2', { ...base, schedule: { kind: 'interval', minutes: 15 }, catchupMinutes: 0 });
-  e.sched.tick(); e.advance(41); const s = e.sched.step();
+  e.sched.tick(); e.advance(43); const s = e.sched.step(); // jüngstes Fenster liegt 3 Minuten zurück (Toleranz 60 s)
   assert.equal(s.skipped, 1, 'zu alt → übersprungen, nicht nachgeholt');
   assert.ok(runs(e, "WHERE state='skipped'").every((x) => x.error_code === 'missed'));
 });
@@ -220,4 +220,10 @@ test('Backup im laufenden Betrieb und Wiederherstellung: Definitionen, Läufe un
   // ein Scheduler auf der wiederhergestellten Datenbank setzt dort an, wo das Backup stand (ausstehende Übertragung bleibt erhalten)
   assert.equal(new Outbox({ db: restored }).stats().pending >= 1, true);
   restored.close();
+});
+
+test('Pünktlichkeit: ein knapp verspätet erkanntes Fenster wird auch bei catchupMinutes 0 gestartet', async () => {
+  const e = env(); e.repo.save('on-time', { ...base, schedule: { kind: 'interval', minutes: 15 }, catchupMinutes: 0 });
+  e.sched.tick(); e.advance(15); e.clock.t += 1151; // Fenster 15 Minuten später, erkannt 1,2 s danach
+  assert.deepEqual(e.sched.step(), { created: 1, skipped: 0 });
 });

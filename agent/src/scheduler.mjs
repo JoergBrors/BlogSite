@@ -9,6 +9,8 @@ const b64 = (u8) => Buffer.from(u8).toString('base64');
 export const isPaid = (def) => def.provider !== 'mock';
 const nonRetry = (code) => Object.assign(new Error(code), { code, retryable: false });
 
+/** Pünktlichkeitstoleranz: ein Fenster, das höchstens so spät erkannt wird, gilt nie als verpasst (Tick-Takt, kurze Pausen), auch bei Nachholfenster 0. */
+const ON_TIME_MS = 60_000;
 export class Scheduler {
   /**
    * @param {{db, repo, outbox, now?:()=>number, rand?:()=>number, runAdapter:(def,run,signal)=>Promise<{text:string,costCents?:number,providerRunId?:string}>,
@@ -84,7 +86,7 @@ export class Scheduler {
       if (w <= st.w) continue;
       this.db.tx(() => {
         this.db.run('UPDATE schedule_state SET last_window_ms = ?, evaluated_ms = ? WHERE agent_key = ?', w, t, a.id);
-        if (t - w > a.def.catchupMinutes * MIN) { if (this.#createRun(a.id, a.version, a.def, 'schedule', w, null, 'skipped', 'missed')) skipped++; }
+        if (t - w > Math.max(a.def.catchupMinutes * MIN, ON_TIME_MS)) { if (this.#createRun(a.id, a.version, a.def, 'schedule', w, null, 'skipped', 'missed')) skipped++; }
         else if (this.#createRun(a.id, a.version, a.def, 'schedule', w, null)) created++;
       });
     }
@@ -99,7 +101,7 @@ export class Scheduler {
       const a = this.repo.get(r.agent_key); const def = this.repo.version(r.agent_key, r.config_version);
       if (!a || !def) { this.#finish(r, 'cancelled', 'agent_removed'); continue; }
       if (a.paused) { this.reason = 'paused'; continue; }
-      if (r.trigger === 'schedule' && r.window_ms && t - r.window_ms > def.catchupMinutes * MIN) { this.#finish(r, 'skipped', 'missed'); continue; }
+      if (r.trigger === 'schedule' && r.window_ms && t - r.window_ms > Math.max(def.catchupMinutes * MIN, ON_TIME_MS)) { this.#finish(r, 'skipped', 'missed'); continue; }
       const running = this.db.get('SELECT COUNT(*) AS n FROM runs WHERE agent_key = ? AND state = \'running\'', r.agent_key).n;
       if (running >= def.concurrency) continue;
       if (isPaid(def) && !this.grantValid()) { this.reason = 'grant_expired'; continue; } // keine neuen kostenpflichtigen Läufe ohne gültige Freigabe
