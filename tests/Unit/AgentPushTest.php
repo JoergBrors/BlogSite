@@ -239,6 +239,26 @@ final class AgentPushTest extends TestCase
         $this->assertSame(0, $this->rows('SELECT COUNT(*) FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id = ?', [$c['id']]));
     }
 
+    public function testOverviewShowsOnlyReportedFactsWithHealthStates(): void
+    {
+        $c = $this->connection();
+        $find = fn() => array_values(array_filter($this->push->overview(), fn($x) => (int) $x['id'] === $c['id']))[0];
+        $this->assertSame('unsynced', $find()['health']);
+        $this->assertSame([], $find()['agents']);
+        $this->call($c, 'sync', $this->syncBody());
+        $this->assertSame('online', $find()['health']);
+        $this->pdo->prepare('UPDATE connect_runtime SET reported_at = ? WHERE connection_id = ?')->execute([gmdate('Y-m-d H:i:s', $this->t - 600), $c['id']]);
+        $this->assertSame('offline', $find()['health'], 'Heartbeat älter als 3 Minuten');
+        $this->pdo->prepare('UPDATE connect_runtime SET reported_at = ?, outbox_failed = 2 WHERE connection_id = ?')->execute([gmdate('Y-m-d H:i:s', $this->t), $c['id']]);
+        $this->assertSame('error', $find()['health'], 'fehlgeschlagene Übertragungen');
+        $this->pdo->prepare("UPDATE connect_runtime SET outbox_failed = 0, scheduler_state = 'paused' WHERE connection_id = ?")->execute([$c['id']]);
+        $this->assertSame('paused', $find()['health']);
+        $this->pdo->prepare("UPDATE connect_runtime SET scheduler_state = 'running' WHERE connection_id = ?")->execute([$c['id']]);
+        $this->pdo->prepare("UPDATE connect_certs SET not_after = ? WHERE connection_id = ? AND status = 'current'")->execute([gmdate('Y-m-d H:i:s', $this->t - 60), $c['id']]);
+        $this->assertSame('cert_expired', $find()['health']);
+        $this->assertSame('recherche', $find()['agents'][0]['local_key']);
+    }
+
     public function testMalformedInputIsRejectedWithoutSideEffects(): void
     {
         $c = $this->connection();

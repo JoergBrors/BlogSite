@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack))|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/agenten(/\d{1,9}/(ausloesen|aktiv)|/jobs/\d{1,18}/abbrechen|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack))|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|api/agent/jobs/(tick|claim|\d{1,18}/(heartbeat|result|fail))|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -71,9 +71,8 @@ final class ProtectedRoutes
             $path === '/admin/einstellungen/testmail' && $method === 'POST' => $this->testMail(),
             $path === '/admin/einstellungen' && in_array($method, ['GET', 'POST'], true) => $this->settingsAdmin($method),
             $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
-            $path === '/admin/agenten' && in_array($method, ['GET', 'POST'], true) => $this->agentsAdmin(null, $method),
-            (bool) preg_match('#^/admin/agenten/(\d{1,9})/(ausloesen|aktiv)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin($m[2] . ':' . $m[1], $method),
-            (bool) preg_match('#^/admin/agenten/jobs/(\d{1,18})/abbrechen$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('abbrechen:' . $m[1], $method),
+            $path === '/admin/agenten' && $method === 'GET' => $this->agentsAdmin(null, $method),
+            $path === '/admin/agenten/befehl' && $method === 'POST' => $this->agentsAdmin('befehl', $method),
             $path === '/admin/agenten/mcp' && $method === 'POST' => $this->agentsAdmin('mcp:save', $method),
             (bool) preg_match('#^/admin/agenten/mcp/(\d{1,9})/(aktiv|loeschen)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('mcp' . $m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/(uebernehmen|verwerfen|zuweisen|freigeben)$#', $path, $m) && $method === 'POST' => $this->taskPost((int) $m[1], $m[2]),
@@ -704,7 +703,7 @@ final class ProtectedRoutes
         $this->redirect('/admin/einstellungen');
     }
 
-    /** Admin-Dashboard und Verwaltung. $action: null | 'ausloesen:ID' | 'aktiv:ID' | 'abbrechen:JOBID'. */
+    /** Admin-Dashboard (gemeldete Laufzeitdaten), Steuerbefehle und MCP-Quellen. $action: null | 'befehl' | 'mcp…'. */
     private function agentsAdmin(?string $action, string $method): void
     {
         $this->session();
@@ -720,7 +719,6 @@ final class ProtectedRoutes
         }
         $pdo = Db::pdo();
         $now = $this->clock();
-        $registry = new \BlogSite\Agents\Registry($pdo, $now);
         if ($method === 'POST') {
             if (!Session::csrfValid($_POST['csrf'] ?? null)) {
                 $this->plain(403, 'Ungültige Anfrage.');
@@ -731,30 +729,19 @@ final class ProtectedRoutes
                 return;
             }
             $flash = ['message' => 'Aktion nicht möglich.', 'ok' => false];
-            [$verb, $arg] = $action === null ? ['speichern', ''] : explode(':', $action);
+            [$verb, $arg] = $action === null ? ['', ''] : (explode(':', $action) + [1 => '']);
             try {
-                if ($verb === 'speichern') {
-                    $lines = static fn(string $k): array => array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) ($_POST[$k] ?? '')) ?: [])));
-                    $kind = (string) ($_POST['schedule_kind'] ?? 'manual');
-                    $schedule = match ($kind) {
-                        'interval' => ['kind' => 'interval', 'minutes' => (int) ($_POST['schedule_minutes'] ?? 0)],
-                        'daily' => ['kind' => 'daily', 'time' => (string) ($_POST['schedule_time'] ?? '')],
-                        default => ['kind' => 'manual'],
-                    };
-                    $def = isset($_POST['definition']) ? (string) $_POST['definition'] : json_encode(['provider' => (string) ($_POST['provider'] ?? ''), 'model' => (string) ($_POST['model'] ?? ''),
-                        'instructions_ref' => (string) ($_POST['instructions_ref'] ?? ''), 'sources_allowlist' => $lines('sources'), 'mcp_servers' => $lines('mcp_servers'),
-                        'recipients' => $lines('recipients'), 'schedule' => $schedule], JSON_UNESCAPED_SLASHES);
-                    $r = $registry->save((string) ($_POST['agent_key'] ?? ''), $def, $id->oid);
-                    $this->audit()->log('agent.save', 'success', $id->oid, (string) $r['id'], 'v' . $r['version']);
-                    $flash = ['message' => 'Agent gespeichert (Version ' . $r['version'] . ').', 'ok' => true];
-                } elseif ($verb === 'ausloesen') {
-                    $job = (new \BlogSite\Agents\Scheduler($pdo, $now, $this->tz()))->trigger((int) $arg);
-                    $this->audit()->log('agent.trigger', $job ? 'success' : 'failure', $id->oid, $arg);
-                    $flash = $job ? ['message' => 'Job ' . $job . ' eingereiht.', 'ok' => true] : $flash;
-                } elseif ($verb === 'aktiv') {
-                    $registry->setEnabled((int) $arg, ($_POST['on'] ?? '') === '1');
-                    $this->audit()->log('agent.toggle', 'success', $id->oid, $arg, ($_POST['on'] ?? '') === '1' ? 'on' : 'off');
-                    $flash = ['message' => 'Status geändert.', 'ok' => true];
+                if ($verb === 'befehl') {
+                    $cid = (int) ($_POST['connection'] ?? 0);
+                    $kind = (string) ($_POST['kind'] ?? '');
+                    $key = trim((string) ($_POST['agent_key'] ?? ''));
+                    $known = $this->connectionOf($pdo, $cid);
+                    if (!$known) {
+                        throw new \InvalidArgumentException('Verbindung unbekannt.');
+                    }
+                    $cmdId = (new \BlogSite\Connect\AgentPush($pdo, $now))->enqueueCommand($cid, $key === '' ? null : $key, $kind, $id->oid);
+                    $this->audit()->log('agent.command', 'success', $id->oid, (string) $cid, $kind . ',' . substr($cmdId, 0, 12));
+                    $flash = ['message' => 'Befehl hinterlegt. Der Agent holt ihn bei der nächsten Synchronisation ab; bis zur Bestätigung gilt er als ausstehend.', 'ok' => true];
                 } elseif ($verb === 'mcp') {
                     $sid = (new \BlogSite\Agents\McpServers($pdo, $now))->save((string) ($_POST['name'] ?? ''), (string) ($_POST['url'] ?? ''), (string) ($_POST['description'] ?? ''), (string) ($_POST['tools'] ?? ''), $id->oid);
                     $this->audit()->log('mcp.save', 'success', $id->oid, (string) $sid);
@@ -767,10 +754,6 @@ final class ProtectedRoutes
                     (new \BlogSite\Agents\McpServers($pdo, $now))->delete((int) $arg);
                     $this->audit()->log('mcp.delete', 'success', $id->oid, $arg);
                     $flash = ['message' => 'MCP-Server gelöscht.', 'ok' => true];
-                } elseif ($verb === 'abbrechen') {
-                    $ok = (new \BlogSite\Agents\JobQueue($pdo, $now))->cancel((int) $arg);
-                    $this->audit()->log('agent.cancel', $ok ? 'success' : 'failure', $id->oid, $arg);
-                    $flash = ['message' => $ok ? 'Job abgebrochen.' : 'Job lässt sich nicht mehr abbrechen.', 'ok' => $ok];
                 }
             } catch (\InvalidArgumentException $e) {
                 $flash = ['message' => $e->getMessage(), 'ok' => false];
@@ -786,7 +769,15 @@ final class ProtectedRoutes
             return;
         }
         $mon = new \BlogSite\Agents\Monitor($pdo, $now, $this->tz());
-        $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'agents' => $mon->agents(), 'jobs' => $mon->recentJobs(), 'review' => $mon->reviewSummary(), 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all()]);
+        $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtime' => (new \BlogSite\Connect\AgentPush($pdo, $now))->overview(), 'jobs' => $mon->recentJobs(), 'review' => $mon->reviewSummary()]);
+    }
+
+    /** Existiert die Verbindung (kein Autoren-Typ)? */
+    private function connectionOf(\PDO $pdo, int $id): bool
+    {
+        $st = $pdo->prepare("SELECT 1 FROM connect_connections WHERE id = ? AND type != 'author_app'");
+        $st->execute([$id]);
+        return $st->fetchColumn() !== false;
     }
 
     private function taskPost(int $taskId, string $action): void

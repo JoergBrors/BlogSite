@@ -57,7 +57,7 @@ final class Monitor
     /** @return list<array<string,mixed>> */
     public function recentJobs(int $limit = 25): array
     {
-        return $this->pdo->query('SELECT j.id, a.agent_key, j.state, j.trigger_kind, j.attempts, j.max_attempts, j.available_at, j.started_at, j.finished_at, j.error_code, j.cost_cents, j.provider_run_id FROM agent_jobs j JOIN agents a ON a.id = j.agent_id ORDER BY j.id DESC LIMIT ' . (int) $limit)->fetchAll();
+        return $this->pdo->query('SELECT j.id, a.agent_key, a.local_key, j.state, j.trigger_kind, j.attempts, j.max_attempts, j.available_at, j.started_at, j.finished_at, j.error_code, j.cost_cents, j.provider_run_id FROM agent_jobs j JOIN agents a ON a.id = j.agent_id ORDER BY j.id DESC LIMIT ' . (int) $limit)->fetchAll();
     }
 
     /** @return list<array<string,mixed>> */

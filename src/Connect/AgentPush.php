@@ -332,7 +332,7 @@ final class AgentPush
     {
         $now = ($this->now)();
         $out = [];
-        $rows = $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.last_seen_at, rt.reported_at, rt.agent_version, rt.scheduler_state, rt.outbox_pending, rt.outbox_failed, rt.grant_valid_until FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id WHERE c.type != 'author_app' AND c.status IN ('active','pending','disabled') ORDER BY c.name")->fetchAll();
+        $rows = $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.last_seen_at, rt.reported_at, rt.agent_version, rt.scheduler_state, rt.outbox_pending, rt.outbox_failed, rt.grant_valid_until, (SELECT MAX(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current') AS cert_not_after FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id WHERE c.type != 'author_app' AND c.status IN ('active','pending','disabled') ORDER BY c.name")->fetchAll();
         foreach ($rows as $c) {
             $cid = (int) $c['id'];
             $st = $this->pdo->prepare('SELECT a.id, a.local_key, a.current_version, a.enabled, s.* FROM agents a LEFT JOIN connect_agent_status s ON s.agent_id = a.id WHERE a.connection_id = ? AND a.enabled = 1 ORDER BY a.local_key');
@@ -340,7 +340,7 @@ final class AgentPush
             $cmd = $this->pdo->prepare("SELECT COUNT(*) FROM connect_commands WHERE connection_id = ? AND status IN ('pending','delivered') AND expires_at > ?");
             $cmd->execute([$cid, $this->ts($now)]);
             $rep = $c['reported_at'] ? new \DateTimeImmutable((string) $c['reported_at'], new \DateTimeZone('UTC')) : null;
-            $out[] = $c + ['agents' => $st->fetchAll(), 'pending_commands' => (int) $cmd->fetchColumn(), 'health' => $this->health($c, $rep, $now)];
+            $out[] = $c + ['agents' => $st->fetchAll(), 'pending_commands' => (int) $cmd->fetchColumn(), 'commands' => $this->commands($cid, 10), 'health' => $this->health($c, $rep, $now)];
         }
         return $out;
     }
@@ -348,6 +348,9 @@ final class AgentPush
     /** @param array<string,mixed> $c */
     private function health(array $c, ?\DateTimeImmutable $reported, \DateTimeImmutable $now): string
     {
+        if ($c['cert_not_after'] !== null && (string) $c['cert_not_after'] <= $this->ts($now)) {
+            return 'cert_expired';
+        }
         if ($reported === null) {
             return 'unsynced';
         }
