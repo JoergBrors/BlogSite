@@ -21,7 +21,7 @@ COPY runner/src runner/src
 COPY agent/package.json agent/package.json
 COPY agent/src agent/src
 # Design System (ADR-PLATFORM-010): Tokens aus der Website plus Agent-Stylesheet, vom Agenten selbst ausgeliefert
-COPY agent/ui agent/ui
+COPY agent/ui/agent.css agent/ui/agent.css
 COPY public/assets/css/tokens.css agent/ui/tokens.css
 # Laufzeit braucht weder npm noch corepack (weniger Angriffsfläche, keine gebündelten Fremdpakete wie node-tar)
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \

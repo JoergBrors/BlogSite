@@ -1,0 +1,21 @@
+<p>BlogSite verwaltet Agenten <strong>zentral</strong> (gewünschter Zustand), die <strong>Ausführung</strong> bleibt <strong>dezentral</strong> auf deinem Rechner (gemeldeter Zustand). BlogSite startet nie selbst etwas.</p>
+<h2>Runtime und Komponente</h2>
+<ul>
+<li><strong>Runtime</strong>: das gekoppelte Programm (z. B. Docker-Container) mit eigenem Zertifikat. Eine Runtime führt mehrere Komponenten aus.</li>
+<li><strong>Komponente (Workload)</strong>: eine Aufgabe, z. B. OpenAI-, Anthropic-, Google-, Foundry-, Recherche-, Crawler-, MCP- oder Quellen-Beobachter. Sie hat <strong>kein eigenes Zertifikat</strong>, sondern wird einer Runtime zugewiesen.</li>
+</ul>
+<p>Du koppelst eine Runtime <strong>einmal</strong> (Admin → Verbindungen) und legst weitere Komponenten unter <strong>Komponenten</strong> an. Sie erscheinen nach der nächsten Synchronisation (etwa 20 Sekunden) automatisch; die Runtime bestätigt die angewendete Version.</p>
+<h2>Zuweisung und Wechsel</h2>
+<p>Eine Komponente läuft immer auf genau einer Runtime. Beim Wechsel gibt die alte Runtime sie nach dem laufenden Job frei und meldet das; erst dann wird sie auf der neuen aktiv. So läuft nichts doppelt. „Erzwingen“ ist nur mit Bestätigung möglich, falls die alte Runtime nicht erreichbar ist.</p>
+<h2>Provider und Zugangsdaten</h2>
+<p>Provider-Profile enthalten Anbieter, Modell, erlaubte Endpunkte, Kostenlimit und nur den <strong>Namen</strong> eines Geheimnisses (Referenz). Den Wert hinterlegst du lokal: Umgebungsvariable <code>BLOGSITE_SECRET_&lt;NAME&gt;</code> oder Datei <code>/run/secrets/&lt;name&gt;</code>. BlogSite erfährt nur, ob das Geheimnis vorhanden ist. Fehlt es, endet der Lauf kontrolliert mit „secret_missing“.</p>
+<h2>Lokale Freigabe kritischer Werte</h2>
+<p>Neue Provider-Endpunkte, Quellen-Hosts und Tools wendet die Runtime erst nach <strong>lokaler Freigabe</strong> an („Zentrale Konfiguration“ in der lokalen Oberfläche). Bis dahin gilt die letzte gültige Version. Zentrale Konfiguration kann lokale Grenzen nicht erweitern.</p>
+<h2>Rollen und lokale Anmeldung</h2>
+<p>Rollen: Platform Administrator, Runtime Administrator, Workload Administrator, Workload Operator, MCP Administrator, Security Administrator, Auditor, Viewer. Die Benutzerliste je Runtime wird mit synchronisiert. An der lokalen Oberfläche meldest du dich per Microsoft Entra ID an (eigene App-Registrierung als öffentlicher Client, Weiterleitung <code>http://localhost:&lt;Port&gt;/auth/callback</code>, keine Geheimnisse). Das Start-Token dient nur der Ersteinrichtung. Die <strong>Recovery-Passphrase</strong> wird einmal angezeigt und ermöglicht den Notfallzugang; nach 5 Fehlversuchen ist sie 10 Minuten gesperrt. Ist die Runtime länger als 12 Stunden offline, ist nur noch der Notfallzugang möglich.</p>
+<h2>MCP-Wünsche</h2>
+<p>Zentral hinterlegte MCP-Server und Tools sind <strong>Wünsche</strong>: Die Runtime zeigt sie an, erlaubt sie aber nur, wenn lokal freigegeben. MCP-Ergebnisse gelten als nicht vertrauenswürdig.</p>
+<h2>Bestehende Verbindungen umwandeln</h2>
+<p>Alte Verbindungen der Typen OpenAI, Google usw. bleiben gültig. Mit dem Assistenten „In Komponente umwandeln“ wird daraus nach ausdrücklicher Bestätigung eine Komponente auf einer vorhandenen Runtime; die alte Verbindung wird widerrufen. Lokal angelegte Agenten kannst du der Zentrale vorschlagen (nie Geheimnisse oder Ergebnisse).</p>
+<h2>Diagnose</h2>
+<p>Im Admin siehst du je Runtime gewünschte und angewendete Version, Konfigurationsstatus („synchronisiert“, „wartet auf Freigabe“, Fehler), Fähigkeiten, Jobs und Übertragungen. Lokal: Bereich Diagnose. Updates, Backup und Restore: siehe die jeweiligen Anleitungen; das Datenvolumen enthält Konfiguration, Verlauf und Zertifikat.</p>

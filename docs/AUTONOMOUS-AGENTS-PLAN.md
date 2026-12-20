@@ -100,3 +100,24 @@ Das Volume enthielt keine übernehmbare Agentendefinition; es sind keine Agenten
 - Kompletter Weg Agent → brors.org mit Testagent (würde eine Prüfaufgabe in Produktion anlegen; nur nach Freigabe, danach verwerfen).
 - Alte Entra-Runner-Identität/Federated Credential in Entra entfernen (manuell).
 - Einstellbare Grant-Dauer, ARM64-Image, Oberfläche im Browser/Screenreader, Verbindungsfenster im Agenten.
+
+## Control Plane (Branch `feature/control-plane`, S0–S9)
+
+Legende: **I** implementiert · **A** automatisiert getestet (PHPUnit/Node/E2E) · **C** im Container getestet (`tests/e2e/control-plane-docker.mjs`) · **P** produktiv verifiziert.
+
+| Slice | Inhalt | I | A | C | P |
+|---|---|---|---|---|---|
+| S0 | ADR-PLATFORM-001…010, Fortschreibungen | ja | – | – | nein |
+| S1 | Migration 019, ConfigService, Sync-Felder, Epochen | ja | ja | ja | nein |
+| S2 | Agent: zentrale Konfiguration, Vertrauensrichtlinie, Rollback | ja | ja | ja | nein |
+| S3 | Admin-Navigation, Komponenten, Provider | ja | ja (E2E) | – | nein |
+| S4 | Migration 020, `publish_definition`, Umwandlungs-Assistent | ja | ja | – | nein |
+| S5 | Rollen/Berechtigungsmatrix, Runtime-Benutzer | ja | ja | ja (Benutzerliste) | nein |
+| S6 | OIDC (PKCE), Recovery, lokales Audit | ja | ja (Fake-IdP) | – | nein |
+| S7 | Design System im Agenten | ja | ja, Sichtprüfung Edge | – | nein |
+| S8 | Provider-Profile, MCP-Wünsche, lokale Freigabe | ja | ja | ja | nein |
+| S9 | Support de/en, Docker-Integrationstest, Doku | ja | ja | ja (18 Prüfungen) | nein |
+
+Docker-Integrationstest (zwei Container, Mock-Provider): Kopplung, zwei Workloads mit Profil, `secret_missing`, Neustart mit Volume, Ergebnisse ohne Secret in der DB, Zeitplanänderung, lokale Freigabe, Benutzerzuordnung, Übergabe A→B ohne Doppelausführung. Dabei gefunden und behoben: `.dockerignore`/Dockerfile (tokens.css fehlte im Image-Kontext).
+
+Nicht geprüft: echte Entra-Anmeldung (braucht Nutzer-App-Registrierung), Admin-Oberfläche auf brors.org, Browser/Screenreader außer Edge, ARM64, zentrale Übertragung des Audits, Rollen nur global (kein Runtime-Scoping).

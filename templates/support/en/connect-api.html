@@ -35,6 +35,11 @@
 <td><code>POST /api/connect/agent/commands/ack</code></td>
 <td>Acknowledge a command</td>
 </tr>
+<tr>
+<td><code>POST /api/connect/agent/definition</code></td>
+<td>Propose a local definition to the control plane (approved fields only, never secrets; function <code>agent.sync</code>)</td>
+</tr>
 </tbody>
 </table></div>
 <p><strong>Signature:</strong> HTTP Message Signatures (RFC 9421), algorithm <code>ecdsa-p256-sha256</code>, covered: <code>@method</code>, <code>@target-uri</code>, <code>content-digest</code> (RFC 9530, SHA-256), <code>content-type</code>; parameters <code>created</code>, <code>expires</code>, <code>nonce</code>, <code>keyid</code> (SHA-256 fingerprint of the certificate). Time window ±120 s, validity at most 300 s, each identifier only once. Error responses look uniformly like <code>401</code> from outside.</p>
+<p><strong>Sync fields (version 2, additive):</strong> request <code>config{applied_version,checksum,state,error}</code>, <code>capabilities</code>, <code>released</code>; response <code>desired{version,checksum,package}</code> only when it differs. Results and events are accepted only for active or handover assignments (otherwise <code>409 not_assigned</code>).</p>

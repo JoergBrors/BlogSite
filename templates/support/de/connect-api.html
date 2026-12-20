@@ -35,6 +35,11 @@
 <td><code>POST /api/connect/agent/commands/ack</code></td>
 <td>Befehl bestätigen</td>
 </tr>
+<tr>
+<td><code>POST /api/connect/agent/definition</code></td>
+<td>Lokale Definition der Zentrale vorschlagen (nur freigegebene Felder, nie Geheimnisse; Funktion <code>agent.sync</code>)</td>
+</tr>
 </tbody>
 </table></div>
 <p><strong>Signatur:</strong> HTTP Message Signatures (RFC 9421), Algorithmus <code>ecdsa-p256-sha256</code>, abgedeckt: <code>@method</code>, <code>@target-uri</code>, <code>content-digest</code> (RFC 9530, SHA-256), <code>content-type</code>; Parameter <code>created</code>, <code>expires</code>, <code>nonce</code>, <code>keyid</code> (SHA-256-Fingerabdruck des Zertifikats). Zeitfenster ±120 s, Gültigkeit höchstens 300 s, jede Kennung nur einmal. Fehlerantworten sind nach außen einheitlich <code>401</code>.</p>
+<p><strong>Sync-Felder (Version 2, additiv):</strong> Anfrage <code>config{applied_version,checksum,state,error}</code>, <code>capabilities</code>, <code>released</code>; Antwort <code>desired{version,checksum,package}</code> nur bei Abweichung. Ergebnisse und Ereignisse nehmen nur aktive oder auslaufende Zuweisungen an (sonst <code>409 not_assigned</code>).</p>

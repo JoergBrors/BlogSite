@@ -6,3 +6,5 @@
 !agent/package.json
 !agent/package-lock.json
 !agent/src
+!agent/ui/agent.css
+!public/assets/css/tokens.css

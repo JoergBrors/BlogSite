@@ -1,0 +1,21 @@
+<p>BlogSite manages agents <strong>centrally</strong> (desired state); <strong>execution</strong> stays <strong>distributed</strong> on your machine (reported state). BlogSite never starts anything itself.</p>
+<h2>Runtime and component</h2>
+<ul>
+<li><strong>Runtime</strong>: the paired program (for example a Docker container) with its own certificate. One runtime runs several components.</li>
+<li><strong>Component (workload)</strong>: a task such as an OpenAI, Anthropic, Google, Foundry, research, crawler, MCP or source-watch component. It has <strong>no certificate of its own</strong> and is assigned to a runtime.</li>
+</ul>
+<p>Pair a runtime <strong>once</strong> (Admin → Connections) and add more components under <strong>Components</strong>. They appear automatically after the next sync (about 20 seconds); the runtime confirms the applied version.</p>
+<h2>Assignment and moving</h2>
+<p>A component runs on exactly one runtime. When you move it, the old runtime finishes its running job, releases it and reports that; only then does the new one activate it. Nothing runs twice. “Force” needs confirmation and is only for an unreachable old runtime.</p>
+<h2>Providers and credentials</h2>
+<p>Provider profiles hold provider, model, allowed endpoints, cost limit and only the <strong>name</strong> of a secret (reference). You store the value locally: environment variable <code>BLOGSITE_SECRET_&lt;NAME&gt;</code> or file <code>/run/secrets/&lt;name&gt;</code>. BlogSite learns only whether the secret exists. If it is missing, the run ends in a controlled way with “secret_missing”.</p>
+<h2>Local approval of critical values</h2>
+<p>New provider endpoints, source hosts and tools are applied only after <strong>local approval</strong> (“Central configuration” in the local interface). Until then the last valid version stays active. Central configuration cannot widen local limits.</p>
+<h2>Roles and local sign-in</h2>
+<p>Roles: Platform Administrator, Runtime Administrator, Workload Administrator, Workload Operator, MCP Administrator, Security Administrator, Auditor, Viewer. The user list per runtime is synced. You sign in to the local interface with Microsoft Entra ID (your own app registration as a public client, redirect <code>http://localhost:&lt;port&gt;/auth/callback</code>, no secrets). The start token is for first setup only. The <strong>recovery passphrase</strong> is shown once and gives emergency access; after 5 failed attempts it is locked for 10 minutes. If the runtime is offline for more than 12 hours, only emergency access remains.</p>
+<h2>MCP requests</h2>
+<p>Centrally defined MCP servers and tools are <strong>requests</strong>: the runtime shows them but allows them only if approved locally. MCP results are untrusted.</p>
+<h2>Converting existing connections</h2>
+<p>Old connections of type OpenAI, Google and so on stay valid. The “Convert to component” assistant turns one into a component on an existing runtime after explicit confirmation and revokes the old connection. Locally created agents can be proposed to the control plane (never secrets or results).</p>
+<h2>Diagnostics</h2>
+<p>Admin shows per runtime the desired and applied version, configuration state (“synced”, “awaiting approval”, error), capabilities, jobs and transfers. Locally: the Diagnostics area. Updates, backup and restore: see the respective guides; the data volume holds configuration, history and certificate.</p>
