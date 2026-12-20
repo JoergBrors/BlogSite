@@ -21,6 +21,7 @@ $groups = [
     ],
     'Sicherheit' => [
         ['benutzer', '/admin/benutzer', 'Benutzer und Rollen', '♙', 'admin'],
+        ['agentbenutzer', '/admin/agent-benutzer', 'Agent-Benutzer', '♙', 'agentusers.manage'],
         ['sicherheit', '/audit', 'Audit-Protokoll', '▤', 'audit.read'],
     ],
     'System' => [

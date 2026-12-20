@@ -39,6 +39,7 @@ final class ConfigServiceTest extends TestCase
         if (!$this->pdo) {
             return;
         }
+        $this->pdo->exec("DELETE FROM agent_users WHERE email LIKE '%@agent-test.invalid'");
         $this->pdo->exec("DELETE FROM workloads WHERE workload_key LIKE 'tst-%'");
         $this->pdo->exec("DELETE FROM provider_profiles WHERE name LIKE 'tst-%'");
         $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'test-cfg-%'");
@@ -254,24 +255,23 @@ final class ConfigServiceTest extends TestCase
         $this->cfg->convertConnection($runtime, $runtime, 'admin'); // kein Altyp
     }
 
-    public function testRuntimeUsersAreValidatedAndShippedInPackage(): void
+    public function testAgentUsersAreShippedInPackageAndWithdrawalBumpsVersion(): void
     {
         $c = $this->conn();
-        $this->cfg->setUser($c, 'oid-b', 'viewer', 'admin');
-        $this->cfg->setUser($c, 'oid-a', 'operator', 'admin');
-        $this->cfg->setUser($c, 'oid-a', 'admin', 'admin'); // Änderung statt Duplikat
-        $this->assertSame([['oid' => 'oid-a', 'role' => 'admin'], ['oid' => 'oid-b', 'role' => 'viewer']], json_decode($this->cfg->packageFor($c), true)['users']);
+        $now = fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $users = new \BlogSite\Identity\AgentUsers($this->pdo, $now, null, '', str_repeat('s', 40), '');
+        $r = $users->invite('pkg@agent-test.invalid', 'Paket Test', 'de', [$c => 'operator'], 'admin');
+        $this->assertSame([], json_decode($this->cfg->packageFor($c), true)['users'], 'Eingeladene ohne Passwort stehen nicht im Paket');
+        $this->pdo->exec("UPDATE agent_users SET status = 'active' WHERE id = " . (int) $r['id']);
+        $pkg = json_decode($this->cfg->packageFor($c), true)['users'];
+        $this->assertSame([['name' => 'Paket Test', 'oid' => 'au-' . $r['id'], 'role' => 'operator', 'sv' => 1]], $pkg);
+        $this->assertArrayNotHasKey('email', $pkg[0]);
         $v = $this->cfg->current($c)['version'];
-        $this->cfg->removeUser($c, 'oid-b');
-        $this->assertSame($v + 1, $this->cfg->current($c)['version'], 'Entzug erhöht die gewünschte Version');
-        foreach ([['x', 'root'], ['bad oid!', 'viewer']] as [$o, $r]) {
-            try {
-                $this->cfg->setUser($c, $o, $r, 'admin');
-                $this->fail('ungültig akzeptiert');
-            } catch (\InvalidArgumentException) {
-                $this->addToAssertionCount(1);
-            }
-        }
+        $users->revokeSessions((int) $r['id']);
+        $this->assertSame($v + 1, $this->cfg->current($c)['version'], 'Sitzungswiderruf erhöht die gewünschte Version');
+        $users->unassign((int) $r['id'], $c);
+        $this->assertSame($v + 2, $this->cfg->current($c)['version'], 'Entzug erhöht die gewünschte Version');
+        $this->pdo->exec("DELETE FROM agent_users WHERE email LIKE '%@agent-test.invalid'");
     }
 
     public function testPackageCarriesMcpWishesOnlyForAssignedWorkloads(): void

@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition))|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -85,6 +85,8 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             $path === '/admin' && $method === 'GET' => $this->adminHome(),
             $path === '/admin/benutzer' && $method === 'GET' => $this->usersPage(),
+            str_starts_with($path, '/auth/agent') => $this->agentAuth($path, $method),
+            (bool) preg_match('#^/admin/agent-benutzer(?:/(\d{1,9})/([a-z]+))?$#', $path, $am) => $this->agentUsersAdmin($method, isset($am[1]) ? (int) $am[1] : 0, $am[2] ?? ''),
             $path === '/audit' && $method === 'GET' => $this->auditPage(),
             $path === '/audit/export.csv' && $method === 'GET' => $this->auditExport(),
             default => $this->notFound(),
@@ -117,6 +119,180 @@ final class ProtectedRoutes
             'review' => (new \BlogSite\Agents\Monitor($pdo, $this->clock(), $this->tz()))->reviewSummary(),
             'secrets' => array_merge((new \BlogSite\Security\SecretInventory(static fn(string $k) => Env::get($k), dirname(__DIR__) . '/public', $this->clock()))->check(), (new \BlogSite\Connect\ConnectService($pdo, $this->clock()))->expiryItems())];
         $this->render('admin', 'Administration', ['identity' => $id, 'csrf' => Session::csrfToken(), 'system' => $system]);
+    }
+
+    private function agentUsers(): \BlogSite\Identity\AgentUsers
+    {
+        $from = (string) (Env::get('SECURITY_MAIL_FROM') ?: Env::get('NOTIFY_MAIL_FROM'));
+        $domains = array_values(array_filter(array_map('trim', explode(',', strtolower((string) Env::get('SECURITY_MAIL_DOMAINS', 'brors.net'))))));
+        return new \BlogSite\Identity\AgentUsers(Db::pdo(), $this->clock(), \BlogSite\Agents\MailerFactory::fromEnv(), $from, $this->secret(), rtrim((string) Env::get('APP_URL', ''), '/'), $domains);
+    }
+
+    /** Anmeldeseiten der Agent-Benutzer (ADR-IAM-012/013): Passwort, E-Mail-Code, Einladung, Passwort zurücksetzen. Öffentlich erreichbar, aber ohne Konto nutzlos. */
+    private function agentAuth(string $path, string $method): void
+    {
+        $this->session();
+        header('Referrer-Policy: no-referrer');
+        $svc = $this->agentUsers();
+        $lim = $this->limiter();
+        $subj = $lim->subject();
+        $audit = $this->audit();
+        $page = function (string $view, array $v = []) use ($svc): void {
+            $this->render('agent-auth', 'Anmeldung', $v + ['view' => $view, 'csrf' => Session::csrfToken(), 'identity' => null]);
+        };
+        $post = $method === 'POST';
+        if ($post && !Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage. Lade die Seite neu.');
+            return;
+        }
+        $str = static fn(string $k, int $max = 300): string => is_string($_POST[$k] ?? null) ? substr((string) $_POST[$k], 0, $max) : '';
+        $wait = 'Zu viele Versuche. Bitte warte einige Minuten.';
+        switch ($path) {
+            case '/auth/agent':
+                if (!$post) {
+                    $q = static fn(string $k): string => is_string($_GET[$k] ?? null) ? substr((string) $_GET[$k], 0, 200) : '';
+                    $rid = $lim->allow('agent-begin', $subj, 30, 900) ? $svc->begin((int) $q('rt'), $q('state'), $q('challenge'), $q('redirect')) : null;
+                    $rid === null ? $page('invalid') : $page('login', ['rid' => $rid]);
+                    return;
+                }
+                $rid = $str('rid', 40);
+                $email = strtolower(trim($str('email', 190)));
+                if (!$lim->allow('agent-login-ip', $subj, 20, 900) || !$lim->allow('agent-login-acct', hash('sha256', $email), 8, 900)) {
+                    $page('login', ['rid' => $rid, 'error' => $wait]);
+                    return;
+                }
+                if ($svc->password($rid, $email, $str('password', 220))) {
+                    $audit->log('agent.login.password', 'success', null, null, 'h=' . substr(hash('sha256', $email), 0, 8));
+                    $page('code', ['rid' => $rid]);
+                    return;
+                }
+                $audit->log('agent.login.password', 'failure', null, null, 'h=' . substr(hash('sha256', $email), 0, 8));
+                $page('login', ['rid' => $rid, 'error' => 'E-Mail-Adresse oder Passwort stimmt nicht.']);
+                return;
+            case '/auth/agent/code':
+                if (!$post) {
+                    $this->redirect('/auth/agent');
+                    return;
+                }
+                $rid = $str('rid', 40);
+                if (!$lim->allow('agent-code', $subj, 30, 900)) {
+                    $page('code', ['rid' => $rid, 'error' => $wait]);
+                    return;
+                }
+                if (($_POST['neu'] ?? '') === '1') {
+                    $ok = $svc->resendCode($rid);
+                    $page('code', ['rid' => $rid, 'info' => $ok ? 'Ein neuer Code wurde gesendet.' : 'Ein neuer Code kann frühestens nach 60 Sekunden angefordert werden.']);
+                    return;
+                }
+                $to = $svc->verifyCode($rid, $str('code', 20));
+                if ($to !== null) {
+                    $audit->log('agent.login.code', 'success');
+                    http_response_code(303);
+                    header('Location: ' . $to);
+                    return;
+                }
+                $audit->log('agent.login.code', 'failure');
+                $page('code', ['rid' => $rid, 'error' => 'Der Code ist falsch oder abgelaufen.']);
+                return;
+            case '/auth/agent/einladung':
+            case '/auth/agent/passwort-neu':
+                $purpose = $path === '/auth/agent/einladung' ? 'invite' : 'reset';
+                $tok = is_string($post ? ($_POST['t'] ?? null) : ($_GET['t'] ?? null)) ? substr((string) ($post ? $_POST['t'] : $_GET['t']), 0, 100) : '';
+                $u = $tok !== '' && $lim->allow('agent-token', $subj, 30, 900) ? $svc->tokenUser($tok, $purpose) : null;
+                if ($u === null) {
+                    $page('invalid');
+                    return;
+                }
+                if ($post) {
+                    $pw = $str('password', 220);
+                    $err = $pw !== $str('password2', 220) ? 'Die beiden Passwörter stimmen nicht überein.' : \BlogSite\Identity\AgentUsers::passwordProblem($pw, (string) $u['email']);
+                    if ($err === null && $svc->setPassword($tok, $purpose, $pw)) {
+                        $audit->log('agent.password.set', 'success', null, 'au-' . $u['id'], $purpose);
+                        $page('done');
+                        return;
+                    }
+                    $page('password', ['t' => $tok, 'purpose' => $purpose, 'error' => $err ?? 'Der Link ist nicht mehr gültig.']);
+                    return;
+                }
+                $page('password', ['t' => $tok, 'purpose' => $purpose]);
+                return;
+            case '/auth/agent/passwort-vergessen':
+                if ($post) {
+                    if ($lim->allow('agent-reset-ip', $subj, 5, 900) && $lim->allow('agent-reset-acct', hash('sha256', strtolower($str('email', 190))), 3, 900)) {
+                        $svc->requestReset($str('email', 190));
+                        $audit->log('agent.password.reset_request', 'success');
+                    }
+                    $page('reset_sent');
+                    return;
+                }
+                $page('reset');
+                return;
+        }
+        $this->notFound();
+    }
+
+    /** Verwaltung der Agent-Benutzer (ADR-IAM-014). */
+    private function agentUsersAdmin(string $method, int $uid, string $verb): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agentusers.manage')) {
+            $this->audit()->log('access.agentusers', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $svc = $this->agentUsers();
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('agentusers-admin', $id->oid, 30, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            try {
+                $msg = 'Gespeichert.';
+                if ($uid === 0) {
+                    $runtimes = [];
+                    foreach ((array) ($_POST['rt'] ?? []) as $c => $role) {
+                        if (is_string($role) && $role !== '') {
+                            $runtimes[(int) $c] = $role;
+                        }
+                    }
+                    $r = $svc->invite((string) ($_POST['email'] ?? ''), (string) ($_POST['name'] ?? ''), ($_POST['lang'] ?? 'de') === 'en' ? 'en' : 'de', $runtimes, $id->oid);
+                    $msg = $r['sent'] ? 'Einladung gesendet.' : 'Konto angelegt, aber die Einladung konnte nicht gesendet werden (Maildienst und Absender prüfen). Du kannst sie später erneut senden.';
+                } elseif ($verb === 'sperren' || $verb === 'entsperren') {
+                    $svc->setLocked($uid, $verb === 'sperren');
+                } elseif ($verb === 'sitzungen') {
+                    $svc->revokeSessions($uid);
+                    $msg = 'Alle Sitzungen dieses Kontos enden mit der nächsten Synchronisation der Runtimes.';
+                } elseif ($verb === 'einladung') {
+                    $msg = $svc->resend($uid) ? 'Nachricht gesendet.' : 'Nachricht konnte nicht gesendet werden.';
+                } elseif ($verb === 'entfernen') {
+                    $svc->remove($uid);
+                    $msg = 'Konto entfernt.';
+                } elseif ($verb === 'zuordnen') {
+                    $svc->assign($uid, (int) ($_POST['connection'] ?? 0), (string) ($_POST['role'] ?? ''));
+                } elseif ($verb === 'abziehen') {
+                    $svc->unassign($uid, (int) ($_POST['connection'] ?? 0));
+                }
+                $this->audit()->log('agentusers.' . ($verb ?: 'invite'), 'success', $id->oid, $uid > 0 ? 'au-' . $uid : null);
+                $_SESSION['flash'] = ['message' => $msg, 'ok' => true];
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            $this->redirect('/admin/agent-benutzer');
+            return;
+        }
+        $flash = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $this->render('agent-benutzer', 'Agent-Benutzer', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'users' => $svc->users(),
+            'runtimes' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes(), 'roles' => \BlogSite\Identity\AgentUsers::ROLES, 'mailReady' => $svc->senderAllowed()]);
     }
 
     private function usersPage(): void
@@ -511,7 +687,7 @@ final class ProtectedRoutes
         $pdo = Db::pdo();
         $clock = $this->clock();
         $api = new \BlogSite\Connect\ConnectApi(new \BlogSite\Connect\ConnectService($pdo, $this->clock()), $this->connectVerifier($pdo), $this->audit(), $this->limiter(), $this->limiter()->subject(), new DraftRepository($pdo),
-            new \BlogSite\Connect\AgentPush($pdo, $clock), static fn() => \BlogSite\Agents\Notifier::fromEnv($pdo, $clock)?->notifyNew());
+            new \BlogSite\Connect\AgentPush($pdo, $clock), static fn() => \BlogSite\Agents\Notifier::fromEnv($pdo, $clock)?->notifyNew(), $this->agentUsers());
         [$status, $body] = $api->handle($path, $req);
         http_response_code($status);
         echo json_encode($body, JSON_UNESCAPED_SLASHES);

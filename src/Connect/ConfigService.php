@@ -538,9 +538,7 @@ final class ConfigService
             sort($tools);
             $mcp[] = ['name' => $name, 'url' => $row ? $row['url'] : null, 'description' => $row ? $row['description'] : '', 'tools' => $tools, 'centrally_allowed' => array_values(array_intersect($tools, $allowed))];
         }
-        $u = $this->pdo->prepare('SELECT oid, role FROM runtime_users WHERE connection_id = ? ORDER BY oid');
-        $u->execute([$conn]);
-        return self::canonical(['schema' => 1, 'connection' => $conn, 'workloads' => $workloads, 'providers' => $providers, 'mcp' => $mcp, 'users' => array_map(static fn($x) => ['oid' => $x['oid'], 'role' => $x['role']], $u->fetchAll())]);
+        return self::canonical(['schema' => 1, 'connection' => $conn, 'workloads' => $workloads, 'providers' => $providers, 'mcp' => $mcp, 'users' => (new \BlogSite\Identity\AgentUsers($this->pdo, $this->now, null, '', 'x', ''))->packageUsers($conn)]);
     }
 
     /** Aktuelle gewünschte Version (erhöht sie, wenn sich der Inhalt geändert hat). @return array{version:int,checksum:string,package:string} */

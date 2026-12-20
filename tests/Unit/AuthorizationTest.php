@@ -28,6 +28,7 @@ final class AuthorizationTest extends TestCase
             'workload.operate' => [A::ADMIN, A::WORKLOAD_ADMIN, A::WORKLOAD_OPERATOR],
             'mcp.manage' => [A::ADMIN, A::MCP_ADMIN],
             'security.manage' => [A::ADMIN, A::SECURITY_ADMIN],
+            'agentusers.manage' => [A::ADMIN, A::SECURITY_ADMIN, A::RUNTIME_ADMIN],
         ] as $perm => $allowed) {
             foreach (A::ROLES as $role) {
                 yield "$perm/$role" => [$role, $perm, in_array($role, $allowed, true)];

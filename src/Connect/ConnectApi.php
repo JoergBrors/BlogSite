@@ -19,6 +19,7 @@ final class ConnectApi
         private readonly ?\BlogSite\Editorial\DraftRepository $drafts = null,
         private readonly ?AgentPush $push = null,
         private readonly ?\Closure $afterResult = null, // z. B. Benachrichtigung; Fehler dürfen die Antwort nie beeinflussen
+        private readonly ?\BlogSite\Identity\AgentUsers $agentUsers = null,
     ) {
     }
 
@@ -26,7 +27,7 @@ final class ConnectApi
     public function handle(string $path, array $req): array
     {
         $isDraft = (bool) preg_match('#^/api/connect/drafts(/[0-9A-Z]{26})?$#', $path, $dm);
-        $isPush = (bool) preg_match('#^/api/connect/agent/(sync|events|results|commands/ack|definition)$#', $path, $pm);
+        $isPush = (bool) preg_match('#^/api/connect/agent/(sync|events|results|commands/ack|definition|auth/exchange)$#', $path, $pm);
         if (strlen($req['body']) > ($isDraft ? \BlogSite\Editorial\DraftRepository::MAX_BYTES + 1 : ($isPush ? ($pm[1] === 'results' ? 12 * 1024 * 1024 : 131072) : 16384))) {
             return [413, ['error' => 'too_large']];
         }
@@ -135,6 +136,11 @@ final class ConnectApi
                     break;
                 case 'definition':
                     $out = [200, $this->push->propose($cid, $in)];
+                    break;
+                case 'auth/exchange':
+                    // Einlösen eines runtime-gebundenen, einmaligen Autorisierungscodes (ADR-IAM-013); einheitlicher Fehler, kein Hinweis auf den Grund
+                    $u = $this->agentUsers !== null && is_string($in['code'] ?? null) && is_string($in['verifier'] ?? null) ? $this->agentUsers->exchange($cid, $in['code'], $in['verifier']) : null;
+                    $out = $u === null ? [400, ['error' => 'invalid_grant']] : [200, ['user' => ['oid' => $u['oid'], 'name' => $u['name']], 'role' => $u['role'], 'sv' => $u['sv']]];
                     break;
                 case 'commands/ack':
                     $out = [200, $this->push->ack($cid, $in)];

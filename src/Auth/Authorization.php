@@ -48,6 +48,7 @@ final class Authorization
         'workload.operate' => [self::ADMIN, self::WORKLOAD_ADMIN, self::WORKLOAD_OPERATOR],
         'mcp.manage' => [self::ADMIN, self::MCP_ADMIN],
         'security.manage' => [self::ADMIN, self::SECURITY_ADMIN],
+        'agentusers.manage' => [self::ADMIN, self::SECURITY_ADMIN, self::RUNTIME_ADMIN],
     ];
 
     /** @param list<mixed> $claim @return list<string> nur bekannte App Roles */

@@ -16,6 +16,10 @@ final class MailerFactory
     public static function fromEnv(): ?Mailer
     {
         $transport = (string) Env::get('NOTIFY_MAIL_TRANSPORT', 'php');
+        $capture = (string) Env::get('MAIL_CAPTURE_FILE'); // nur Entwicklung: Fänger statt Versand, ausschließlich bei lokaler APP_URL
+        if ($capture !== '' && preg_match('#^http://(localhost|127\.0\.0\.1)(:\d+)?$#', (string) Env::get('APP_URL')) === 1) {
+            return new FileMailer($capture);
+        }
         if ($transport === 'php') {
             return new PhpMailer();
         }
