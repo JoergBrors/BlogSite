@@ -1,5 +1,7 @@
 # PR: Autonome BlogSite-Agenten mit Push-Kommunikation
 
+> Stand: PR #4 gemergt (`b34362c`), am 20.12.2026 nach Backup und Dry-Run mit Freigabe nach brors.org deployt. Betriebsprüfung: `docs/AUTONOMOUS-AGENTS-PLAN.md`, Abschnitt „Deploy und Betriebsprüfung“.
+
 ## Was
 Agenten führen Definitionen, Zeitpläne, Läufe und Wiederholungen **selbst** (lokaler Scheduler, SQLite im Agent-Volume) und **senden** Ergebnisse (age-Chiffrat), Ereignisse und Zustand an BlogSite. BlogSite führt Verbindung, Zertifikat, Berechtigungen, Überwachung, Ergebnisempfang, Prüfung und Veröffentlichung und kann Steuerbefehle einstellen. Der zentrale Scheduler, der Abrufweg (`/api/agent/*`), die Entra-Maschinenidentität und der GitHub-Runner sind entfernt. Es gibt keinen globalen Scope `agent.tick`.
 
