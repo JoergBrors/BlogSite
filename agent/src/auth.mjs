@@ -15,7 +15,7 @@ const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(
 
 /** Rechte je Rolle der lokalen Oberfläche: admin alles, operator Läufe steuern, viewer nur lesen. */
 export const OPERATOR_POSTS = ['/agents/run', '/agents/pause', '/agents/resume', '/agents/cancel', '/outbox/retry', '/test'];
-export const mayPost = (role, path) => path === '/auth/logout' || role === 'admin' || (role === 'operator' && OPERATOR_POSTS.includes(path));
+export const mayPost = (role, path) => path === '/auth/logout' || path === '/theme' || role === 'admin' || (role === 'operator' && OPERATOR_POSTS.includes(path));
 
 export class Audit {
   constructor(db, now = Date.now) { this.db = db; this.now = now; }

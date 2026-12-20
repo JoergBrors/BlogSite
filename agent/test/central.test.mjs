@@ -131,3 +131,13 @@ test('publish_definition: sendet nur die Definition ohne veraltete Felder, nie E
   assert.equal(JSON.stringify(d[1]).includes('ciphertext'), false);
   calls.length = 0; await push.sync(); assert.equal(calls.some(([p]) => p.endsWith('/definition')), false, 'Befehl wirkt nur einmal');
 });
+
+test('Oberfläche kennzeichnet zentral verwaltete Agenten und bietet dort weder Bearbeiten noch Löschen', async () => {
+  const { agentsSection } = await import('../src/agents-ui.mjs');
+  const { repo, central } = env(); central.handle(pack(1, [wl('wl-a')])); repo.save('lokal-1', def());
+  const esc = (x) => String(x), f = (a, l) => `<form action="${a}">${l}</form>`;
+  const html = agentsSection(repo, null, { csrf: 'c' }, f, esc);
+  const row = (k) => html.split('<tr>').find((t) => t.includes(`<code>${k}</code>`));
+  assert.match(row('wl-a'), /zentral verwaltet/); assert.doesNotMatch(row('wl-a'), /Bearbeiten|\/agents\/delete/); assert.match(row('wl-a'), /\/agents\/run/);
+  assert.doesNotMatch(row('lokal-1'), /zentral verwaltet/); assert.match(row('lokal-1'), /Bearbeiten/); assert.match(row('lokal-1'), /\/agents\/delete/);
+});

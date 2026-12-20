@@ -1,0 +1,61 @@
+/* BlogSite Agent – lokale Oberfläche im BlogSite Design System (ADR-PLATFORM-010). Nur Tokens aus tokens.css, keine Rohfarben.
+   Ausgeliefert vom Agenten selbst (CSP style-src 'self'); es wird nichts von BlogSite oder Dritten nachgeladen. */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-width: 20rem; font: 1rem/1.55 var(--font-ui); color: var(--ink); background: var(--bg); }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 var(--space-3); }
+h1 { font-size: 1.25rem; } h2 { font-size: 1.5rem; } h3 { font-size: 1.125rem; margin-top: var(--space-5); }
+p { margin: 0 0 var(--space-3); } a { color: var(--accent); text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-s); }
+code { font: 0.875em var(--font-mono); background: var(--code-bg); padding: 0.1em 0.35em; border-radius: var(--radius-s); overflow-wrap: anywhere; }
+pre { overflow: auto; background: var(--code-bg); padding: var(--space-3); border-radius: var(--radius-s); font: 0.875rem/1.5 var(--font-mono); }
+small, .meta { color: var(--ink-muted); }
+
+.skip { position: fixed; left: var(--space-3); top: -4rem; z-index: 100; padding: var(--space-2) var(--space-4); background: var(--accent); color: var(--accent-ink); border-radius: var(--radius-s); }
+.skip:focus { top: var(--space-3); }
+
+/* Rahmen: Kopfzeile, Seitenleiste (ab Tablet), Inhalt */
+.shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "nav" "main"; min-height: 100vh; }
+.head { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface); border-bottom: 1px solid var(--line); }
+.head h1 { margin: 0; flex: 1 1 auto; }
+.who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 0.875rem; color: var(--ink-muted); }
+.theme { display: inline-flex; gap: var(--space-1); }
+.side { grid-area: nav; background: var(--surface-2); border-bottom: 1px solid var(--line); padding: var(--space-2) var(--space-3); }
+.side ul { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-1); overflow-x: auto; }
+.side a { display: flex; align-items: center; min-height: var(--touch-min); padding: 0 var(--space-3); border-radius: var(--radius-s); text-decoration: none; color: var(--ink); white-space: nowrap; }
+.side a:hover { background: var(--accent-soft); }
+.side a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.main { grid-area: main; min-width: 0; padding: var(--space-4); max-width: 72rem; width: 100%; }
+@media (min-width: 768px) {
+  .shell { grid-template-columns: var(--nav-width) minmax(0, 1fr); grid-template-areas: "head head" "nav main"; }
+  .side { border-bottom: 0; border-right: 1px solid var(--line); padding: var(--space-3); }
+  .side ul { flex-direction: column; overflow: visible; }
+  .side a { white-space: normal; }
+  .main { padding: var(--space-5); }
+}
+
+/* Formulare und Schaltflächen (Zielgröße ≥ 44 px) */
+label { display: block; margin: var(--space-3) 0 var(--space-1); font-weight: 600; }
+label > input[type="checkbox"], label > input[type="radio"] { margin-right: var(--space-2); }
+input, select, textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-s); padding: var(--space-2) var(--space-3); min-height: var(--touch-min); max-width: 100%; }
+input[type="checkbox"], input[type="radio"] { min-height: 0; width: 1.25rem; height: 1.25rem; vertical-align: middle; }
+textarea { width: 100%; min-height: 6rem; }
+fieldset { border: 1px solid var(--line); border-radius: var(--radius-s); margin: var(--space-4) 0; padding: var(--space-3) var(--space-4); }
+button { font: inherit; min-height: var(--touch-min); padding: 0 var(--space-4); border-radius: var(--radius-s); border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+button:hover { filter: brightness(1.08); } button:active { opacity: 0.75; }
+button.sec { background: var(--surface); color: var(--ink); border-color: var(--line); }
+button.sec:hover { background: var(--accent-soft); filter: none; }
+form.inline, .inline { display: inline; }
+.day { display: inline-block; margin-right: var(--space-3); font-weight: 400; }
+.wide { width: 100%; }
+
+/* Tabellen: bei schmalem Fenster scrollbar statt abgeschnitten */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
+th { color: var(--ink-muted); font-weight: 600; }
+
+/* Hinweise: Fehler zusätzlich durch dicken Rand und Rolle alert, nicht nur durch Farbe */
+.n { padding: var(--space-3) var(--space-4); border: 1px solid var(--accent); border-radius: var(--radius-s); background: var(--accent-soft); margin: 0 0 var(--space-4); }
+.n.e { border: 1px solid var(--research); border-left-width: 8px; background: var(--research-soft); }
+.badge { display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--research); border-radius: var(--radius-pill); background: var(--research-soft); font-size: 0.75rem; font-weight: 700; }
+@media (prefers-contrast: more) { button.sec, input, select, textarea { border-color: currentColor; } }

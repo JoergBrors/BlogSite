@@ -8,6 +8,7 @@ import { agentsSection } from './agents-ui.mjs';
 import { fromForm } from './definitions.mjs';
 import { crawl } from './crawler.mjs';
 import { AREAS, isArea, areaOfPath, renderArea } from './areas.mjs';
+import { readFileSync, existsSync } from 'node:fs';
 import { mayPost, SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from './auth.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,28 +40,32 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
   const newSession = (role, actor) => { const sid = randomBytes(24).toString('hex'); sessions.set(sid, { csrf: randomBytes(24).toString('hex'), role, actor, born: now(), seen: now() }); return sid; };
   const cookie = (sid) => `sid=${sid}; HttpOnly; SameSite=Strict; Path=/`;
   const allowedHost = (h) => new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}$`).test(h ?? '');
-  const html = (body) => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BlogSite Agent</title>
-<style>body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1b2030}h1{font-size:1.5rem}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #d5d9e6}
-input,button{font:inherit;padding:.6rem .8rem;min-height:44px;border:1px solid #8b93ad;border-radius:8px}button{background:#2457d6;color:#fff;border-color:#2457d6;cursor:pointer}button.sec{background:#fff;color:#1b2030}
-.n{padding:.6rem .8rem;border:1px solid #2457d6;border-radius:8px;background:#eef3ff}.e{border-color:#b3261e;background:#fdecea}code{background:#f0f2f8;padding:.1rem .3rem;border-radius:4px;overflow-wrap:anywhere}
-nav ul{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;padding:0;margin:0 0 1rem}nav a{display:inline-block;padding:.6rem .8rem;min-height:44px;box-sizing:border-box;border:1px solid #8b93ad;border-radius:8px;text-decoration:none;color:inherit}nav a[aria-current]{background:#2457d6;color:#fff;border-color:#2457d6}pre{overflow:auto;background:#f0f2f8;padding:.8rem;border-radius:8px}
-label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d6;outline-offset:2px}@media(prefers-color-scheme:dark){body{background:#0e1220;color:#e8ecf8}td,th{border-color:#2b3350}.n{background:#17203b}.e{background:#3a1a1a}code{background:#1a2036}input,button.sec{background:#151b30;color:#e8ecf8}}</style></head><body>${body}</body></html>`;
+  const THEMES = ['system', 'light', 'dark'];
+  const themeOf = (req) => { const t = cookieOf(req).theme; return THEMES.includes(t) ? t : 'system'; };
+  const ASSETS = { '/assets/tokens.css': ['tokens.css', '../../public/assets/css/tokens.css'], '/assets/agent.css': ['agent.css', null] };
+  const asset = (p) => { const [local, dev] = ASSETS[p]; for (const rel of [`../ui/${local}`, dev]) { if (!rel) continue; const u = new URL(rel, import.meta.url); if (existsSync(u)) return readFileSync(u); } return null; };
+  /** Rahmen im BlogSite Design System: eigene Stylesheets (CSP style-src 'self'), keine Skripte, keine Inline-Stile. */
+  const html = (body, { theme = 'system', nav = '', head = '' } = {}) => `<!doctype html><html lang="de"${theme === 'system' ? '' : ` data-theme="${theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BlogSite Agent</title>
+<link rel="stylesheet" href="/assets/tokens.css"><link rel="stylesheet" href="/assets/agent.css"></head><body><a class="skip" href="#inhalt">Zum Inhalt</a><div class="shell"><header class="head"><h1>BlogSite Agent</h1>${head}</header>${nav}<main class="main" id="inhalt" tabindex="-1">${body}</main></div></body></html>`;
 
   const diag = () => ({ version, profile, node: process.version, uptimeSeconds: Math.round(process.uptime()), ...conn.info(), providerKeysPresent: Object.fromEntries(PROVIDER_KEYS.map((k) => [k, !!env[k]])) });
 
-  function page(sess, flash, edit = null, area = 'uebersicht') {
+  function page(sess, flash, edit = null, area = 'uebersicht', theme = 'system') {
     const i = conn.info();
     const row = (k, v) => `<tr><th scope="row">${esc(k)}</th><td>${v}</td></tr>`;
-    const f = (action, label, cls = '', extra = '') => `<form method="post" action="${action}" style="display:inline"><input type="hidden" name="csrf" value="${esc(sess.csrf)}">${extra}<button class="${cls}" type="submit">${esc(label)}</button></form>`;
-    const nav = `<nav aria-label="Bereiche"><ul>${AREAS.map(([k, l]) => `<li><a href="/?b=${k}"${k === area ? ' aria-current="page"' : ''}>${esc(l)}</a></li>`).join('')}</ul></nav>`;
+    const f = (action, label, cls = '', extra = '') => `<form method="post" action="${action}" class="inline"><input type="hidden" name="csrf" value="${esc(sess.csrf)}">${extra}<button class="${cls}" type="submit">${esc(label)}</button></form>`;
+    const nav = `<nav class="side" aria-label="Bereiche"><ul>${AREAS.map(([k, l]) => `<li><a href="/?b=${k}"${k === area ? ' aria-current="page"' : ''}>${esc(l)}</a></li>`).join('')}</ul></nav>`;
     const notice = i.paired ? expiryNotice(i.certNotAfter) : null;
     const body = renderArea(area, { auth, esc, row, i, runtime, definitions, gateway, sess, f, env, profile, version, edit, notice, diag, when, runtimeRows });
-    return html(`<h1>BlogSite Agent</h1>${sess.role ? `<p><small>Angemeldet: <code>${esc(sess.actor)}</code> (${esc({ admin: 'Administrator', operator: 'Operator', viewer: 'Viewer' }[sess.role] ?? sess.role)}) ${f('/auth/logout', 'Abmelden', 'sec')}</small></p>` : ''}${nav}${flash ? `<p class="n${flash.ok ? '' : ' e'}" role="${flash.ok ? 'status' : 'alert'}">${esc(flash.msg)}</p>` : ''}${notice && area !== 'verbindungen' && area !== 'zertifikate' && area !== 'uebersicht' ? `<p class="n${notice.level === 'error' ? ' e' : ''}" role="status">${esc(notice.text)}</p>` : ''}<main>${body}</main>`);
+    const wrapped = body.replace(/<table>/g, '<div class="scroll"><table>').replace(/<\/table>/g, '</table></div>');
+    const themes = `<span class="theme" role="group" aria-label="Darstellung">${THEMES.map((t) => f('/theme', { system: 'System', light: 'Hell', dark: 'Dunkel' }[t], t === theme ? '' : 'sec', `<input type="hidden" name="theme" value="${t}">`)).join('')}</span>`;
+    const who = `<div class="who">${sess.role ? `<span>Angemeldet: <code>${esc(sess.actor)}</code> (${esc({ admin: 'Administrator', operator: 'Operator', viewer: 'Viewer' }[sess.role] ?? sess.role)})</span> ${f('/auth/logout', 'Abmelden', 'sec')}` : ''}${themes}</div>`;
+    return html(`${flash ? `<p class="n${flash.ok ? '' : ' e'}" role="${flash.ok ? 'status' : 'alert'}">${esc(flash.msg)}</p>` : ''}${notice && area !== 'verbindungen' && area !== 'zertifikate' && area !== 'uebersicht' ? `<p class="n${notice.level === 'error' ? ' e' : ''}" role="status">${esc(notice.text)}</p>` : ''}${wrapped}`, { theme, nav, head: who });
   }
 
   const send = (res, code, body, type = 'text/html; charset=utf-8', extra = {}) => {
     res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'", ...extra });
+      'content-security-policy': "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'", ...extra });
     res.end(body);
   };
   const cookieOf = (req) => Object.fromEntries((req.headers.cookie ?? '').split(/;\s*/).map((c) => c.split('=')).filter((p) => p.length === 2));
@@ -71,21 +76,23 @@ label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d
       if (!allowedHost(req.headers.host)) return send(res, 421, 'Falscher Host', 'text/plain');
       const url = new URL(req.url, `http://${req.headers.host}`);
       if (url.pathname === '/healthz') { const h = runtime ? runtime.health() : { ok: true }; return send(res, h.ok ? 200 : 503, h.ok ? 'ok' : JSON.stringify(h), 'text/plain'); }
+      if (req.method === 'GET' && ASSETS[url.pathname]) { const b = asset(url.pathname); return b ? send(res, 200, b, 'text/css; charset=utf-8', { 'cache-control': 'public, max-age=300' }) : send(res, 404, 'Nicht gefunden', 'text/plain'); }
+      const theme = themeOf(req);
       let sid = cookieOf(req).sid;
-      if (auth?.configured() && req.method === 'GET' && url.pathname === '/auth/login') { try { return send(res, 303, '', 'text/plain', { location: auth.begin() }); } catch (e) { return send(res, 503, html(`<h1>BlogSite Agent</h1><p class="n e">${esc(e.message)}</p>`)); } }
+      if (auth?.configured() && req.method === 'GET' && url.pathname === '/auth/login') { try { return send(res, 303, '', 'text/plain', { location: auth.begin() }); } catch (e) { return send(res, 503, html(`<p class="n e">${esc(e.message)}</p>`, { theme })); } }
       if (auth && req.method === 'GET' && url.pathname === '/auth/callback') {
         try { const u = await auth.finish(url.searchParams.get('code'), url.searchParams.get('state')); return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(newSession(u.role, u.actor)) }); }
-        catch (e) { const why = { not_authorized: 'Dieses Konto ist für diese Runtime nicht freigegeben.', offline_expired: 'Die Benutzerliste ist veraltet (länger als 12 Stunden keine Synchronisation mit BlogSite). Bitte den Recovery-Zugang nutzen.' }[e.code] ?? 'Anmeldung fehlgeschlagen.'; log('anmeldung abgelehnt: ' + (e.code ?? 'fehler')); return send(res, 403, html(`<h1>BlogSite Agent</h1><p class="n e" role="alert">${esc(why)}</p>`)); }
+        catch (e) { const why = { not_authorized: 'Dieses Konto ist für diese Runtime nicht freigegeben.', offline_expired: 'Die Benutzerliste ist veraltet (länger als 12 Stunden keine Synchronisation mit BlogSite). Bitte den Recovery-Zugang nutzen.' }[e.code] ?? 'Anmeldung fehlgeschlagen.'; log('anmeldung abgelehnt: ' + (e.code ?? 'fehler')); return send(res, 403, html(`<p class="n e" role="alert">${esc(why)}</p>`, { theme })); }
       }
       if (auth?.hasRecovery() && req.method === 'POST' && url.pathname === '/auth/recovery') {
         const origin = req.headers.origin; if (origin && (new URL(origin).host !== req.headers.host && req.headers['sec-fetch-site'] !== 'same-origin')) return send(res, 403, 'Origin nicht erlaubt', 'text/plain');
         let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 2000) return send(res, 413, 'zu groß', 'text/plain'); }
         const r = auth.verifyRecovery(new URLSearchParams(raw).get('passphrase') ?? '');
         if (r === 'ok') return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(newSession('admin', 'recovery')) });
-        return send(res, r === 'locked' ? 429 : 403, html('<h1>BlogSite Agent</h1><p class="n e" role="alert">Zugang abgelehnt.</p>'));
+        return send(res, r === 'locked' ? 429 : 403, html('<p class="n e" role="alert">Zugang abgelehnt.</p>', { theme }));
       }
       if (url.pathname === '/' && url.searchParams.has('t') && eq(url.searchParams.get('t'), startToken)) {
-        if (auth?.oidcActive()) return send(res, 401, html('<h1>BlogSite Agent</h1><p class="n e" role="alert">Der Start-Token ist abgeschaltet, weil die persönliche Anmeldung eingerichtet ist.</p>'));
+        if (auth?.oidcActive()) return send(res, 401, html('<p class="n e" role="alert">Der Start-Token ist abgeschaltet, weil die persönliche Anmeldung eingerichtet ist.</p>', { theme }));
         sid = newSession('admin', 'start-token'); audit(sessions.get(sid), 'login', null, 'ok');
         return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(sid) });
       }
@@ -94,10 +101,10 @@ label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d
       if (!sid || !sessions.has(sid)) {
         const login = auth?.configured() ? `<p><a href="/auth/login">Mit Microsoft anmelden</a></p>` : '';
         const rec = auth?.hasRecovery() ? `<form method="post" action="/auth/recovery" autocomplete="off"><label for="pp">Recovery-Passphrase (nur für den Notfall)</label><input id="pp" name="passphrase" type="password" autocomplete="off"> <button class="sec" type="submit">Anmelden</button></form>` : '';
-        return send(res, 401, html(`<h1>BlogSite Agent</h1>${login}${auth?.oidcActive() ? '' : '<p>Öffne den Link mit Zugriffstoken aus dem Start-Log des Containers (<code>docker logs</code>).</p>'}${rec}`));
+        return send(res, 401, html(`${login}${auth?.oidcActive() ? '' : '<p>Öffne den Link mit Zugriffstoken aus dem Start-Log des Containers (<code>docker logs</code>).</p>'}${rec}`, { theme }));
       }
       const sess = sessions.get(sid); sess.seen = now();
-      if (req.method === 'GET' && url.pathname === '/') { const fl = flashes.get(sid); flashes.delete(sid); const ed = url.searchParams.get('edit'); const b = url.searchParams.get('b'); const okEd = ed && /^[a-z0-9-]{2,40}$/.test(ed) ? ed : null; return send(res, 200, page(sess, fl, okEd, okEd ? 'agenten' : (isArea(b) ? b : 'uebersicht'))); }
+      if (req.method === 'GET' && url.pathname === '/') { const fl = flashes.get(sid); flashes.delete(sid); const ed = url.searchParams.get('edit'); const b = url.searchParams.get('b'); const okEd = ed && /^[a-z0-9-]{2,40}$/.test(ed) ? ed : null; return send(res, 200, page(sess, fl, okEd, okEd ? 'agenten' : (isArea(b) ? b : 'uebersicht'), theme)); }
       if (req.method === 'GET' && url.pathname === '/diagnose') {
         return send(res, 200, JSON.stringify(diag(), null, 2), 'application/json; charset=utf-8');
       }
@@ -113,7 +120,8 @@ label{display:block;margin:.6rem 0 .2rem}:focus-visible{outline:3px solid #2457d
         if (!eq(form.get('csrf') ?? '', sess.csrf)) return send(res, 403, 'Ungültige Anfrage', 'text/plain');
         let flash;
         try {
-          if (url.pathname === '/auth/logout') { sessions.delete(sid); audit(sess, 'logout', null, 'ok'); return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': 'sid=; Max-Age=0; Path=/' }); }
+          if (url.pathname === '/theme') { const t = form.get('theme'); if (!THEMES.includes(t)) throw new Error('Darstellung unbekannt'); res.setHeader('set-cookie', `theme=${t}; Path=/; SameSite=Strict; Max-Age=31536000`); flash = { ok: true, msg: 'Darstellung gespeichert.' }; }
+          else if (url.pathname === '/auth/logout') { sessions.delete(sid); audit(sess, 'logout', null, 'ok'); return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': 'sid=; Max-Age=0; Path=/' }); }
           else if (auth && url.pathname === '/auth/config') { auth.setConfig((form.get('tenant') ?? '').trim(), (form.get('client') ?? '').trim()); flash = { ok: true, msg: 'Anmeldung eingerichtet. Richte auch den Recovery-Zugang ein, bevor du dich abmeldest.' }; }
           else if (auth && url.pathname === '/auth/recovery-set') { flash = { ok: true, msg: `Recovery-Passphrase (wird nur jetzt angezeigt, bitte sicher aufbewahren): ${auth.setRecovery()}` }; }
           else if (url.pathname === '/pair') { const r = await conn.pair({ baseUrl: form.get('url') ?? '', name: (form.get('name') ?? '').trim(), code: form.get('code') ?? '' }); flash = { ok: true, msg: `Gekoppelt. Bitte die Verbindung in BlogSite bestätigen. Fingerabdruck: ${r.fingerprint.slice(0, 16)}…` }; log('gekoppelt'); }

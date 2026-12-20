@@ -21,19 +21,20 @@ export function agentsSection(store, registry, sess, f, esc, edit = null, snaps 
   const hidden = (n, v) => `<input type="hidden" name="${n}" value="${esc(v)}">`;
   const approved = (registry?.list() ?? []).filter((t) => t.status === 'approved');
   const cur = edit ? store.getDef(edit) : null;
-  const rows = store.list().map(({ id, def, paused }) => {
+  const rows = store.list().map(({ id, def, paused, origin }) => {
+    const central = origin === 'central';
     const sn = snaps[id];
     const state = paused ? '<strong>pausiert</strong>' : (sn?.running ? 'läuft' : 'bereit');
-    return `<tr><td><strong>${esc(def.name)}</strong> · ${state}<br><small><code>${esc(id)}</code> · ${esc(def.provider)}${def.model ? ' / ' + esc(def.model) : ''} · ${esc(describeSchedule(def.schedule))} · max. ${esc(def.maxCostEur)} € · ${def.sources.length} Quellen · ${def.tools.length} Tools${def.recipients.length ? '' : ' · <strong>kein age-Empfänger – nicht lauffähig</strong>'}<br>
+    return `<tr><td><strong>${esc(def.name)}</strong> ${central ? '<span class="badge">zentral verwaltet</span> ' : ''}· ${state}<br><small><code>${esc(id)}</code> · ${esc(def.provider)}${def.model ? ' / ' + esc(def.model) : ''} · ${esc(describeSchedule(def.schedule))} · max. ${esc(def.maxCostEur)} € · ${def.sources.length} Quellen · ${def.tools.length} Tools${def.recipients.length ? '' : ' · <strong>kein age-Empfänger – nicht lauffähig</strong>'}<br>
 Nächster Lauf: ${esc(sn?.next_run_utc ? when(sn.next_run_utc) : '–')} · letzter Start: ${esc(when(sn?.last_started_utc))} · letzter Erfolg: ${esc(when(sn?.last_success_utc))}${sn?.last_error ? ' · letzter Fehler: ' + esc(sn.last_error) : ''}${sn?.pending_transfers ? ` · ${sn.pending_transfers} Übertragung(en) offen` : ''}</small></td>
-<td><a href="/?edit=${encodeURIComponent(id)}#editor">Bearbeiten</a> ${f('/agents/run', 'Jetzt ausführen', '', hidden('id', id))} ${paused ? f('/agents/resume', 'Fortsetzen', 'sec', hidden('id', id)) : f('/agents/pause', 'Pausieren', 'sec', hidden('id', id))}
-${sn?.running ? f('/agents/cancel', 'Abbrechen', 'sec', hidden('id', id)) : ''} ${def.sources.length ? f('/agents/probe', 'Quellen prüfen', 'sec', hidden('id', id)) : ''} ${f('/agents/delete', 'Löschen', 'sec', hidden('id', id))}</td></tr>`;
+<td>${central ? '<small>Konfiguration nur in BlogSite änderbar</small> ' : `<a href="/?edit=${encodeURIComponent(id)}#editor">Bearbeiten</a> `}${f('/agents/run', 'Jetzt ausführen', '', hidden('id', id))} ${paused ? f('/agents/resume', 'Fortsetzen', 'sec', hidden('id', id)) : f('/agents/pause', 'Pausieren', 'sec', hidden('id', id))}
+${sn?.running ? f('/agents/cancel', 'Abbrechen', 'sec', hidden('id', id)) : ''} ${def.sources.length ? f('/agents/probe', 'Quellen prüfen', 'sec', hidden('id', id)) : ''} ${central ? '' : f('/agents/delete', 'Löschen', 'sec', hidden('id', id))}</td></tr>`;
   }).join('');
   const v = (k, d = '') => esc(cur?.[k] ?? d);
   const sc = cur?.schedule ?? { kind: 'manual' };
   const opt = (arr, sel, label = (x) => x) => arr.map((p) => `<option value="${esc(p)}"${p === sel ? ' selected' : ''}>${esc(label(p))}</option>`).join('');
   const toolBoxes = approved.length ? approved.map((t) => `<label><input type="checkbox" name="tools" value="${esc(t.key)}"${cur?.tools?.includes(t.key) ? ' checked' : ''}> ${esc(t.key)}</label>`).join('<br>') : '<small>Keine freigegebenen Tools (zuerst unter „MCP-Tools“ freigeben).</small>';
-  const dayBoxes = DAYS.map((d, i) => `<label style="display:inline;margin-right:.6rem"><input type="checkbox" name="schedule_days" value="${i + 1}"${(sc.days ?? [1, 2, 3, 4, 5, 6, 7]).includes(i + 1) ? ' checked' : ''}> ${d}</label>`).join('');
+  const dayBoxes = DAYS.map((d, i) => `<label class="day"><input type="checkbox" name="schedule_days" value="${i + 1}"${(sc.days ?? [1, 2, 3, 4, 5, 6, 7]).includes(i + 1) ? ' checked' : ''}> ${d}</label>`).join('');
   return `<h2 id="editor">Agenten</h2>
 <p>Agenten laufen in diesem Container nach eigenem Zeitplan. Sie liefern Ergebnisse als age-Chiffrat zur Prüfung und veröffentlichen nie. Private Inhalte gehen nicht an Anbieter. Zugangsdaten kommen nur aus der Umgebung des Containers.</p>
 <table>${rows || '<tr><td>Noch keine Agenten angelegt.</td></tr>'}</table>
@@ -42,12 +43,12 @@ ${sn?.running ? f('/agents/cancel', 'Abbrechen', 'sec', hidden('id', id)) : ''} 
 <label for="a-id">Kennung (a–z, 0–9, Bindestrich, höchstens 27 Zeichen)</label><input id="a-id" name="id" required pattern="[a-z0-9][a-z0-9-]{1,26}" value="${esc(edit ?? '')}"${cur ? ' readonly' : ''}>
 <label for="a-name">Name</label><input id="a-name" name="name" required maxlength="80" value="${v('name')}">
 <label for="a-task">Aufgabe (ein Satz)</label><input id="a-task" name="task" required maxlength="200" value="${v('task')}">
-<label for="a-instr">Anweisungen</label><textarea id="a-instr" name="instructions" required maxlength="8000" rows="6" style="width:100%">${v('instructions')}</textarea>
+<label for="a-instr">Anweisungen</label><textarea id="a-instr" name="instructions" required maxlength="8000" rows="6" class="wide">${v('instructions')}</textarea>
 <label for="a-prov">Anbieter</label><select id="a-prov" name="provider">${opt(PROVIDERS, cur?.provider)}</select>
 <label for="a-model">Modell / Bereitstellung (optional)</label><input id="a-model" name="model" maxlength="80" value="${v('model')}">
-<label for="a-src">Quellen (je Zeile eine https-Adresse)</label><textarea id="a-src" name="sources" rows="3" style="width:100%">${esc((cur?.sources ?? []).join('\n'))}</textarea>
+<label for="a-src">Quellen (je Zeile eine https-Adresse)</label><textarea id="a-src" name="sources" rows="3" class="wide">${esc((cur?.sources ?? []).join('\n'))}</textarea>
 <fieldset><legend>Tools (nur freigegebene)</legend>${toolBoxes}</fieldset>
-<label for="a-rec">Ergebnis verschlüsseln für (öffentliche age-Schlüssel, je Zeile einer, age1…)</label><textarea id="a-rec" name="recipients" rows="2" spellcheck="false" style="width:100%">${esc((cur?.recipients ?? []).join('\n'))}</textarea>
+<label for="a-rec">Ergebnis verschlüsseln für (öffentliche age-Schlüssel, je Zeile einer, age1…)</label><textarea id="a-rec" name="recipients" rows="2" spellcheck="false" class="wide">${esc((cur?.recipients ?? []).join('\n'))}</textarea>
 <fieldset><legend>Zeitplan</legend>
 <label for="s-kind">Art</label><select id="s-kind" name="schedule_kind">${opt(KINDS.filter((k) => k !== 'event'), sc.kind, (k) => KIND_LABEL[k])}</select>
 <label for="s-min">Intervall: Minuten (5–1440)</label><input id="s-min" name="schedule_minutes" type="number" min="5" max="1440" value="${esc(sc.minutes ?? 60)}">

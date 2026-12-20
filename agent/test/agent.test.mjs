@@ -119,6 +119,11 @@ test('Oberfläche: Host-Prüfung, Token, Cookie, CSRF, Origin, CSP, keine Geheim
     const html = await page.text();
     const connHtml = await (await fetch(base + '/?b=verbindungen', { headers: { cookie: sid } })).text();
     assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+    assert.match(page.headers.get('content-security-policy'), /style-src 'self'/);
+    assert.ok(!/unsafe-inline|unsafe-eval|script-src/.test(page.headers.get('content-security-policy')), 'CSP ohne unsafe-*');
+    for (const a of ['tokens', 'agent']) { const c = await fetch(base + `/assets/${a}.css`); assert.equal(c.status, 200, a); assert.match(c.headers.get('content-type'), /text\/css/); assert.match(await c.text(), /var\(--/); }
+    assert.equal((await fetch(base + '/assets/../../etc/passwd')).status === 200, false, 'keine Pfadauflösung außerhalb der Stylesheets');
+    assert.equal((await fetch(base + '/assets/evil.css')).status, 401, 'nur die zwei Stylesheets sind öffentlich');
     assert.equal(page.headers.get('cache-control'), 'no-store');
     assert.ok(!html.includes('sk-geheim'), 'Provider-Schlüssel nie im HTML');
     assert.match(html, /ANTHROPIC_API_KEY<\/th><td>gesetzt/);
@@ -138,10 +143,17 @@ test('Oberfläche: Host-Prüfung, Token, Cookie, CSRF, Origin, CSP, keine Geheim
     assert.ok(!after.includes(CODE) && /gekoppelt/.test(after));
     for (const b of ['uebersicht', 'verbindungen', 'agenten', 'zeitplaene', 'laufend', 'historie', 'provider', 'mcp-server', 'mcp-tools', 'uebertragungen', 'zertifikate', 'diagnose', 'unbekannt']) {
       const r = await fetch(base + '/?b=' + b, { headers: { cookie: sid } }); const t = await r.text();
-      assert.equal(r.status, 200, b); assert.match(t, /<nav aria-label="Bereiche">/, b);
+      assert.equal(r.status, 200, b); assert.match(t, /<nav class="side" aria-label="Bereiche">/, b);
+      assert.ok(!/<style|\sstyle=|<script|\son[a-z]+=/i.test(t), 'keine Inline-Stile, Skripte oder Ereignisattribute in ' + b);
+      assert.match(t, /<main class="main" id="inhalt"/, b);
       assert.ok(!t.includes('sk-geheim') && !t.includes('PRIVATE') && !t.includes(CODE), 'keine Geheimnisse in ' + b);
     }
     assert.equal(ok.headers.get('location'), '/?b=verbindungen', 'Rücksprung in den passenden Bereich');
+    const th = await post('/theme', { csrf, theme: 'dark' }, { origin: base });
+    assert.match(th.headers.get('set-cookie'), /theme=dark;.*SameSite=Strict/);
+    assert.match(await (await fetch(base + '/?b=uebersicht', { headers: { cookie: sid + '; theme=dark' } })).text(), /<html lang="de" data-theme="dark">/);
+    assert.match(await (await fetch(base + '/?b=uebersicht', { headers: { cookie: sid + '; theme=boese' } })).text(), /<html lang="de"><head>/, 'unbekannte Werte fallen auf System zurück');
+    assert.equal((await post('/theme', { csrf, theme: '"><x' }, { origin: base })).status, 303, 'ungültiger Wert wird nur als Fehlermeldung behandelt');
     const diag = await (await fetch(base + '/diagnose', { headers: { cookie: sid } })).text();
     assert.ok(!diag.includes('sk-geheim') && !diag.includes('PRIVATE') && !diag.includes(CODE));
     assert.equal(JSON.parse(diag).providerKeysPresent.ANTHROPIC_API_KEY, true);
