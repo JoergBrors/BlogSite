@@ -121,3 +121,10 @@ Legende: **I** implementiert · **A** automatisiert getestet (PHPUnit/Node/E2E) 
 Docker-Integrationstest (zwei Container, Mock-Provider): Kopplung, zwei Workloads mit Profil, `secret_missing`, Neustart mit Volume, Ergebnisse ohne Secret in der DB, Zeitplanänderung, lokale Freigabe, Benutzerzuordnung, Übergabe A→B ohne Doppelausführung. Dabei gefunden und behoben: `.dockerignore`/Dockerfile (tokens.css fehlte im Image-Kontext).
 
 Nicht geprüft: echte Entra-Anmeldung (braucht Nutzer-App-Registrierung), Admin-Oberfläche auf brors.org, Browser/Screenreader außer Edge, ARM64, zentrale Übertragung des Audits, Rollen nur global (kein Runtime-Scoping).
+
+### Deploy Control Plane (20.12.2026)
+1. Push von `feature/control-plane` und Fast-Forward auf `main` (`0a54a28`), CI grün (`ci-blogsite`, `ci-agent`).
+2. Dry-Run `deploy-strato` (Lauf 50632760513, `dry_run=true`): 650 Dateien, Secret-Scan 0 Funde, Deploy-Job übersprungen.
+3. Backup durch den Auftraggeber; Deploy (Lauf 50633663193, `dry_run=false`), Freigabe in `strato-production` durch den Auftraggeber, grün.
+4. Prüfung: von außen Startseite, Support-Seite „zentrale-verwaltung“ und Tokens 200, Admin 302 (Anmeldung), Connect-API 401. Admin-Übersicht (Screenshot des Auftraggebers): „20 Migrationen angewendet, keine ausstehend“ (019/020 automatisch), neue Navigation sichtbar.
+5. Offen: Kopplungscode aus altem Screenshot ungültig machen; Entra-App-Registrierung/App Roles für lokale Anmeldung; neues Agent-Image für den Container des Auftraggebers (alter Agent bleibt kompatibel); Admin-Unterseiten auf brors.org manuell prüfen; englischer Support-Pfad (404 bei `/en/support/zentrale-verwaltung`) noch nicht geklärt.

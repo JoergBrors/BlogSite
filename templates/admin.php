@@ -36,10 +36,13 @@ Prüfbestätigung („rechtlich geprüft“): <?= \BlogSite\Legal::reviewed() ? 
 <?php endif; ?>
 <h2>Bereiche</h2>
 <ul class="app-list">
-  <li><a href="/admin/einstellungen"><strong>Einstellungen</strong></a> – Datenbank, Anwendung, Anmeldung, Aufbewahrung, E-Mail, Sicherheit (zuvor nur im Setup)</li>
-  <li><a href="/admin/agenten"><strong>Zeitpläne und Jobs</strong></a> – zeitgesteuerte Runner-Agenten und ihre Läufe</li>
-  <li><a href="/admin/agenten/mcp-quellen"><strong>MCP-Quellen</strong></a> – freigegebene MCP-Server und Werkzeuge</li>
-  <li><a href="/admin/benutzer"><strong>Benutzer</strong></a> – Übersicht (nur lesen)</li>
+  <li><a href="/admin/einstellungen"><strong>Einstellungen</strong></a> – Datenbank, Anwendung, Anmeldung, Aufbewahrung, E-Mail, Sicherheit</li>
+  <li><a href="/admin/verbindungen"><strong>Runtimes</strong></a> – gekoppelte Agent-Runtimes, Zertifikate und Konfigurationsstand</li>
+  <li><a href="/admin/komponenten"><strong>Komponenten</strong></a> – Workloads anlegen, einer Runtime zuweisen und übergeben</li>
+  <li><a href="/admin/agenten"><strong>Zeitpläne und Jobs</strong></a> – Läufe und Zeitpläne, wie von den Runtimes gemeldet</li>
+  <li><a href="/admin/provider"><strong>KI-Provider</strong></a> – Provider-Profile mit Secret-Referenz (nie der Wert)</li>
+  <li><a href="/admin/agenten/mcp-quellen"><strong>MCP</strong></a> – freigegebene MCP-Server und Werkzeuge</li>
+  <li><a href="/admin/benutzer"><strong>Benutzer und Rollen</strong></a> – Rollen und Runtime-Zuordnung</li>
 </ul>
 <p class="meta">Benutzer und Rollen werden ausschließlich in Microsoft Entra ID verwaltet. Dieser Server speichert nur pseudonyme Kennungen.</p>
 <p><a href="/workspace">← Arbeitsbereich</a></p>
