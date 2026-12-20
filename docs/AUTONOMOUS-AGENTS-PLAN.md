@@ -128,3 +128,23 @@ Nicht geprüft: echte Entra-Anmeldung (braucht Nutzer-App-Registrierung), Admin-
 3. Backup durch den Auftraggeber; Deploy (Lauf 50633663193, `dry_run=false`), Freigabe in `strato-production` durch den Auftraggeber, grün.
 4. Prüfung: von außen Startseite, Support-Seite „zentrale-verwaltung“ und Tokens 200, Admin 302 (Anmeldung), Connect-API 401. Admin-Übersicht (Screenshot des Auftraggebers): „20 Migrationen angewendet, keine ausstehend“ (019/020 automatisch), neue Navigation sichtbar.
 5. Offen: Kopplungscode aus altem Screenshot ungültig machen; Entra-App-Registrierung/App Roles für lokale Anmeldung; neues Agent-Image für den Container des Auftraggebers (alter Agent bleibt kompatibel); Admin-Unterseiten auf brors.org manuell prüfen; englischer Support-Pfad (404 bei `/en/support/zentrale-verwaltung`) noch nicht geklärt.
+
+## UX-Redesign, Agent Cockpit und Agent-Anmeldung (Branch `feature/management-center`, U1–U8)
+
+Legende wie oben: **I** implementiert · **A** automatisiert · **C** Container · **V** visuell (Edge) · **P** produktiv.
+
+| Slice | Inhalt | I | A | C | V | P |
+|---|---|---|---|---|---|---|
+| U1 | Konfigurations-Vorabprüfung, „Einrichtung erforderlich“ | ja | ja | – | – | nein |
+| U2 | ADR-UX/IAM/INFRA/SEC, Design System 2.0, Sidebar-Shell | ja | ja (E2E) | – | ja | nein |
+| U3 | Agent-Benutzer, Passwort + E-Mail-Code, PKCE über Zertifikatskanal, Rollen, Sitzungswiderruf (Migration 021) | ja | ja | ja (Login-Flow mit Mail-Fänger) | – | nein |
+| U4 | Cockpit, Systemzustand | ja | ja | – | ja | nein |
+| U5 | Komponenten-Assistent, Reiter, Zeitplaneditor, Empfängerverwaltung (Migration 022), lokale Freigabe `recipient` | ja | ja | ja | teilweise | nein |
+| U6 | Monitoring, Monitormodus, Messwerte (Migration 023) | ja | ja | ja (Messwerte kommen an) | teilweise | nein |
+| U7 | Lokales Agent Cockpit | ja | ja | ja (HTML-Prüfung) | nein | nein |
+| U8 | Support de/en, ADR-Fortschreibungen, PR-Text | ja | – | – | – | nein |
+
+Docker-Integrationstest: 32 Prüfungen grün. PHPUnit 468, Agent 79, Runner 20.
+
+**Nicht umgesetzt / offen:** Laufhistorie- und Kosten-Reiter, Duplizieren/Archivieren, Monitoring-Filter nach Komponente/Provider, geschätzte Kosten, automatischer Ansichtswechsel, Runtime-Detail mit Reitern, ausführliche Screenshot-Serie aller Seiten in allen Größen.
+**Nicht geprüft:** echter Mailversand über brors.net (SPF/DKIM/DMARC), Screenreader und Tastatur-Review, Browser außer Edge, ARM64, Produktion.

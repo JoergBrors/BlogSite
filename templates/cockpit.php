@@ -16,6 +16,7 @@ $allOk = !$d['attention'] && $c['total'] > 0 && $c['offline'] === 0;
 <h1>Agent Cockpit</h1>
 <p><span class="mc-status <?= $allOk ? 'ok' : ($c['total'] === 0 ? '' : 'warn') ?>"><?= $allOk ? '● System betriebsbereit' : ($c['total'] === 0 ? 'Noch keine Runtime gekoppelt' : '! Aufmerksamkeit erforderlich') ?></span>
   <span class="mc-help"> Stand <?= V::e(V::dateTime($d['generated_at'])) ?> · gemeldete Daten</span></p>
+<p class="mc-help"><a href="/support/management-center">Hilfe: Cockpit</a></p>
 <nav class="mc-tabs" aria-label="Zeitraum"><?php foreach ($periods as $k => $l): ?><a href="/admin?zeitraum=<?= V::e($k) ?>"<?= $d['period'] === $k ? ' aria-current="page"' : '' ?>><?= V::e($l) ?></a><?php endforeach; ?></nav>
 
 <div class="mc-grid">

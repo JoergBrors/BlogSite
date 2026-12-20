@@ -39,6 +39,7 @@ $now = V::dateTime($d['generated_at']);
 <div class="mc-top"><div class="mc-crumbs">Management Center / Betrieb</div></div>
 <h1>Monitoring</h1>
 <p class="lead">Gemeldete technische Zahlen der Runtimes. Nicht Gemeldetes erscheint als „nicht verfügbar“ und wird nie als 0 dargestellt. Inhalte, Prompts und private Daten werden nicht erfasst.</p>
+<p class="mc-help"><a href="/support/management-center">Hilfe: Monitoring und Monitormodus</a></p>
 <nav class="mc-tabs" aria-label="Zeitraum"><?php foreach ($periods as $k => $l): ?><a href="<?= V::e($q(['zeitraum' => $k, 'runtime' => $only])) ?>"<?= $d['period'] === $k ? ' aria-current="page"' : '' ?>><?= V::e($l) ?></a><?php endforeach; ?></nav>
 <form method="get" action="/admin/monitoring" class="mc-filter">
   <input type="hidden" name="zeitraum" value="<?= V::e($d['period']) ?>">

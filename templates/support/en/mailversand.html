@@ -1,0 +1,18 @@
+<p>Invitations, password resets and the 6-digit security code are sent by email from an address under <strong>brors.net</strong>.</p>
+<h2>Configuration</h2>
+<ul>
+<li>Sender: environment variable <code>SECURITY_MAIL_FROM</code> (default <code>security@brors.net</code>). Only addresses in the domains listed in <code>SECURITY_MAIL_DOMAINS</code> (default <code>brors.net</code>) are allowed.</li>
+<li>Delivery uses the mail service configured under <strong>System → Settings</strong>.</li>
+<li>For reliable delivery, <strong>SPF</strong>, <strong>DKIM</strong> and <strong>DMARC</strong> must be set up for <code>brors.net</code> at your mail provider. BlogSite cannot verify this; please check with the provider before inviting people.</li>
+</ul>
+<h2>Flow</h2>
+<ol>
+<li>Invite under <strong>Security → Agent users</strong>. The link is valid for 72 hours and single-use.</li>
+<li>The person sets a password (at least 12 characters). There are no default passwords.</li>
+<li>Sign-in: password, then the code from the email (5 minutes, 5 attempts, a new one after 60 seconds at the earliest).</li>
+<li>Forgot password: reset link (60 minutes). All sessions end after a reset.</li>
+</ol>
+<h2>If no email arrives</h2>
+<p>Check the spam folder and the address, look for the send in the audit log, and test the mail settings (“test mail”). Passwords and codes never appear in logs.</p>
+<h2>Emergency access</h2>
+<p>If mail is down, use the <strong>recovery passphrase</strong> of the local interface (administrators only, local only).</p>

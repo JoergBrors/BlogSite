@@ -8,6 +8,7 @@ $kinds = ['openai' => 'OpenAI', 'anthropic' => 'Anthropic', 'google' => 'Google'
 <?= V::render('_admin-nav', ['active' => 'komponenten']) ?>
 <p><a href="/admin/komponenten">← Alle Komponenten</a></p>
 <p class="lead">Schritt für Schritt: Typ und Name, Aufgabe, Zeitplan, Empfänger und Prüfung. Zugewiesen wird die Komponente danach an einer Runtime; bis dahin und bei fehlender Einrichtung läuft nichts und es entstehen keine Kosten.</p>
+<p class="mc-help"><a href="/support/management-center">Hilfe: Management Center</a></p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <form method="post" action="/admin/komponenten" class="stack" data-dirty>
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">

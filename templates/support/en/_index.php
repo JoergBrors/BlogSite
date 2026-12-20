@@ -108,19 +108,33 @@ return array (
   ),
   15 => 
   array (
+    'slug' => 'management-center',
+    'group' => 'guides',
+    'title' => 'Management Center, cockpit and monitoring',
+    'text' => 'The Management Center is the BlogSite administration. Navigation is on the left (Operations, Agent platform, Editorial, Security, System); at the bottom you switch theme (light, dark, system) and collapse the sidebar. On a phone the menu opens with the button at the top. You only see areas your role allows. Cockpit Operations → Cockpit shows runtimes online, components (active, paused, setup required), jobs, failures, open review tasks, transfers, configuration drift, certificates and AI cost. “Needs attention” lists only what you must act on, with a link. Anything not reported shows “not available” and is never shown as 0. The former system status is under System → System status. Monitoring and monitor mode Operations → Monitoring shows CPU, memory and storage per runtime over time (hour, 24 hours, week, month), each with a table alternative. Only technical numbers are collected; content, prompts and sources are never sent. Raw values are kept 7 days, hourly values 90 days. Full-screen monitor mode hides the navigation and suits a second screen. It is read-only, refreshes every 10, 30 or 60 seconds and shows data freshness. If a refresh fails it says the data is not current. When your session expires the page reloads and asks you to sign in. “End monitor mode” returns. Creating a component (wizard) Agent platform → Components → New component. The tabs walk you through type and name, task, schedule, sources, MCP tools and security. Then assign it to a runtime. If something is missing (for example a recipient key) the component shows Setup required: it starts no runs and causes no cost until you fix it. Schedule editor Choose manual, every X minutes (minimum 5), daily, specific weekdays or cron. A summary describes the plan in words. Several weekdays are stored as cron (Sunday = 0). The time zone is that of the runtime. Recipient keys Under Agent platform → Recipient keys you manage public age keys (age1…). Results are encrypted with them before they reach BlogSite. Never enter a private key (it is rejected). Replacing a key creates a new version of every affected component. Local approval: the runtime applies new or changed recipient keys only after you approve them in the local interface under “Connections → Central configuration”. Until then the last valid configuration keeps running. Local agent cockpit The local agent home page uses the same status colours: connection, components, running jobs, failures in the last 24 hours, transfers, central configuration, resources and a component list. It loads nothing from the internet. Troubleshooting “Setup required”: choose recipient keys or store the provider secret locally. “Waiting for approval”: open the local interface, review and confirm. Monitoring empty: the runtime needs a current agent version and must sync; older versions report no metrics.',
+  ),
+  16 => 
+  array (
+    'slug' => 'mailversand',
+    'group' => 'guides',
+    'title' => 'Email delivery and agent user sign-in',
+    'text' => 'Invitations, password resets and the 6-digit security code are sent by email from an address under brors.net. Configuration Sender: environment variable SECURITY_MAIL_FROM (default security@brors.net). Only addresses in the domains listed in SECURITY_MAIL_DOMAINS (default brors.net) are allowed. Delivery uses the mail service configured under System → Settings. For reliable delivery, SPF, DKIM and DMARC must be set up for brors.net at your mail provider. BlogSite cannot verify this; please check with the provider before inviting people. Flow Invite under Security → Agent users. The link is valid for 72 hours and single-use. The person sets a password (at least 12 characters). There are no default passwords. Sign-in: password, then the code from the email (5 minutes, 5 attempts, a new one after 60 seconds at the earliest). Forgot password: reset link (60 minutes). All sessions end after a reset. If no email arrives Check the spam folder and the address, look for the send in the audit log, and test the mail settings (“test mail”). Passwords and codes never appear in logs. Emergency access If mail is down, use the recovery passphrase of the local interface (administrators only, local only).',
+  ),
+  17 => 
+  array (
     'slug' => 'connect-api',
     'group' => 'reference',
     'title' => 'Connect API',
     'text' => 'All requests use JSON over HTTPS. Endpoint Purpose POST /api/connect/pair Pairing with code, certificate and proof of possession GET /api/connect/status Status and permissions (signed) POST /api/connect/renew Certificate renewal (signed with the current key) POST /api/connect/agent/sync Registration, heartbeat, scheduler state; response carries the execution grant and commands (function agent.sync) POST /api/connect/agent/events Run started, failed, cancelled, skipped POST /api/connect/agent/results Result as age ciphertext; 201 new, 200 duplicate, 409 different content for the same run identity (function agent.result) POST /api/connect/agent/commands/ack Acknowledge a command POST /api/connect/agent/definition Propose a local definition to the control plane (approved fields only, never secrets; function agent.sync) Signature: HTTP Message Signatures (RFC 9421), algorithm ecdsa-p256-sha256, covered: @method, @target-uri, content-digest (RFC 9530, SHA-256), content-type; parameters created, expires, nonce, keyid (SHA-256 fingerprint of the certificate). Time window ±120 s, validity at most 300 s, each identifier only once. Error responses look uniformly like 401 from outside. Sync fields (version 2, additive): request config{applied_version,checksum,state,error}, capabilities, released; response desired{version,checksum,package} only when it differs. Results and events are accepted only for active or handover assignments (otherwise 409 not_assigned).',
   ),
-  16 => 
+  18 => 
   array (
     'slug' => 'release-manifest',
     'group' => 'reference',
     'title' => 'Release manifest',
     'text' => 'Every release contains release-manifest.json and SHA256SUMS. The manifest lists version, commit, components (core, agent image with digest, Author App, Compose file), database migrations, Connect API compatibility and all artifacts with SHA-256. Verification is strict: if a file is missing, an extra one is present or a checksum differs, the release is invalid. The downloads on this page are generated only from this installation’s manifest.',
   ),
-  17 => 
+  19 => 
   array (
     'slug' => 'konfiguration',
     'group' => 'reference',

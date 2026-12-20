@@ -1,0 +1,21 @@
+<p>Das <strong>Management Center</strong> ist die Administration von BlogSite. Links die Navigation (Betrieb, Agentenplattform, Redaktion, Sicherheit, System), unten Design (Hell, Dunkel, System) und Einklappen. Auf dem Handy öffnet das Menü über die Schaltfläche oben. Du siehst nur Bereiche, für die deine Rolle reicht.</p>
+<h2>Cockpit</h2>
+<p>Das Cockpit unter <strong>Betrieb → Cockpit</strong> zeigt auf einen Blick: Runtimes online, Komponenten (aktiv, pausiert, Einrichtung erforderlich), Jobs, Fehler, offene Prüfaufgaben, Übertragungen, Konfigurationsabweichungen, Zertifikate und KI-Kosten. „Aufmerksamkeit erforderlich“ listet nur, was du tun musst, mit Link. Was nicht gemeldet wurde, steht als „nicht verfügbar“ da und wird nie als 0 angezeigt. Der frühere Systemzustand liegt unter <strong>System → Systemzustand</strong>.</p>
+<h2>Monitoring und Monitormodus</h2>
+<p><strong>Betrieb → Monitoring</strong> zeigt CPU, Arbeitsspeicher und Speicher je Runtime als Verlauf (Stunde, 24 Stunden, Woche, Monat) und zu jedem Diagramm eine Tabelle. Gemessen werden nur technische Zahlen; Inhalte, Prompts und Quellen werden nie übertragen. Rohwerte bleiben 7 Tage, Stundenwerte 90 Tage.</p>
+<p>Der <strong>Vollbild-Monitormodus</strong> (Schaltfläche „Vollbild-Monitormodus“) blendet die Navigation aus und eignet sich für einen zweiten Bildschirm. Er ist nur lesend, lädt alle 10, 30 oder 60 Sekunden nach und zeigt die Datenaktualität. Schlägt eine Aktualisierung fehl, steht dort „Daten sind nicht aktuell“. Läuft deine Sitzung ab, lädt die Seite neu und verlangt die Anmeldung. „Monitormodus beenden“ führt zurück.</p>
+<h2>Komponente anlegen (Assistent)</h2>
+<p><strong>Agentenplattform → Komponenten → Neue Komponente.</strong> Die Reiter führen durch Typ und Name, Aufgabe, Zeitplan, Quellen, MCP-Tools und Sicherheit. Danach weist du die Komponente einer Runtime zu. Fehlt etwas (zum Beispiel ein Empfängerschlüssel), zeigt die Komponente <strong>Einrichtung erforderlich</strong>: Sie startet keine Läufe und verursacht keine Kosten, bis du es behebst.</p>
+<h2>Zeitplaneditor</h2>
+<p>Du wählst: manuell, alle X Minuten (mindestens 5), täglich, an bestimmten Wochentagen oder Cron. Eine Zusammenfassung beschreibt den Plan in Worten. Mehrere Wochentage werden als Cron gespeichert (Sonntag = 0). Die Zeitzone gilt für die Runtime.</p>
+<h2>Empfängerschlüssel</h2>
+<p>Unter <strong>Agentenplattform → Empfängerschlüssel</strong> pflegst du <strong>öffentliche</strong> age-Schlüssel (<code>age1…</code>). Ergebnisse werden damit verschlüsselt, bevor sie BlogSite erreichen. Gib nie einen privaten Schlüssel ein (er wird abgewiesen). Beim <strong>Ersetzen</strong> erhalten alle betroffenen Komponenten eine neue Version.</p>
+<p><strong>Lokale Freigabe:</strong> Neue oder geänderte Empfängerschlüssel wendet die Runtime erst an, nachdem du sie in der lokalen Oberfläche unter „Verbindungen → Zentrale Konfiguration“ freigegeben hast. Bis dahin läuft die letzte gültige Konfiguration weiter.</p>
+<h2>Lokales Agent Cockpit</h2>
+<p>Die Startseite der lokalen Agent-Oberfläche zeigt dieselben Statusfarben: Verbindung, Komponenten, laufende Jobs, Fehler der letzten 24 Stunden, Übertragungen, zentrale Konfiguration, Ressourcen und eine Komponentenliste. Sie lädt nichts aus dem Internet.</p>
+<h2>Fehlerbehebung</h2>
+<ul>
+<li><strong>„Einrichtung erforderlich“:</strong> Empfängerschlüssel wählen oder lokal das Provider-Geheimnis hinterlegen.</li>
+<li><strong>„Wartet auf Freigabe“:</strong> Lokale Oberfläche öffnen, Freigabe prüfen und bestätigen.</li>
+<li><strong>Monitoring leer:</strong> Die Runtime muss eine aktuelle Agent-Version haben und synchronisieren; ältere Versionen melden keine Messwerte.</li>
+</ul>

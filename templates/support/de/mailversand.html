@@ -1,0 +1,18 @@
+<p>Einladungen, Passwort-Zurücksetzen und der 6-stellige Sicherheitscode werden per E-Mail von einer Adresse unter <strong>brors.net</strong> verschickt.</p>
+<h2>Konfiguration</h2>
+<ul>
+<li>Absender: Umgebungsvariable <code>SECURITY_MAIL_FROM</code> (Standard <code>security@brors.net</code>). Zulässig sind nur Adressen der Domains aus <code>SECURITY_MAIL_DOMAINS</code> (Standard <code>brors.net</code>).</li>
+<li>Der Versand läuft über den in der Administration unter <strong>System → Einstellungen</strong> eingerichteten Maildienst.</li>
+<li>Für zuverlässige Zustellung müssen für <code>brors.net</code> <strong>SPF</strong>, <strong>DKIM</strong> und <strong>DMARC</strong> beim Maildienst eingerichtet sein. Das lässt sich in BlogSite nicht prüfen; bitte beim Anbieter kontrollieren, bevor du Personen einlädst.</li>
+</ul>
+<h2>Ablauf</h2>
+<ol>
+<li>Einladung unter <strong>Sicherheit → Agent-Benutzer</strong>. Der Link gilt 72 Stunden und ist einmalig.</li>
+<li>Die Person vergibt ein Passwort (mindestens 12 Zeichen). Standardpasswörter gibt es nicht.</li>
+<li>Anmeldung: Passwort, dann Code aus der E-Mail (5 Minuten, 5 Versuche, neue Anforderung frühestens nach 60 Sekunden).</li>
+<li>Passwort vergessen: Link zum Zurücksetzen (60 Minuten). Nach dem Zurücksetzen enden alle Sitzungen.</li>
+</ol>
+<h2>Wenn keine E-Mail ankommt</h2>
+<p>Spam-Ordner prüfen, Adresse prüfen, im Audit-Protokoll nach dem Versand suchen und die Maildienst-Einstellungen testen („Testmail“). Passwörter und Codes stehen nie in Protokollen.</p>
+<h2>Notzugang</h2>
+<p>Fällt der Maildienst aus, kommst du über die <strong>Recovery-Passphrase</strong> der lokalen Oberfläche weiter (nur für Administratoren, nur lokal).</p>
