@@ -40,6 +40,17 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
   <p><button class="btn btn-primary" type="submit">Funktionen speichern</button></p>
 </form>
 <?php endif; ?>
+<?php if (in_array('agent.sync', $have, true)): $cs = $rtConfig['config_state'] ?? null; ?>
+<h2>Komponenten und Konfiguration</h2>
+<table class="checks"><tbody>
+  <tr><th scope="row">Gewünschte Version</th><td><?= isset($rtConfig['desired_version']) ? (int) $rtConfig['desired_version'] : '–' ?></td></tr>
+  <tr><th scope="row">Angewendete Version</th><td><?= isset($rtConfig['applied_version']) ? (int) $rtConfig['applied_version'] : '–' ?></td></tr>
+  <tr><th scope="row">Zustand der Runtime</th><td><?= V::e(['synced' => 'synchron', 'pending_approval' => 'wartet auf lokale Freigabe', 'error' => 'Fehler: ' . ($rtConfig['config_error'] ?? ''), 'none' => 'noch keine zentrale Konfiguration'][$cs ?? 'none'] ?? '–') ?></td></tr>
+</tbody></table>
+<?php if (($rtConfig['config_state'] ?? '') === 'pending_approval'): ?><p class="notice" role="status">Die Runtime wartet auf eine lokale Freigabe sicherheitskritischer Werte (Endpunkte, Quellen, Werkzeuge). Die bisherige Konfiguration läuft weiter. Freigabe in der lokalen Oberfläche der Runtime.</p><?php endif; ?>
+<?php if ($rtWorkloads): ?><ul class="app-list"><?php foreach ($rtWorkloads as $x): ?><li><a href="/admin/komponenten/<?= V::e($x['workload_key']) ?>"><?= V::e($x['name']) ?></a> – <?= V::e(['active' => 'aktiv', 'pending' => 'wartet auf Übergabe', 'handover' => 'wird abgegeben'][$x['state']] ?? $x['state']) ?></li><?php endforeach; ?></ul>
+<?php else: ?><p class="meta">Keine Komponenten zugewiesen. <a href="/admin/komponenten">Komponente anlegen und zuweisen</a>.</p><?php endif; ?>
+<?php endif; ?>
 <?php if ($conn['type'] === 'author_app'): ?>
 <h2>Zuordnung der Author App</h2>
 <form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/zuordnung" class="stack">

@@ -6,7 +6,7 @@ $statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bes
 ?>
 <h1>Verbindungen</h1>
 <?= V::render('_admin-nav', ['active' => 'verbindungen']) ?>
-<p class="lead">Technische Komponenten (Docker-Agent, MCP-Server, Azure, KI-Anbieter, Author App) verbinden sich ausgehend per HTTPS und weisen sich mit einem eigenen Zertifikat aus. Der private Schlüssel bleibt bei der Komponente. Agenten können nie veröffentlichen.</p>
+<p class="lead">Runtimes (Docker-Agent, Azure) und Author Apps verbinden sich ausgehend per HTTPS und weisen sich mit einem eigenen Zertifikat aus. Der private Schlüssel bleibt bei der Komponente. Agenten können nie veröffentlichen.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <?php if (!empty($code)): ?>
 <section class="notice" role="status" aria-labelledby="code-h">
@@ -22,12 +22,13 @@ $statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bes
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <p><label>Name <input class="field" name="name" maxlength="80" required></label></p>
   <p><label>Komponente <select class="field" name="type">
-    <?php foreach (C::TYPES as $k => [$label]): ?><option value="<?= V::e($k) ?>"><?= V::e($label) ?></option><?php endforeach; ?>
+    <?php foreach (C::CREATABLE as $k): ?><option value="<?= V::e($k) ?>"><?= V::e(C::TYPES[$k][0]) ?></option><?php endforeach; ?>
   </select></label></p>
   <fieldset><legend>Funktionen</legend>
-    <?php foreach (C::SCOPES as $s => $label): ?>
+    <?php foreach (C::SCOPES as $s => $label): if ($s === 'author.submit') { continue; } ?>
       <p><label><input type="checkbox" name="scopes[]" value="<?= V::e($s) ?>" checked> <?= V::e($label) ?></label></p>
     <?php endforeach; ?>
+    <p class="meta">Eine Author App erhält automatisch nur „Entwürfe einreichen“; diese Funktion gibt es bei keinem anderen Typ.</p>
   </fieldset>
   <p><button class="btn btn-primary" type="submit">Kopplungscode erzeugen</button></p>
 </form>

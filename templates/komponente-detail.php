@@ -1,0 +1,40 @@
+<?php
+use BlogSite\View as V;
+
+/** @var array<string,mixed> $w @var array<string,mixed> $def @var list<array<string,mixed>> $versions @var list<array<string,mixed>> $assignments */
+$key = (string) $w['workload_key'];
+$state = ['active' => 'aktiv', 'pending' => 'wartet auf Übergabe', 'handover' => 'wird abgegeben', 'released' => 'beendet'];
+$open = array_values(array_filter($assignments, static fn($a) => $a['state'] !== 'released'));
+?>
+<h1>Komponente: <?= V::e($w['name']) ?></h1>
+<?= V::render('_admin-nav', ['active' => 'komponenten']) ?>
+<p><a href="/admin/komponenten">← Alle Komponenten</a></p>
+<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+
+<h2>Zuweisung</h2>
+<?php if ($open): ?><ul class="app-list"><?php foreach ($open as $a): ?><li><strong><?= V::e($a['conn_name']) ?></strong> – <?= V::e($state[$a['state']] ?? $a['state']) ?> (Epoche <?= (int) $a['epoch'] ?>)</li><?php endforeach; ?></ul>
+<?php else: ?><p class="meta">Nicht zugewiesen: Die Komponente läuft nirgends.</p><?php endif; ?>
+<form method="post" action="/admin/komponenten/<?= V::e($key) ?>/zuweisen" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <p><label>Runtime <select class="field" name="connection" required><?php foreach ($runtimes as $r): ?><option value="<?= (int) $r['id'] ?>"><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label></p>
+  <p class="meta">Läuft die Komponente schon auf einer anderen Runtime, beendet diese zuerst den laufenden Lauf und meldet „freigegeben“; erst dann startet die neue (kein doppelter Zeitplan).</p>
+  <p><label><input type="checkbox" name="force" value="1"> Sofort erzwingen, ohne auf die bisherige Runtime zu warten (nur bei dauerhaft ausgefallener Runtime; ein laufender Lauf könnte doppelt entstehen)</label></p>
+  <p><button class="btn btn-primary" type="submit">Zuweisen</button></p>
+</form>
+<?php if ($open): ?>
+<form method="post" action="/admin/komponenten/<?= V::e($key) ?>/abziehen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Von der Runtime entfernen</button></form>
+<?php endif; ?>
+<form method="post" action="/admin/komponenten/<?= V::e($key) ?>/aktiv" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="on" value="<?= (int) $w['enabled'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= (int) $w['enabled'] ? 'Deaktivieren (pausiert auf der Runtime)' : 'Aktivieren' ?></button></form>
+
+<h2>Konfiguration</h2>
+<form method="post" action="/admin/komponenten/<?= V::e($key) ?>/speichern" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <p><label>Name <input class="field" name="name" maxlength="80" required value="<?= V::e($w['name']) ?>"></label></p>
+  <?= V::render('_workload-fields', ['def' => $def, 'providers' => $providers]) ?>
+  <p><button class="btn btn-primary" type="submit">Neue Version speichern</button></p>
+</form>
+
+<h2>Versionen</h2>
+<table class="checks"><thead><tr><th>Version</th><th>Geändert</th><th>Prüfsumme</th></tr></thead><tbody>
+<?php foreach ($versions as $v): ?><tr><td><?= (int) $v['version_no'] ?><?= (int) $v['version_no'] === (int) $w['current_version'] ? ' (aktuell)' : '' ?></td><td><?= V::e(V::dateTime($v['created_at'])) ?></td><td><code><?= V::e(substr((string) $v['checksum'], 0, 12)) ?>…</code></td></tr><?php endforeach; ?>
+</tbody></table>

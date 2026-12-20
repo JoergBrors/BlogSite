@@ -1,0 +1,53 @@
+// Komponenten, Provider und Runtime-Zuweisung im Admin (ADR-PLATFORM-002/004/005/008/010) gegen den Dev-Server, synthetische Sitzungen.
+import { execFileSync } from 'node:child_process';
+let failed = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed++; };
+const php = (...a) => execFileSync('powershell', ['-File', '../../tools/php.ps1', ...a], { encoding: 'utf8' }).trim();
+const WS = process.env.WS || 'http://127.0.0.1:8765';
+const mk = (oid, roles) => { const [sid, csrf] = php('make-session.php', oid, roles).split(' '); return { sid, csrf }; };
+const admin = mk('test-cp-admin', 'BlogSite.Admin'), editor = mk('test-cp-editor', 'BlogSite.Editor');
+const req = (p, s, o = {}) => fetch(WS + p, { redirect: 'manual', ...o, headers: { cookie: 'blogsite_dev=' + s.sid, ...(o.headers ?? {}) } });
+const post = (p, s, body) => req(p, s, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+const flash = async (s, p) => { const h = await (await req(p, s)).text(); return (h.match(/<p class="notice" role="(?:status|alert)">([^<]*)</) ?? [])[1] ?? ''; };
+
+for (const p of ['/admin/komponenten', '/admin/provider']) {
+  ok((await fetch(WS + p, { redirect: 'manual' })).status === 302, `${p}: ohne Anmeldung → Login`);
+  ok((await req(p, editor)).status === 403, `${p}: Redakteur 403`);
+}
+const list = await req('/admin/komponenten', admin);
+const lh = await list.text();
+ok(list.status === 200 && /<h1>Komponenten<\/h1>/.test(lh) && /no-store/.test(list.headers.get('cache-control') ?? '') && />Runtimes</.test(lh) && />KI-Provider</.test(lh), 'Komponenten-Seite mit neuer Navigation');
+ok(!/value="openai"[^>]*>OpenAI Agent/.test(await (await req('/admin/verbindungen', admin)).text()), 'Verbindung anlegen bietet keine KI-Anbieter-Typen mehr');
+
+// Verbindungstypen
+const vh = await (await req('/admin/verbindungen', admin)).text();
+ok(/value="docker"/.test(vh) && /value="author_app"/.test(vh) && !/value="research"/.test(vh) && !/value="crawler"/.test(vh), 'Typenliste: Runtime, Author App, eigenständig');
+await post('/admin/verbindungen', admin, { csrf: admin.csrf, name: 'test-cp-old', type: 'openai' });
+ok(/role="alert"/.test(await (await req('/admin/verbindungen', admin)).text()), 'Server lehnt alten Anbietertyp ab');
+
+// Provider: nur Referenz
+ok((await post('/admin/provider', admin, { name: 'tst-prov', provider: 'openai' })).status === 403, 'Provider ohne CSRF → 403');
+await post('/admin/provider', admin, { csrf: admin.csrf, name: 'tst-prov', provider: 'openai', model: 'gpt-x', endpoints: 'https://api.example.com/v1', secret_ref: 'sk-live-abcdef0123456789' });
+ok(/role="alert"/.test(await (await req('/admin/provider', admin)).text()), 'Schlüssel als Referenz wird abgelehnt');
+await post('/admin/provider', admin, { csrf: admin.csrf, name: 'tst-prov', provider: 'openai', model: 'gpt-x', endpoints: 'https://api.example.com/v1', secret_ref: 'openai_main', max_cost: '1.5' });
+const ph = await (await req('/admin/provider', admin)).text();
+ok(/tst-prov/.test(ph) && /openai_main/.test(ph), 'Providerprofil gespeichert');
+
+// Komponente ohne JSON anlegen
+const base = { csrf: admin.csrf, key: 'tst-comp', name: 'Testkomponente', kind: 'research', dname: 'Test', task: 'Prüfe', instructions: 'Fasse zusammen.', provider: 'mock', provider_profile: '', skind: 'interval', sminutes: '30' };
+ok((await post('/admin/komponenten', admin, { ...base, csrf: 'x' })).status === 403, 'Anlegen ohne CSRF → 403');
+await post('/admin/komponenten', admin, { ...base, skind: 'interval', sminutes: '1' });
+ok(/role="alert"/.test(await (await req('/admin/komponenten', admin)).text()), 'Intervall unter 5 Minuten wird abgelehnt');
+const c = await post('/admin/komponenten', admin, base);
+ok(c.status === 302 && c.headers.get('location') === '/admin/komponenten/tst-comp', 'Anlegen → Detailseite');
+const dh = await (await req('/admin/komponenten/tst-comp', admin)).text();
+ok(/Komponente: Testkomponente/.test(dh) && /Nicht zugewiesen/.test(dh) && /Versionen/.test(dh), 'Detailseite: nicht zugewiesen, Versionen');
+ok((await req('/admin/komponenten/tst-comp', editor)).status === 403 && (await req('/admin/komponenten/gibt-es-nicht', admin)).status === 404, 'Detail: Rollen und 404');
+await post('/admin/komponenten/tst-comp/speichern', admin, { ...base, task: 'Neue Aufgabe' });
+ok(/Neue Aufgabe/.test(await (await req('/admin/komponenten/tst-comp', admin)).text()) && />2 \(aktuell\)</.test(await (await req('/admin/komponenten/tst-comp', admin)).text()), 'Änderung erzeugt Version 2');
+await post('/admin/komponenten/tst-comp/speichern', admin, { ...base, task: 'x', provider: 'evil' });
+ok(/role="alert"/.test(await (await req('/admin/komponenten/tst-comp', admin)).text()), 'Ungültiger Anbieter abgelehnt');
+ok(/mit der Zuweisung|nicht zugewiesen/i.test(await (await req('/admin/komponenten', admin)).text()), 'Liste zeigt „nicht zugewiesen“');
+php('cleanup.php');
+console.log(failed ? `\n${failed} FEHLER` : '\nalle bestanden');
+process.exit(failed ? 1 : 0);

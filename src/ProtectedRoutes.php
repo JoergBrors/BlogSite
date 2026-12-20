@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack))|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack))|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -69,6 +69,12 @@ final class ProtectedRoutes
             $path === '/admin/oauth/mail/trennen' && $method === 'POST' => $this->mailOauth('trennen'),
             $path === '/admin/einstellungen/testmail' && $method === 'POST' => $this->testMail(),
             $path === '/admin/einstellungen' && in_array($method, ['GET', 'POST'], true) => $this->settingsAdmin($method),
+            $path === '/admin/komponenten' && $method === 'GET' => $this->componentsAdmin('liste', '', $method),
+            $path === '/admin/komponenten' && $method === 'POST' => $this->componentsAdmin('neu', '', $method),
+            (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})$#', $path, $m) && $method === 'GET' => $this->componentsAdmin('detail', $m[1], $method),
+            (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
+            $path === '/admin/provider' && in_array($method, ['GET', 'POST'], true) => $this->providersAdmin('speichern', '', $method),
+            (bool) preg_match('#^/admin/provider/([a-z0-9][a-z0-9-]{1,39})/aktiv$#', $path, $m) && $method === 'POST' => $this->providersAdmin('aktiv', $m[1], $method),
             $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
             $path === '/admin/agenten' && $method === 'GET' => $this->agentsAdmin(null, $method),
             $path === '/admin/agenten/befehl' && $method === 'POST' => $this->agentsAdmin('befehl', $method),
@@ -286,13 +292,137 @@ final class ProtectedRoutes
             }
             $message = $_SESSION['flash'] ?? null;
             unset($_SESSION['flash']);
-            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true] + $d);
+            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'rtWorkloads' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->workloadsOf((int) $d['conn']['id']), 'rtConfig' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeConfig((int) $d['conn']['id'])] + $d);
             return;
         }
         $message = $_SESSION['flash'] ?? null;
         $code = $_SESSION['connect_code'] ?? null;
         unset($_SESSION['flash'], $_SESSION['connect_code']); // Code nur einmal
         $this->render('verbindungen', 'Verbindungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'code' => $code, 'items' => $svc->list(), 'expiry' => $svc->expiryItems()]);
+    }
+
+    /** Komponenten (Workloads) zentral verwalten (ADR-PLATFORM-002/004/005): Rolle agent.manage, CSRF, Audit. Konfiguration ohne Geheimnisse; Ausführung bleibt auf der Runtime. */
+    private function componentsAdmin(string $verb, string $key, string $method): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agent.manage')) {
+            $this->audit()->log('access.components', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $cfg = new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock());
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('connect-admin', $id->oid, 30, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            $to = '/admin/komponenten';
+            try {
+                if ($verb === 'neu' || $verb === 'speichern') {
+                    $key = $verb === 'neu' ? (string) ($_POST['key'] ?? '') : $key;
+                    $kind = $verb === 'neu' ? (string) ($_POST['kind'] ?? '') : (string) ($cfg->workload($key)['w']['kind'] ?? '');
+                    $def = \BlogSite\Connect\ConfigService::definitionFromForm($_POST);
+                    $r = $cfg->saveWorkload($key, $kind, (string) ($_POST['name'] ?? $def['name']), $def, $id->oid);
+                    $this->audit()->log('workload.save', 'success', $id->oid, $key, 'v' . $r['version']);
+                    $_SESSION['flash'] = ['message' => $r['created'] ? 'Komponente angelegt. Sie läuft erst nach der Zuweisung an eine Runtime.' : 'Gespeichert (Version ' . $r['version'] . '). Die Runtime übernimmt sie bei der nächsten Synchronisation.', 'ok' => true];
+                    $to = '/admin/komponenten/' . $key;
+                } else {
+                    $w = $cfg->workload($key);
+                    if ($w === null) {
+                        $this->plain(404, 'Komponente nicht gefunden.');
+                        return;
+                    }
+                    $wid = (int) $w['w']['id'];
+                    $to = '/admin/komponenten/' . $key;
+                    if ($verb === 'zuweisen') {
+                        $state = $cfg->assign($wid, (int) ($_POST['connection'] ?? 0), ($_POST['force'] ?? '') === '1');
+                        $this->audit()->log('workload.assign', 'success', $id->oid, $key, $state);
+                        $_SESSION['flash'] = ['message' => ['active' => 'Zugewiesen. Die Runtime übernimmt die Komponente bei der nächsten Synchronisation.', 'pending' => 'Übergabe gestartet: Die bisherige Runtime beendet zuerst den laufenden Lauf; erst danach startet die neue.', 'unchanged' => 'Bereits dieser Runtime zugewiesen.'][$state], 'ok' => true];
+                    } elseif ($verb === 'abziehen') {
+                        $cfg->unassign($wid, ($_POST['force'] ?? '') === '1');
+                        $this->audit()->log('workload.unassign', 'success', $id->oid, $key);
+                        $_SESSION['flash'] = ['message' => 'Die Runtime beendet die Komponente nach dem laufenden Lauf.', 'ok' => true];
+                    } elseif ($verb === 'aktiv') {
+                        $cfg->setEnabled($wid, ($_POST['on'] ?? '') === '1');
+                        $this->audit()->log('workload.toggle', 'success', $id->oid, $key);
+                        $_SESSION['flash'] = ['message' => 'Status geändert.', 'ok' => true];
+                    }
+                }
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+                $to = $verb === 'neu' ? '/admin/komponenten' : $to;
+            }
+            $this->redirect($to);
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'providers' => $cfg->providers()];
+        if ($key !== '') {
+            $w = $cfg->workload($key);
+            if ($w === null) {
+                $this->plain(404, 'Komponente nicht gefunden.');
+                return;
+            }
+            $this->render('komponente-detail', 'Komponente: ' . $w['w']['name'], $common + $w);
+            return;
+        }
+        $this->render('komponenten', 'Komponenten', $common + ['items' => $cfg->listWorkloads()]);
+    }
+
+    /** Providerprofile (ADR-PLATFORM-008): Name, Anbieter, Modell, erlaubte Endpunkte, Kostenlimit und Secret-Referenz – nie ein Geheimnis. */
+    private function providersAdmin(string $verb, string $name, string $method): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agent.manage')) {
+            $this->audit()->log('access.providers', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $cfg = new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock());
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('connect-admin', $id->oid, 30, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            try {
+                if ($verb === 'aktiv') {
+                    $cfg->setProviderEnabled($name, ($_POST['on'] ?? '') === '1');
+                    $_SESSION['flash'] = ['message' => 'Status geändert.', 'ok' => true];
+                } else {
+                    $ends = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) ($_POST['endpoints'] ?? '')) ?: [])));
+                    $cost = trim((string) ($_POST['max_cost'] ?? ''));
+                    $cfg->saveProvider((string) ($_POST['name'] ?? ''), (string) ($_POST['provider'] ?? ''), trim((string) ($_POST['model'] ?? '')) ?: null, $ends, trim((string) ($_POST['secret_ref'] ?? '')) ?: null, is_numeric($cost) ? (float) $cost : null);
+                    $_SESSION['flash'] = ['message' => 'Providerprofil gespeichert. Den Schlüssel hinterlegst du lokal an der Runtime unter der angegebenen Referenz.', 'ok' => true];
+                }
+                $this->audit()->log('provider.save', 'success', $id->oid, $name !== '' ? $name : (string) ($_POST['name'] ?? ''));
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            $this->redirect('/admin/provider');
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $this->render('provider', 'KI-Provider', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'items' => $cfg->providers()]);
     }
 
     /** @return array{method:string,uri:string,headers:array<string,string>,body:string}|null null = APP_URL fehlt (die Ziel-URI wird nie aus dem Host-Header abgeleitet) */

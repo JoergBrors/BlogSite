@@ -310,6 +310,107 @@ final class ConfigService
         $this->pdo->prepare('DELETE FROM runtime_users WHERE connection_id = ? AND oid = ?')->execute([$conn, $oid]);
     }
 
+    /** @return list<array<string,mixed>> Komponenten mit aktueller Zuweisung (aktiv/wartend/in Übergabe). */
+    public function listWorkloads(): array
+    {
+        return $this->pdo->query("SELECT w.id, w.workload_key, w.kind, w.name, w.enabled, w.current_version,
+            (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'active' LIMIT 1) AS active_conn,
+            (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'pending' LIMIT 1) AS pending_conn,
+            (SELECT a.connection_id FROM workload_assignments a WHERE a.workload_id = w.id AND a.state = 'handover' LIMIT 1) AS handover_conn
+            FROM workloads w ORDER BY w.name")->fetchAll();
+    }
+
+    /** @return array{w:array<string,mixed>,def:array<string,mixed>,versions:list<array<string,mixed>>,assignments:list<array<string,mixed>>}|null */
+    public function workload(string $key): ?array
+    {
+        $st = $this->pdo->prepare('SELECT * FROM workloads WHERE workload_key = ?');
+        $st->execute([$key]);
+        $w = $st->fetch();
+        if (!$w) {
+            return null;
+        }
+        $v = $this->pdo->prepare('SELECT version_no, definition, checksum, created_by, created_at FROM workload_versions WHERE workload_id = ? ORDER BY version_no DESC LIMIT 20');
+        $v->execute([$w['id']]);
+        $versions = $v->fetchAll();
+        $a = $this->pdo->prepare('SELECT a.connection_id, a.epoch, a.state, a.changed_at, c.name AS conn_name FROM workload_assignments a JOIN connect_connections c ON c.id = a.connection_id WHERE a.workload_id = ? ORDER BY a.id DESC LIMIT 10');
+        $a->execute([$w['id']]);
+        $cur = array_values(array_filter($versions, static fn($x) => (int) $x['version_no'] === (int) $w['current_version']))[0] ?? null;
+        return ['w' => $w, 'def' => $cur ? (json_decode((string) $cur['definition'], true) ?: []) : [], 'versions' => $versions, 'assignments' => $a->fetchAll()];
+    }
+
+    /** @return list<array<string,mixed>> Runtimes (Verbindungen mit Funktion agent.sync) mit gewünschter und angewendeter Version. */
+    public function runtimes(): array
+    {
+        return $this->pdo->query("SELECT c.id, c.name, c.type, c.status, rt.applied_version, rt.config_state, rt.config_error, rt.reported_at, rd.version AS desired_version
+            FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id LEFT JOIN runtime_desired rd ON rd.connection_id = c.id
+            WHERE c.status IN ('active','pending','disabled') AND FIND_IN_SET('agent.sync', c.scopes) > 0 ORDER BY c.name")->fetchAll();
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function workloadsOf(int $conn): array
+    {
+        $st = $this->pdo->prepare("SELECT w.workload_key, w.name, w.kind, w.enabled, a.state, a.epoch FROM workload_assignments a JOIN workloads w ON w.id = a.workload_id WHERE a.connection_id = ? AND a.state <> 'released' ORDER BY w.name");
+        $st->execute([$conn]);
+        return $st->fetchAll();
+    }
+
+    /** @return array<string,mixed> gewünschte und gemeldete Konfigurationsstände einer Runtime */
+    public function runtimeConfig(int $conn): array
+    {
+        $st = $this->pdo->prepare('SELECT rt.applied_version, rt.config_state, rt.config_error, rt.capabilities, rd.version AS desired_version FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id LEFT JOIN runtime_desired rd ON rd.connection_id = c.id WHERE c.id = ?');
+        $st->execute([$conn]);
+        $r = $st->fetch() ?: [];
+        $u = $this->pdo->prepare('SELECT oid, role FROM runtime_users WHERE connection_id = ? ORDER BY oid');
+        $u->execute([$conn]);
+        return $r + ['users' => $u->fetchAll()];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function providers(): array
+    {
+        return $this->pdo->query('SELECT name, provider, model, endpoints, secret_ref, max_cost_eur, enabled FROM provider_profiles ORDER BY name')->fetchAll();
+    }
+
+    public function setProviderEnabled(string $name, bool $on): void
+    {
+        $this->pdo->prepare('UPDATE provider_profiles SET enabled = ? WHERE name = ?')->execute([$on ? 1 : 0, $name]);
+    }
+
+    /** Baut eine Definition aus Formularfeldern (kein JSON für Administratoren). @param array<string,mixed> $p @return array<string,mixed> */
+    public static function definitionFromForm(array $p): array
+    {
+        $lines = static fn(mixed $v): array => array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $v) ?: []), static fn($x) => $x !== ''));
+        $d = ['name' => trim((string) ($p['dname'] ?? '')), 'task' => trim((string) ($p['task'] ?? '')), 'instructions' => trim((string) ($p['instructions'] ?? '')), 'provider' => (string) ($p['provider'] ?? 'mock'),
+            'review' => true, 'sources' => $lines($p['sources'] ?? ''), 'tools' => $lines($p['tools'] ?? ''), 'recipients' => $lines($p['recipients'] ?? '')];
+        foreach (['model', 'provider_profile', 'description'] as $k) {
+            if (trim((string) ($p[$k] ?? '')) !== '') {
+                $d[$k] = trim((string) $p[$k]);
+            }
+        }
+        foreach (['maxCostEur' => 'cost', 'maxRuntimeSeconds' => 'runtime', 'catchupMinutes' => 'catchup'] as $k => $f) {
+            if (trim((string) ($p[$f] ?? '')) !== '' && is_numeric($p[$f])) {
+                $d[$k] = $p[$f] + 0;
+            }
+        }
+        $kind = (string) ($p['skind'] ?? 'manual');
+        $s = ['kind' => $kind];
+        if (trim((string) ($p['stz'] ?? '')) !== '') {
+            $s['timezone'] = trim((string) $p['stz']);
+        }
+        if ($kind === 'interval') {
+            $s['minutes'] = (int) ($p['sminutes'] ?? 0);
+        } elseif (in_array($kind, ['daily', 'weekly'], true)) {
+            $s['time'] = trim((string) ($p['stime'] ?? ''));
+            if ($kind === 'weekly') {
+                $s['weekday'] = (int) ($p['sweekday'] ?? 0);
+            }
+        } elseif ($kind === 'cron') {
+            $s['cron'] = trim((string) ($p['scron'] ?? ''));
+        }
+        $d['schedule'] = $s;
+        return $d;
+    }
+
     /** Kanonischer JSON-Text (rekursiv sortierte Schlüssel). @param mixed $v */
     public static function canonical(mixed $v): string
     {

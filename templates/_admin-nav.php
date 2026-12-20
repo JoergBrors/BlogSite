@@ -1,8 +1,9 @@
 <?php
 use BlogSite\View as V;
 
-$items = ['admin' => ['/admin', 'Übersicht'], 'einstellungen' => ['/admin/einstellungen', 'Einstellungen'], 'verbindungen' => ['/admin/verbindungen', 'Verbindungen'],
-    'agenten' => ['/admin/agenten', 'Zeitpläne und Jobs'], 'mcp' => ['/admin/agenten/mcp-quellen', 'MCP-Quellen'], 'benutzer' => ['/admin/benutzer', 'Benutzer']];
+$items = ['admin' => ['/admin', 'Übersicht'], 'einstellungen' => ['/admin/einstellungen', 'Einstellungen'], 'verbindungen' => ['/admin/verbindungen', 'Runtimes'],
+    'komponenten' => ['/admin/komponenten', 'Komponenten'], 'agenten' => ['/admin/agenten', 'Zeitpläne und Jobs'], 'provider' => ['/admin/provider', 'KI-Provider'],
+    'mcp' => ['/admin/agenten/mcp-quellen', 'MCP'], 'benutzer' => ['/admin/benutzer', 'Benutzer und Rollen'], 'sicherheit' => ['/audit', 'Sicherheit']];
 ?>
 <nav class="subnav" aria-label="Administration" style="display:flex;flex-wrap:wrap;gap:var(--space-2,8px);margin:0 0 var(--space-4,16px)">
   <?php foreach ($items as $k => [$href, $label]): ?>

@@ -182,4 +182,34 @@ final class ConfigServiceTest extends TestCase
         $this->expectException(\BlogSite\Connect\StaleAssignment::class);
         $this->push->events($a, ['events' => [['type' => 'run_started', 'agent_key' => 'tst-h', 'config_version' => 1, 'trigger' => 'schedule', 'window_utc' => '2026-12-20T10:00:00.000Z', 'at' => '2026-12-20T10:00:00.000Z']]]);
     }
+
+    public function testFormBuildsValidDefinitionWithoutJson(): void
+    {
+        $d = ConfigService::definitionFromForm(['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'skind' => 'weekly', 'stime' => '06:30', 'sweekday' => '2', 'stz' => 'Europe/Berlin',
+            'sources' => "https://a.example/x\n\n https://b.example ", 'tools' => '', 'recipients' => '', 'cost' => '0.5', 'runtime' => '', 'model' => '']);
+        $this->assertSame(['https://a.example/x', 'https://b.example'], $d['sources']);
+        $this->assertSame(['kind' => 'weekly', 'timezone' => 'Europe/Berlin', 'time' => '06:30', 'weekday' => 2], $d['schedule']);
+        $v = ConfigService::validateDefinition($d);
+        $this->assertSame(0.5, $v['maxCostEur']);
+        $this->assertTrue($v['review']);
+        $this->expectException(\InvalidArgumentException::class);
+        ConfigService::validateDefinition(ConfigService::definitionFromForm(['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'skind' => 'interval', 'sminutes' => '1']));
+    }
+
+    public function testOnlyRuntimeAuthorAppAndStandaloneTypesCanBeCreated(): void
+    {
+        $svc = new \BlogSite\Connect\ConnectService($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        foreach (['openai', 'google', 'anthropic', 'foundry', 'research', 'crawler', 'mcp'] as $t) {
+            try {
+                $svc->begin('test-cfg-' . $t, $t, ['agent.sync'], 'x');
+                $this->fail("{$t} darf keine Verbindung mehr sein");
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $r = $svc->begin('test-cfg-author', 'author_app', ['agent.sync', 'agent.result'], 'x');
+        $this->assertSame('author.submit', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . (int) $r['id'])->fetchColumn());
+        $d = $svc->begin('test-cfg-docker', 'docker', ['agent.sync', 'author.submit'], 'x');
+        $this->assertSame('agent.sync', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . (int) $d['id'])->fetchColumn(), 'author.submit nie bei Runtimes');
+    }
 }

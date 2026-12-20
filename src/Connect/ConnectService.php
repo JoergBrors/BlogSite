@@ -29,8 +29,11 @@ final class ConnectService
         'anthropic' => ['Anthropic-Agent', ['agent.sync', 'agent.result']],
         'research' => ['Recherche-Agent', ['agent.sync', 'agent.result']],
         'crawler' => ['Crawler', ['agent.sync', 'agent.result']],
-        'custom' => ['Individuelle Anwendung', ['agent.sync', 'agent.result']],
+        'custom' => ['Eigenständige Verbindung', ['agent.sync', 'agent.result']],
     ];
+    /** Neu anlegbar (ADR-PLATFORM-002): Runtimes, Author App und eigenständige Verbindungen. KI-Anbieter, Recherche, Crawler und MCP sind Komponenten (Workloads) einer Runtime; bestehende Verbindungen dieser Typen bleiben gültig. */
+    public const CREATABLE = ['docker', 'azure_function', 'azure_webapp', 'author_app', 'custom'];
+    public const RUNTIME_TYPES = ['docker', 'azure_function', 'azure_webapp'];
     public const CODE_TTL = 900;
 
     /** @param \Closure():\DateTimeImmutable $now */
@@ -49,6 +52,12 @@ final class ConnectService
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 80 || preg_match('/[\x00-\x1F\x7F]/u', $name) || !isset(self::TYPES[$type])) {
             throw new \InvalidArgumentException('Name oder Typ ungültig.');
+        }
+        if (!in_array($type, self::CREATABLE, true)) {
+            throw new \InvalidArgumentException('Diesen Typ legst du als Komponente einer Runtime an (Admin → Komponenten), nicht als Verbindung.');
+        }
+        if ($type === 'author_app') {
+            $scopes = ['author.submit']; // nur die Author App darf Entwürfe einreichen
         }
         $scopes = array_values(array_unique(array_filter($scopes, static fn($s) => isset(self::SCOPES[$s]) && in_array($s, self::TYPES[$type][1], true))));
         $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?,?, 'pairing', ?, ?, ?)")
