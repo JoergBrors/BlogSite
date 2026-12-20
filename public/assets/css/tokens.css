@@ -55,6 +55,9 @@
   --research: #6a3fb0;           /* Violett Recherche */
   --research-soft: #ece3ff;
   --focus: #1a4fc4;
+  --ok: #17663a; --ok-soft: #dcf3e5;
+  --warn: #8a4b00; --warn-soft: #fdebc8;
+  --bad: #a3202e; --bad-soft: #fde0e3;
   --code-bg: #eef1f8;
   --shadow: 0 8px 24px rgb(20 26 41 / 0.1);
 
@@ -79,6 +82,9 @@
     --research: #b79bff;
     --research-soft: #302552;
     --focus: #9db8ff;
+    --ok: #6fd69a; --ok-soft: #173a29;
+    --warn: #f0b95c; --warn-soft: #43300f;
+    --bad: #ff8f9b; --bad-soft: #4a1b22;
     --code-bg: #1f2540;
     --shadow: 0 8px 24px rgb(0 0 0 / 0.5);
     --glass-bg: #1a2036;
@@ -100,6 +106,9 @@
   --research: #b79bff;
   --research-soft: #302552;
   --focus: #9db8ff;
+  --ok: #6fd69a; --ok-soft: #173a29;
+  --warn: #f0b95c; --warn-soft: #43300f;
+  --bad: #ff8f9b; --bad-soft: #4a1b22;
   --code-bg: #1f2540;
   --shadow: 0 8px 24px rgb(0 0 0 / 0.5);
   --glass-bg: #1a2036;

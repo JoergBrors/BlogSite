@@ -63,6 +63,12 @@ final class View
         return I18n::t($kind === 'research' ? 'kind.research' : 'kind.blog');
     }
 
+    /** Aktiver Bereich der Administration; gesetzt von templates/_admin-nav.php, gelesen vom Layout (Sidebar-Shell, ADR-UX-001). */
+    public static ?string $shell = null;
+
+    /** Zusätzliche Sidebar-Einträge je Gruppe (für später ergänzte Bereiche). @var array<string,list<array{0:string,1:string,2:string,3:string,4:string}>> */
+    public static array $extraNav = [];
+
     /** @param array<string,mixed> $vars */
     public static function render(string $template, array $vars = []): string
     {

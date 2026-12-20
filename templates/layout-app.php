@@ -16,10 +16,15 @@ use BlogSite\View as V;
 <link rel="stylesheet" href="/assets/css/base.css">
 <link rel="stylesheet" href="/assets/css/layout.css">
 <link rel="stylesheet" href="/assets/css/components.css">
+<?php if (V::$shell !== null): ?><link rel="stylesheet" href="/assets/css/admin.css"><?php endif; ?>
 <script src="/assets/js/theme.js"></script>
+<?php if (V::$shell !== null): ?><script src="/assets/js/admin.js" defer></script><?php endif; ?>
 </head>
 <body class="app-page">
 <a class="skip" href="#main">Zum Inhalt springen</a>
+<?php if (V::$shell !== null): ?>
+<?= V::render('_admin-shell', ['identity' => $identity ?? null, 'csrf' => $csrf ?? '', 'content' => $content, 'active' => V::$shell]) ?>
+<?php else: ?>
 <header class="appbar">
   <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><?= V::icon('book') ?></span><span>BlogSite</span></a>
   <?php if (!empty($identity)): ?>
@@ -33,5 +38,6 @@ use BlogSite\View as V;
 <main id="main" class="app-main" tabindex="-1">
 <?= $content ?>
 </main>
+<?php endif; ?>
 </body>
 </html>
