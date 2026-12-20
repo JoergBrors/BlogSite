@@ -10,7 +10,7 @@ Branch `feature/autonomous-agents` (Stand 2026-12-20). Ausgangspunkt: Seit Entfe
 | 2 | Server: Migration 017 (additiv), `AgentPush` (sync, events, results, commands/ack), Connect-API 2, Scope `agent.sync` | **umgesetzt und getestet** (PHPUnit, E2E) |
 | 3 | Agent: Push-Client, Laufzeit, Health, Formular mit Zeitplan/Pause/Jetzt ausführen/Outbox | **umgesetzt und getestet** (Unit, E2E gegen PHP-Server) |
 | 4 | Administration „Zeitpläne und Jobs“: nur Gemeldetes, Befehle | **umgesetzt und getestet** (PHPUnit, E2E per HTTP) |
-| 5 | Rückbau des alten zentralen Wegs (`Scheduler.php`, `tick`, `agent.tick`, `agent.claim`, `/api/agent/*`, Entra-Maschinenidentität, `AGENT_API_AUDIENCE`, Runner-CLI) | **offen** – die Oberfläche zum zentralen Anlegen/Auslösen ist entfernt, der Code und die Tests dazu bestehen noch. Es gibt keinen Aufrufer für `tick`; ein paralleler Betrieb zweier Scheduler findet nicht statt. |
+| 5 | Rückbau des alten zentralen Wegs | **umgesetzt und getestet** (Details unten, „Rückbau Slice 5“) |
 | 6 | Oberfläche des Agenten in den zwölf geforderten Bereichen, Support de/en, ADR-Fortschreibungen, Release/Compat, Azure-Functions-Anleitung | **offen** (Agenten-Formular, Betriebsanzeige und Diagnose existieren; die Bereichsgliederung, Provider-/MCP-/Zertifikatsseiten und das Verbindungsfenster fehlen) |
 | 7 | Integrationstest mit laufendem Container gegen einen Server, PR | **teilweise**: Container-Smoke-Test lokal; Kopplung Container↔Server nicht automatisiert |
 
@@ -44,3 +44,10 @@ Branch `feature/autonomous-agents` (Stand 2026-12-20). Ausgangspunkt: Seit Entfe
 - Befehlslatenz = Synchronisationsintervall (20 s im Agenten).
 - Cron-Ausdrücke sind nicht auf einen Mindestabstand begrenzt (Intervall: ≥ 5 Minuten). Das sollte vor der Veröffentlichung ergänzt werden, damit kein minütlicher kostenpflichtiger Lauf entstehen kann.
 - Migration 017 ergänzt bestehenden Verbindungen mit `agent.claim` den Scope `agent.sync` (Datenaktualisierung, harmlos).
+
+## Rückbau (Slice 5)
+Entfernt: `Scheduler`, `Schedule`, `AgentDefinition`, `AgentApi`, `MachineTokenVerifier`, `JobQueue` (PHP), die Route `/api/agent/*` samt Bearer-Pfad, die Berechtigungen `agent.tick`/`agent.claim`/`agent.result` (Rolle `BlogSite.Agent` bleibt als Sperre gegen Veröffentlichung), der Scope `agent.claim`, die Einstellung `AGENT_API_AUDIENCE`, `Registry::save/setEnabled`, `Monitor::agents()`, die MCP-Registry-Prüfung zentraler Agenten sowie im Runner `runOnce` und die CLI (`createApi` verlangt nur noch eine Signaturfunktion; Adapter, `encryptFor`, `ProviderError` bleiben).
+Additiv: Migration 018 entfernt `agent.claim` aus den Scopes bestehender Verbindungen (agent.sync kam mit 017). Historien (Jobs, Ergebnisse, Prüfaufgaben) und alte Migrationen bleiben unverändert; der Bestand in `agents`/`agent_versions` bleibt lesbar (`Registry::all`).
+Tests: `AgentsTest` entfiel (DST, Budgets, Backoff, Lease sind im Agenten abgedeckt: `schedule.test`, `scheduler.test`); `AgentSeed` (tests/Unit) legt Agent, Lauf, Chiffrat und Prüfaufgabe für Notifier-, ReviewTasks- und Restore-Tests an; `AuthorizationTest` prüft, dass keine Rolle `agent.tick|claim|result` hat; E2E `security` und `connect-http` prüfen, dass `/api/agent/*` nicht mehr antwortet (404/405) und die Push-Routen ohne Signatur 401 liefern.
+Ergebnisse: PHPUnit 288 Tests, agent 53, runner 19; E2E agent-interop, agents-admin, connect-admin, author-interop, security, connect-http, restore bestanden.
+Nicht geprüft: Rückbau gegen brors.org (nicht deployt). Beim Deploy läuft Migration 018 automatisch; vorher Backup (Freigabe nötig).

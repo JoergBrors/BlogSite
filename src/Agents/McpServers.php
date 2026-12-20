@@ -60,20 +60,8 @@ final class McpServers
         $this->pdo->prepare('UPDATE mcp_servers SET enabled = ? WHERE id = ?')->execute([$on ? 1 : 0, $id]);
     }
 
-    /** Löschen nur, wenn kein Agent den Server nennt. @throws \InvalidArgumentException */
     public function delete(int $id): void
     {
-        $st = $this->pdo->prepare('SELECT name FROM mcp_servers WHERE id = ?');
-        $st->execute([$id]);
-        $name = $st->fetchColumn();
-        if ($name === false) {
-            return;
-        }
-        foreach ((new Registry($this->pdo, $this->now))->all() as $a) {
-            if (in_array($name, $a['definition']['mcp_servers'], true)) {
-                throw new \InvalidArgumentException('Der Server wird von Agent „' . $a['agent_key'] . '“ verwendet.');
-            }
-        }
         $this->pdo->prepare('DELETE FROM mcp_servers WHERE id = ?')->execute([$id]);
     }
 
@@ -82,27 +70,5 @@ final class McpServers
     {
         return array_map(static fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'url' => $r['url'], 'description' => $r['description'], 'tools' => json_decode($r['allowed_tools'], true) ?: [], 'enabled' => (int) $r['enabled'] === 1],
             $this->pdo->query('SELECT id, name, url, description, allowed_tools, enabled FROM mcp_servers ORDER BY name')->fetchAll());
-    }
-
-    /**
-     * Prüft die Namen einer Agentendefinition: unbekannte oder deaktivierte Server sind nicht erlaubt.
-     * @param list<string> $names @throws \InvalidArgumentException
-     */
-    public function assertUsable(array $names): void
-    {
-        if ($names === []) {
-            return;
-        }
-        $active = array_column(array_filter($this->all(), static fn($s) => $s['enabled']), 'name');
-        if ($missing = array_diff($names, $active)) {
-            throw new \InvalidArgumentException('MCP-Server nicht freigegeben oder deaktiviert: ' . implode(', ', array_map(static fn($n) => substr($n, 0, 40), $missing)));
-        }
-    }
-
-    /** Für den Claim: nur aktive, genannte Server mit ihren erlaubten Werkzeugen (keine Zugangsdaten). @param list<string> $names @return list<array{name:string,url:string,allowed_tools:list<string>}> */
-    public function resolve(array $names): array
-    {
-        return array_values(array_map(static fn($s) => ['name' => $s['name'], 'url' => $s['url'], 'allowed_tools' => $s['tools']],
-            array_filter($this->all(), static fn($s) => $s['enabled'] && in_array($s['name'], $names, true))));
     }
 }

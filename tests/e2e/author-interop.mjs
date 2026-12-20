@@ -19,7 +19,7 @@ try {
   php('tests/e2e/connect-tool.php', 'confirm', id);
   c = await inst.check(r.id);
   ok(c.ok && c.status === 'active', 'Status nach Bestätigung: aktiv');
-  const t = await inst.request(r.id, 'POST', '/api/agent/jobs/tick', {});
+  const t = await inst.request(r.id, 'POST', '/api/connect/agent/sync', { scheduler: { state: 'running' }, agents: [] });
   ok(t.status === 403, 'Die Author App erhält keine Scheduler-/Veröffentlichungsrechte');
   php('tests/e2e/connect-tool.php', 'revoke', id);
   const d = await inst.check(r.id);

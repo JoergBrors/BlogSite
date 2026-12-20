@@ -32,7 +32,7 @@ try {
   php('tests/e2e/connect-tool.php', 'confirm', id);
   c = await conn.check();
   ok(c.ok && c.status === 'active' && c.scopes.includes('agent.sync') && !c.scopes.includes('agent.tick'), 'aktiv mit Scope agent.sync, ohne agent.tick');
-  ok((await raw('/api/agent/jobs/tick')).status === 403 && (await raw('/api/agent/jobs/claim')).status === 403, 'alte Scheduler-/Abrufwege sind für diese Verbindung gesperrt');
+  ok([404, 405].includes((await raw('/api/agent/jobs/tick')).status) && [404, 405].includes((await raw('/api/agent/jobs/claim')).status), 'alte Scheduler-/Abrufwege existieren nicht mehr (404/405)');
 
   // Lokaler Agent mit Zeitplan „täglich, nächste volle Minute“ (UTC) – kein Runner, kein Cron
   const age = await import('../../runner/node_modules/age-encryption/dist/index.js');

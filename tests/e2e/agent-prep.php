@@ -1,19 +1,13 @@
 <?php
-// Erzeugt Schlüssel, JWKS und ein Maschinen-Token (Datei out/agent-token.txt) sowie Agent + manuellen Job. Argument: age-Empfänger.
+// Legt einen aktiven Agenten mit wartendem Job an (synthetisch), damit die Sperre nach dem Restore echt geprüft wird.
 declare(strict_types=1);
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 BlogSite\Env::load(dirname(__DIR__, 2) . '/config');
-use Firebase\JWT\JWT;
-
-$rcpt = $argv[1] ?? '';
-$key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-$d = openssl_pkey_get_details($key)['rsa'];
-$b = static fn($x) => rtrim(strtr(base64_encode($x), '+/', '-_'), '=');
-@mkdir(__DIR__ . '/out', 0777, true);
-file_put_contents(__DIR__ . '/out/agent-jwks.json', json_encode(['keys' => [['kty' => 'RSA', 'kid' => 'k1', 'use' => 'sig', 'alg' => 'RS256', 'n' => $b($d['n']), 'e' => $b($d['e'])]]]));
-file_put_contents(__DIR__ . '/out/agent-token.txt', JWT::encode(['iss' => 'https://login.microsoftonline.com/tenant-contract/v2.0', 'tid' => 'tenant-contract', 'aud' => 'api://contract', 'oid' => 'test-contract-worker', 'roles' => ['BlogSite.Agent'], 'iat' => time(), 'exp' => time() + 900], $key, 'RS256', 'k1'));
 $pdo = BlogSite\Db::pdo();
-$now = static fn() => new DateTimeImmutable('now', new DateTimeZone('UTC'));
-$def = json_encode(['provider' => 'mock', 'model' => 'mock-1', 'instructions_ref' => 'agents/vertrag.md', 'recipients' => [$rcpt], 'schedule' => ['kind' => 'manual']]);
-$r = (new BlogSite\Agents\Registry($pdo, $now))->save('test-contract', $def, 'test-contract-admin');
-echo (new BlogSite\Agents\Scheduler($pdo, $now, new DateTimeZone('UTC')))->trigger($r['id']);
+$ts = gmdate('Y-m-d H:i:s');
+$pdo->exec("DELETE FROM agents WHERE agent_key = 'test-contract'");
+$pdo->prepare("INSERT INTO agents (agent_key, enabled, current_version, created_at) VALUES ('test-contract', 1, 1, ?)")->execute([$ts]);
+$id = (int) $pdo->lastInsertId();
+$pdo->prepare("INSERT INTO agent_versions (agent_id, version_no, definition, created_by, created_at) VALUES (?,1,'{\"provider\":\"mock\"}',NULL,?)")->execute([$id, $ts]);
+$pdo->prepare("INSERT INTO agent_jobs (agent_id, config_version, idempotency_key, trigger_kind, state, max_attempts, available_at, created_at) VALUES (?,1,?,'manual','queued',3,?,?)")->execute([$id, bin2hex(random_bytes(32)), $ts, $ts]);
+echo $id;

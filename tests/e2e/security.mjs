@@ -33,7 +33,7 @@ try {
   for (const p of ['/workspace', '/workspace/entwuerfe', '/workspace/pruefungen', '/workspace/veroeffentlichen', '/workspace/agenten', '/admin/agenten']) {
     const r = await get(p); ok('SEC-T02', r.status === 302 && r.headers.get('location') === '/auth/login', `anonym → Login: ${p}`);
   }
-  for (const [p, m] of [['/api/agent/jobs/claim', 'POST'], ['/api/agent/jobs/tick', 'POST']]) { const r = await fetch(BASE + p, { method: m }); ok('SEC-T02', [401, 503].includes(r.status), `Agent-API ohne Token abgewiesen: ${p} (${r.status})`); }
+  for (const [p, m, want] of [['/api/connect/agent/sync', 'POST', [401]], ['/api/connect/agent/results', 'POST', [401]], ['/api/agent/jobs/claim', 'POST', [404, 405]], ['/api/agent/jobs/tick', 'POST', [404, 405]]]) { const r = await fetch(BASE + p, { method: m }); ok('SEC-T02', want.includes(r.status), `Agent-Schnittstelle ohne Signatur abgewiesen bzw. alter Weg entfernt: ${p} (${r.status})`); }
   ok('SEC-T02', (await get('/setup')).status === 404, 'Setup nach Installation gesperrt (404)');
 
   /* SEC-T21 Session-Ablauf */

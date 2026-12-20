@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace BlogSite\Tests;
 
 use BlogSite\{Db, Env};
-use BlogSite\Agents\{AgentApi, JobQueue, MachineTokenVerifier, Registry, Scheduler};
+
 use BlogSite\Connect\{Certificates, ConnectService, ConnectVerifier, HttpSignature};
 use BlogSite\Security\{AuditLog, RateLimiter};
 use PHPUnit\Framework\TestCase;
@@ -69,7 +69,7 @@ final class ConnectTest extends TestCase
     }
 
     /** @return array{0:array<string,mixed>,1:int,2:array{key:string,cert:string,fp:string}} Verbindung nach erfolgreicher Kopplung (pending) */
-    private function paired(string $scopes = 'agent.claim,agent.result'): array
+    private function paired(string $scopes = 'agent.sync,agent.result'): array
     {
         $b = $this->svc->begin('test-' . bin2hex(random_bytes(3)), 'docker', explode(',', $scopes), 'admin-oid');
         $id = $this->identity();
@@ -211,26 +211,10 @@ final class ConnectTest extends TestCase
         $this->assertNotNull($this->svc->pair($code['code'], $new['cert'], $this->proof($code['code'], $new), $this->t));
     }
 
-    public function testJobApiAcceptsSignedIdentityByScopeAndNeverPublishes(): void
-    {
-        [, $cid, $id] = $this->paired();
-        $this->pdo->prepare('UPDATE connect_connections SET scopes = ? WHERE id = ?')->execute(['agent.claim', $cid]); // veralteter Abrufweg bis zur Ablösung (ADR-AGENT-003)
-        $this->svc->confirm($cid);
-        $now = fn() => (new \DateTimeImmutable('@' . $this->t))->setTimezone(new \DateTimeZone('UTC'));
-        $api = new AgentApi(new JobQueue($this->pdo, $now), new Scheduler($this->pdo, $now, new \DateTimeZone('UTC')), new Registry($this->pdo, $now),
-            new MachineTokenVerifier('-', '-', new \BlogSite\Auth\CurlHttp()), new AuditLog($this->pdo), new RateLimiter($this->pdo, 'test-secret'));
-        $who = $this->ver->authenticate($this->signed($id, 'POST', 'https://blog.example/api/agent/jobs/claim', '{}'));
-        $this->assertSame(200, $api->handle('POST', '/api/agent/jobs/claim', null, '{}', $who)[0]);
-        $this->assertSame(403, $api->handle('POST', '/api/agent/jobs/tick', null, '{}', $who)[0], 'Scheduler nicht erlaubt');
-        $this->assertSame(403, $api->handle('POST', '/api/agent/jobs/1/result', null, '{}', $who)[0], 'Ergebnis-Scope fehlt');
-        $this->assertSame(404, $api->handle('POST', '/api/agent/publish', null, '{}', $who)[0], 'es gibt keine Veröffentlichungsroute');
-        $this->assertSame(401, $api->handle('POST', '/api/agent/jobs/claim', null, '{}')[0], 'ohne Identität kein Zugriff');
-    }
-
     /** Verbindung mit Zertifikat der Laufzeit $days, bestätigt. */
     private function activeWithDays(int $days): int
     {
-        $b = $this->svc->begin('test-' . bin2hex(random_bytes(3)), 'docker', ['agent.claim'], 'admin-oid');
+        $b = $this->svc->begin('test-' . bin2hex(random_bytes(3)), 'docker', ['agent.sync'], 'admin-oid');
         $id = $this->identity($days);
         $this->assertNotNull($this->svc->pair($b['code'], $id['cert'], $this->proof($b['code'], $id), $this->t));
         $this->svc->confirm($b['id']);
@@ -323,7 +307,7 @@ final class ConnectTest extends TestCase
         $this->pdo->prepare("INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES (?, 'BlogSite.Author', NOW(), NOW())")->execute([$oid]);
         $this->pdo->prepare("INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES (?, 'BlogSite.Reviewer', NOW(), NOW())")->execute([$oid . 'r']);
         try {
-            $b = $this->svc->begin('test-author-app', 'author_app', ['author.submit', 'agent.claim'], 'admin-oid');
+            $b = $this->svc->begin('test-author-app', 'author_app', ['author.submit', 'agent.sync'], 'admin-oid');
             $this->assertSame('author.submit', $this->pdo->query('SELECT scopes FROM connect_connections WHERE id = ' . $b['id'])->fetchColumn(), 'Agenten-Scopes werden verworfen');
             $id = $this->identity();
             $this->assertNotNull($this->svc->pair($b['code'], $id['cert'], $this->proof($b['code'], $id), $this->t));

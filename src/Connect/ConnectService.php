@@ -14,7 +14,6 @@ final class ConnectService
     /** Erlaubte Scopes entsprechen den Berechtigungen der Job-API. Veröffentlichen gibt es hier nie. */
     public const SCOPES = [
         'agent.sync' => 'Agenten registrieren, Status melden, Steuerbefehle abholen',
-        'agent.claim' => 'Aufträge abholen und melden (veraltet, wird entfernt)',
         'agent.result' => 'Ergebnisse übertragen',
         'author.submit' => 'Verschlüsselte Entwürfe für den zugeordneten Autor übertragen (nie veröffentlichen)',
     ];

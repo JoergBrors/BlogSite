@@ -11,9 +11,9 @@ const sum = (rs) => `${rs.filter((r) => r.ok === true).length}/${rs.filter((r) =
 const SEC = {
   'SEC-T01': ['automatisiert', 'security.mjs'], 'SEC-T02': ['automatisiert', 'security.mjs'], 'SEC-T03': ['automatisiert', 'security.mjs (Rollen, fremde IDs)'],
   'SEC-T04': ['automatisiert (Tabellen-Scan statt mysqldump)', 'security.mjs, leak-scan.php'], 'SEC-T05': ['automatisiert (Dateiscan; Anhänge sind Teil des Chiffrats)', 'security.mjs, leak-scan.php'],
-  'SEC-T06': ['automatisiert (Dateiscan)', 'security.mjs'], 'SEC-T07': ['automatisiert', 'security.mjs, agent-contract.mjs'], 'SEC-T08': ['automatisiert', 'security.mjs, agent-contract.mjs'],
+  'SEC-T06': ['automatisiert (Dateiscan)', 'security.mjs'], 'SEC-T07': ['automatisiert', 'security.mjs, agent-interop.mjs'], 'SEC-T08': ['automatisiert', 'security.mjs, agent-interop.mjs'],
   'SEC-T09': ['automatisiert', 'restore.mjs (Entschlüsselung nach Restore nur mit Offline-Schlüsseldatei + Passphrase)'], 'SEC-T10': ['automatisiert', 'acceptance.mjs'],
-  'SEC-T11': ['automatisiert', 'security.mjs (XSS, SQL, CSRF, Upload, Methoden, Pfade)'], 'SEC-T12': ['Unit + Vertragstest', 'AgentsTest, agent-contract.mjs'],
+  'SEC-T11': ['automatisiert', 'security.mjs (XSS, SQL, CSRF, Upload, Methoden, Pfade)'], 'SEC-T12': ['Unit + Vertragstest', 'AgentPushTest, agent-interop.mjs'],
   'SEC-T13': ['Unit-Test', 'PublishingTest (Hash, Medien, Rückzug)'], 'SEC-T14': ['automatisiert (Logs, Temp, Backup-Datei)', 'security.mjs, restore.mjs'], 'SEC-T15': ['Unit-Test', 'OidcClientTest (Tenant, Nonce, Signatur); echte Entra-Prüfung offen'],
   'SEC-T16': ['Unit-Test', 'PublishingTest::testOlderPublicVersionCanBeRestoredWithoutNewApproval'], 'SEC-T17': ['automatisiert', 'security.mjs, AgentsTest'],
   'SEC-T18': ['automatisiert', 'tools/secret-scan.py, tools/audit-composer.py, npm audit'], 'SEC-T19': ['automatisiert', 'security.mjs'],

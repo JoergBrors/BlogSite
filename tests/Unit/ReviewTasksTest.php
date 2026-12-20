@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace BlogSite\Tests;
 
 use BlogSite\{Db, Env};
-use BlogSite\Agents\{JobQueue, Registry, ReviewTasks};
+use BlogSite\Agents\ReviewTasks;
 use BlogSite\Auth\{Authorization as A, Identity};
 use BlogSite\Editorial\{DraftRejected, DraftRepository, WorkflowDenied};
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/AgentSeed.php';
 
 final class ReviewTasksTest extends TestCase
 {
@@ -52,14 +54,8 @@ final class ReviewTasksTest extends TestCase
     /** @return array{0:ReviewTasks,1:int,2:string} Aufgaben-Service, Aufgaben-ID, Chiffrat */
     private function task(string $tail = 'x'): array
     {
-        $def = json_encode(['provider' => 'mock', 'model' => 'm', 'instructions_ref' => 'a.md', 'recipients' => ['age1' . str_repeat('q', 58)], 'schedule' => ['kind' => 'manual']]);
-        $r = (new Registry($this->pdo, $this->now))->save('test-rt-agent', $def, null);
-        $q = new JobQueue($this->pdo, $this->now);
-        $job = $q->enqueue($r['id'], $r['version'], 'manual', null, 3);
-        $c = $q->claim('test-rt-worker');
         $cipher = $this->age($tail);
-        $this->assertSame('ok', $q->complete($job, $c['fence'], $cipher, null, null));
-        $tid = (int) $this->pdo->query("SELECT id FROM review_tasks WHERE result_id = (SELECT id FROM agent_results WHERE job_id = {$job})")->fetchColumn();
+        $tid = AgentSeed::result($this->pdo, 'test-rt-agent', $cipher)['task'];
         return [new ReviewTasks($this->pdo, new DraftRepository($this->pdo), $this->now), $tid, $cipher];
     }
 

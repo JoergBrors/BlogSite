@@ -34,7 +34,7 @@ function signedCall(string $method, string $base, string $path, string $body, st
     return call($method, $base . $path, $body, $h + ['Content-Type' => 'application/json']);
 }
 
-$b = $svc->begin('test-e2e-' . bin2hex(random_bytes(2)), 'docker', ['agent.claim', 'agent.result'], 'e2e');
+$b = $svc->begin('test-e2e-' . bin2hex(random_bytes(2)), 'docker', ['agent.sync', 'agent.result'], 'e2e');
 try {
     $created = time();
     $hash = ConnectService::hashCode($b['code']);
@@ -46,23 +46,23 @@ try {
     $ok($c === 400, "zweite Verwendung des Codes abgelehnt: $c");
     [$c, $r] = signedCall('GET', $base, '/api/connect/status', '', $priv, $fp);
     $ok($c === 200 && str_contains($r, 'pending'), "Status im Zustand pending: $c");
-    [$c] = signedCall('POST', $base, '/api/agent/jobs/claim', '{}', $priv, $fp);
+    [$c] = signedCall('POST', $base, '/api/connect/agent/sync', '{}', $priv, $fp);
     $ok($c === 401, "Job-API vor Bestätigung abgelehnt: $c");
     $svc->confirm($b['id']);
-    [$c, $r] = signedCall('POST', $base, '/api/agent/jobs/claim', '{}', $priv, $fp);
-    $ok($c === 200 && str_contains($r, '"job"'), "Job abholen nach Bestätigung: $c $r");
+    [$c] = signedCall('POST', $base, '/api/connect/agent/sync', '{}', $priv, $fp);
+    $ok($c !== 401 && $c < 500, "Agent-Route nach Bestätigung erreichbar (Inhalt ungültig, aber nicht 401): $c");
     [$c] = signedCall('POST', $base, '/api/agent/jobs/tick', '{}', $priv, $fp);
-    $ok($c === 403, "Scheduler-Route ohne Scope: $c");
-    $h = HttpSignature::sign('POST', $base . '/api/agent/jobs/claim', '{}', 'application/json', $priv, $fp, time(), 'replaynonce0123456789ab');
-    [$c1] = call('POST', $base . '/api/agent/jobs/claim', '{}', $h + ['Content-Type' => 'application/json']);
-    [$c2] = call('POST', $base . '/api/agent/jobs/claim', '{}', $h + ['Content-Type' => 'application/json']);
-    $ok($c1 === 200 && $c2 === 401, "Replay abgelehnt ($c1/$c2)");
-    [$c] = call('POST', $base . '/api/agent/jobs/claim', '{"x":1}', $h + ['Content-Type' => 'application/json']);
+    $ok(in_array($c, [404, 405], true), "alter Scheduler-Tick existiert nicht mehr: $c");
+    $h = HttpSignature::sign('POST', $base . '/api/connect/agent/sync', '{}', 'application/json', $priv, $fp, time(), 'replaynonce0123456789ab');
+    [$c1] = call('POST', $base . '/api/connect/agent/sync', '{}', $h + ['Content-Type' => 'application/json']);
+    [$c2] = call('POST', $base . '/api/connect/agent/sync', '{}', $h + ['Content-Type' => 'application/json']);
+    $ok($c1 !== 401 && $c2 === 401, "Replay abgelehnt ($c1/$c2)");
+    [$c] = call('POST', $base . '/api/connect/agent/sync', '{"x":1}', $h + ['Content-Type' => 'application/json']);
     $ok($c === 401, "manipulierter Inhalt abgelehnt: $c");
-    [$c] = call('POST', $base . '/api/agent/jobs/claim', '{}', ['Authorization' => 'Bearer abc']);
-    $ok(in_array($c, [401, 503], true), "Bearer-Pfad unverändert abgelehnt (401, ohne Entra-Konfiguration 503): $c");
+    [$c] = call('POST', $base . '/api/connect/agent/sync', '{}', ['Authorization' => 'Bearer abc']);
+    $ok($c === 401, "Bearer-Token wird nicht akzeptiert: $c");
     $svc->revoke($b['id']);
-    [$c] = signedCall('POST', $base, '/api/agent/jobs/claim', '{}', $priv, $fp);
+    [$c] = signedCall('POST', $base, '/api/connect/agent/sync', '{}', $priv, $fp);
     $ok($c === 401, "Widerruf wirkt sofort: $c");
     $stolen = HttpSignature::sign('GET', $base . '/api/connect/status', '', 'application/json', $priv, $fp, time(), bin2hex(random_bytes(12)));
     [$c, $r] = call('GET', $base . '/api/connect/status', '', $stolen + ['Content-Type' => 'application/json']);

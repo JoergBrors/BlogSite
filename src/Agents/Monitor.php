@@ -13,35 +13,6 @@ final class Monitor
     {
     }
 
-    /** @return list<array<string,mixed>> */
-    public function agents(): array
-    {
-        $now = ($this->now)();
-        $out = [];
-        foreach ((new Registry($this->pdo, $this->now))->all() as $a) {
-            $last = $this->pdo->prepare('SELECT id, state, trigger_kind, attempts, max_attempts, started_at, finished_at, error_code, cost_cents FROM agent_jobs WHERE agent_id = ? ORDER BY id DESC LIMIT 3');
-            $last->execute([$a['id']]);
-            $jobs = $last->fetchAll();
-            $next = Schedule::next($a['definition']['schedule'], $now, $this->tz);
-            $warn = [];
-            if ($jobs && count($jobs) === 3 && count(array_filter($jobs, static fn($j) => $j['state'] === 'failed')) === 3) {
-                $warn[] = 'Wiederholte Fehler (3 Läufe in Folge)';
-            }
-            $stuck = $this->pdo->prepare("SELECT COUNT(*) FROM agent_jobs WHERE agent_id = ? AND state IN ('leased','running') AND lease_until < ?");
-            $stuck->execute([$a['id'], $this->ts($now->modify('-2 minutes'))]);
-            if ((int) $stuck->fetchColumn() > 0) {
-                $warn[] = 'Festhängender Job (Lease abgelaufen)';
-            }
-            $late = $this->pdo->prepare("SELECT COUNT(*) FROM agent_jobs WHERE agent_id = ? AND state IN ('queued','retry_wait') AND available_at < ?");
-            $late->execute([$a['id'], $this->ts($now->modify('-15 minutes'))]);
-            if ((int) $late->fetchColumn() > 0) {
-                $warn[] = 'Überfälliger Job (kein Worker hat ihn beansprucht)';
-            }
-            $out[] = $a + ['last' => $jobs[0] ?? null, 'next' => $next, 'warnings' => $warn];
-        }
-        return $out;
-    }
-
     /**
      * Offene Prüfaufgaben (nur Zahlen und Alter, keine Inhalte). Warnung, wenn die älteste Aufgabe länger als $warnDays Tage offen ist.
      * @return array{open:int, oldest:?string, overdue:bool}

@@ -15,7 +15,7 @@ ok(g.status === 200 && /<h1>Verbindungen<\/h1>/.test(html) && /no-store/.test(g.
 ok(!/Agent-Pool/.test(html) && !/\/admin\/pool/.test(html), 'Menü: kein Agent-Pool mehr');
 ok((await post('/admin/verbindungen', admin, { name: 'test-ui', type: 'docker' })).status === 403, 'POST ohne CSRF → 403');
 const name = 'test-ui-' + Date.now();
-const c = await post('/admin/verbindungen', admin, { csrf: admin.csrf, name, type: 'docker', 'scopes[]': 'agent.claim' });
+const c = await post('/admin/verbindungen', admin, { csrf: admin.csrf, name, type: 'docker', 'scopes[]': 'agent.sync' });
 ok(c.status === 302, 'Anlegen → Weiterleitung');
 const page = await (await req('/admin/verbindungen', admin)).text();
 const code = (page.match(/<code>([A-Z2-7]{4}(?:-[A-Z2-7]{2,4}){5,6})<\/code>/) ?? [])[1];

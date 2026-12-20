@@ -4,8 +4,10 @@ declare(strict_types=1);
 namespace BlogSite\Tests;
 
 use BlogSite\{Db, Env};
-use BlogSite\Agents\{JobQueue, Mailer, Notifier, PhpMailer, Registry};
+use BlogSite\Agents\{Mailer, Notifier, PhpMailer};
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/AgentSeed.php';
 
 final class NotifierTest extends TestCase
 {
@@ -40,13 +42,7 @@ final class NotifierTest extends TestCase
 
     private function task(): int
     {
-        $def = json_encode(['provider' => 'mock', 'model' => 'm', 'instructions_ref' => 'a.md', 'recipients' => ['age1' . str_repeat('q', 58)], 'schedule' => ['kind' => 'manual']]);
-        $r = (new Registry($this->pdo, $this->now))->save('test-nt-agent', $def, null);
-        $q = new JobQueue($this->pdo, $this->now);
-        $job = $q->enqueue($r['id'], $r['version'], 'manual', null, 3);
-        $c = $q->claim('test-nt');
-        $q->complete($job, $c['fence'], "age-encryption.org/v1\n" . str_repeat('A', 40) . uniqid(), null, null);
-        return (int) $this->pdo->query("SELECT id FROM review_tasks WHERE result_id = (SELECT id FROM agent_results WHERE job_id = {$job})")->fetchColumn();
+        return AgentSeed::result($this->pdo, 'test-nt-agent', "age-encryption.org/v1\n" . str_repeat('A', 40) . uniqid())['task'];
     }
 
     private function fake(bool $ok = true): Mailer
