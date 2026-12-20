@@ -5,3 +5,5 @@
 <li>den <strong>age-Schlüssel</strong> (verschlüsselt, offline, getrennt vom Rechner).</li>
 </ul>
 <p>Nicht kopieren: Verbindungsschlüssel von Agenten und Apps. Nach einer Wiederherstellung auf einem anderen Rechner koppelst du neu. Teste die Wiederherstellung mindestens einmal auf einem anderen System.</p>
+<h2>Agent-Datenvolumen</h2>
+<p>Das Datenvolumen des Agenten enthält <code>agent.db</code> (Definitionen, Zeitpläne, Läufe, wartende Übertragungen). Sichere es bei <strong>angehaltenem Container</strong> (<code>docker compose stop</code>) durch Kopieren des Volumens; der Agent legt vor jeder Datenbankmigration zusätzlich selbst eine Sicherung an. Nach einer Wiederherstellung startet der Agent mit den gesicherten Zeitplänen; verpasste Läufe holt er nur im Rahmen des Nachholfensters nach, wartende Übertragungen sendet er nach. Der Verbindungsschlüssel im Volumen sollte nicht auf andere Rechner kopiert werden.</p>

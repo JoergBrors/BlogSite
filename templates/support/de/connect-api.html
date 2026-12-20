@@ -20,8 +20,20 @@
 <td>Zertifikatserneuerung (signiert mit dem bisherigen Schlüssel)</td>
 </tr>
 <tr>
-<td><code>/api/agent/jobs/*</code></td>
-<td>Aufträge abholen und Ergebnisse liefern (signiert, nur mit passenden Rechten)</td>
+<td><code>POST /api/connect/agent/sync</code></td>
+<td>Registrierung, Heartbeat, Scheduler-Zustand; Antwort mit Ausführungsfreigabe und Befehlen (Funktion <code>agent.sync</code>)</td>
+</tr>
+<tr>
+<td><code>POST /api/connect/agent/events</code></td>
+<td>Lauf gestartet, fehlgeschlagen, abgebrochen, übersprungen</td>
+</tr>
+<tr>
+<td><code>POST /api/connect/agent/results</code></td>
+<td>Ergebnis als age-Chiffrat; <code>201</code> neu, <code>200</code> Duplikat, <code>409</code> abweichender Inhalt zur selben Lauf-Identität (Funktion <code>agent.result</code>)</td>
+</tr>
+<tr>
+<td><code>POST /api/connect/agent/commands/ack</code></td>
+<td>Befehl bestätigen</td>
 </tr>
 </tbody>
 </table></div>

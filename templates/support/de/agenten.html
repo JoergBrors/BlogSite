@@ -1,3 +1,23 @@
-<p>Agenten holen Aufträge ab (Recherche, Zusammenfassung) und liefern <strong>Entwürfe</strong> zur menschlichen Prüfung. Sie haben nur die Rechte „Auftrag abholen“ und „Ergebnis liefern“ – nie Veröffentlichung oder Scheduler.</p>
-<p>Profile: <code>connect</code> (nur Verbindung), <code>worker</code>/<code>research</code> (Aufträge verarbeiten), <code>mcp</code> (MCP-Gateway), <code>all-in-one</code>. Das Profil <code>crawler</code> prüft ausschließlich die in einem Agenten genannten https-Quellen (nur diese Hosts, nur öffentliche Adressen). Agenten legst du in der lokalen Oberfläche unter „Agenten“ an: Name, Aufgabe, Anweisungen, Anbieter (OpenAI, Anthropic, Google, Azure AI Foundry), Quellen, freigegebene Tools, Zeitplan und Limits. Die Prüfung durch einen Menschen ist Pflicht; Agenten veröffentlichen nie.</p>
-<p>Eine Agentendefinition ist reine Konfiguration (Aufgabe, Anbieter, erlaubte Quellen und Tools, Limits). Sie verlangt immer eine Prüfung der Ergebnisse. Private Inhalte werden nicht an KI-Anbieter gesendet.</p>
+<p>Ein Agent ist ein Programm auf deinem Rechner (Docker-Container), das <strong>nach eigenem Zeitplan</strong> arbeitet und seine Ergebnisse an BlogSite <strong>sendet</strong>. BlogSite startet nichts, ruft nichts ab und braucht dafür weder Cron noch GitHub-Runner. Ergebnisse kommen als <strong>verschlüsselte Entwürfe</strong> zur menschlichen Prüfung; Agenten veröffentlichen nie.</p>
+<h2>Wer führt was?</h2>
+<ul>
+<li><strong>Der Agent</strong> führt Definitionen, Zeitpläne, Läufe, Wiederholungen und Limits. Alles liegt in einer lokalen Datenbank im Datenvolumen (<code>agent.db</code>).</li>
+<li><strong>BlogSite</strong> führt Verbindung, Zertifikat, Berechtigungen, Überwachung, Ergebnisempfang, Prüfung und Veröffentlichung. Im Admin unter „Zeitpläne und Jobs“ siehst du nur, was der Agent gemeldet hat: Zustand, letzter Kontakt, letzter Lauf und – nur bei laufendem Scheduler – der nächste Lauf.</li>
+</ul>
+<h2>Agent anlegen</h2>
+<p>Lokale Oberfläche, Bereich <strong>Agenten</strong>: Name, Aufgabe, Anweisungen, Anbieter (OpenAI, Anthropic, Google, Azure AI Foundry), Quellen, freigegebene MCP-Tools, Empfängerschlüssel (age) und Limits. Bereich <strong>Zeitpläne</strong>: Intervall (5–1440 Minuten), täglich, wöchentlich, Cron (fünf Felder, höchstens alle 5 Minuten) oder nur manuell, mit Zeitzone. Sommerzeit wird beachtet: Eine ausgefallene Ortszeit läuft zum ersten gültigen Zeitpunkt, eine doppelte nur einmal.</p>
+<p>Die lokale Oberfläche hat zwölf Bereiche: Übersicht, Verbindungen, Agenten, Zeitpläne, Laufende Jobs, Laufhistorie, Provider, MCP-Server, MCP-Tools, Ausstehende Übertragungen, Zertifikate und Diagnose. Zugangsdaten werden nie angezeigt.</p>
+<h2>Steuerbefehle aus BlogSite</h2>
+<p>Im Admin kannst du je Agent <strong>Jetzt ausführen</strong>, <strong>Pausieren</strong>, <strong>Fortsetzen</strong>, <strong>Lauf abbrechen</strong>, <strong>Status aktualisieren</strong> und <strong>Diagnose anfordern</strong> auslösen. Der Agent holt Befehle bei seiner nächsten Synchronisation (etwa alle 20 Sekunden) ab, führt jeden genau einmal aus und bestätigt ihn. Ein Befehl gilt 24 Stunden.</p>
+<h2>Wenn etwas ausfällt</h2>
+<ul>
+<li><strong>Server nicht erreichbar:</strong> Der Agent arbeitet weiter. Ergebnisse liegen in der Warteschlange „Ausstehende Übertragungen“ und werden mit Wiederholung nachgesendet; nichts geht verloren und nichts wird doppelt angelegt (jeder Lauf hat eine feste Kennung).</li>
+<li><strong>Agent war aus:</strong> Beim Start holt er höchstens einen verpassten Lauf nach, und nur innerhalb des eingestellten Nachholfensters.</li>
+<li><strong>Ausführungsfreigabe:</strong> BlogSite erteilt bei jeder erfolgreichen Synchronisation eine Freigabe für 72 Stunden. Läuft sie ab (lange offline, widerrufene Verbindung), starten keine neuen kostenpflichtigen Läufe mehr. Lokale Testläufe mit dem Mock-Anbieter bleiben möglich.</li>
+<li><strong>Verbindung widerrufen:</strong> Der Agent stoppt die Übertragung und zeigt es in der Oberfläche an.</li>
+</ul>
+<h2>Profile</h2>
+<p><code>connect</code> (nur Verbindung), <code>worker</code>/<code>research</code> (Läufe ausführen), <code>mcp</code> (MCP-Gateway), <code>crawler</code> (prüft ausschließlich die im Agenten genannten https-Quellen, nur öffentliche Adressen), <code>all-in-one</code>.</p>
+<h2>Ohne Docker, z. B. Azure Functions</h2>
+<p>Ein Timer-Trigger in Azure kann den Agenten ebenfalls betreiben, solange er dieselbe Schnittstelle nutzt: koppeln, regelmäßig synchronisieren und Ergebnisse signiert senden (siehe Connect-API). Der Zeitplan liegt dann im Timer der Funktion; BlogSite zeigt gemeldete Daten wie bei jedem anderen Agenten.</p>
+<p>Eine Agentendefinition ist reine Konfiguration. Private Inhalte werden nicht an KI-Anbieter gesendet.</p>

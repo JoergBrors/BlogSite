@@ -5,13 +5,13 @@ Branch `feature/autonomous-agents` (Stand 2026-12-20). Ausgangspunkt: Seit Entfe
 ## Stand je Arbeitspaket
 | Slice | Inhalt | Stand |
 |---|---|---|
-| 0 | ADR-AGENT-003…007, ADR-CONNECT-009 | **geschrieben** (Status „vorgeschlagen“). Die zehn Fortschreibungen bestehender ADRs und der ADR-Index fehlen noch (Slice 6). |
+| 0 | ADR-AGENT-003…007, ADR-CONNECT-009 | **geschrieben** (Status „vorgeschlagen“); die zehn Fortschreibungen und der README-Index sind ergänzt (Slice 6). |
 | 1 | Agent: Zeitplan-Engine, SQLite (`node:sqlite`), Scheduler, Outbox | **umgesetzt und getestet** (Unit mit Testuhr) |
 | 2 | Server: Migration 017 (additiv), `AgentPush` (sync, events, results, commands/ack), Connect-API 2, Scope `agent.sync` | **umgesetzt und getestet** (PHPUnit, E2E) |
 | 3 | Agent: Push-Client, Laufzeit, Health, Formular mit Zeitplan/Pause/Jetzt ausführen/Outbox | **umgesetzt und getestet** (Unit, E2E gegen PHP-Server) |
 | 4 | Administration „Zeitpläne und Jobs“: nur Gemeldetes, Befehle | **umgesetzt und getestet** (PHPUnit, E2E per HTTP) |
 | 5 | Rückbau des alten zentralen Wegs | **umgesetzt und getestet** (Details unten, „Rückbau Slice 5“) |
-| 6 | Oberfläche des Agenten in den zwölf geforderten Bereichen, Support de/en, ADR-Fortschreibungen, Release/Compat, Azure-Functions-Anleitung | **offen** (Agenten-Formular, Betriebsanzeige und Diagnose existieren; die Bereichsgliederung, Provider-/MCP-/Zertifikatsseiten und das Verbindungsfenster fehlen) |
+| 6 | Oberfläche in zwölf Bereichen, Support de/en, ADR-Fortschreibungen, Cron-Mindestabstand | **umgesetzt und getestet** (Agent-Tests, Support-Build und -Tests); **offen**: einstellbare Grant-Dauer im Admin, ARM64-Build des neuen Agenten, Verbindungsfenster im Agenten, Browser-Test der Oberfläche |
 | 7 | Integrationstest mit laufendem Container gegen einen Server, PR | **teilweise**: Container-Smoke-Test lokal; Kopplung Container↔Server nicht automatisiert |
 
 ## Abnahmetests (20)
@@ -22,7 +22,7 @@ Branch `feature/autonomous-agents` (Stand 2026-12-20). Ausgangspunkt: Seit Entfe
 | 3 | Ergebnisse ohne GitHub-Runner und ohne STRATO-Cron | E2E `agent-interop` (geplanter Lauf kam an) | gegen Dev-Server, nicht gegen brors.org |
 | 4 | Manuelle Auslösung aus BlogSite | E2E `agent-interop` und `agents-admin` | – |
 | 5 | Neustart erhält Zeitplan | Unit (Datei-DB neu geöffnet) | Container-Neustart nur auf Health geprüft |
-| 6 | Neustart erhält ausstehende Ergebnisse | Unit `push.test` | – |
+| 6 | Oberfläche in zwölf Bereichen, Support de/en, ADR-Fortschreibungen, Cron-Mindestabstand | **umgesetzt und getestet** (Agent-Tests, Support-Build und -Tests); **offen**: einstellbare Grant-Dauer im Admin, ARM64-Build des neuen Agenten, Verbindungsfenster im Agenten, Browser-Test der Oberfläche |
 | 7 | Serverausfall verhindert lokale Ausführung nicht (gültiger Grant) | Unit mit gefälschtem Server | echter Serverausfall nicht erprobt |
 | 8 | Nach Wiederverbindung werden Ergebnisse übertragen | Unit | – |
 | 9 | Doppelte Übertragung erzeugt keine doppelte Prüfaufgabe; Konflikt bei abweichendem Inhalt | PHPUnit `AgentPushTest`, E2E | – |
@@ -51,3 +51,10 @@ Additiv: Migration 018 entfernt `agent.claim` aus den Scopes bestehender Verbind
 Tests: `AgentsTest` entfiel (DST, Budgets, Backoff, Lease sind im Agenten abgedeckt: `schedule.test`, `scheduler.test`); `AgentSeed` (tests/Unit) legt Agent, Lauf, Chiffrat und Prüfaufgabe für Notifier-, ReviewTasks- und Restore-Tests an; `AuthorizationTest` prüft, dass keine Rolle `agent.tick|claim|result` hat; E2E `security` und `connect-http` prüfen, dass `/api/agent/*` nicht mehr antwortet (404/405) und die Push-Routen ohne Signatur 401 liefern.
 Ergebnisse: PHPUnit 288 Tests, agent 53, runner 19; E2E agent-interop, agents-admin, connect-admin, author-interop, security, connect-http, restore bestanden.
 Nicht geprüft: Rückbau gegen brors.org (nicht deployt). Beim Deploy läuft Migration 018 automatisch; vorher Backup (Freigabe nötig).
+
+## Slice 6 (Oberfläche, Support, ADRs)
+- Agent-Oberfläche: zwölf Bereiche mit Navigation (`agent/src/areas.mjs`), Rücksprung nach Aktionen in den passenden Bereich, keine Zugangsdaten. Test: alle Bereiche liefern 200 ohne Geheimnisse (`agent.test`).
+- Cron: Mindestabstand 5 Minuten (`cronMinGap`, `schedule.test`).
+- Support de/en: Agenten (neu geschrieben, Azure-Functions-Variante), Docker, Backup (Agent-Datenvolumen), Connect-API. Die veralteten Beschreibungen von zentralem Scheduler/Abrufweg sind entfernt. Seiten neu gebaut.
+- ADRs: README-Index um AGENT-003…007 und CONNECT-009 ergänzt; zehn Fortschreibungen als Abschnitt in den bestehenden ADRs.
+- Nicht geprüft: Darstellung der neuen Oberfläche im Browser (nur HTTP-Tests), Bedienung mit Screenreader.

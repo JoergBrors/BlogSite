@@ -51,6 +51,14 @@ export function parseCron(expr) {
     dom: field(f[2], 1, 31, 'Tag'), months: field(f[3], 1, 12, 'Monat'), dow, domAny: f[2] === '*', dowAny: f[4] === '*' };
 }
 
+/** Kleinster Abstand (Minuten) zwischen zwei Auslösezeiten innerhalb eines Tages (inkl. Tageswechsel). */
+export function cronMinGap(c) {
+  const t = c.hours.flatMap((h) => c.minutes.map((m) => h * 60 + m)).sort((a, b) => a - b);
+  let gap = 1440 + t[0] - t.at(-1);
+  for (let i = 1; i < t.length; i++) gap = Math.min(gap, t[i] - t[i - 1]);
+  return t.length === 1 ? 1440 : gap;
+}
+
 function toSpec(s) {
   if (s.kind === 'daily' || s.kind === 'weekly') {
     const [h, m] = s.time.split(':').map(Number);
@@ -78,7 +86,7 @@ export function validateSchedule(s) {
       if (!Array.isArray(days) || !days.length || days.some((x) => !Number.isInteger(x) || x < 1 || x > 7)) e.push('Wochentage 1 (Mo) bis 7 (So)'); else out.days = [...new Set(days)].sort();
     } else if (!Number.isInteger(s.weekday) || s.weekday < 1 || s.weekday > 7) e.push('Wochentag 1 (Mo) bis 7 (So)'); else out.weekday = s.weekday;
   }
-  if (s.kind === 'cron') { try { parseCron(s.cron); out.cron = String(s.cron).trim(); } catch (x) { e.push(x.message); } }
+  if (s.kind === 'cron') { try { const c = parseCron(s.cron); if (cronMinGap(c) < 5) e.push('Cron: Mindestabstand zwischen zwei Läufen sind 5 Minuten'); out.cron = String(s.cron).trim(); } catch (x) { e.push(x.message); } }
   return e.length ? { ok: false, errors: e } : { ok: true, errors: [], schedule: out };
 }
 

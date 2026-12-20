@@ -4,4 +4,4 @@
 <li>Den Link mit Zugriffstoken aus <code>docker logs</code> öffnen (lokale Oberfläche, nur auf diesem Rechner erreichbar, Port 8787).</li>
 <li>Koppeln wie unter <a href="/support/connect">Connect</a> beschrieben.</li>
 </ol>
-<p>Der Container läuft als normaler Benutzer, mit schreibgeschütztem Dateisystem und ohne zusätzliche Rechte. Provider-Schlüssel (z. B. <code>ANTHROPIC_API_KEY</code>) werden nur als Umgebungsvariablen übergeben und nie gespeichert oder angezeigt. Das Datenvolumen enthält den Verbindungsschlüssel – sichere es wie ein Passwort.</p>
+<p>Der Container läuft als normaler Benutzer, mit schreibgeschütztem Dateisystem und ohne zusätzliche Rechte. Provider-Schlüssel (z. B. <code>ANTHROPIC_API_KEY</code>) werden nur als Umgebungsvariablen übergeben und nie gespeichert oder angezeigt. Das Datenvolumen enthält den Verbindungsschlüssel und die Agentendatenbank (<code>agent.db</code> mit Definitionen, Zeitplänen, Läufen und wartenden Übertragungen) – sichere es wie ein Passwort und sichere es mit dem Container angehalten (siehe Backup und Restore). Der Container meldet seinen Zustand über <code>/healthz</code>.</p>

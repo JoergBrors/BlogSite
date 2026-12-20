@@ -108,12 +108,12 @@ test('Oberfläche: MCP-Freigabe nur mit Sitzung und CSRF; neue Tools erscheinen 
   await ui.listen(); const base = `http://127.0.0.1:${port}`;
   try {
     const sid = (await fetch(base + `/?t=${ui.startToken}`, { redirect: 'manual' })).headers.get('set-cookie').split(';')[0];
-    let html = await (await fetch(base + '/', { headers: { cookie: sid } })).text();
+    let html = await (await fetch(base + '/?b=mcp-server', { headers: { cookie: sid } })).text();
     const csrf = /name="csrf" value="([0-9a-f]+)"/.exec(html)[1];
     const post = (path, f, c = sid) => fetch(base + path, { method: 'POST', redirect: 'manual', headers: { cookie: c, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() });
     assert.equal((await post('/mcp/discover', { server: 's' })).status, 403, 'ohne CSRF');
     assert.equal((await post('/mcp/discover', { csrf, server: 's' })).status, 303);
-    html = await (await fetch(base + '/', { headers: { cookie: sid } })).text();
+    html = await (await fetch(base + '/?b=mcp-tools', { headers: { cookie: sid } })).text();
     assert.match(html, /entdeckt – gesperrt/); assert.ok(!html.includes('<script>alert'), 'Beschreibung maskiert');
     assert.equal(g.registry.get('s/search').status, 'discovered');
     assert.equal((await post('/mcp/approve', { csrf: 'x', tool: 's/search', scope: 'a.b' })).status, 403);
@@ -176,7 +176,7 @@ test('Agenten-Editor: speichern nur mit Sitzung/CSRF, Review Pflicht, nur freige
   await ui.listen(); const base = `http://127.0.0.1:${port}`;
   try {
     const sid = (await fetch(base + `/?t=${ui.startToken}`, { redirect: 'manual' })).headers.get('set-cookie').split(';')[0];
-    let html = await (await fetch(base + '/', { headers: { cookie: sid } })).text();
+    let html = await (await fetch(base + '/?b=agenten', { headers: { cookie: sid } })).text();
     const csrf = /name="csrf" value="([0-9a-f]+)"/.exec(html)[1];
     assert.match(html, /Neuer Agent/); assert.match(html, /value="s\/search"/, 'freigegebenes Tool wählbar');
     const post = (path, f) => fetch(base + path, { method: 'POST', redirect: 'manual', headers: { cookie: sid, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() });

@@ -82,3 +82,8 @@ test('andere Zone mit halbstündigem Versatz (Asia/Kolkata)', () => {
   const s = ok({ kind: 'daily', time: '09:00', timezone: 'Asia/Kolkata' });
   assert.equal(iso(nextFire(s, T('2026-12-19T00:00:00Z'))), '2026-12-19T03:30:00.000Z');
 });
+
+test('Cron: Mindestabstand 5 Minuten', () => {
+  for (const c of ['* * * * *', '*/2 * * * *', '0,3 9 * * *', '55-59 23 * * *']) assert.equal(validateSchedule({ kind: 'cron', cron: c, timezone: 'UTC' }).ok, false, c);
+  for (const c of ['*/5 * * * *', '0 9 * * 1-5', '0,5 9 * * *', '59 23 * * *']) assert.equal(validateSchedule({ kind: 'cron', cron: c, timezone: 'UTC' }).ok, true, c);
+});

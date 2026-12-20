@@ -5,3 +5,5 @@
 <li>the <strong>age key</strong> (encrypted, offline, separate from the computer).</li>
 </ul>
 <p>Do not copy: connection keys of agents and apps. After restoring on another machine, pair again. Test the restore at least once on a different system.</p>
+<h2>Agent data volume</h2>
+<p>The agent's data volume holds <code>agent.db</code> (definitions, schedules, runs, pending transfers). Back it up <strong>with the container stopped</strong> (<code>docker compose stop</code>) by copying the volume; the agent also makes its own backup before every database migration. After a restore the agent starts with the saved schedules; it catches up missed runs only within the catch-up window and resends pending transfers. Do not copy the connection key in the volume to other machines.</p>

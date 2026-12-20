@@ -182,3 +182,7 @@ Sicherheitsentscheidungen:
 ## Fortschreibung: Entra-GitHub-Runner entfernt
 
 Der zeitgesteuerte GitHub-Runner (`.github/workflows/agent-runner.yml`) samt `tools/pool-env*.ps1`, `tools/setup-github-identity.ps1` und `config/pool.env.example` ist entfallen (Entscheidung des Auftraggebers). Aufträge verarbeitet der Docker-Agent (`agent/`) über BlogSite Connect; das Paket `runner/` bleibt als Bibliothek für Adapter und Job-Ablauf. Die dafür eingerichtete Entra-Anwendung, das Federated Credential und die GitHub-Variablen (`AZURE_*`, `BLOGSITE_API_*`) können vom Betreiber entfernt werden; das ist eine Aktion außerhalb des Repositorys.
+
+## Fortschreibung (autonome Agenten, Dezember 2026)
+
+Kein Scheduler, kein Cron und keine Maschinenidentität (Entra, GitHub-Runner) mehr für Agenten. STRATO nimmt nur signierte Push-Anfragen entgegen (ADR-CONNECT-009); kein Dauerprozess nötig. Die Einstellung `AGENT_API_AUDIENCE` und die Berechtigungen `agent.tick|claim|result` sind entfernt. Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).

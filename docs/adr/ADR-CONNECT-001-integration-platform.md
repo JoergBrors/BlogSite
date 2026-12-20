@@ -13,3 +13,7 @@ Technische Komponenten (Runner, Agent-Pool, MCP-Server, Author App, Azure Functi
 
 ## Folgen
 Eine Tabellenfamilie `connect_*`, eine Signaturprüfung, ein Admin-Bereich. Verwandt: [ADR-CONNECT-003](ADR-CONNECT-003-pairing.md), [-006](ADR-CONNECT-006-certificate-lifecycle.md), [-007](ADR-CONNECT-007-connection-ux.md).
+
+## Fortschreibung (autonome Agenten, Dezember 2026)
+
+Connect-API-Version **2**: Push-Endpunkte unter `/api/connect/agent/*`, Funktion `agent.sync` (und `agent.result`); `agent.claim` ist entfernt. Es gibt bewusst keinen globalen Scope `agent.tick` (ADR-CONNECT-009). Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).

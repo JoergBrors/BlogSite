@@ -115,13 +115,14 @@ test('Oberfläche: Host-Prüfung, Token, Cookie, CSRF, Origin, CSP, keine Geheim
     const cookie = first.headers.get('set-cookie');
     assert.match(cookie, /HttpOnly; SameSite=Strict/);
     const sid = cookie.split(';')[0];
-    const page = await fetch(base + '/', { headers: { cookie: sid } });
+    const page = await fetch(base + '/?b=provider', { headers: { cookie: sid } });
     const html = await page.text();
+    const connHtml = await (await fetch(base + '/?b=verbindungen', { headers: { cookie: sid } })).text();
     assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
     assert.equal(page.headers.get('cache-control'), 'no-store');
     assert.ok(!html.includes('sk-geheim'), 'Provider-Schlüssel nie im HTML');
-    assert.match(html, /ANTHROPIC_API_KEY: gesetzt/);
-    const csrf = /name="csrf" value="([0-9a-f]+)"/.exec(html)[1];
+    assert.match(html, /ANTHROPIC_API_KEY<\/th><td>gesetzt/);
+    const csrf = /name="csrf" value="([0-9a-f]+)"/.exec(connHtml)[1];
     const post = (path, fields, headers = {}) => fetch(base + path, { method: 'POST', redirect: 'manual', headers: { cookie: sid, 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields).toString() });
     assert.equal((await post('/pair', { url: 'https://blog.example', name: 'x', code: CODE })).status, 403, 'ohne CSRF');
     assert.equal((await post('/pair', { csrf, url: 'https://blog.example', name: 'x', code: CODE }, { origin: 'http://evil.example' })).status, 403, 'fremde Origin');
@@ -133,8 +134,14 @@ test('Oberfläche: Host-Prüfung, Token, Cookie, CSRF, Origin, CSP, keine Geheim
     const ok = await post('/pair', { csrf, url: 'https://blog.example', name: 'x', code: CODE }, { origin: base });
     assert.equal(ok.status, 303);
     assert.ok(store.hasIdentity());
-    const after = await (await fetch(base + '/', { headers: { cookie: sid } })).text();
+    const after = await (await fetch(base + '/?b=verbindungen', { headers: { cookie: sid } })).text();
     assert.ok(!after.includes(CODE) && /gekoppelt/.test(after));
+    for (const b of ['uebersicht', 'verbindungen', 'agenten', 'zeitplaene', 'laufend', 'historie', 'provider', 'mcp-server', 'mcp-tools', 'uebertragungen', 'zertifikate', 'diagnose', 'unbekannt']) {
+      const r = await fetch(base + '/?b=' + b, { headers: { cookie: sid } }); const t = await r.text();
+      assert.equal(r.status, 200, b); assert.match(t, /<nav aria-label="Bereiche">/, b);
+      assert.ok(!t.includes('sk-geheim') && !t.includes('PRIVATE') && !t.includes(CODE), 'keine Geheimnisse in ' + b);
+    }
+    assert.equal(ok.headers.get('location'), '/?b=verbindungen', 'Rücksprung in den passenden Bereich');
     const diag = await (await fetch(base + '/diagnose', { headers: { cookie: sid } })).text();
     assert.ok(!diag.includes('sk-geheim') && !diag.includes('PRIVATE') && !diag.includes(CODE));
     assert.equal(JSON.parse(diag).providerKeysPresent.ANTHROPIC_API_KEY, true);

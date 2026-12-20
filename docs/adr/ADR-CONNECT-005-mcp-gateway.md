@@ -22,3 +22,7 @@ Verwandt: [ADR-INFRA-006](ADR-INFRA-006-agent-pool.md), [ADR-CONNECT-004](ADR-CO
 - Die lokale Agent-Oberfläche hat den Abschnitt „Agenten“: Formular für Name, Aufgabe, Anweisungen, Anbieter (OpenAI, Anthropic, Google, Azure AI Foundry), Quellen, **nur lokal freigegebene Tools**, Intervall, Kosten- und Laufzeitlimit. Prüfung durch `validateDefinition` (Review ist Pflicht, kein Veröffentlichen, keine privaten Inhalte an Anbieter), Speicherung in `definitions.json` (0600), alle Aktionen mit Sitzung und CSRF.
 - Profil `crawler`: ruft nur die in der Definition genannten https-Hosts ab (keine Wildcards, öffentliche Adressen, DNS-Pinning, Größen- und Anzahlgrenze); Ergebnisse sind untrusted. Die Oberfläche bietet „Quellen prüfen“ ohne Inhalte anzuzeigen.
 - Nicht umgesetzt: automatische Ausführung der lokalen Definitionen nach Zeitplan (Aufträge kommen weiter vom Server über die Job-Warteschlange).
+
+## Fortschreibung (autonome Agenten, Dezember 2026)
+
+Die MCP-Freigabe liegt unverändert lokal im Agenten. Die zentrale MCP-Registry in BlogSite prüft keine Agentendefinitionen mehr, weil es keine zentralen Definitionen gibt; sie bleibt eine Verwaltungsliste. In der Oberfläche getrennt in „MCP-Server“ und „MCP-Tools“. Siehe [ADR-AGENT-003](ADR-AGENT-003-autonomous-agents.md).

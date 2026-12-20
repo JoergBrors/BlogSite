@@ -4,4 +4,4 @@
 <li>Open the link with the access token from <code>docker logs</code> (local interface, reachable only on this machine, port 8787).</li>
 <li>Pair as described under <a href="/support/connect">Connect</a>.</li>
 </ol>
-<p>The container runs as a normal user with a read-only file system and no extra privileges. Provider keys (for example <code>ANTHROPIC_API_KEY</code>) are passed as environment variables only and are never stored or displayed. The data volume holds the connection key – protect it like a password.</p>
+<p>The container runs as a normal user with a read-only file system and no extra privileges. Provider keys (for example <code>ANTHROPIC_API_KEY</code>) are passed as environment variables only and are never stored or displayed. The data volume holds the connection key and the agent database (<code>agent.db</code> with definitions, schedules, runs and pending transfers) – protect it like a password and back it up while the container is stopped (see Backup and restore). The container reports its state at <code>/healthz</code>.</p>
