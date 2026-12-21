@@ -1465,7 +1465,8 @@ final class ProtectedRoutes
         }
         try {
             $identity = $oidc->completeAuthorization($_GET, $stored);
-        } catch (OidcException) {
+        } catch (OidcException $e) {
+            $this->logOidcFailure('login', $e);
             $audit->log('auth.login', 'failure', null, null, 'oidc_rejected');
             $this->plain(403, 'Anmeldung abgelehnt.');
             return;
@@ -1910,7 +1911,8 @@ final class ProtectedRoutes
                 throw new OidcException('kein Ablauf');
             }
             $identity = $oidc->completeAuthorization($_GET, $stored);
-        } catch (OidcException) {
+        } catch (OidcException $e) {
+            $this->logOidcFailure('setup', $e);
             $this->flash('Anmeldung abgelehnt. Prüfe Redirect-URI, Zertifikat und Tenant.', false);
             $this->redirect('/setup/step/07');
             return;
@@ -2039,6 +2041,14 @@ final class ProtectedRoutes
     private function audit(): AuditLog
     {
         return new AuditLog(Db::pdo(), $this->limiter()->subject());
+    }
+
+    /** Ursache einer abgelehnten Anmeldung ins Server-Log (feste Meldung + Fehlercode von Entra; nie Codes, Tokens oder Namen). */
+    private function logOidcFailure(string $ctx, OidcException $e): void
+    {
+        $err = is_string($_GET['error'] ?? null) ? preg_replace('/[^a-z_]/', '', substr((string) $_GET['error'], 0, 40)) : '';
+        $aad = is_string($_GET['error_description'] ?? null) && preg_match('/AADSTS\d{4,7}/', (string) $_GET['error_description'], $m) ? $m[0] : '';
+        error_log(sprintf('BlogSite oidc[%s]: %s%s%s', $ctx, $e->getMessage(), $err !== '' ? ' error=' . $err : '', $aad !== '' ? ' ' . $aad : ''));
     }
 
     private function oidc(): ?OidcClient
