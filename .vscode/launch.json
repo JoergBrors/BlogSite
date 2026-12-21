@@ -2,6 +2,13 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "BlogSite (PHP-Dev-Server, 8765)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "powershell -NoProfile -File tools/dev.ps1",
+      "cwd": "${workspaceFolder}"
+    },
+    {
       "name": "BlogSite Agent (lokal, Debug)",
       "type": "node",
       "request": "launch",
@@ -25,6 +32,13 @@
       "cwd": "${workspaceFolder}/agent",
       "runtimeArgs": ["--test"],
       "console": "integratedTerminal"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "BlogSite + Agent (lokal)",
+      "configurations": ["BlogSite (PHP-Dev-Server, 8765)", "BlogSite Agent (lokal, Debug)"],
+      "stopAll": true
     }
   ]
 }
