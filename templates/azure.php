@@ -111,7 +111,7 @@ foreach ($membership as $cid => $names) {
     <td><code><?= V::e($a['storage_account']) ?></code></td>
     <td><code><?= V::e($a['tenant_id']) ?></code></td>
     <td><?= $a['sender_client_id'] ? '<code>' . V::e($a['sender_client_id']) . '</code>' : '<span class="meta">fehlt</span>' ?></td>
-    <td><?= $tOk === null ? '<span class="meta">noch nicht getestet</span>' : ($tOk ? '<span class="mc-status ok"><span aria-hidden="true">✓</span> bestanden</span>' : '<span class="mc-status bad"><span aria-hidden="true">✕</span> nicht bestanden</span>') . '<br><span class="meta">' . V::e((string) $a['last_test_at']) . ' UTC</span>' ?></td>
+    <td><?= $tOk === null ? '<span class="meta">noch nicht getestet</span>' : ($tOk ? '<span class="mc-status ok"><span aria-hidden="true">✓</span> bestanden</span>' : '<span class="mc-status bad"><span aria-hidden="true">✕</span> nicht bestanden</span>') . '<br><span class="meta">' . V::e((string) $a['last_test_at']) . ' UTC</span>' . ($tOk === false ? '<br><span class="meta">Grund: ' . V::e((string) (array_values(array_filter($t, static fn($x) => $x['ok'] === false))[0]['detail'] ?? '')) . '</span>' : '') ?></td>
     <td>
       <a class="btn" href="/admin/azure?id=<?= (int) $a['id'] ?>#status" aria-label="Status und Einrichtung von <?= V::e($a['name']) ?> öffnen">Öffnen</a>
       <a class="btn" href="#dlg-conn-<?= (int) $a['id'] ?>" data-dialog-open="dlg-conn-<?= (int) $a['id'] ?>" aria-label="Verbindung <?= V::e($a['name']) ?> bearbeiten">Bearbeiten</a>
