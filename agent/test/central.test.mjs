@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Db } from '../src/db.mjs';
 import { AgentRepo } from '../src/repo.mjs';
-import { Central } from '../src/central.mjs';
+import { Central, defaultSecretPresent, defaultSecretValue } from '../src/central.mjs';
 
 const T0 = Date.parse('2026-12-20T10:00:00Z');
 const def = (o = {}) => ({ name: 'W', task: 't', instructions: 'i', provider: 'mock', review: true, schedule: { kind: 'interval', minutes: 30 }, ...o });
@@ -197,4 +197,16 @@ test('Benutzerliste gilt auch, solange ein Paket auf lokale Freigabe wartet (Zug
   assert.deepEqual(central.state().users, u, 'neuer Benutzer ist trotz wartender Freigabe bekannt');
   central.handle(pack(2, [wl('wl-a', { recipients: ['age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p'] }, { version: 2 })], { users: [] }));
   assert.deepEqual(central.state().users, [], 'Entzug wirkt ebenfalls sofort');
+});
+
+test('Secret-Referenzen: GOOGLE_API_KEY wörtlich als Umgebungsvariable, Altschema bleibt, keine Mehrdeutigkeit', () => {
+  const env = { GOOGLE_API_KEY: 'g-wert', BLOGSITE_SECRET_OPENAI_MAIN: 'o-wert', OTHER: 'x' };
+  assert.equal(defaultSecretPresent('GOOGLE_API_KEY', env, () => false), true);
+  assert.equal(defaultSecretValue('GOOGLE_API_KEY', env), 'g-wert');
+  assert.equal(defaultSecretPresent('openai-main', env, () => false), true, 'Altschema');
+  assert.equal(defaultSecretValue('openai-main', env), 'o-wert');
+  assert.equal(defaultSecretPresent('google_api_key', env, () => false), false, 'Kleinschreibung ist nicht die Variable GOOGLE_API_KEY');
+  assert.equal(defaultSecretPresent('OTHER_KEY', env, () => false), false);
+  assert.equal(defaultSecretPresent('ANTHROPIC_API_KEY', {}, () => false), false, 'fehlt: nur boolesch gemeldet');
+  assert.equal(defaultSecretValue('../etc/passwd', {}), null, 'kein Pfad aus der Referenz');
 });

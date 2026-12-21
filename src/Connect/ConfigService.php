@@ -271,14 +271,29 @@ final class ConfigService
         return $any->fetchColumn() === false; // nie zugewiesen: wie lokal
     }
 
+    /**
+     * Secret-Referenzen sind nur Namen. Zulässig: Umgebungsvariablen-Stil in Großbuchstaben (GOOGLE_API_KEY, OPENAI_API_KEY, AZURE_AI_API_KEY)
+     * und das ältere Kleinschreibungs-Schema (openai-main). Zeichenfolgen, die wie ein Schlüssel aussehen, werden abgelehnt.
+     */
+    public static function validSecretRef(string $ref): bool
+    {
+        if (preg_match('/\d{8,}/', $ref) === 1) {
+            return false;
+        }
+        if (preg_match('/^[A-Z][A-Z0-9_]{2,63}$/', $ref) === 1) {
+            return true;
+        }
+        return preg_match('/^[a-z0-9][a-z0-9_-]{1,23}$/', $ref) === 1 && preg_match('/^(sk|pk|key|token|ghp|xox)[-_]/', $ref) !== 1;
+    }
+
     /** @param array<string,mixed> $in */
     public function saveProvider(string $name, string $provider, ?string $model, array $endpoints, ?string $secretRef, ?float $maxCostEur): int
     {
         if (preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', $name) !== 1 || !in_array($provider, self::PROVIDERS, true)) {
             throw new \InvalidArgumentException('Name oder Anbieter ungültig.');
         }
-        if ($secretRef !== null && $secretRef !== '' && (preg_match('/^[a-z0-9][a-z0-9_-]{1,23}$/', $secretRef) !== 1 || preg_match('/^(sk|pk|key|token|ghp|xox)[-_]/', $secretRef) === 1 || preg_match('/\\d{8,}/', $secretRef) === 1)) {
-            throw new \InvalidArgumentException('Secret-Referenz: nur ein Name (a–z, 0–9, _ -), kein Schlüssel.');
+        if ($secretRef !== null && $secretRef !== '' && !self::validSecretRef($secretRef)) {
+            throw new \InvalidArgumentException('Secret-Referenz: nur ein Name wie GOOGLE_API_KEY oder openai-main, kein Schlüssel.');
         }
         foreach ($endpoints as $u) {
             $p = parse_url((string) $u);

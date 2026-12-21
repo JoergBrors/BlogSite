@@ -13,14 +13,27 @@ const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && 
 const sameDef = (a, b) => !!a && !!b && canon(a) === canon(b);
 const fail = (code, detail) => Object.assign(new Error(detail ?? code), { code });
 
-/** Secret-Vorhandensein (nur boolesch): Umgebung BLOGSITE_SECRET_<REF> oder Datei /run/secrets/<ref>. */
-export const defaultSecretPresent = (ref, env = process.env, exists = existsSync) => !!env[`BLOGSITE_SECRET_${ref.toUpperCase().replace(/-/g, '_')}`] || exists(`/run/secrets/${ref}`);
+/**
+ * Auflösung einer Secret-Referenz (eindeutig, Groß-/Kleinschreibung wie unter Linux):
+ *  - Referenz im Format ^[A-Z][A-Z0-9_]{2,63}$ (z. B. GOOGLE_API_KEY): die Umgebungsvariable mit genau diesem Namen;
+ *  - jede Referenz zusätzlich als BLOGSITE_SECRET_<REF> (Altschema, Bindestriche werden zu Unterstrichen);
+ *  - Docker-/Datei-Secret /run/secrets/<ref>.
+ * Es wird nie die gesamte Umgebung gelesen oder gemeldet.
+ */
+export const ENV_STYLE_REF = /^[A-Z][A-Z0-9_]{2,63}$/;
+const secretEnv = (ref, env) => (ENV_STYLE_REF.test(ref) && env[ref]) || env[`BLOGSITE_SECRET_${ref.toUpperCase().replace(/-/g, '_')}`] || '';
+const secretFile = (ref) => (/^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/.test(ref) ? `/run/secrets/${ref}` : null);
 
-/** Secret-Wert nur für den Adapteraufruf (nie loggen, nie anzeigen, nie melden): Umgebung oder Docker-Secret-Datei. */
+/** Secret-Vorhandensein (nur boolesch). */
+export const defaultSecretPresent = (ref, env = process.env, exists = existsSync) => !!secretEnv(ref, env) || (!!secretFile(ref) && exists(secretFile(ref)));
+
+/** Secret-Wert nur für den Adapteraufruf (nie loggen, nie anzeigen, nie melden). */
 export const defaultSecretValue = (ref, env = process.env) => {
-  const v = env[`BLOGSITE_SECRET_${ref.toUpperCase().replace(/-/g, '_')}`];
+  const v = secretEnv(ref, env);
   if (v) return v;
-  try { return readFileSync(`/run/secrets/${ref}`, 'utf8').trim() || null; } catch { return null; }
+  const file = secretFile(ref);
+  if (!file) return null;
+  try { return readFileSync(file, 'utf8').trim() || null; } catch { return null; }
 };
 
 export class Central {

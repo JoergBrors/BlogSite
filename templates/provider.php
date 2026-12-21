@@ -13,7 +13,7 @@ use BlogSite\View as V;
   <p><label>Anbieter <select class="field" name="provider"><?php foreach (CS::PROVIDERS as $p): ?><option><?= V::e($p) ?></option><?php endforeach; ?></select></label></p>
   <p><label>Modell (optional) <input class="field" name="model" maxlength="80"></label></p>
   <p><label>Erlaubte Endpunkte (https, einer je Zeile; leer = Standard des Anbieters)<br><textarea class="field" name="endpoints" rows="2"></textarea></label></p>
-  <p><label>Secret-Referenz (nur ein Name, nie der Schlüssel) <input class="field" name="secret_ref" maxlength="24" pattern="[a-z0-9][a-z0-9_\-]{1,23}"></label></p>
+  <p><label>Secret-Referenz (nur ein Name, nie der Schlüssel) <input class="field" name="secret_ref" maxlength="64" pattern="([A-Z][A-Z0-9_]{2,63}|[a-z0-9][a-z0-9_\-]{1,23})" placeholder="z. B. GOOGLE_API_KEY"></label></p>
   <p><label>Kostenlimit je Lauf (EUR) <input class="field" name="max_cost" type="number" step="0.01" min="0"></label></p>
   <p><button class="btn btn-primary" type="submit">Speichern</button></p>
 </form>

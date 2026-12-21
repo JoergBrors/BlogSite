@@ -285,6 +285,19 @@ final class ConfigServiceTest extends TestCase
         $this->assertSame([], $this->cfg->recipientKeys([$id]), 'stillgelegter Empfänger wird nicht mehr vergeben');
     }
 
+    public function testSecretReferencesAcceptEnvironmentStyleNamesButNeverKeys(): void
+    {
+        foreach (['GOOGLE_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'AZURE_AI_API_KEY', 'openai-main', 'gemini_prod'] as $ok) {
+            $this->assertTrue(ConfigService::validSecretRef($ok), $ok);
+        }
+        foreach (['sk-live-abc', 'sk_live_abc', 'AIzaSyA-1234567890abcdef', 'x', 'google api key', 'GOOGLE-API-KEY', '1234567890', 'ghp_abcdefghijkl'] as $bad) {
+            $this->assertFalse(ConfigService::validSecretRef($bad), $bad);
+        }
+        $id = $this->cfg->saveProvider('tst-gp', 'google', 'gemini-x', [], 'GOOGLE_API_KEY', null);
+        $this->assertGreaterThan(0, $id);
+        $this->pdo->exec("DELETE FROM provider_profiles WHERE name = 'tst-gp'");
+    }
+
     public function testRuntimeAccessListsBothOriginsWithReadableNames(): void
     {
         $c = $this->conn();
