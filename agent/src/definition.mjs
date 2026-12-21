@@ -1,12 +1,14 @@
 import { validateSchedule } from './schedule.mjs';
 // Deklarative Agentendefinition (ADR-AGENT-001): reine Daten, nie Code. Prüfung vor Speichern/Ausführen.
 export const PROVIDERS = ['mock', 'anthropic', 'openai', 'google', 'azure-foundry'];
+export const COMPONENTS = { research: 1, declarative: 1, 'mcp-worker': 1, 'mcp-workflow': 1, rss: 1, 'web-monitor': 1, 'api-monitor': 1, crawler: 1, custom: 1 };
+export const MONITORS = ['rss', 'web-monitor', 'api-monitor', 'crawler'];
 const KEY = /^[a-z0-9_-]{1,40}\/[\w.\-]{1,64}$/;
 
 export function validateDefinition(d) {
   const e = [];
   if (!d || typeof d !== 'object' || Array.isArray(d)) return { ok: false, errors: ['Definition muss ein Objekt sein'] };
-  const allowed = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'intervalMinutes', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay'];
+  const allowed = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'intervalMinutes', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor'];
   for (const k of Object.keys(d)) if (!allowed.includes(k)) e.push(`Unbekanntes Feld: ${k}`); // u. a. kein „publish“, kein „code“, keine Schlüssel
   const str = (k, max, req = true) => { if (d[k] == null || d[k] === '') { if (req) e.push(`${k} fehlt`); } else if (typeof d[k] !== 'string' || d[k].length > max) e.push(`${k} ungültig`); };
   str('name', 80); str('task', 200); str('instructions', 8000); str('description', 500, false); str('model', 80, false);
@@ -19,6 +21,13 @@ export function validateDefinition(d) {
   let schedule = { kind: 'manual' };
   if (d.schedule != null) { const sv = validateSchedule(d.schedule); if (!sv.ok) e.push(...sv.errors.map((m) => 'Zeitplan: ' + m)); else schedule = sv.schedule; }
   if (d.recipients != null && (!Array.isArray(d.recipients) || d.recipients.length > 10 || d.recipients.some((r) => typeof r !== 'string' || !/^age1[02-9ac-hj-np-z]{58}$/.test(r)))) e.push('recipients: öffentliche age-Schlüssel (age1…) erwartet');
+  const comp = d.component ?? 'custom';
+  if (!Object.hasOwn(COMPONENTS, comp)) e.push('component ungültig');
+  else if (MONITORS.includes(comp)) {
+    const m = d.monitor;
+    if (!m || typeof m !== 'object' || typeof m.url !== 'string' || !/^https:\/\/[^\s/@]+(\/\S*)?$/.test(m.url) || m.url.length > 300) e.push('monitor.url: https-Adresse erforderlich');
+    for (const f of ['include', 'exclude']) if (m?.[f] != null && (!Array.isArray(m[f]) || m[f].length > 20 || m[f].some((x) => typeof x !== 'string' || !x || x.length > 60))) e.push(`monitor.${f} ungültig`);
+  } else if (['mcp-worker', 'mcp-workflow'].includes(comp) && !(d.tools?.length)) e.push('MCP-Komponenten brauchen mindestens ein Werkzeug (Server/Werkzeug)');
   if (d.review !== true) e.push('review muss true sein (Agenten veröffentlichen nie)');
   if (d.privateContentToProvider != null && d.privateContentToProvider !== false) e.push('Private Inhalte an Provider sind in dieser Version nicht zulässig');
   return e.length ? { ok: false, errors: e } : { ok: true, errors: [], def: { ...d, tools: d.tools ?? [], sources: d.sources ?? [], intervalMinutes: d.intervalMinutes ?? 1440, maxCostEur: d.maxCostEur ?? 1, maxRuntimeSeconds: d.maxRuntimeSeconds ?? 600, schedule, recipients: [...new Set(d.recipients ?? [])], catchupMinutes: d.catchupMinutes ?? 120, maxAttempts: d.maxAttempts ?? 3, concurrency: d.concurrency ?? 1, maxCostEurPerDay: d.maxCostEurPerDay ?? 0 } };

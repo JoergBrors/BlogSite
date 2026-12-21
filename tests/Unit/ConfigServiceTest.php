@@ -313,6 +313,23 @@ final class ConfigServiceTest extends TestCase
         $this->cfg->requestModelDiscovery('tst-md', 999999999, 'oid');
     }
 
+    public function testComponentTypesValidateTypeSpecificFields(): void
+    {
+        $base = $this->def();
+        $mon = ConfigService::validateDefinition($base + ['component' => 'rss', 'monitor' => ['url' => 'https://example.org/feed', 'include' => ['KI'], 'exclude' => []]]);
+        $this->assertSame('rss', $mon['component']);
+        foreach ([['component' => 'rss'], ['component' => 'rss', 'monitor' => ['url' => 'http://example.org/f']], ['component' => 'web-monitor', 'monitor' => ['url' => 'https://u:p@example.org/']], ['component' => 'mcp-worker', 'tools' => []], ['component' => 'nope']] as $bad) {
+            try {
+                ConfigService::validateDefinition($bad + $base);
+                $this->fail('erwartet: Ablehnung ' . json_encode($bad));
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $f = ConfigService::definitionFromForm(['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'component' => 'rss', 'monitor_url' => 'https://example.org/feed', 'monitor_include' => "KI\nCloud"]);
+        $this->assertSame(['KI', 'Cloud'], $f['monitor']['include']);
+    }
+
     public function testRuntimeAccessListsBothOriginsWithReadableNames(): void
     {
         $c = $this->conn();

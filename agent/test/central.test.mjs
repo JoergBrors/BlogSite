@@ -222,3 +222,29 @@ test('Modell-Discovery: Namen, Auth-Fehler, fehlender Schlüssel; Schlüssel nur
   assert.equal((await discoverModels({ provider: 'openai', secretRef: 'X_KEY' }, { secretValue: () => 'k', fetchImpl: async () => ({ status: 401 }) })).code, 'unauthorized');
   assert.equal((await discoverModels({ provider: 'azure-foundry' }, {})).code, 'manual');
 });
+
+import { discoverFeed, parseFeed, findFeedLinks } from '../src/feed-discovery.mjs';
+import { validateDefinition } from '../src/definition.mjs';
+test('Feed-Discovery: direkter Feed, Link im HTML, SSRF-Sperre, kein Feed', async () => {
+  const rss = '<?xml version="1.0"?><rss><channel><title>Blog &amp; Co</title><item><title><![CDATA[Erster]]></title></item><item><title>Zweiter</title></item></channel></rss>';
+  assert.deepEqual(parseFeed(rss), { title: 'Blog & Co', count: 2, preview: [{ title: 'Erster' }, { title: 'Zweiter' }] });
+  assert.equal(parseFeed('<html></html>'), null);
+  const html = '<html><head><link rel="alternate" type="application/rss+xml" title="Feed" href="/feed.xml"><link rel="alternate" type="application/atom+xml" href="http://x/y"></head></html>';
+  assert.deepEqual(findFeedLinks(html, 'https://example.org/'), [{ url: 'https://example.org/feed.xml', title: 'Feed' }]);
+  const resolve = async () => [{ address: '93.184.216.34' }];
+  const mk = (map) => async (url) => { const t = map[url]; return { status: t ? 200 : 404, headers: new Headers(), arrayBuffer: async () => Buffer.from(t ?? '') }; };
+  const ok = await discoverFeed('https://example.org/', { resolve, fetchImpl: mk({ 'https://example.org/': html, 'https://example.org/feed.xml': rss }) });
+  assert.equal(ok.code, 'ok'); assert.equal(ok.data.count, 2); assert.equal(ok.data.feeds[0].url, 'https://example.org/feed.xml');
+  assert.equal((await discoverFeed('https://example.org/', { resolve, fetchImpl: mk({ 'https://example.org/': '<html></html>' }) })).code, 'no_feed');
+  assert.equal((await discoverFeed('https://intern.example/', { resolve: async () => [{ address: '10.0.0.5' }], fetchImpl: mk({}) })).code, 'blocked');
+  assert.equal((await discoverFeed('http://example.org/')).code, 'bad_url');
+});
+test('Komponententypen: Monitor braucht https-URL, MCP-Typ braucht Werkzeug', () => {
+  const base = { name: 'n', task: 't', instructions: 'i', provider: 'mock', review: true };
+  assert.equal(validateDefinition({ ...base, component: 'rss', monitor: { url: 'https://example.org/feed' } }).ok, true);
+  assert.equal(validateDefinition({ ...base, component: 'rss' }).ok, false);
+  assert.equal(validateDefinition({ ...base, component: 'rss', monitor: { url: 'http://example.org' } }).ok, false);
+  assert.equal(validateDefinition({ ...base, component: 'mcp-worker' }).ok, false);
+  assert.equal(validateDefinition({ ...base, component: 'mcp-worker', tools: ['srv/tool'] }).ok, true);
+  assert.equal(validateDefinition({ ...base, component: 'zzz' }).ok, false);
+});

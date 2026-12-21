@@ -13,6 +13,17 @@ $known = array_column($recipientList, 'public_key');
 $manual = array_values(array_diff($have, $known));
 $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => 'Sa', '7' => 'So'];
 ?>
+<section class="mc-panel" data-panel="typ" data-title="Typ" aria-labelledby="pn-typ">
+  <h3 id="pn-typ">Komponententyp</h3>
+  <p><label>Typ<br><select class="field" name="component"><?php foreach (CS::COMPONENTS as $ck => $cl): ?><option value="<?= V::e($ck) ?>"<?= ($def['component'] ?? 'custom') === $ck ? ' selected' : '' ?>><?= V::e($cl) ?></option><?php endforeach; ?></select></label></p>
+  <p class="mc-help">Monitor-Typen (RSS/Atom, Webseite, API, Crawler) brauchen eine Ziel-URL; MCP-Typen mindestens ein Werkzeug unter „MCP-Tools“. Die Prüfung läuft serverseitig und lokal an der Runtime.</p>
+  <p><label>Ziel-URL (nur Monitor-Typen, https)<br><input class="field" name="monitor_url" maxlength="300" inputmode="url" value="<?= V::e((string) ($def['monitor']['url'] ?? '')) ?>"></label></p>
+  <div class="mc-grid two">
+    <p><label>Themen (eines je Zeile, optional)<br><textarea class="field" name="monitor_include" rows="3"><?= V::e(implode("\n", (array) ($def['monitor']['include'] ?? []))) ?></textarea></label></p>
+    <p><label>Ausschlüsse (eines je Zeile, optional)<br><textarea class="field" name="monitor_exclude" rows="3"><?= V::e(implode("\n", (array) ($def['monitor']['exclude'] ?? []))) ?></textarea></label></p>
+  </div>
+</section>
+
 <section class="mc-panel" data-panel="konfiguration" data-title="Aufgabe" aria-labelledby="pn-konfiguration">
   <h3 id="pn-konfiguration">Aufgabe und Anbieter</h3>
   <p><label>Anzeigename<br><input class="field" name="dname" maxlength="80" required value="<?= $val('name') ?>"></label></p>

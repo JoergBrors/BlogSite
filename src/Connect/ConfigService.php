@@ -17,7 +17,11 @@ final class ConfigService
     public const USER_ROLES = ['admin', 'operator', 'viewer'];
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,26}$/';
     private const SCHEDULE_KINDS = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
-    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay'];
+    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor'];
+
+    /** Komponententypen (ADR-PLATFORM-011): Monitore brauchen eine Ziel-URL, MCP-Typen Werkzeuge. */
+    public const COMPONENTS = ['research' => 'KI-Recherche', 'declarative' => 'Declarative Agent', 'mcp-worker' => 'MCP-Redaktionsworker', 'mcp-workflow' => 'MCP-Workflow', 'rss' => 'RSS-/Atom-Monitor', 'web-monitor' => 'Webseiten-Monitor', 'api-monitor' => 'API-Monitor', 'crawler' => 'Crawler', 'custom' => 'Benutzerdefiniert'];
+    public const MONITORS = ['rss', 'web-monitor', 'api-monitor', 'crawler'];
 
     /** @param \Closure():\DateTimeImmutable $now */
     public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
@@ -99,6 +103,23 @@ final class ConfigService
         if (isset($d['recipients']) && (!is_array($d['recipients']) || !array_is_list($d['recipients']) || count($d['recipients']) > 10
             || array_filter($d['recipients'], static fn($r) => !is_string($r) || preg_match('/^age1[02-9ac-hj-np-z]{58}$/', $r) !== 1))) {
             $e[] = 'recipients: nur öffentliche age-Schlüssel';
+        }
+        $comp = $d['component'] ?? 'custom';
+        if (!is_string($comp) || !isset(self::COMPONENTS[$comp])) {
+            $e[] = 'component ungültig';
+        } elseif (in_array($comp, self::MONITORS, true)) {
+            $m = $d['monitor'] ?? null;
+            $url = is_array($m) && is_string($m['url'] ?? null) ? $m['url'] : '';
+            if (!is_array($m) || preg_match('#^https://[^\s/@]+(/\S*)?$#', $url) !== 1 || strlen($url) > 300) {
+                $e[] = 'monitor.url: https-Adresse erforderlich';
+            }
+            foreach (['include', 'exclude'] as $f) {
+                if (isset($m[$f]) && (!is_array($m[$f]) || count($m[$f]) > 20 || array_filter($m[$f], static fn($x) => !is_string($x) || $x === '' || mb_strlen($x) > 60))) {
+                    $e[] = "monitor.{$f} ungültig";
+                }
+            }
+        } elseif (in_array($comp, ['mcp-worker', 'mcp-workflow'], true) && empty($d['tools'])) {
+            $e[] = 'MCP-Komponenten brauchen mindestens ein Werkzeug (Server/Werkzeug)';
         }
         if (($d['review'] ?? null) !== true) {
             $e[] = 'review muss true sein (Agenten veröffentlichen nie)';
@@ -677,6 +698,13 @@ final class ConfigService
             'review' => true, 'sources' => $lines($p['sources'] ?? ''), 'tools' => $lines($p['tools'] ?? ''), 'recipients' => $lines($p['recipients'] ?? '')];
         if (isset($p['recipient_keys']) && is_array($p['recipient_keys'])) { // aus der Empfängerverwaltung gewählte öffentliche Schlüssel (vom Aufrufer aufgelöst)
             $d['recipients'] = array_values(array_unique(array_merge($p['recipient_keys'], $d['recipients'])));
+        }
+        $comp = (string) ($p['component'] ?? '');
+        if ($comp !== '') {
+            $d['component'] = $comp;
+            if (in_array($comp, self::MONITORS, true)) {
+                $d['monitor'] = ['url' => trim((string) ($p['monitor_url'] ?? '')), 'include' => $lines($p['monitor_include'] ?? ''), 'exclude' => $lines($p['monitor_exclude'] ?? '')];
+            }
         }
         foreach (['model', 'provider_profile', 'description'] as $k) {
             if (trim((string) ($p[$k] ?? '')) !== '') {
