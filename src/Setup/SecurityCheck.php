@@ -67,7 +67,12 @@ final class SecurityCheck
         }
         $leak = [];
         foreach (array_merge(glob($configDir . '/*') ?: [], glob($configDir . '/*/*') ?: []) as $f) {
-            if (is_file($f) && filesize($f) < 2_000_000 && str_contains((string) file_get_contents($f), 'AGE-SECRET-KEY-')) {
+            if (!is_file($f) || filesize($f) >= 2_000_000) {
+                continue;
+            }
+            // Gesperrte Dateien (unter Windows z. B. die gerade offene Sitzungsdatei) lassen sich nicht lesen: überspringen statt Notice/Header-Fehler
+            $content = @file_get_contents($f);
+            if ($content !== false && str_contains($content, 'AGE-SECRET-KEY-')) {
                 $leak[] = basename($f);
             }
         }
