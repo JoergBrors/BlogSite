@@ -1,4 +1,4 @@
-# Öffnet die Einrichtungs-Adresse des lokalen BlogSite Agents (Token steht im Protokoll, das nur Administratoren lesen dürfen).
+﻿# Öffnet die Einrichtungs-Adresse des lokalen BlogSite Agents (Token steht im Protokoll, das nur Administratoren lesen dürfen).
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not (New-Object Security.Principal.WindowsPrincipal $id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$($MyInvocation.MyCommand.Path)`""

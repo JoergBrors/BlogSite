@@ -1,4 +1,4 @@
-# Richtet Datenordner, Zugriffsrechte und die Autostart-Aufgabe des BlogSite Agents ein (läuft durch den Installer als Administrator).
+﻿# Richtet Datenordner, Zugriffsrechte und die Autostart-Aufgabe des BlogSite Agents ein (läuft durch den Installer als Administrator).
 $ErrorActionPreference = 'Stop'
 $app = Split-Path -Parent $MyInvocation.MyCommand.Path
 $base = Join-Path $env:ProgramData 'BlogSite Agent'
@@ -23,7 +23,8 @@ $name = 'BlogSite Agent'
 Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
 $action = New-ScheduledTaskAction -Execute (Join-Path $app 'run-agent.cmd') -WorkingDirectory $app
 $trigger = New-ScheduledTaskTrigger -AtStartup
-$principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCAL SERVICE' -LogonType ServiceAccount -RunLevel Limited
+# SID statt Kontoname: Der Name ist je Windows-Sprache verschieden (z. B. NT-AUTORITÄT\LOKALER DIENST).
+$principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-19' -LogonType ServiceAccount -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'BlogSite Agent (lokale Runtime)' -Force | Out-Null
 Start-ScheduledTask -TaskName $name
