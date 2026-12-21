@@ -22,7 +22,7 @@ Signing in to the local agent interface works **without Microsoft Entra ID**. No
 
 **Invite (Administration → Security → Agent users):** enter name, email address, language, runtime and role. The invited person receives an email from `brors.net` and sets their own password (at least 12 characters, password managers welcome). A password is never generated or sent.
 
-**Sign in:** choose “Sign in with BlogSite account” in the local interface. Enter email and password on the BlogSite page; a 6-digit security code follows by email (valid 5 minutes, single use, at most 5 attempts, a new code after 60 seconds at the earliest). The browser then returns to the local interface. The agent redeems the sign-in over its certificate-bound channel; it is valid for exactly this runtime.
+**Sign in:** choose “Sign in with BlogSite account” in the local interface. Enter email and password on the BlogSite page; a 6-digit security code follows by email (valid 5 minutes, single use, at most 5 attempts, a new code at any time without waiting). The browser then returns to the local interface. The agent redeems the sign-in over its certificate-bound channel; it is valid for exactly this runtime.
 
 **Roles per runtime:** Runtime Administrator, Workload Administrator, Operator, Provider Administrator, MCP Administrator, Security Administrator, Auditor, Viewer. Anything not allowed is denied.
 

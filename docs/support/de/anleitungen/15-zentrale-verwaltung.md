@@ -22,7 +22,7 @@ Die Anmeldung an der lokalen Agent-Oberfläche funktioniert **ohne Microsoft Ent
 
 **Einladen (Administration → Sicherheit → Agent-Benutzer):** Name, E-Mail-Adresse, Sprache sowie Runtime und Rolle angeben. Die eingeladene Person erhält eine E-Mail von `brors.net` und vergibt ihr Passwort selbst (mindestens 12 Zeichen, Passwortmanager erlaubt). Es wird nie ein Passwort erzeugt oder verschickt.
 
-**Anmelden:** In der lokalen Oberfläche „Mit BlogSite-Konto anmelden“ wählen. Auf der BlogSite-Seite E-Mail-Adresse und Passwort eingeben; danach kommt ein 6-stelliger Sicherheitscode per E-Mail (5 Minuten gültig, einmalig, höchstens 5 Versuche, neuer Code frühestens nach 60 Sekunden). Anschließend kehrt der Browser zur lokalen Oberfläche zurück. Der Agent löst die Anmeldung über seinen zertifikatsgebundenen Kanal ein; sie gilt nur für genau diese Runtime.
+**Anmelden:** In der lokalen Oberfläche „Mit BlogSite-Konto anmelden“ wählen. Auf der BlogSite-Seite E-Mail-Adresse und Passwort eingeben; danach kommt ein 6-stelliger Sicherheitscode per E-Mail (5 Minuten gültig, einmalig, höchstens 5 Versuche, neuer Code jederzeit ohne Wartezeit). Anschließend kehrt der Browser zur lokalen Oberfläche zurück. Der Agent löst die Anmeldung über seinen zertifikatsgebundenen Kanal ein; sie gilt nur für genau diese Runtime.
 
 **Rollen je Runtime:** Runtime Administrator, Workload Administrator, Operator, Provider Administrator, MCP Administrator, Security Administrator, Auditor, Viewer. Was nicht erlaubt ist, ist verboten (deny by default).
 

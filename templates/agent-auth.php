@@ -26,6 +26,11 @@ $err = static fn() => !empty($error) ? '<p class="mc-alert bad" role="alert"><sp
     <p><button class="btn btn-primary" type="submit">Bestätigen</button></p>
   </form>
   <form method="post" action="/auth/agent/code"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="rid" value="<?= V::e($rid) ?>"><input type="hidden" name="neu" value="1"><button class="btn" type="submit">Neuen Code anfordern</button></form>
+<?php elseif ($view === 'continue'): ?>
+  <h2>Anmeldung bestätigt</h2>
+  <p>Der Code stimmt. Gehe jetzt zurück zur Agent-Oberfläche, um die Anmeldung abzuschließen.</p>
+  <p><a class="btn btn-primary" href="<?= V::e($to) ?>" autofocus>Weiter zur Agent-Oberfläche</a></p>
+  <p class="muted">Öffnet sich nichts, läuft der Agent nicht unter dieser Adresse oder die Anmeldung wurde in einem anderen Browser gestartet.</p>
 <?php elseif ($view === 'password'): ?>
   <h2><?= $purpose === 'invite' ? 'Passwort vergeben' : 'Neues Passwort' ?></h2>
   <p>Mindestens 12 Zeichen. Ein Passwortmanager ist ausdrücklich erlaubt.</p>

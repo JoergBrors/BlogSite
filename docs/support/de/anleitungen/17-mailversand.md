@@ -10,7 +10,7 @@ Einladungen, Passwort-Zurücksetzen und der 6-stellige Sicherheitscode werden pe
 ## Ablauf
 1. Einladung unter **Sicherheit → Agent-Benutzer**. Der Link gilt 72 Stunden und ist einmalig.
 2. Die Person vergibt ein Passwort (mindestens 12 Zeichen). Standardpasswörter gibt es nicht.
-3. Anmeldung: Passwort, dann Code aus der E-Mail (5 Minuten, 5 Versuche, neue Anforderung frühestens nach 60 Sekunden).
+3. Anmeldung: Passwort, dann Code aus der E-Mail (5 Minuten, 5 Versuche, neuer Code jederzeit ohne Wartezeit, der alte wird dabei ungültig).
 4. Passwort vergessen: Link zum Zurücksetzen (60 Minuten). Nach dem Zurücksetzen enden alle Sitzungen.
 
 ## Wenn keine E-Mail ankommt

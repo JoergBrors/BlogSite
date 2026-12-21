@@ -16,7 +16,7 @@ final class AgentUsers
     public const MIN_PASSWORD = 12;
     public const CODE_TTL = 300;
     public const CODE_ATTEMPTS = 5;
-    public const RESEND_AFTER = 60;
+    public const RESEND_AFTER = 0;
     public const AUTH_TTL = 120;
     public const INVITE_TTL = 72 * 3600;
     public const RESET_TTL = 3600;
@@ -307,7 +307,7 @@ final class AgentUsers
         return true;
     }
 
-    /** Erzeugt und versendet einen neuen Code; frühestens 60 s nach dem letzten. @param array<string,mixed> $u */
+    /** Erzeugt und versendet einen neuen Code; ohne Wartezeit (Begrenzung nur über den Ratenbegrenzer). @param array<string,mixed> $u */
     private function sendCode(string $rid, array $u): bool
     {
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);

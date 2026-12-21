@@ -216,21 +216,21 @@ final class ProtectedRoutes
                         $page('code', ['rid' => $rid, 'error' => 'Der Sicherheitscode konnte nicht per E-Mail versendet werden. Bitte informiere einen Administrator (Maildienst und Absender prüfen).']);
                         return;
                     }
-                    $page('code', ['rid' => $rid, 'info' => $ok ? 'Ein neuer Code wurde gesendet.' : 'Ein neuer Code kann frühestens nach 60 Sekunden angefordert werden.']);
+                    $page('code', ['rid' => $rid, 'info' => $ok ? 'Ein neuer Code wurde gesendet.' : 'Es konnte kein neuer Code erzeugt werden. Starte die Anmeldung neu.']);
                     return;
                 }
                 $to = $svc->verifyCode($rid, $str('code', 20));
                 if ($to !== null) {
                     $audit->log('agent.login.code', 'success');
-                    http_response_code(303);
-                    header('Location: ' . $to);
+                    // Kein 303 vom Formular aus: form-action 'self' blockiert Weiterleitungen auf die lokale Agent-Adresse stillschweigend.
+                    $page('continue', ['to' => $to]);
                     return;
                 }
                 $audit->log('agent.login.code', 'failure', null, null, (string) $svc->lastCodeFailure);
                 $why = (string) $svc->lastCodeFailure;
                 $msg = match (true) {
                     $why === 'expired' => 'Der Code ist abgelaufen. Fordere unten einen neuen Code an.',
-                    $why === 'attempts' => 'Zu viele falsche Eingaben für diesen Code. Fordere unten einen neuen Code an (frühestens 60 Sekunden nach dem letzten).',
+                    $why === 'attempts' => 'Zu viele falsche Eingaben für diesen Code. Fordere unten einen neuen Code an.',
                     $why === 'stage_issued' => 'Dieser Code wurde bereits verwendet. Starte die Anmeldung in der Agent-Oberfläche neu.',
                     $why === 'no_request' => 'Die Anmeldung ist abgelaufen. Starte sie in der Agent-Oberfläche neu.',
                     default => 'Der Code ist falsch. Verwende den Code aus der neuesten E-Mail.',

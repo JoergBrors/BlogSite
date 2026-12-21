@@ -10,7 +10,7 @@ Invitations, password resets and the 6-digit security code are sent by email fro
 ## Flow
 1. Invite under **Security → Agent users**. The link is valid for 72 hours and single-use.
 2. The person sets a password (at least 12 characters). There are no default passwords.
-3. Sign-in: password, then the code from the email (5 minutes, 5 attempts, a new one after 60 seconds at the earliest).
+3. Sign-in: password, then the code from the email (5 minutes, 5 attempts, a new one at any time without waiting).
 4. Forgot password: reset link (60 minutes). All sessions end after a reset.
 
 ## If no email arrives

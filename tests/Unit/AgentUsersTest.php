@@ -155,7 +155,7 @@ final class AgentUsersTest extends TestCase
     {
         [, $conn] = $this->activeUser();
         [$rid, $code] = $this->login($conn);
-        $this->assertFalse($this->svc->resendCode($rid), 'weniger als 60 s');
+        $this->assertTrue($this->svc->resendCode($rid), 'neuer Code ohne Wartezeit');
         $this->t += AgentUsers::RESEND_AFTER + 1;
         $this->assertTrue($this->svc->resendCode($rid));
         preg_match('/Sicherheitscode: (\d{6})/', $this->outbox[array_key_last($this->outbox)]['body'], $m);

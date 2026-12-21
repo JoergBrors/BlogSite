@@ -131,10 +131,11 @@ try {
   const codeMail = mails().filter((m) => m.to[0] === EMAIL && /Sicherheitscode/.test(m.subject)).pop();
   const code = codeMail?.body.match(/Sicherheitscode: (\d{6})/)?.[1];
   const wrong = await hx(APP_URL + '/auth/agent/code', form({ csrf: csrfIn(cp), rid: rid2, code: code === '000000' ? '111111' : '000000' }));
-  ok(wrong.status === 200 && /falsch oder abgelaufen/.test(await wrong.text()), '6. falscher E-Mail-Code wird abgelehnt');
+  ok(wrong.status === 200 && /Der Code ist falsch/.test(await wrong.text()), '6. falscher E-Mail-Code wird abgelehnt');
   const good = await hx(APP_URL + '/auth/agent/code', form({ csrf: csrfIn(cp), rid: rid2, code }));
-  const back = good.headers.get('location') ?? '';
-  ok(good.status === 303 && back.startsWith('http://localhost:18787/auth/callback?code='), '6. richtiger Code leitet mit Autorisierungscode an die lokale Oberfläche');
+  const goodHtml = await good.text();
+  const back = (goodHtml.match(/href="([^"]*\/auth\/callback[^"]*)"/)?.[1] ?? '').replace(/&amp;/g, '&');
+  ok(good.status === 200 && back.startsWith('http://localhost:18787/auth/callback?code='), '6. richtiger Code zeigt den Weiter-Link mit Autorisierungscode zur lokalen Oberfläche (kein Formular-Redirect wegen form-action)');
   const cb = await fetch(back.replace('localhost', '127.0.0.1'), { redirect: 'manual' });
   const sid = (cb.headers.get('set-cookie') ?? '').split(';')[0];
   ok(cb.status === 303 && sid.startsWith('sid='), '6. Runtime löst den Code über den Zertifikatskanal ein und erstellt die Sitzung');
