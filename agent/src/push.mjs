@@ -80,7 +80,7 @@ export class PushClient {
     this.inflight ??= new Set(); if (this.inflight.has(c.id)) return; this.inflight.add(c.id);
     const done = (code, data) => { this.inflight.delete(c.id); this.db.run('INSERT OR IGNORE INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES (?,?,?,?,?,?,?,?,?)', c.id, null, 'azure.cert', JSON.stringify(data ?? {}), exp, code === 'ok' ? 'applied' : 'rejected', code, t, this.now()); this.forceSync = true; };
     if (!this.dataDir) return done('unsupported');
-    import('./azure.mjs').then((m) => m.ensureAzureCertificate(this.dataDir)).then((r) => done('ok', { thumbprint: r.thumbprint, notAfter: r.notAfter.toISOString(), created: r.created })).catch(() => done('error'));
+    import('./azure.mjs').then((m) => m.ensureAzureCertificate(this.dataDir)).then((r) => done('ok', { thumbprint: r.thumbprint, notAfter: r.notAfter.toISOString(), created: r.created, cert: r.certPem.replace(/-----[^-]+-----|\s+/g, '') })).catch(() => done('error'));
   }
   /** Modell-Discovery (kostenlos): Ergebnis wird erst nach dem Anbieterabruf quittiert. Der Schlüssel bleibt lokal. */
   #discover(c, exp, t) {

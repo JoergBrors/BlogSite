@@ -121,10 +121,14 @@ ${wrows ? `<h3>Zentral gewünscht (BlogSite)</h3><p>Zugewiesene Komponenten möc
       const az = runtime.central.azureConfig?.(), w = runtime.qworker?.status?.() ?? {};
       const STATE = { unconfigured: 'Keine Verarbeitungsgruppe mit Queue zugewiesen', no_identity: 'Client-ID der Runtime-App fehlt in BlogSite', no_certificate: 'Zertifikat fehlt (in BlogSite „Zertifikat von der Runtime erzeugen lassen“)', polling: 'Fragt die Queue ab', error: 'Fehler beim Abfragen (Wiederholung mit Wartezeit)', idle: 'Wartet' };
       const jobs = runtime.db.all('SELECT job_id, op, state, code, updated_ms FROM job_inbox ORDER BY updated_ms DESC LIMIT 15');
-      const tp = runtime.azureCert?.(), cert = tp ? esc(tp.slice(0, 16)) + '…' : 'nicht vorhanden';
+      const tp = runtime.azureCert?.();
+      const cform = (force, label, cls) => `<form method="post" action="/azure/zertifikat" class="inline"><input type="hidden" name="csrf" value="${esc(sess.csrf)}"><input type="hidden" name="force" value="${force}"><button class="${cls}" type="submit">${label}</button></form>`;
+      const certActions = !isAdmin(sess.role) ? '' : `<p class="actions">${tp ? `<a href="/azure/zertifikat.cer" download>Öffentliches Zertifikat (.cer) herunterladen</a> ${cform(1, 'Zertifikat erneuern', 'sec')}` : cform(0, 'Zertifikat erzeugen', '')}</p>`;
+      const cert = tp ? esc(tp.slice(0, 16)) + '…' : 'nicht vorhanden';
       const jr = jobs.map((j) => `<tr><td><code>${esc(j.job_id.slice(0, 10))}</code></td><td>${esc(j.op)}</td><td>${esc(j.state)}${j.code ? ' (' + esc(j.code) + ')' : ''}</td><td>${esc(new Date(j.updated_ms).toISOString())}</td></tr>`).join('');
       return `<h2>Azure-Queue</h2><p>Diese Runtime holt Aufträge mit einer eigenen Identität und einem lokal erzeugten Zertifikat. Der private Schlüssel verlässt diesen Rechner nie; Nachrichten enthalten nur eine Auftrags-ID, die Daten holt die Runtime verschlüsselt signiert bei BlogSite.</p>
 <table>${row('Konto / Queue', az?.queue ? `<code>${esc(az.account)}</code> / <code>${esc(az.queue)}</code>` : '–')}${row('Client-ID', esc(az?.client_id ?? '–'))}${row('Zertifikat (SHA-256)', cert)}${row('Zustand', esc(STATE[w.state] ?? w.state ?? '–'))}${row('Letzte erfolgreiche Anmeldung', w.lastAuthOk ? esc(new Date(w.lastAuthOk).toISOString()) : '–')}${row('Letzter Fehler', esc(w.lastError ?? '–'))}${row('Aktive Aufträge', String(w.active ?? 0))}</table>
+<h3>Zertifikat dieser Runtime</h3><p>Das Zertifikat wird auf diesem Rechner erzeugt. Du lädst nur das <strong>öffentliche</strong> Zertifikat (.cer) herunter und lädst es in der Entra-App der Runtime unter „Zertifikate &amp; Geheimnisse“ hoch. Der private Schlüssel bleibt hier.</p>${certActions}
 <h3>Zuletzt verarbeitete Aufträge</h3>${jr ? `<table><tr><th>Auftrag</th><th>Operation</th><th>Zustand</th><th>Zeit (UTC)</th></tr>${jr}</table>` : none('Noch keine Aufträge.')}`;
     }
     case 'uebertragungen': {

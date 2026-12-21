@@ -309,7 +309,7 @@ final class AgentPush
                     $k = $this->pdo->prepare("SELECT 1 FROM connect_commands WHERE id = ? AND kind = 'azure.cert'");
                     $k->execute([$id]);
                     if ($k->fetchColumn()) {
-                        (new \BlogSite\Azure\AzureConnections($this->pdo, $this->now))->reportCertificate($conn, $a['data']['thumbprint'], $a['data']['notAfter']);
+                        (new \BlogSite\Azure\AzureConnections($this->pdo, $this->now))->reportCertificate($conn, $a['data']['thumbprint'], $a['data']['notAfter'], is_string($a['data']['cert'] ?? null) ? $a['data']['cert'] : null);
                     }
                 } catch (\Throwable) {
                 }

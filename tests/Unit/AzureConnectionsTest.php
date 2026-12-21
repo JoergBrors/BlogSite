@@ -70,6 +70,16 @@ final class AzureConnectionsTest extends TestCase
         $this->assertSame(['blogqueue01', 'redaktion-jobs', $tenant, '11111111-2222-3333-4444-555555555555'], [$q['account'], $q['queue'], $q['tenant'], $q['client_id']]);
         $this->assertSame(1, $this->az->reportCertificate($c, str_repeat('ab', 32), '2027-12-01T00:00:00Z'));
         $this->assertSame('cert_reported', $this->az->identities($a)[0]['status']);
+        $der = random_bytes(900);
+        $this->assertNull($this->az->runtimeCertDer($c));
+        $this->assertSame(1, $this->az->reportCertificate($c, hash('sha256', $der), '2027-12-01T00:00:00Z', base64_encode($der)));
+        $this->assertSame($der, $this->az->runtimeCertDer($c), 'öffentliches Zertifikat wird gespeichert');
+        try {
+            $this->az->reportCertificate($c, str_repeat('cd', 32), '2027-12-01T00:00:00Z', base64_encode($der));
+            $this->fail('Zertifikat mit falschem Fingerabdruck muss abgelehnt werden');
+        } catch (\InvalidArgumentException) {
+            $this->assertSame($der, $this->az->runtimeCertDer($c));
+        }
         $this->az->revokeIdentity($a, $c);
         $this->assertNull($this->az->queueFor($c)['client_id']);
         $cli = implode("\n", array_column($this->az->setupSteps($a, 'redaktion-jobs'), 'cli'));

@@ -102,14 +102,32 @@ final class AzureConnections
     }
 
     /** Die Runtime meldet nur öffentliche Zertifikatsdaten (Fingerabdruck, Ablauf) – nie den Schlüssel. */
-    public function reportCertificate(int $conn, string $thumbprint, string $notAfter): int
+    public function reportCertificate(int $conn, string $thumbprint, string $notAfter, ?string $certB64 = null): int
     {
         if (preg_match('/^[0-9a-f]{64}$/', $thumbprint) !== 1 || strtotime($notAfter) === false) {
             throw new \InvalidArgumentException('Zertifikatsmeldung ungültig.');
         }
-        $st = $this->pdo->prepare("UPDATE azure_identities SET cert_thumbprint = ?, cert_not_after = ?, status = IF(status IN ('planned','cert_reported'), 'cert_reported', status) WHERE connection_id = ? AND status <> 'revoked'");
-        $st->execute([$thumbprint, gmdate('Y-m-d H:i:s', (int) strtotime($notAfter)), $conn]);
+        $der = null;
+        if ($certB64 !== null) { // nur ein passendes öffentliches Zertifikat annehmen
+            $raw = base64_decode($certB64, true);
+            if ($raw === false || strlen($raw) > 1500 || hash('sha256', $raw) !== $thumbprint) {
+                throw new \InvalidArgumentException('Zertifikat passt nicht zum Fingerabdruck.');
+            }
+            $der = $certB64;
+        }
+        $st = $this->pdo->prepare("UPDATE azure_identities SET cert_der = ?, cert_thumbprint = ?, cert_not_after = ?, status = IF(status IN ('planned','cert_reported'), 'cert_reported', status) WHERE connection_id = ? AND status <> 'revoked'");
+        $st->execute([$der, $thumbprint, gmdate('Y-m-d H:i:s', (int) strtotime($notAfter)), $conn]);
         return $st->rowCount();
+    }
+
+    /** Öffentliches Runtime-Zertifikat als DER oder null. */
+    public function runtimeCertDer(int $conn): ?string
+    {
+        $st = $this->pdo->prepare("SELECT cert_der FROM azure_identities WHERE connection_id = ? AND status <> 'revoked' AND cert_der IS NOT NULL");
+        $st->execute([$conn]);
+        $b = $st->fetchColumn();
+        $raw = is_string($b) ? base64_decode($b, true) : false;
+        return $raw === false ? null : $raw;
     }
 
     /** @return list<array<string,mixed>> */

@@ -89,6 +89,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/admin/mcp-plattform/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job)$#', $path, $m) && $method === 'POST' => $this->mcpAdmin($m[1], $method),
             $path === '/admin/pruefungen' && in_array($method, ['GET', 'POST'], true) => $this->probesAdmin($method),
             $path === '/admin/azure' && $method === 'GET' => $this->azureAdmin('', $method),
+            $path === '/admin/azure/runtime-zertifikat' && $method === 'GET' => $this->azureAdmin('runtime-zertifikat', $method),
             (bool) preg_match('#^/admin/azure/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test)$#', $path, $m) && $method === 'POST' => $this->azureAdmin($m[1], $method),
             $path === '/admin/provider' && in_array($method, ['GET', 'POST'], true) => $this->providersAdmin('speichern', '', $method),
             (bool) preg_match('#^/admin/provider/([a-z0-9][a-z0-9-]{1,39})/aktiv$#', $path, $m) && $method === 'POST' => $this->providersAdmin('aktiv', $m[1], $method),
@@ -822,6 +823,20 @@ final class ProtectedRoutes
             return;
         }
         $az = new \BlogSite\Azure\AzureConnections(Db::pdo(), $this->clock());
+        if ($verb === 'runtime-zertifikat') { // öffentliches Zertifikat der Runtime (nie ein Schlüssel)
+            $cid = is_string($_GET['connection'] ?? null) ? (int) $_GET['connection'] : 0;
+            $der = $cid > 0 ? $az->runtimeCertDer($cid) : null;
+            if ($der === null) {
+                $this->notFound();
+                return;
+            }
+            $this->audit()->log('cert.download', 'success', $id->oid, 'runtime', substr(hash('sha256', $der), 0, 8));
+            header('Content-Type: application/pkix-cert');
+            header('Content-Disposition: attachment; filename="blogsite-runtime-' . $cid . '.cer"');
+            header('Cache-Control: no-store');
+            echo $der;
+            return;
+        }
         if ($method === 'POST') {
             if (!Session::csrfValid($_POST['csrf'] ?? null)) {
                 $this->plain(403, 'Ungültige Anfrage.');

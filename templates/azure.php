@@ -98,7 +98,7 @@ foreach ($membership as $cid => $names) {
 <nav aria-label="Auf dieser Seite" class="meta"><a href="#verbindungen">Verbindungen</a> · <a href="#gruppen">Verarbeitungsgruppen</a><?php if ($sel > 0): ?> · <a href="#status">Einrichtungsstatus</a> · <a href="#test">Verbindungstest</a> · <a href="#runtimes">Runtimes</a> · <a href="#anleitung">Einrichtung in Azure</a><?php endif; ?></nav>
 
 <section aria-labelledby="verbindungen">
-<h2 id="verbindungen">Azure-Verbindungen</h2>
+<h2 id="verbindungen">1. Azure-Verbindung</h2>
 <p class="action-bar"><a class="btn btn-primary" href="#dlg-conn-new" data-dialog-open="dlg-conn-new">Neue Verbindung …</a> <a class="btn" href="#dlg-grp-new" data-dialog-open="dlg-grp-new">Neue Verbindungs-Gruppe …</a></p>
 <?php if (!$items): ?><p class="meta">Noch keine Verbindung. Lege unten die erste an.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">
@@ -133,64 +133,8 @@ $hasMember = (bool) $memberConns;
 $allCerts = $memberConns && count(array_filter(array_keys($memberConns), static fn($c) => !empty($idByConn[$c]['cert_thumbprint']) && !empty($idByConn[$c]['client_id']))) === count($memberConns);
 $tested = $test ? !in_array(false, array_column($test, 'ok'), true) : null;
 ?>
-<section aria-labelledby="status">
-<h2 id="status">Einrichtungsstatus: <?= V::e($selRow['name']) ?></h2>
-<p class="meta">Abgleich dessen, was BlogSite weiß. Ob Azure die Rollen tatsächlich vergeben hat, zeigt erst der Verbindungstest.</p>
-<div class="table-scroll"><table class="checks">
-  <caption class="sr-only">Einrichtungsstatus der Verbindung <?= V::e($selRow['name']) ?></caption>
-  <thead><tr><th scope="col">Schritt</th><th scope="col">Stand</th><th scope="col">Was zu tun ist</th></tr></thead>
-  <tbody>
-    <tr><th scope="row">Verbindung gespeichert</th><td><?= $mark(true) ?></td><td>Speicherkonto <code><?= V::e($selRow['storage_account']) ?></code></td></tr>
-    <tr><th scope="row">Sender-Client-ID eingetragen</th><td><?= $mark($hasClient) ?></td><td><?= $hasClient ? '<code>' . V::e($selRow['sender_client_id']) . '</code>' : 'Client-ID der BlogSite-Sender-App oben eintragen (Bearbeiten).' ?></td></tr>
-    <tr><th scope="row">BlogSite-Zertifikat (Sender) aktiv</th><td><?= $mark($certOk) ?></td><td><?= $certOk ? 'Gültig bis ' . V::e(date('d.m.Y', (int) ($cert['info']['validTo'] ?? 0))) . '. <a href="/admin/zertifikate/azure.cer">Öffentliches Zertifikat (.cer) herunterladen</a> und in der Sender-App hochladen.' : 'Unter <a href="/admin/einstellungen">Einstellungen → Zertifikate</a> „Azure-Queue-App“ erzeugen und aktivieren.' ?></td></tr>
-    <tr><th scope="row">Queue einer Gruppe zugeordnet</th><td><?= $mark($hasQueue) ?></td><td><?= $hasQueue ? 'Queue <code>' . V::e($groupQueue) . '</code>' : 'Unten eine Verarbeitungsgruppe mit Queue für diese Verbindung anlegen.' ?></td></tr>
-    <tr><th scope="row">Mindestens eine Runtime in der Gruppe</th><td><?= $mark($hasMember) ?></td><td><?= $hasMember ? count($memberConns) . ' Runtime(s)' : 'Unten bei „Runtimes“ eine Runtime aufnehmen.' ?></td></tr>
-    <tr><th scope="row">Runtimes: Client-ID und Zertifikat gemeldet</th><td><?= $mark($hasMember ? $allCerts : false) ?></td><td><?= $allCerts ? 'Alle Mitglieder haben Client-ID und Zertifikat.' : 'Unter „Runtimes“ Client-ID eintragen und das Zertifikat von der Runtime erzeugen lassen.' ?></td></tr>
-    <tr><th scope="row">Verbindungstest bestanden</th><td><?= $mark($tested) ?></td><td><?= $tested === null ? 'Noch nicht getestet – „Verbindung testen“ wählen.' : ($tested ? 'Zuletzt am ' . V::e((string) $selRow['last_test_at']) . ' UTC.' : 'Der letzte Test ist fehlgeschlagen, Details unten.') ?></td></tr>
-  </tbody></table></div>
-</section>
-
-<section aria-labelledby="test">
-<h2 id="test">Verbindungstest</h2>
-<p>Prüft vom BlogSite-Server aus: Konfiguration, Zertifikat, Anmeldung bei Entra ID und Zugriff auf die Queue. <strong>Der Test sendet eine neutrale Testnachricht</strong> (nur „synthetic“, Lebensdauer <?= (int) \BlogSite\Azure\AzureCheck::TTL_SECONDS ?> Sekunden). Sie wird nicht als Auftrag verarbeitet; eine Runtime verwirft sie als ungültig.</p>
-<form method="post" action="/admin/azure/test" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="azure" value="<?= (int) $sel ?>"><button class="btn btn-primary" type="submit">Verbindung <?= V::e($selRow['name']) ?> testen</button></form>
-<?php if ($test): ?>
-<div class="table-scroll"><table class="checks">
-  <caption>Ergebnis vom <?= V::e((string) $selRow['last_test_at']) ?> UTC</caption>
-  <thead><tr><th scope="col">Prüfung</th><th scope="col">Ergebnis</th><th scope="col">Hinweis</th></tr></thead><tbody>
-<?php foreach ($test as $t): ?><tr><th scope="row"><?= V::e($t['label']) ?></th><td><?= $t['ok'] === true ? '<span class="mc-status ok"><span aria-hidden="true">✓</span> in Ordnung</span>' : ($t['ok'] === false ? '<span class="mc-status bad"><span aria-hidden="true">✕</span> fehlgeschlagen</span>' : '<span class="mc-status"><span aria-hidden="true">–</span> übersprungen</span>') ?></td><td><?= V::e($t['detail']) ?></td></tr><?php endforeach; ?>
-  </tbody></table></div>
-<?php endif; ?>
-</section>
-
-<section aria-labelledby="runtimes">
-<h2 id="runtimes">Runtimes und Agent-Zugriff</h2>
-<p class="meta">Jede Runtime braucht einen eigenen Service Principal (Client-ID). Das Zertifikat erzeugt die Runtime lokal und meldet nur Fingerabdruck und Ablauf; der private Schlüssel verlässt sie nie.</p>
-<?php if (!$runtimes): ?><p class="meta">Es gibt noch keine gekoppelte Runtime.</p><?php else: ?>
-<div class="table-scroll"><table class="checks">
-  <caption class="sr-only">Runtimes und ihr Azure-Stand für <?= V::e($selRow['name']) ?></caption>
-  <thead><tr><th scope="col">Runtime</th><th scope="col">Gruppen</th><th scope="col">Client-ID</th><th scope="col">Zertifikat</th><th scope="col">Identität</th><th scope="col">Letzter Runtime-Test</th><th scope="col">Aktionen</th></tr></thead><tbody>
-<?php foreach ($runtimes as $r): $cid = (int) $r['id']; $idn = $idByConn[$cid] ?? null; $pr = $lastProbe[$r['name']] ?? null; $groupsOf = $membership[$cid] ?? []; ?>
-  <tr>
-    <th scope="row"><?= V::e($r['name']) ?><br><span class="meta">Status: <?= V::e((string) $r['status']) ?><?= $r['reported_at'] ? ', zuletzt gemeldet ' . V::e((string) $r['reported_at']) . ' UTC' : ', noch nie gemeldet' ?></span></th>
-    <td><?= $groupsOf ? V::e(implode(', ', $groupsOf)) : '<span class="meta">keine</span>' ?></td>
-    <td><?= $idn && $idn['client_id'] ? '<code>' . V::e((string) $idn['client_id']) . '</code>' : '<span class="meta">fehlt</span>' ?></td>
-    <td><?= $idn && $idn['cert_thumbprint'] ? '<code>' . V::e(substr((string) $idn['cert_thumbprint'], 0, 16)) . '…</code><br><span class="meta">bis ' . V::e((string) $idn['cert_not_after']) . '</span>' : '<span class="meta">nicht gemeldet</span>' ?></td>
-    <td><?= $idn ? V::e((string) $idn['status']) . ($idn['last_auth_at'] ? '<br><span class="meta">letzte Anmeldung ' . V::e((string) $idn['last_auth_at']) . '</span>' : '') : '<span class="meta">nicht angelegt</span>' ?></td>
-    <td><?php if ($pr): ?><?= $pr['code'] === 'ok' ? '<span class="mc-status ok"><span aria-hidden="true">✓</span> in Ordnung</span>' : ($pr['code'] === null ? '<span class="mc-status warn"><span aria-hidden="true">…</span> wartet</span>' : '<span class="mc-status bad"><span aria-hidden="true">✕</span> ' . V::e((string) $pr['code']) . '</span>') ?><br><span class="meta"><?= V::e((string) $pr['hint']) ?> (<?= V::e((string) $pr['at']) ?>)</span><?php else: ?><span class="meta">noch nicht getestet</span><?php endif; ?></td>
-    <td>
-      <form method="post" action="/admin/azure/runtime-test" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="azure" value="<?= (int) $sel ?>"><input type="hidden" name="connection" value="<?= $cid ?>"><button class="btn" type="submit" aria-label="Azure-Zugriff der Runtime <?= V::e($r['name']) ?> testen">Runtime testen</button></form>
-      <form method="post" action="/admin/azure/identitaet" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="azure" value="<?= (int) $sel ?>"><input type="hidden" name="connection" value="<?= $cid ?>"><button class="btn" type="submit" name="cert" value="1" formnovalidate aria-label="Zertifikat von Runtime <?= V::e($r['name']) ?> erzeugen lassen">Zertifikat erzeugen</button></form>
-      <a class="btn" href="#dlg-rt-client-<?= $cid ?>" data-dialog-open="dlg-rt-client-<?= $cid ?>" aria-label="Client-ID der Runtime <?= V::e($r['name']) ?> eintragen oder ändern">Client-ID …</a>
-      <?php if ($idn): ?><a class="btn" href="#dlg-rt-revoke-<?= $cid ?>" data-dialog-open="dlg-rt-revoke-<?= $cid ?>" aria-label="Identität der Runtime <?= V::e($r['name']) ?> widerrufen">Widerrufen …</a><?php endif; ?>
-    </td></tr>
-<?php endforeach; ?>
-  </tbody></table></div>
-<?php endif; ?>
-</section>
-
 <section aria-labelledby="anleitung">
-<h2 id="anleitung">Einrichtung in Azure (Checkliste und Befehle)</h2>
+<h2 id="anleitung">2. Einrichtung in Azure (Checkliste und Befehle)</h2>
 <?php if (!$steps): ?><p class="meta">Lege unten eine Verarbeitungsgruppe mit Queue für diese Verbindung an, dann erscheinen die Befehle.</p><?php else: ?>
 <ol><?php foreach ($steps as $s): ?><li><strong><?= V::e($s['title']) ?></strong> – <?= V::e($s['why']) ?><pre tabindex="0"><code><?= V::e($s['cli']) ?></code></pre></li><?php endforeach; ?></ol>
 <p class="meta">Platzhalter in spitzen Klammern ersetzt du selbst. BlogSite führt diese Befehle nie aus.</p>
@@ -199,7 +143,7 @@ $tested = $test ? !in_array(false, array_column($test, 'ok'), true) : null;
 <?php endif; ?>
 
 <section aria-labelledby="gruppen">
-<h2 id="gruppen">Verarbeitungsgruppen</h2>
+<h2 id="gruppen">3. Verarbeitungsgruppen und Queue</h2>
 <p class="meta">Eine Gruppe verbindet Runtimes mit einer Queue. Eine neue Queue legst du nur bei einer anderen Sicherheitsgrenze an.</p>
 <?php if (!$groups): ?><p class="meta">Noch keine Gruppe.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">
@@ -223,6 +167,65 @@ $tested = $test ? !in_array(false, array_column($test, 'ok'), true) : null;
 <?php endif; ?>
 
 </section>
+
+<?php if ($sel > 0 && $selRow): ?>
+<section aria-labelledby="runtimes">
+<h2 id="runtimes">4. Runtimes: Identität und Zertifikat</h2>
+<p class="meta">Jede Runtime braucht einen eigenen Service Principal (Client-ID). Ablauf: (a) „Zertifikat erzeugen“ – die Runtime erzeugt es lokal (oder direkt in der Agent-Oberfläche unter „Azure-Queue“), (b) „.cer herunterladen“ und in der Entra-App der Runtime hochladen, (c) Client-ID eintragen, (d) „Runtime testen“. Der private Schlüssel verlässt die Runtime nie.</p>
+<?php if (!$runtimes): ?><p class="meta">Es gibt noch keine gekoppelte Runtime.</p><?php else: ?>
+<div class="table-scroll"><table class="checks">
+  <caption class="sr-only">Runtimes und ihr Azure-Stand für <?= V::e($selRow['name']) ?></caption>
+  <thead><tr><th scope="col">Runtime</th><th scope="col">Gruppen</th><th scope="col">Client-ID</th><th scope="col">Zertifikat</th><th scope="col">Identität</th><th scope="col">Letzter Runtime-Test</th><th scope="col">Aktionen</th></tr></thead><tbody>
+<?php foreach ($runtimes as $r): $cid = (int) $r['id']; $idn = $idByConn[$cid] ?? null; $pr = $lastProbe[$r['name']] ?? null; $groupsOf = $membership[$cid] ?? []; ?>
+  <tr>
+    <th scope="row"><?= V::e($r['name']) ?><br><span class="meta">Status: <?= V::e((string) $r['status']) ?><?= $r['reported_at'] ? ', zuletzt gemeldet ' . V::e((string) $r['reported_at']) . ' UTC' : ', noch nie gemeldet' ?></span></th>
+    <td><?= $groupsOf ? V::e(implode(', ', $groupsOf)) : '<span class="meta">keine</span>' ?></td>
+    <td><?= $idn && $idn['client_id'] ? '<code>' . V::e((string) $idn['client_id']) . '</code>' : '<span class="meta">fehlt</span>' ?></td>
+    <td><?= $idn && $idn['cert_thumbprint'] ? '<code>' . V::e(substr((string) $idn['cert_thumbprint'], 0, 16)) . '…</code><br><span class="meta">bis ' . V::e((string) $idn['cert_not_after']) . '</span>' : '<span class="meta">nicht gemeldet</span>' ?></td>
+    <td><?= $idn ? V::e((string) $idn['status']) . ($idn['last_auth_at'] ? '<br><span class="meta">letzte Anmeldung ' . V::e((string) $idn['last_auth_at']) . '</span>' : '') : '<span class="meta">nicht angelegt</span>' ?></td>
+    <td><?php if ($pr): ?><?= $pr['code'] === 'ok' ? '<span class="mc-status ok"><span aria-hidden="true">✓</span> in Ordnung</span>' : ($pr['code'] === null ? '<span class="mc-status warn"><span aria-hidden="true">…</span> wartet</span>' : '<span class="mc-status bad"><span aria-hidden="true">✕</span> ' . V::e((string) $pr['code']) . '</span>') ?><br><span class="meta"><?= V::e((string) $pr['hint']) ?> (<?= V::e((string) $pr['at']) ?>)</span><?php else: ?><span class="meta">noch nicht getestet</span><?php endif; ?></td>
+    <td>
+      <form method="post" action="/admin/azure/runtime-test" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="azure" value="<?= (int) $sel ?>"><input type="hidden" name="connection" value="<?= $cid ?>"><button class="btn" type="submit" aria-label="Azure-Zugriff der Runtime <?= V::e($r['name']) ?> testen">Runtime testen</button></form>
+      <form method="post" action="/admin/azure/identitaet" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="azure" value="<?= (int) $sel ?>"><input type="hidden" name="connection" value="<?= $cid ?>"><button class="btn" type="submit" name="cert" value="1" formnovalidate aria-label="Zertifikat von Runtime <?= V::e($r['name']) ?> erzeugen lassen">Zertifikat erzeugen</button></form>
+      <a class="btn" href="#dlg-rt-client-<?= $cid ?>" data-dialog-open="dlg-rt-client-<?= $cid ?>" aria-label="Client-ID der Runtime <?= V::e($r['name']) ?> eintragen oder ändern">Client-ID …</a>
+      <?php if ($idn && !empty($idn['cert_der'])): ?><a class="btn" href="/admin/azure/runtime-zertifikat?connection=<?= $cid ?>" download aria-label="Öffentliches Zertifikat der Runtime <?= V::e($r['name']) ?> als .cer herunterladen">.cer herunterladen</a><?php endif; ?>
+      <?php if ($idn): ?><a class="btn" href="#dlg-rt-revoke-<?= $cid ?>" data-dialog-open="dlg-rt-revoke-<?= $cid ?>" aria-label="Identität der Runtime <?= V::e($r['name']) ?> widerrufen">Widerrufen …</a><?php endif; ?>
+    </td></tr>
+<?php endforeach; ?>
+  </tbody></table></div>
+<?php endif; ?>
+</section>
+
+<section aria-labelledby="status">
+<h2 id="status">5. Einrichtungsstatus: <?= V::e($selRow['name']) ?></h2>
+<p class="meta">Abgleich dessen, was BlogSite weiß. Ob Azure die Rollen tatsächlich vergeben hat, zeigt erst der Verbindungstest.</p>
+<div class="table-scroll"><table class="checks">
+  <caption class="sr-only">Einrichtungsstatus der Verbindung <?= V::e($selRow['name']) ?></caption>
+  <thead><tr><th scope="col">Schritt</th><th scope="col">Stand</th><th scope="col">Was zu tun ist</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Verbindung gespeichert</th><td><?= $mark(true) ?></td><td>Speicherkonto <code><?= V::e($selRow['storage_account']) ?></code></td></tr>
+    <tr><th scope="row">Sender-Client-ID eingetragen</th><td><?= $mark($hasClient) ?></td><td><?= $hasClient ? '<code>' . V::e($selRow['sender_client_id']) . '</code>' : 'Client-ID der BlogSite-Sender-App oben eintragen (Bearbeiten).' ?></td></tr>
+    <tr><th scope="row">BlogSite-Zertifikat (Sender) aktiv</th><td><?= $mark($certOk) ?></td><td><?= $certOk ? 'Gültig bis ' . V::e(date('d.m.Y', (int) ($cert['info']['validTo'] ?? 0))) . '. <a href="/admin/zertifikate/azure.cer">Öffentliches Zertifikat (.cer) herunterladen</a> und in der Sender-App hochladen.' : 'Unter <a href="/admin/einstellungen">Einstellungen → Zertifikate</a> „Azure-Queue-App“ erzeugen und aktivieren.' ?></td></tr>
+    <tr><th scope="row">Queue einer Gruppe zugeordnet</th><td><?= $mark($hasQueue) ?></td><td><?= $hasQueue ? 'Queue <code>' . V::e($groupQueue) . '</code>' : 'Unten eine Verarbeitungsgruppe mit Queue für diese Verbindung anlegen.' ?></td></tr>
+    <tr><th scope="row">Mindestens eine Runtime in der Gruppe</th><td><?= $mark($hasMember) ?></td><td><?= $hasMember ? count($memberConns) . ' Runtime(s)' : 'Unten bei „Runtimes“ eine Runtime aufnehmen.' ?></td></tr>
+    <tr><th scope="row">Runtimes: Client-ID und Zertifikat gemeldet</th><td><?= $mark($hasMember ? $allCerts : false) ?></td><td><?= $allCerts ? 'Alle Mitglieder haben Client-ID und Zertifikat.' : 'Unter „Runtimes“ Client-ID eintragen und das Zertifikat von der Runtime erzeugen lassen.' ?></td></tr>
+    <tr><th scope="row">Verbindungstest bestanden</th><td><?= $mark($tested) ?></td><td><?= $tested === null ? 'Noch nicht getestet – „Verbindung testen“ wählen.' : ($tested ? 'Zuletzt am ' . V::e((string) $selRow['last_test_at']) . ' UTC.' : 'Der letzte Test ist fehlgeschlagen, Details unten.') ?></td></tr>
+  </tbody></table></div>
+</section>
+
+<section aria-labelledby="test">
+<h2 id="test">6. Verbindungstest</h2>
+<p>Prüft vom BlogSite-Server aus: Konfiguration, Zertifikat, Anmeldung bei Entra ID und Zugriff auf die Queue. <strong>Der Test sendet eine neutrale Testnachricht</strong> (nur „synthetic“, Lebensdauer <?= (int) \BlogSite\Azure\AzureCheck::TTL_SECONDS ?> Sekunden). Sie wird nicht als Auftrag verarbeitet; eine Runtime verwirft sie als ungültig.</p>
+<form method="post" action="/admin/azure/test" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="azure" value="<?= (int) $sel ?>"><button class="btn btn-primary" type="submit">Verbindung <?= V::e($selRow['name']) ?> testen</button></form>
+<?php if ($test): ?>
+<div class="table-scroll"><table class="checks">
+  <caption>Ergebnis vom <?= V::e((string) $selRow['last_test_at']) ?> UTC</caption>
+  <thead><tr><th scope="col">Prüfung</th><th scope="col">Ergebnis</th><th scope="col">Hinweis</th></tr></thead><tbody>
+<?php foreach ($test as $t): ?><tr><th scope="row"><?= V::e($t['label']) ?></th><td><?= $t['ok'] === true ? '<span class="mc-status ok"><span aria-hidden="true">✓</span> in Ordnung</span>' : ($t['ok'] === false ? '<span class="mc-status bad"><span aria-hidden="true">✕</span> fehlgeschlagen</span>' : '<span class="mc-status"><span aria-hidden="true">–</span> übersprungen</span>') ?></td><td><?= V::e($t['detail']) ?></td></tr><?php endforeach; ?>
+  </tbody></table></div>
+<?php endif; ?>
+</section>
+<?php endif; ?>
 
 <?php /* Dialoge (ADR-UX-006): alle Eingaben und Bestätigungen öffnen in einer Überlagerung */
 $connDialog('dlg-conn-new', 'Neue Verbindung anlegen', null);

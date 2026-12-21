@@ -13,6 +13,7 @@
 <li>BlogSite-Zertifikat erzeugen und in der Entra-App hinterlegen; Rolle <em>Storage Queue Data Message Sender</em> auf die Queue.</li>
 <li>Je Agent-Runtime im lokalen Bereich <strong>Azure-Queue</strong> ein Zertifikat erzeugen (der private Schlüssel bleibt lokal), öffentlich in einer eigenen Entra-App hinterlegen; Rolle <em>Message Processor</em>.</li>
 <li>Auf der Seite <strong>Azure</strong> zeigt der <strong>Einrichtungsstatus</strong> je Schritt „Erledigt“ oder „Offen“. Mit <strong>Verbindung testen</strong> prüft BlogSite Konfiguration, Zertifikat, Entra-Anmeldung und Queue-Zugriff und sendet dabei eine neutrale Testnachricht (60 Sekunden Lebensdauer, kein Auftrag). Mit <strong>Runtime testen</strong> prüft die Runtime ihren eigenen Zugriff; das Ergebnis erscheint dort und unter <strong>Prüfungen</strong>.</li>
+<li>Die Azure-Seite folgt dieser Reihenfolge (1 Verbindung, 2 Einrichtung in Azure, 3 Gruppen und Queue, 4 Runtimes, 5 Status, 6 Test). Das öffentliche Runtime-Zertifikat (.cer) lässt sich in der Agent-Oberfläche (Bereich Azure-Queue) und – nach „Zertifikat erzeugen“ – auch in BlogSite herunterladen; der private Schlüssel nie.</li>
 <li>Verbindungen und Gruppen lassen sich über <strong>Bearbeiten</strong> ändern und über <strong>Löschen …</strong> (mit Bestätigung) entfernen. In Azure ändert sich dabei nichts.</li>
 </ol>
 <h2>MCP-Client verbinden</h2>

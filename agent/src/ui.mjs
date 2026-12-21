@@ -107,6 +107,11 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
       }
       const sess = sessions.get(sid); sess.seen = now();
       if (req.method === 'GET' && url.pathname === '/') { const fl = flashes.get(sid); flashes.delete(sid); const ed = url.searchParams.get('edit'); const b = url.searchParams.get('b'); const okEd = ed && /^[a-z0-9-]{2,40}$/.test(ed) ? ed : null; return send(res, 200, page(sess, fl, okEd, okEd ? 'agenten' : (isArea(b) ? b : 'uebersicht'), theme)); }
+      if (req.method === 'GET' && url.pathname === '/azure/zertifikat.cer') {
+        const pem = isAdmin(sess.role) ? runtime?.azureCertPem?.() : null; // nur das öffentliche Zertifikat, nie der Schlüssel
+        if (!pem) return send(res, 404, 'Kein Azure-Zertifikat vorhanden oder keine Berechtigung.', 'text/plain');
+        return send(res, 200, Buffer.from(pem.replace(/-----[^-]+-----|\s+/g, ''), 'base64'), 'application/x-x509-ca-cert', { 'content-disposition': 'attachment; filename="blogsite-runtime-azure.cer"' });
+      }
       if (req.method === 'GET' && url.pathname === '/diagnose') {
         return send(res, 200, JSON.stringify(diag(), null, 2), 'application/json; charset=utf-8');
       }
@@ -128,6 +133,7 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
           else if (runtime && url.pathname === '/central/revoke') { runtime.central.revoke(form.get('kind') ?? '', form.get('value') ?? ''); flash = { ok: true, msg: 'Freigabe entzogen. Sie gilt für neue Läufe sofort.' }; }
           else if (auth && url.pathname === '/auth/recovery-set') { flash = { ok: true, msg: `Recovery-Passphrase (wird nur jetzt angezeigt, bitte sicher aufbewahren): ${auth.setRecovery()}` }; }
           else if (url.pathname === '/pair') { const r = await conn.pair({ baseUrl: form.get('url') ?? '', name: (form.get('name') ?? '').trim(), code: form.get('code') ?? '' }); flash = { ok: true, msg: `Gekoppelt. Bitte die Verbindung in BlogSite bestätigen. Fingerabdruck: ${r.fingerprint.slice(0, 16)}…` }; log('gekoppelt'); }
+          else if (runtime && url.pathname === '/azure/zertifikat') { const force = form.get('force') === '1'; const r = await runtime.azureCertCreate(force); audit(sess, '/azure/zertifikat', null, 'ok'); flash = { ok: true, msg: r.created ? `Zertifikat erzeugt (gültig bis ${r.notAfter.toISOString().slice(0, 10)}). Jetzt „.cer herunterladen“ und in der Entra-App der Runtime hochladen.` : 'Es gibt bereits ein Zertifikat; zum Ersetzen „Erneuern“ wählen.' }; }
           else if (url.pathname === '/test') { const r = await conn.check(); flash = r.ok ? { ok: true, msg: `Verbindung in Ordnung (Status: ${r.status}).` } : { ok: false, msg: r.error }; }
           else if (url.pathname === '/renew') { const r = await conn.renew(); flash = { ok: true, msg: `Zertifikat erneuert (gültig bis ${r.notAfter.toISOString().slice(0, 10)}).` }; }
           else if (url.pathname === '/unpair') { conn.store.wipe(); flash = { ok: true, msg: 'Entkoppelt, Schlüssel gelöscht. Die Verbindung in BlogSite bitte widerrufen oder entfernen.' }; }
