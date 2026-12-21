@@ -97,6 +97,15 @@ final class AzureConnections
         return $st->fetchAll();
     }
 
+    /** Runtime-Zertifikate, die bald ablaufen oder abgelaufen sind. @return list<array{runtime:string,days:int}> */
+    public function expiring(int $withinDays = 30): array
+    {
+        $st = $this->pdo->prepare("SELECT c.name AS runtime, i.cert_not_after FROM azure_identities i JOIN connect_connections c ON c.id = i.connection_id WHERE i.status <> 'revoked' AND i.cert_not_after IS NOT NULL AND i.cert_not_after < ? ORDER BY i.cert_not_after");
+        $st->execute([$this->ts(($this->now)()->modify("+{$withinDays} days"))]);
+        $now = ($this->now)()->getTimestamp();
+        return array_map(static fn($r) => ['runtime' => (string) $r['runtime'], 'days' => (int) floor(((int) strtotime((string) $r['cert_not_after'] . ' UTC') - $now) / 86400)], $st->fetchAll());
+    }
+
     // ---- Verarbeitungsgruppen ----------------------------------------------------------------------------
 
     public function saveGroup(string $name, string $description, ?int $azureId, string $queue): int

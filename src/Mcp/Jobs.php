@@ -131,6 +131,19 @@ final class Jobs
         return $out;
     }
 
+    /**
+     * Kennzahlen für das Monitoring: gemessen (aus der Datenbank), nicht geschätzt.
+     * @return array{counts:array<string,int>,open:int,oldest_open_minutes:?int,send_pending:int,poison:int}
+     */
+    public function overview(): array
+    {
+        $c = $this->counts();
+        $open = (int) array_sum(array_intersect_key($c, array_flip(['registered', 'enqueued', 'claimed', 'running', 'result_received'])));
+        $o = $this->pdo->query("SELECT MIN(created_at) FROM mcp_jobs WHERE state IN ('registered','enqueued','claimed','running','result_received')")->fetchColumn();
+        $pend = (int) $this->pdo->query("SELECT COUNT(*) FROM mcp_jobs WHERE state = 'registered' AND code IN ('send_pending','send_failed')")->fetchColumn();
+        return ['counts' => $c, 'open' => $open, 'oldest_open_minutes' => $o ? (int) floor((($this->now)()->getTimestamp() - (int) strtotime((string) $o . ' UTC')) / 60) : null, 'send_pending' => $pend, 'poison' => $c['poison'] ?? 0];
+    }
+
     /** Die Runtime holt Operation und Nutzdaten – nur wenn sie Mitglied der Gruppe ist. @return array{op:string,payload:array<string,mixed>,component:?string,expires:int}|null */
     public function claim(int $conn, string $id): ?array
     {

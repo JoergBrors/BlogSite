@@ -66,6 +66,16 @@ $now = V::dateTime($d['generated_at']);
 <ul class="app-list"><?php foreach ($attention as $a): ?><li><span class="mc-status <?= V::e($a['level']) ?>"><?= $a['level'] === 'bad' ? '✕' : '!' ?></span> <?= $monitor ? V::e($a['text']) : '<a href="' . V::e($a['link']) . '">' . V::e($a['text']) . '</a>' ?></li><?php endforeach; ?></ul>
 <?php endif; ?>
 
+<h2>Aufträge und Azure-Queue</h2>
+<?php $queueWarn = $jobs['poison'] > 0 || $jobs['send_pending'] > 0 || $certs; ?>
+<div class="mc-grid">
+  <div class="mc-card mc-kpi<?= $jobs['open'] > 20 ? ' warn' : '' ?>"><div class="lab">Offene Aufträge</div><div class="val"><?= (int) $jobs['open'] ?></div><div class="sub">gemessen<?= $jobs['oldest_open_minutes'] !== null ? ', ältester seit ' . (int) $jobs['oldest_open_minutes'] . ' min' : '' ?></div></div>
+  <div class="mc-card mc-kpi<?= $jobs['send_pending'] ? ' warn' : '' ?>"><div class="lab">Senden ausstehend</div><div class="val"><?= (int) $jobs['send_pending'] ?></div><div class="sub">Azure nicht erreichbar oder nicht eingerichtet; Wiederholung läuft</div></div>
+  <div class="mc-card mc-kpi<?= $jobs['poison'] ? ' warn' : '' ?>"><div class="lab">Poison (nicht verarbeitbar)</div><div class="val"><?= (int) $jobs['poison'] ?></div><div class="sub">zu oft zugestellt</div></div>
+  <div class="mc-card mc-kpi<?= $certs ? ' warn' : '' ?>"><div class="lab">Azure-Zertifikate &lt; 30 Tage</div><div class="val"><?= count($certs) ?></div><div class="sub"><?= $certs ? V::e(implode(', ', array_map(static fn($c) => $c['runtime'] . ' (' . $c['days'] . ' T)', $certs))) : 'keine' ?></div></div>
+</div>
+<p class="meta">Die Länge der Azure-Queue selbst wird nicht abgefragt (dafür braucht BlogSite ein Leserecht); Zustände stammen aus den Aufträgen in BlogSite. <a href="/admin/mcp-plattform">Aufträge ansehen</a></p>
+
 <h2>Läufe und Kosten nach Komponente</h2>
 <?php if (!$by['rows']): ?><div class="mc-empty">Keine gemeldeten Läufe im Zeitraum.</div><?php else: ?>
 <div class="mc-scroll"><table class="mc-table"><thead><tr><th>Komponente</th><th>Provider</th><th>Läufe</th><th>Erfolgreich</th><th>Fehlgeschlagen</th><th>Kosten gemessen</th><th>Ohne Angabe</th><th>Geschätzt</th></tr></thead><tbody>

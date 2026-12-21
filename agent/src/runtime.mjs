@@ -11,7 +11,7 @@ import { Metrics } from './metrics.mjs';
 import { Central } from './central.mjs';
 import { toRunnerDefinition, resolvedFromRegistry } from './localdef.mjs';
 import { QueueWorker } from './queue-worker.mjs';
-import { AzureTokens, QueueApi } from './azure.mjs';
+import { AzureTokens, QueueApi, thumbprint } from './azure.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 
 const STALE_MS = 180_000;
@@ -75,6 +75,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
 
   return {
     db, repo, outbox, sched, push, central, metrics, qworker,
+    azureCert() { try { return thumbprint(readFileSync(join(dir, 'azure.crt'), 'utf8')); } catch { return null; } },
     start() { loopDone = loop(); return loopDone; },
     cycle,
     async stop(waitMs = 20_000) { stopping = true; await Promise.race([Promise.allSettled([sched.idle(), loopDone]), new Promise((r) => setTimeout(r, waitMs))]); try { db.close(); } catch { /* bereits geschlossen */ } },

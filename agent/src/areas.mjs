@@ -6,7 +6,7 @@ import { mcpSection } from './gateway/mcp-ui.mjs';
 
 export const AREAS = [
   ['uebersicht', 'Übersicht'], ['verbindungen', 'Verbindungen'], ['agenten', 'Agenten'], ['zeitplaene', 'Zeitpläne'], ['laufend', 'Laufende Jobs'], ['historie', 'Laufhistorie'],
-  ['provider', 'Provider'], ['mcp-server', 'MCP-Server'], ['mcp-tools', 'MCP-Tools'], ['uebertragungen', 'Ausstehende Übertragungen'], ['zertifikate', 'Zertifikate'], ['benutzer', 'Benutzer und Berechtigungen'], ['diagnose', 'Diagnose'],
+  ['provider', 'Provider'], ['mcp-server', 'MCP-Server'], ['mcp-tools', 'MCP-Tools'], ['azure', 'Azure-Queue'], ['uebertragungen', 'Ausstehende Übertragungen'], ['zertifikate', 'Zertifikate'], ['benutzer', 'Benutzer und Berechtigungen'], ['diagnose', 'Diagnose'],
 ];
 export const isArea = (a) => AREAS.some(([k]) => k === a);
 /** Bereich, zu dem ein POST-Pfad gehört (Rücksprung nach der Aktion). */
@@ -113,6 +113,17 @@ ${i.paired ? `<p>${f('/renew', 'Zertifikat erneuern')}</p><p>Der private Schlüs
 ${wrows ? `<h3>Zentral gewünscht (BlogSite)</h3><p>Zugewiesene Komponenten möchten diese Server nutzen. Das ist nur ein Wunsch: Einrichtung, Tool-Freigabe, Limits und Netzschutz entscheidest und erzwingst du lokal.</p><table><tr><th>Server</th><th>Adresse</th><th>Gewünschte Tools</th><th>Lokaler Stand</th></tr>${wrows}</table>` : ''}`;
     }
     case 'mcp-tools': return gateway ? mcpSection(gateway, sess, f, esc) : '<h2>MCP-Tools</h2>' + none('Nicht aktiv (Profil mcp oder all-in-one).');
+    case 'azure': {
+      if (!runtime) return '<h2>Azure-Queue</h2>' + none('Nicht verfügbar.');
+      const az = runtime.central.azureConfig?.(), w = runtime.qworker?.status?.() ?? {};
+      const STATE = { unconfigured: 'Keine Verarbeitungsgruppe mit Queue zugewiesen', no_identity: 'Client-ID der Runtime-App fehlt in BlogSite', no_certificate: 'Zertifikat fehlt (in BlogSite „Zertifikat von der Runtime erzeugen lassen“)', polling: 'Fragt die Queue ab', error: 'Fehler beim Abfragen (Wiederholung mit Wartezeit)', idle: 'Wartet' };
+      const jobs = runtime.db.all('SELECT job_id, op, state, code, updated_ms FROM job_inbox ORDER BY updated_ms DESC LIMIT 15');
+      const tp = runtime.azureCert?.(), cert = tp ? esc(tp.slice(0, 16)) + '…' : 'nicht vorhanden';
+      const jr = jobs.map((j) => `<tr><td><code>${esc(j.job_id.slice(0, 10))}</code></td><td>${esc(j.op)}</td><td>${esc(j.state)}${j.code ? ' (' + esc(j.code) + ')' : ''}</td><td>${esc(new Date(j.updated_ms).toISOString())}</td></tr>`).join('');
+      return `<h2>Azure-Queue</h2><p>Diese Runtime holt Aufträge mit einer eigenen Identität und einem lokal erzeugten Zertifikat. Der private Schlüssel verlässt diesen Rechner nie; Nachrichten enthalten nur eine Auftrags-ID, die Daten holt die Runtime verschlüsselt signiert bei BlogSite.</p>
+<table>${row('Konto / Queue', az?.queue ? `<code>${esc(az.account)}</code> / <code>${esc(az.queue)}</code>` : '–')}${row('Client-ID', esc(az?.client_id ?? '–'))}${row('Zertifikat (SHA-256)', cert)}${row('Zustand', esc(STATE[w.state] ?? w.state ?? '–'))}${row('Letzte erfolgreiche Anmeldung', w.lastAuthOk ? esc(new Date(w.lastAuthOk).toISOString()) : '–')}${row('Letzter Fehler', esc(w.lastError ?? '–'))}${row('Aktive Aufträge', String(w.active ?? 0))}</table>
+<h3>Zuletzt verarbeitete Aufträge</h3>${jr ? `<table><tr><th>Auftrag</th><th>Operation</th><th>Zustand</th><th>Zeit (UTC)</th></tr>${jr}</table>` : none('Noch keine Aufträge.')}`;
+    }
     case 'uebertragungen': {
       if (!runtime) return '<h2>Ausstehende Übertragungen</h2>' + none('Nicht verfügbar.');
       const o = runtime.health().outbox;

@@ -709,7 +709,8 @@ final class ProtectedRoutes
                 $series[$r['id']] = $m->series((int) $r['id'], $period);
             }
         }
-        $this->render('monitoring', 'Monitoring', ['identity' => $id, 'csrf' => Session::csrfToken(), 'd' => $d, 'series' => $series, 'only' => $only, 'monitor' => $monitor, 'refresh' => $refresh, 'by' => $by, 'comp' => $comp, 'prov' => $prov]);
+        $this->render('monitoring', 'Monitoring', ['identity' => $id, 'csrf' => Session::csrfToken(), 'd' => $d, 'series' => $series, 'only' => $only, 'monitor' => $monitor, 'refresh' => $refresh, 'by' => $by, 'comp' => $comp, 'prov' => $prov,
+            'jobs' => (new \BlogSite\Mcp\Jobs(Db::pdo(), $clock))->overview(), 'certs' => (new \BlogSite\Azure\AzureConnections(Db::pdo(), $clock))->expiring(30)]);
     }
 
     /** Öffentliche age-Empfängerschlüssel (ADR-UX-005): nie ein privater Schlüssel. */
