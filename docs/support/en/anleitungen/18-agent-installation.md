@@ -1,0 +1,38 @@
+# Installing the agent (Windows and Debian/Ubuntu)
+
+Besides the Docker image ([Docker Desktop](/support/docker-desktop)), the BlogSite Agent is available as an installation package. The packages contain the runtime (Node.js) and no credentials or keys; these are only created when you pair, in the local data folder.
+
+**Download:** [BlogSite Agent 0.1.0 on GitHub](https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.0) (pre-release)
+
+| System | File |
+|---|---|
+| Windows 64-bit | `blogsite-agent-0.1.0-x64.msi` |
+| Debian, Ubuntu (amd64) | `blogsite-agent_0.1.0_amd64.deb` |
+
+## Before installing: verify the file
+Each file has a matching `.sha256` file. The checksum must match.
+- Windows (PowerShell): `Get-FileHash .\blogsite-agent-0.1.0-x64.msi -Algorithm SHA256`
+- Linux: `sha256sum -c blogsite-agent_0.1.0_amd64.deb.sha256`
+
+## Windows
+1. Double-click the MSI and confirm the administrator prompt. **The installer is not signed:** Windows shows a SmartScreen warning (“More info” → “Run anyway”). Please check the checksum first.
+2. The agent starts automatically as the task “BlogSite Agent” (account *Local Service*, not an administrator) and at every Windows start.
+3. In the Start menu choose **BlogSite Agent – Oberfläche öffnen** (asks for administrator rights because the setup token is in the log). The interface is only reachable on this computer at `http://127.0.0.1:8787`.
+4. In the interface, pair with the pairing code from BlogSite (see [Connect](/support/connect)), then confirm in BlogSite.
+
+Data, configuration (`agent.env`) and log are in `C:\ProgramData\BlogSite Agent`, accessible only to administrators and the agent. Provider keys belong in `agent.env`, never in BlogSite.
+
+## Debian / Ubuntu
+```
+sudo apt install ./blogsite-agent_0.1.0_amd64.deb
+sudo blogsite-agent-url
+```
+The second command shows the setup address with its token. The `blogsite-agent` service runs hardened under its own user; data is in `/var/lib/blogsite-agent`, configuration in `/etc/blogsite-agent/agent.env` (after changes: `sudo systemctl restart blogsite-agent`).
+
+## Updating and removing
+- **Update:** install the new package; pairing and data are kept. There is no automatic update.
+- **Remove on Windows:** uninstall under “Apps”. Data under `ProgramData` is kept and can be deleted by hand.
+- **Remove on Debian:** `sudo apt remove blogsite-agent` (data kept) or `sudo apt purge blogsite-agent` (data and user deleted).
+
+## Limits of this pre-release
+amd64 only; the Windows installer is unsigned; no package repository and no self-update. Installation, start and removal are tested; a Windows reboot and an update over a newer version are not yet verified.

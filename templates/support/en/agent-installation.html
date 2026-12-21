@@ -1,0 +1,47 @@
+<p>Besides the Docker image (<a href="/support/docker-desktop">Docker Desktop</a>), the BlogSite Agent is available as an installation package. The packages contain the runtime (Node.js) and no credentials or keys; these are only created when you pair, in the local data folder.</p>
+<p><strong>Download:</strong> <a href="https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.0" rel="noopener noreferrer">BlogSite Agent 0.1.0 on GitHub</a> (pre-release)</p>
+<div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
+<thead>
+<tr>
+<th>System</th>
+<th>File</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows 64-bit</td>
+<td><code>blogsite-agent-0.1.0-x64.msi</code></td>
+</tr>
+<tr>
+<td>Debian, Ubuntu (amd64)</td>
+<td><code>blogsite-agent_0.1.0_amd64.deb</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>Before installing: verify the file</h2>
+<p>Each file has a matching <code>.sha256</code> file. The checksum must match.</p>
+<ul>
+<li>Windows (PowerShell): <code>Get-FileHash .\blogsite-agent-0.1.0-x64.msi -Algorithm SHA256</code></li>
+<li>Linux: <code>sha256sum -c blogsite-agent_0.1.0_amd64.deb.sha256</code></li>
+</ul>
+<h2>Windows</h2>
+<ol>
+<li>Double-click the MSI and confirm the administrator prompt. <strong>The installer is not signed:</strong> Windows shows a SmartScreen warning (“More info” → “Run anyway”). Please check the checksum first.</li>
+<li>The agent starts automatically as the task “BlogSite Agent” (account <em>Local Service</em>, not an administrator) and at every Windows start.</li>
+<li>In the Start menu choose <strong>BlogSite Agent – Oberfläche öffnen</strong> (asks for administrator rights because the setup token is in the log). The interface is only reachable on this computer at <code>http://127.0.0.1:8787</code>.</li>
+<li>In the interface, pair with the pairing code from BlogSite (see <a href="/support/connect">Connect</a>), then confirm in BlogSite.</li>
+</ol>
+<p>Data, configuration (<code>agent.env</code>) and log are in <code>C:\ProgramData\BlogSite Agent</code>, accessible only to administrators and the agent. Provider keys belong in <code>agent.env</code>, never in BlogSite.</p>
+<h2>Debian / Ubuntu</h2>
+<pre tabindex="0"><code>sudo apt install ./blogsite-agent_0.1.0_amd64.deb
+sudo blogsite-agent-url
+</code></pre>
+<p>The second command shows the setup address with its token. The <code>blogsite-agent</code> service runs hardened under its own user; data is in <code>/var/lib/blogsite-agent</code>, configuration in <code>/etc/blogsite-agent/agent.env</code> (after changes: <code>sudo systemctl restart blogsite-agent</code>).</p>
+<h2>Updating and removing</h2>
+<ul>
+<li><strong>Update:</strong> install the new package; pairing and data are kept. There is no automatic update.</li>
+<li><strong>Remove on Windows:</strong> uninstall under “Apps”. Data under <code>ProgramData</code> is kept and can be deleted by hand.</li>
+<li><strong>Remove on Debian:</strong> <code>sudo apt remove blogsite-agent</code> (data kept) or <code>sudo apt purge blogsite-agent</code> (data and user deleted).</li>
+</ul>
+<h2>Limits of this pre-release</h2>
+<p>amd64 only; the Windows installer is unsigned; no package repository and no self-update. Installation, start and removal are tested; a Windows reboot and an update over a newer version are not yet verified.</p>

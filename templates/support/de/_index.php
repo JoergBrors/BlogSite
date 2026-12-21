@@ -122,19 +122,26 @@ return array (
   ),
   17 => 
   array (
+    'slug' => 'agent-installation',
+    'group' => 'guides',
+    'title' => 'Agent installieren (Windows und Debian/Ubuntu)',
+    'text' => 'Neben dem Docker-Image (Docker Desktop) gibt es den BlogSite Agent als Installationspaket. Die Pakete enthalten die Laufzeit (Node.js) und keinerlei Zugangsdaten oder Schlüssel; diese entstehen erst beim Koppeln im lokalen Datenordner. Download: BlogSite Agent 0.1.0 auf GitHub (Vorabversion) System Datei Windows 64 Bit blogsite-agent-0.1.0-x64.msi Debian, Ubuntu (amd64) blogsite-agent_0.1.0_amd64.deb Vor der Installation: Datei prüfen Neben jeder Datei liegt eine .sha256-Datei. Die Prüfsumme muss mit der Datei übereinstimmen. Windows (PowerShell): Get-FileHash .\\blogsite-agent-0.1.0-x64.msi -Algorithm SHA256 Linux: sha256sum -c blogsite-agent_0.1.0_amd64.deb.sha256 Windows MSI doppelklicken und die Rückfrage nach Administratorrechten bestätigen. Der Installer ist nicht signiert: Windows zeigt eine SmartScreen-Warnung („Weitere Informationen“ → „Trotzdem ausführen“). Bitte vorher die Prüfsumme kontrollieren. Der Agent startet automatisch als Aufgabe „BlogSite Agent“ (Konto Lokaler Dienst, kein Administrator) und bei jedem Windows-Start. Im Startmenü BlogSite Agent – Oberfläche öffnen wählen (fragt nach Administratorrechten, weil der Einrichtungs-Token im Protokoll steht). Die Oberfläche ist nur auf diesem Rechner unter http://127.0.0.1:8787 erreichbar. In der Oberfläche mit dem Kopplungscode aus BlogSite koppeln (siehe Connect), danach in BlogSite bestätigen. Daten, Konfiguration (agent.env) und Protokoll liegen unter C:\\ProgramData\\BlogSite Agent und sind nur für Administratoren und den Agenten zugänglich. Provider-Schlüssel gehören in agent.env, nie in BlogSite. Debian / Ubuntu sudo apt install ./blogsite-agent_0.1.0_amd64.deb sudo blogsite-agent-url Der zweite Befehl zeigt die Einrichtungs-Adresse mit Token. Der Dienst blogsite-agent läuft gehärtet unter einem eigenen Benutzer; Daten liegen in /var/lib/blogsite-agent, die Konfiguration in /etc/blogsite-agent/agent.env (nach Änderung sudo systemctl restart blogsite-agent). Aktualisieren und entfernen Aktualisieren: neues Paket installieren; Kopplung und Daten bleiben erhalten. Eine automatische Aktualisierung gibt es nicht. Windows entfernen: unter „Apps“ deinstallieren. Die Daten unter ProgramData bleiben erhalten und lassen sich von Hand löschen. Debian entfernen: sudo apt remove blogsite-agent (Daten bleiben) bzw. sudo apt purge blogsite-agent (Daten und Benutzer werden gelöscht). Grenzen dieser Vorabversion Nur amd64; Windows-Installer unsigniert; kein Paketrepository und keine Selbstaktualisierung. Getestet sind Installation, Start und Entfernung; ein Windows-Neustart und ein Update über eine neuere Version sind noch nicht geprüft.',
+  ),
+  18 => 
+  array (
     'slug' => 'connect-api',
     'group' => 'reference',
     'title' => 'Connect-API',
     'text' => 'Alle Anfragen verwenden JSON über HTTPS. Endpunkt Zweck POST /api/connect/pair Kopplung mit Code, Zertifikat und Besitznachweis GET /api/connect/status Status und Rechte (signiert) POST /api/connect/renew Zertifikatserneuerung (signiert mit dem bisherigen Schlüssel) POST /api/connect/agent/sync Registrierung, Heartbeat, Scheduler-Zustand; Antwort mit Ausführungsfreigabe und Befehlen (Funktion agent.sync) POST /api/connect/agent/events Lauf gestartet, fehlgeschlagen, abgebrochen, übersprungen POST /api/connect/agent/results Ergebnis als age-Chiffrat; 201 neu, 200 Duplikat, 409 abweichender Inhalt zur selben Lauf-Identität (Funktion agent.result) POST /api/connect/agent/commands/ack Befehl bestätigen POST /api/connect/agent/definition Lokale Definition der Zentrale vorschlagen (nur freigegebene Felder, nie Geheimnisse; Funktion agent.sync) Signatur: HTTP Message Signatures (RFC 9421), Algorithmus ecdsa-p256-sha256, abgedeckt: @method, @target-uri, content-digest (RFC 9530, SHA-256), content-type; Parameter created, expires, nonce, keyid (SHA-256-Fingerabdruck des Zertifikats). Zeitfenster ±120 s, Gültigkeit höchstens 300 s, jede Kennung nur einmal. Fehlerantworten sind nach außen einheitlich 401. Sync-Felder (Version 2, additiv): Anfrage config{applied_version,checksum,state,error}, capabilities, released; Antwort desired{version,checksum,package} nur bei Abweichung. Ergebnisse und Ereignisse nehmen nur aktive oder auslaufende Zuweisungen an (sonst 409 not_assigned).',
   ),
-  18 => 
+  19 => 
   array (
     'slug' => 'release-manifest',
     'group' => 'reference',
     'title' => 'Release-Manifest',
     'text' => 'Jedes Release enthält release-manifest.json und SHA256SUMS. Das Manifest nennt Version, Commit, Komponenten (Kern, Agent-Image mit Digest, Author App, Compose-Datei), Datenbankmigrationen, die Connect-API-Kompatibilität und alle Artefakte mit SHA-256. Die Prüfung ist streng: Fehlt eine Datei, ist eine zusätzlich vorhanden oder stimmt eine Prüfsumme nicht, gilt das Release als ungültig. Die Downloads auf dieser Seite entstehen ausschließlich aus dem Manifest dieser Installation.',
   ),
-  19 => 
+  20 => 
   array (
     'slug' => 'konfiguration',
     'group' => 'reference',
