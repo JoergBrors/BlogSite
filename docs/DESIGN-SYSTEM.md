@@ -14,6 +14,10 @@ Liquid Glass nur funktionale Navigation und Overlays; deckende Inhalte und Fallb
 
 Kurze Mauswege, stabile Aktionspositionen, sichtbarer Fokus, Tastaturpfade und persistenter Suchkontext. Home ist nicht Zurück. Nur veröffentlichte Artikel in Suche und öffentlichem Offline-Cache.
 
+## Dialoge (Verwaltung)
+
+Jede Eingabe, Bestätigung und Detailansicht der Verwaltung öffnet in einem modalen `<dialog class="overlay overlay-dialog">` ([ADR-UX-006](adr/ADR-UX-006-dialogs-as-overlays.md)). Kopf mit Titel und Schließen, scrollbarer Körper (`.dlg-body`, Felder `.fld` untereinander mit `<label for>` und Hinweis), Fußzeile (`.dlg-foot`) mit Abbrechen und Hauptaktion; bei Verbindungen zusätzlich „Speichern und testen“. Auslöser: `data-dialog-open`. Escape und Hintergrundklick schließen, Fokus kehrt zum Auslöser zurück; mobil als Bottom Sheet; ohne JavaScript über `:target`.
+
 ## Quellen
 
 - https://developer.apple.com/design/human-interface-guidelines/

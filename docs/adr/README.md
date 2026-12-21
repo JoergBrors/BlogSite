@@ -71,6 +71,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-UX-003 – Monitoring Dashboard](ADR-UX-003-monitoring-dashboard.md)
 - [ADR-UX-004 – Konfigurationsassistenten](ADR-UX-004-configuration-assistants.md)
 - [ADR-UX-005 – Fehlerbehandlung und Configuration Health](ADR-UX-005-error-handling-and-health.md)
+- [ADR-UX-006 – Dialoge als Überlagerung (Overlay)](ADR-UX-006-dialogs-as-overlays.md)
 - [ADR-IAM-011 – Eigenständige Agent-Benutzeridentität](ADR-IAM-011-agent-user-identity.md)
 - [ADR-IAM-012 – Passwort und E-Mail-Sicherheitscode](ADR-IAM-012-password-and-email-code.md)
 - [ADR-IAM-013 – Runtime-Sitzungen und Recovery](ADR-IAM-013-runtime-sessions-and-recovery.md)

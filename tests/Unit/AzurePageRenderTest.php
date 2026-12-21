@@ -56,6 +56,22 @@ final class AzurePageRenderTest extends TestCase
         self::assertStringContainsString('Runtime testen', $html);
         self::assertStringContainsString('Endgültig entfernen', $html);
         self::assertStringContainsString('nicht bestanden', $html);
+        self::assertStringContainsString('Speichern und testen', $html); // Testbutton im Dialog
+        $this->assertDialogs($html);
+    }
+
+    /** Alle Dialoge: modal-Überlagerung, beschriftet, mit Schließen-Schaltfläche und Abbrechen (ADR-UX-006). */
+    private function assertDialogs(string $html): void
+    {
+        preg_match_all('/<dialog id="([^"]+)" class="overlay overlay-dialog" aria-labelledby="([^"]+)">(.*?)<\/dialog>/s', $html, $m, PREG_SET_ORDER);
+        self::assertGreaterThanOrEqual(8, count($m));
+        foreach ($m as $d) {
+            self::assertSame($d[1] . '-t', $d[2], 'aria-labelledby ' . $d[1]);
+            self::assertStringContainsString('id="' . $d[2] . '"', $d[3], 'Titel fehlt in ' . $d[1]);
+            self::assertStringContainsString('data-dialog-close', $d[3], 'Schließen fehlt in ' . $d[1]);
+            self::assertStringContainsString('Abbrechen', $d[3], 'Abbrechen fehlt in ' . $d[1]);
+        }
+        self::assertSame(0, preg_match('/<(?:form|fieldset)[^>]*class="stack"/', $html), 'Inline-Formulare statt Dialog');
     }
 
     public function testEmptyPageAndEditModes(): void
@@ -63,10 +79,11 @@ final class AzurePageRenderTest extends TestCase
         $empty = $this->render(['items' => [], 'groups' => [], 'runtimes' => [], 'sel' => 0, 'selRow' => null, 'identities' => [], 'steps' => [], 'membership' => [], 'lastProbe' => [], 'test' => [], 'groupQueue' => '']);
         $this->assertAccessible($empty);
         self::assertStringContainsString('Neue Verbindung anlegen', $empty);
-        $edit = $this->render(['connEdit' => ['name' => 'messageq', 'tenant_id' => 'db88f9b6-c89a-41a3-a21d-b61458e234ff', 'storage_account' => 'stgeuwblogsite001', 'sender_client_id' => '', 'subscription_id' => null, 'resource_group' => null],
-            'groupEdit' => ['name' => 'test', 'azure_id' => 1, 'queue_name' => 'test', 'description' => '']]);
+        self::assertStringContainsString('data-dialog-open="dlg-conn-new"', $empty);
+        $edit = $this->render();
         $this->assertAccessible($edit);
         self::assertStringContainsString('Verbindung ändern: messageq', $edit);
         self::assertStringContainsString('Gruppe ändern: test', $edit);
+        self::assertStringContainsString('Client-ID der Runtime Testdocker', $edit);
     }
 }

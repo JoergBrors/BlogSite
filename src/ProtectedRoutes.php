@@ -832,12 +832,35 @@ final class ProtectedRoutes
                 return;
             }
             $to = '/admin/azure';
+            // Verbindungstest des BlogSite-Senders; legt das Ergebnis ab und setzt die Rückmeldung. @return bool bestanden
+            $runTest = function (int $aid) use ($az): bool {
+                $row = $az->get($aid);
+                if ($row === null) {
+                    throw new \InvalidArgumentException('Verbindung unbekannt.');
+                }
+                $qn = '';
+                foreach ($az->groups() as $g) {
+                    if ((int) $g['azure_id'] === $aid && $g['queue_name']) {
+                        $qn = (string) $g['queue_name'];
+                        break;
+                    }
+                }
+                $steps = \BlogSite\Azure\AzureCheck::run($row, $qn, \BlogSite\Azure\QueueFactory::tokenFn($row), \BlogSite\Azure\QueueFactory::sender($row));
+                $az->recordTest($aid, $steps);
+                return !in_array(false, array_column($steps, 'ok'), true);
+            };
             try {
                 $p = static fn(string $k): string => trim((string) ($_POST[$k] ?? ''));
                 if ($verb === 'verbindung') {
                     $aid = $az->save($p('name'), $p('tenant'), $p('subscription'), $p('rg'), $p('account'), $p('client'));
                     $to = '/admin/azure?id=' . $aid;
-                    $_SESSION['flash'] = ['message' => 'Azure-Verbindung gespeichert. Es wurde nichts in Azure angelegt – die Schritte stehen unten.', 'ok' => true];
+                    if ($p('then') === 'test') {
+                        $good = $runTest($aid);
+                        $_SESSION['flash'] = ['message' => $good ? 'Gespeichert. Verbindungstest bestanden.' : 'Gespeichert. Verbindungstest nicht bestanden: Details stehen unter „Verbindungstest“.', 'ok' => $good];
+                        $to .= '#test';
+                    } else {
+                        $_SESSION['flash'] = ['message' => 'Azure-Verbindung gespeichert. Es wurde nichts in Azure angelegt – die Schritte stehen unten.', 'ok' => true];
+                    }
                 } elseif ($verb === 'gruppe') {
                     $az->saveGroup($p('name'), $p('description'), (int) $p('azure') ?: null, $p('queue'));
                     $_SESSION['flash'] = ['message' => 'Verarbeitungsgruppe gespeichert.', 'ok' => true];
@@ -863,20 +886,7 @@ final class ProtectedRoutes
                     $_SESSION['flash'] = ['message' => 'Verarbeitungsgruppe entfernt (in Azure bleibt die Queue bestehen).', 'ok' => true];
                 } elseif ($verb === 'test') {
                     $aid = (int) $p('azure');
-                    $row = $az->get($aid);
-                    if ($row === null) {
-                        throw new \InvalidArgumentException('Verbindung unbekannt.');
-                    }
-                    $qn = '';
-                    foreach ($az->groups() as $g) {
-                        if ((int) $g['azure_id'] === $aid && $g['queue_name']) {
-                            $qn = (string) $g['queue_name'];
-                            break;
-                        }
-                    }
-                    $steps = \BlogSite\Azure\AzureCheck::run($row, $qn, \BlogSite\Azure\QueueFactory::tokenFn($row), \BlogSite\Azure\QueueFactory::sender($row));
-                    $az->recordTest($aid, $steps);
-                    $allOk = !in_array(false, array_column($steps, 'ok'), true);
+                    $allOk = $runTest($aid);
                     $_SESSION['flash'] = ['message' => $allOk ? 'Verbindungstest bestanden. Ergebnis siehe unten.' : 'Verbindungstest nicht bestanden. Details und Hinweise stehen unten.', 'ok' => $allOk];
                     $to = '/admin/azure?id=' . $aid . '#test';
                 } elseif ($verb === 'runtime-test') {

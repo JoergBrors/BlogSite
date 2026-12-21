@@ -235,3 +235,20 @@ form.inline { display: inline; }
 .lang-switch a { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0 var(--space-2); border-radius: 999px; font-weight: 600; font-size: 0.8125rem; color: var(--ink-muted); text-decoration: none; }
 .lang-switch a[aria-current="true"] { background: var(--accent-soft); color: var(--ink); }
 .lang-switch a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Dialoge als Überlagerung (ADR-UX-006): jede Eingabe, Bestätigung und Detailansicht der Verwaltung öffnet in einem modalen <dialog>. */
+.overlay-dialog { position: fixed; inset: 0; margin: auto; display: none; flex-direction: column; width: min(36rem, calc(100% - 2 * var(--space-3))); height: fit-content; max-height: calc(100dvh - 2 * var(--space-4)); overflow: hidden; background: var(--surface); border: 1px solid var(--line); }
+.overlay-dialog[open], .overlay-dialog:target { display: flex; animation: bds-in var(--motion-window) var(--ease); }
+.overlay-dialog > form, .overlay-dialog > .dlg-wrap { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.overlay-dialog .overlay-head { border-bottom: 1px solid var(--line); }
+.dlg-body { display: grid; gap: var(--space-4); padding: var(--space-4); overflow: auto; min-height: 0; }
+.dlg-foot { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); background: var(--surface); }
+.fld { display: grid; gap: var(--space-1); }
+.fld > label { font-weight: 600; }
+.fld .hint { color: var(--ink-muted); font-size: 0.875rem; }
+.fld .field { width: 100%; }
+.dlg-lead { color: var(--ink-muted); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-block: var(--space-3); }
+@media (max-width: 47.99rem) {
+  .overlay-dialog { inset: auto 0 0 0; width: 100%; max-height: 92dvh; border-radius: var(--radius-l) var(--radius-l) 0 0; padding-bottom: env(safe-area-inset-bottom); }
+}

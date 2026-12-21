@@ -18,5 +18,6 @@ Vor Freigabe alle relevanten Kriterien nachweisen. Der automatisierbare Teil lä
 - [ ] ADR-014 Barrierefreiheit: Manuelle Tastatur- und Screenreader-Tests, Kontrastprüfung, Zoom und Reflow gemäß WCAG 2.2 AA.
 - [ ] ADR-015 Performance vor Effekten: Core Web Vitals unter dokumentierten Bedingungen messen; reale Felddaten wenn verfügbar (75. Perzentil).
 - [ ] ADR-016 PWA und Datenschutz: Cache Storage online/offline nach öffentlichen und privaten Zugriffen prüfen; keine privaten Routen in Cache-Allowlist.
+- [ ] ADR-UX-006 Dialoge als Überlagerung (MUSS): Eingaben und Bestätigungen der Verwaltung öffnen modal; Titel, Schließen, Abbrechen, Escape, Fokus beim Öffnen/Schließen, Hintergrundklick, Bottom Sheet mobil, Betrieb ohne JavaScript (`:target`) per Tastatur und Screenreader prüfen.
 
 Testmatrix: Safari, Chromium und Firefox auf Desktop sowie iOS Safari/PWA und Android Chrome; schmale Fenster, große Monitore, Touch, Maus, Tastatur, hell/dunkel, Offline. Ergebnisse und Abweichungen im PR dokumentieren. Keine Freigabe bei unerfüllten MUSS-Kriterien. Automatische CI-Prüfung ist noch einzurichten (Skripte laufen bisher lokal: `npm run smoke|author|security|acceptance|agent|report` in `tests/e2e`).
