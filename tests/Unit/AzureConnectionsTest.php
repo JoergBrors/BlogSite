@@ -104,4 +104,23 @@ final class AzureConnectionsTest extends TestCase
         $this->expectException(\RuntimeException::class);
         (new QueueClient('blogqueue01', fn() => 'T', fn() => [403, [], '']))->put('jobs-a', 'x');
     }
+
+    public function testProbesAreValidatedAndHaveHints(): void
+    {
+        $now = fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $pr = new \BlogSite\Connect\Probes($this->pdo, $now);
+        $c = $this->conn();
+        $cmd = $pr->request($c, 'feed', ['url' => 'https://example.org/'], 'oid');
+        $this->assertSame(26, strlen($cmd));
+        foreach ([['feed', ['url' => 'http://example.org']], ['secret', ['ref' => 'sk-live-abc']], ['zzz', []], ['mcp', ['server' => 'Bad Name']], ['schedule', ['kind' => 'x']]] as [$t, $in]) {
+            try {
+                $pr->request($c, $t, $in, 'oid');
+                $this->fail($t);
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame('feed', $pr->recent()[0]['type']);
+        $this->assertStringContainsString('Message Processor', \BlogSite\Connect\Probes::hint('azure', 'queue_forbidden'));
+    }
 }

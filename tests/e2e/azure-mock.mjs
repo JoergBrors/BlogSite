@@ -28,6 +28,7 @@ export function startAzureMock({ tenant = 't1', registered = {}, now = () => Dat
       const list = q(m[1]); const t = now();
       if (req.method === 'POST' && !m[2]) { if (role !== 'sender') return send(403); const text = /<MessageText>([\s\S]*?)<\/MessageText>/.exec(body)?.[1] ?? ''; list.push({ id: randomBytes(8).toString('hex'), text, visibleAt: 0, count: 0, receipt: '' }); return send(201); }
       if (role !== 'processor') return send(403);
+      if (req.method === 'GET' && !m[2] && u.searchParams.get('peekonly') === 'true') return send(200, '<?xml version="1.0"?><QueueMessagesList></QueueMessagesList>', { 'content-type': 'application/xml' });
       if (req.method === 'GET' && !m[2]) {
         const n = Number(u.searchParams.get('numofmessages') ?? 1), vis = Number(u.searchParams.get('visibilitytimeout') ?? 30) * 1000; const out = [];
         for (const e of list) { if (out.length >= n) break; if (e.visibleAt <= t) { e.visibleAt = t + vis; e.count++; e.receipt = randomBytes(6).toString('hex'); out.push(e); } }

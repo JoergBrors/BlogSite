@@ -2,30 +2,33 @@
 use BlogSite\View as V;
 ?>
 <h1>Prüfungen</h1>
-<p class="lead">Eingereichte Entwürfe anderer Autoren. Der Server kann sie nicht lesen: Lade das Chiffrat, importiere es in deiner Autoren-App (der Autor muss für dich verschlüsselt haben), prüfe den Text und bestätige die dort angezeigte Prüfsumme.</p>
+<?= V::render('_admin-nav', ['active' => 'pruefungen']) ?>
+<p class="lead">Lesende Prüfungen laufen auf der gewählten Runtime. Sie ändern nichts fachlich; übertragen werden nur Statuscodes und kurze, unkritische Angaben – nie Schlüssel oder Inhalte.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
-<?php if (!$items): ?><p class="meta">Keine Entwürfe zur Prüfung.</p><?php else: ?>
-<table class="checks">
-  <thead><tr><th>ID</th><th>Version</th><th>Eingereichte Prüfsumme</th><th>Aktionen</th></tr></thead>
-  <tbody>
-  <?php foreach ($items as $d): ?>
-    <tr>
-      <td><code><?= V::e($d['id']) ?></code></td><td><?= (int) $d['version_no'] ?></td><td><code><?= V::e(substr((string) $d['manifest_hash'], 0, 16)) ?>…</code></td>
-      <td>
-        <a href="/workspace/pruefungen/<?= V::e($d['id']) ?>/chiffrat">Chiffrat laden</a>
-        <form method="post" action="/workspace/pruefungen/<?= V::e($d['id']) ?>/freigeben" class="inline">
-          <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-          <input class="field" name="hash" placeholder="Geprüfte Prüfsumme (64 Hex)" size="20" required pattern="[0-9a-fA-F]{64}" aria-label="Prüfsumme aus der Autoren-App">
-          <button class="btn btn-primary" type="submit">Freigeben</button>
-        </form>
-        <form method="post" action="/workspace/pruefungen/<?= V::e($d['id']) ?>/ablehnen" class="inline">
-          <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Ablehnen</button>
-        </form>
-      </td>
-    </tr>
-  <?php endforeach; ?>
-  </tbody>
-</table>
+<?php if (!$runtimes): ?><p class="meta">Noch keine Runtime verbunden.</p><?php else: ?>
+<div class="mc-grid two">
+<?php foreach ([
+    'secret' => [['ref', 'Secret-Referenz (z. B. GOOGLE_API_KEY)', 'maxlength="64"']],
+    'feed' => [['url', 'Webseite oder Feed (https)', 'maxlength="300" inputmode="url"']],
+    'azure' => [],
+    'mcp' => [['server', 'MCP-Server-Kennung', 'maxlength="40"']],
+    'schedule' => [['kind', 'Art (interval, daily, weekly, cron)', 'maxlength="10" value="interval"'], ['minutes', 'Minuten (interval)', 'type="number" min="5"'], ['time', 'Uhrzeit HH:MM (daily/weekly)', 'maxlength="5"'], ['cron', 'Cron (fünf Felder)', 'maxlength="60"']],
+] as $type => $fields): ?>
+<form method="post" action="/admin/pruefungen" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="type" value="<?= V::e($type) ?>">
+  <h2><?= V::e($types[$type]) ?></h2>
+  <?php foreach ($fields as [$n, $l, $a]): ?><p><label><?= V::e($l) ?><br><input class="field" name="<?= V::e($n) ?>" <?= $a ?>></label></p><?php endforeach; ?>
+  <p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $r): ?><option value="<?= (int) $r['id'] ?>"><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label>
+     <button class="btn" type="submit">Prüfen</button></p>
+</form>
+<?php endforeach; ?>
+</div>
 <?php endif; ?>
-<p class="meta">Eigene Entwürfe kannst du nicht prüfen (Vier-Augen-Prinzip). Jede Änderung nach der Einreichung macht eine Freigabe ungültig.</p>
-<p><a href="/workspace">← Arbeitsbereich</a></p>
+<h2>Ergebnisse</h2>
+<?php if (!$rows): ?><p class="meta">Noch keine Prüfungen.</p><?php else: ?>
+<div class="table-scroll"><table class="checks"><thead><tr><th>Was</th><th>Runtime</th><th>Wann (UTC)</th><th>Ergebnis</th><th>Lösung</th></tr></thead><tbody>
+<?php foreach ($rows as $r): ?><tr><td><?= V::e($types[$r['type']] ?? $r['type']) ?><br><span class="meta"><?= V::e($r['target']) ?></span></td><td><?= V::e($r['runtime']) ?></td><td><?= V::e($r['at']) ?></td>
+  <td><?= $r['code'] === null ? 'läuft …' : ($r['code'] === 'ok' ? '✔ ok' : '✖ ' . V::e($r['code'])) ?>
+    <?php if ($r['code'] === 'ok' && $r['data']): ?><br><span class="meta"><?= V::e(json_encode($r['data'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></span><?php endif; ?></td>
+  <td><?= V::e($r['hint']) ?></td></tr><?php endforeach; ?>
+</tbody></table></div><?php endif; ?>

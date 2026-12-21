@@ -67,6 +67,13 @@ export class QueueApi {
     if (r.status !== 200) throw Object.assign(new Error('Queue nicht lesbar'), { code: 'queue_error', status: r.status });
     return [...r.text.matchAll(/<QueueMessage>([\s\S]*?)<\/QueueMessage>/g)].map((m) => ({ id: tag(m[1], 'MessageId'), receipt: tag(m[1], 'PopReceipt'), dequeueCount: Number(tag(m[1], 'DequeueCount')) || 1, text: Buffer.from(tag(m[1], 'MessageText'), 'base64').toString('utf8') }));
   }
+  /** Leseprobe ohne Zustandsänderung (Peek): prüft Token und Queue-Recht. */
+  async peek() {
+    const r = await this.#call('GET', `/${this.queue}/messages?peekonly=true&numofmessages=1`);
+    if (r.status === 403 || r.status === 401) throw Object.assign(new Error('Queue-Zugriff verweigert'), { code: 'queue_forbidden' });
+    if (r.status !== 200) throw Object.assign(new Error('Queue nicht lesbar'), { code: 'queue_error', status: r.status });
+    return true;
+  }
   async extend(id, receipt, sec) {
     const r = await this.#call('PUT', `/${this.queue}/messages/${encodeURIComponent(id)}?popreceipt=${encodeURIComponent(receipt)}&visibilitytimeout=${Math.min(3600, Math.max(0, sec))}`);
     if (r.status !== 204) throw Object.assign(new Error('Sichtbarkeit nicht verlängert'), { code: 'queue_error', status: r.status });

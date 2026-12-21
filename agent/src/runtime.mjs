@@ -42,7 +42,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
   const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log });
   const makeApi = apiFactory ?? (() => createApi({ baseUrl: conn.store.state().baseUrl, sign: conn.signer() }));
   const metrics = new Metrics({ dataDir: dir, now, running: () => (db.get("SELECT COUNT(*) AS n FROM runs WHERE state = 'running'")?.n ?? 0) });
-  const push = new PushClient({ api: async (p, b) => makeApi()(p, b), db, repo, sched, outbox, version, now, log, central, metrics, diagnostics: () => ({ profile, worker }), dataDir: dir });
+  const push = new PushClient({ api: async (p, b) => makeApi()(p, b), db, repo, sched, outbox, version, now, log, central, metrics, diagnostics: () => ({ profile, worker }), dataDir: dir, probeCtx: () => ({ central, queueFor, gateway }) });
 
   const queueFor = (az) => {
     const kf = join(dir, 'azure.key'), cf = join(dir, 'azure.crt');

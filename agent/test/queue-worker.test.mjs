@@ -90,3 +90,22 @@ test('Queue-Worker: Zugriff verweigert → Backoff mit Jitter, kein Absturz', as
     assert.equal(await w.tick(), 0, 'während des Backoffs wird nicht erneut abgefragt');
   } finally { await mock.close(); }
 });
+
+import { runProbe } from '../src/probes.mjs';
+test('Probes: Secret nur boolesch, Zeitplan-Vorschau, Azure-Peek und Fehlercodes', async () => {
+  const central = { secretPresent: (r) => r === 'GOOGLE_API_KEY', azureConfig: () => null };
+  assert.deepEqual(await runProbe({ type: 'secret', ref: 'GOOGLE_API_KEY' }, { central }), { code: 'ok', data: { present: true } });
+  assert.deepEqual(await runProbe({ type: 'secret', ref: 'OPENAI_API_KEY' }, { central }), { code: 'ok', data: { present: false } });
+  assert.equal((await runProbe({ type: 'secret', ref: 'sk-live-abc' }, { central })).code, 'bad_ref');
+  const s = await runProbe({ type: 'schedule', schedule: { kind: 'interval', minutes: 60 } }, { now: () => Date.UTC(2026, 0, 1, 10, 0) });
+  assert.equal(s.data.next.length, 3);
+  assert.equal((await runProbe({ type: 'schedule', schedule: { kind: 'interval', minutes: 1 } })).code, 'invalid');
+  assert.equal((await runProbe({ type: 'azure' }, { central })).code, 'not_configured');
+  assert.equal((await runProbe({ type: 'nope' })).code, 'unsupported');
+  const { mock, q } = await env();
+  try {
+    const c2 = { azureConfig: () => ({ account: 'acct01', queue: 'jobs-a', client_id: 'rt' }) };
+    assert.equal((await runProbe({ type: 'azure' }, { central: c2, queueFor: () => q })).code, 'ok');
+    assert.equal((await runProbe({ type: 'azure' }, { central: c2, queueFor: () => null })).code, 'no_certificate');
+  } finally { await mock.close(); }
+});

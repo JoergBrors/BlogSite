@@ -1,14 +1,15 @@
 // Push-Client (ADR-AGENT-004, ADR-CONNECT-009): der Agent initiiert jede Verbindung. Synchronisation, Befehle, Outbox-Versand.
 import { iso } from './schedule.mjs';
 import { discoverModels } from './provider-models.mjs';
+import { runProbe } from './probes.mjs';
 
 const API_MIN = 2;
 const parseUtc = (s) => { const t = Date.parse(s); return Number.isFinite(t) ? t : null; };
 
 export class PushClient {
   /** @param {{api:(path:string, body?:object)=>Promise<{status:number, body:any}>, db, repo, sched, outbox, version:string, now?:()=>number, log?:(m:string)=>void, diagnostics?:()=>object}} o */
-  constructor({ api, db, repo, sched, outbox, version, now = Date.now, log = () => {}, diagnostics = () => ({}), central = null, metrics = null, dataDir = null }) {
-    Object.assign(this, { api, db, repo, sched, outbox, version, now, log, diagnostics, central, metrics, dataDir });
+  constructor({ api, db, repo, sched, outbox, version, now = Date.now, log = () => {}, diagnostics = () => ({}), central = null, metrics = null, dataDir = null, probeCtx = () => ({}) }) {
+    Object.assign(this, { api, db, repo, sched, outbox, version, now, log, diagnostics, central, metrics, dataDir, probeCtx });
     this.blocked = false; this.publishQueue = []; this.lastSyncMs = null; this.lastOkMs = null; this.lastError = null; this.forceSync = true;
   }
 
@@ -58,6 +59,7 @@ export class PushClient {
       if (typeof c?.id !== 'string' || !/^[0-9a-f]{26}$/.test(c.id) || this.db.get('SELECT 1 AS x FROM commands WHERE id = ?', c.id)) continue;
       const exp = parseUtc(c.expires_at);
       if (exp === null || exp <= t) { this.db.run('INSERT INTO commands (id, agent_key, kind, expires_ms, status, result_code, received_ms) VALUES (?,?,?,?,\'expired\',\'expired\',?)', c.id, c.agent_key ?? null, String(c.kind).slice(0, 24), exp ?? 0, t); continue; }
+      if (c.kind === 'probe') { this.#probe(c, exp, t); continue; }
       if (c.kind === 'azure.cert') { this.#azureCert(c, exp, t); continue; }
       if (c.kind === 'provider.models') { this.#discover(c, exp, t); continue; } // asynchron; Quittung folgt nach dem Abruf
       const { code, data } = this.#run(c);
@@ -65,6 +67,13 @@ export class PushClient {
       this.log(`befehl ${c.kind} -> ${code}`);
       if (['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status'].includes(c.kind)) this.forceSync = true; // Status sofort melden
     }
+  }
+  /** Prüfung (nur lesend): Ergebnis nach Abschluss quittieren; Eingaben werden nie ungeprüft weitergereicht (siehe probes.mjs). */
+  #probe(c, exp, t) {
+    this.inflight ??= new Set(); if (this.inflight.has(c.id)) return; this.inflight.add(c.id);
+    let p = {}; try { p = typeof c.params === 'string' ? JSON.parse(c.params) : (c.params ?? {}); } catch { /* leer */ }
+    const done = (code, data) => { this.inflight.delete(c.id); this.db.run('INSERT OR IGNORE INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES (?,?,?,?,?,?,?,?,?)', c.id, null, 'probe', JSON.stringify({ type: p.type, ...(data ?? {}) }).slice(0, 2048), exp, code === 'ok' ? 'applied' : 'rejected', code, t, this.now()); this.forceSync = true; };
+    runProbe(p, { ...this.probeCtx(), now: this.now }).then((r) => done(r.code, r.data)).catch(() => done('error'));
   }
   /** Azure-Zertifikat lokal erzeugen (nur wenn noch keins existiert); gemeldet werden nur Fingerabdruck und Ablauf. Der Schlüssel bleibt im Datenordner. */
   #azureCert(c, exp, t) {

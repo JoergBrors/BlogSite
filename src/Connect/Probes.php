@@ -1,0 +1,118 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Connect;
+
+use PDO;
+
+/**
+ * Gemeinsames Prüfsystem (ADR-PLATFORM-011): fordert lesende Prüfungen bei einer Runtime an (Befehl `probe`) und zeigt die Ergebnisse
+ * mit Lösungshinweis. Prüfungen ändern nichts fachlich; es werden nie Schlüssel oder Inhalte übertragen.
+ */
+final class Probes
+{
+    public const TYPES = ['secret' => 'Secret vorhanden?', 'feed' => 'Feed erkennen und Vorschau', 'azure' => 'Azure-Anmeldung und Queue-Zugriff', 'mcp' => 'MCP-Server und Werkzeuge erkennen', 'schedule' => 'Zeitplan-Vorschau'];
+
+    /** @param \Closure():\DateTimeImmutable $now */
+    public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
+    {
+    }
+
+    /** @param array<string,mixed> $in @throws \InvalidArgumentException */
+    public function request(int $conn, string $type, array $in, string $by): string
+    {
+        $p = ['type' => $type];
+        switch ($type) {
+            case 'secret':
+                $ref = trim((string) ($in['ref'] ?? ''));
+                if (!ConfigService::validSecretRef($ref)) {
+                    throw new \InvalidArgumentException('Secret-Referenz ungültig.');
+                }
+                $p['ref'] = $ref;
+                break;
+            case 'feed':
+                $url = trim((string) ($in['url'] ?? ''));
+                if (preg_match('#^https://[^\s/@]+(/\S*)?$#', $url) !== 1 || strlen($url) > 300) {
+                    throw new \InvalidArgumentException('Adresse muss mit https:// beginnen.');
+                }
+                $p['url'] = $url;
+                break;
+            case 'azure':
+                break;
+            case 'mcp':
+                $s = trim((string) ($in['server'] ?? ''));
+                if (preg_match('/^[a-z0-9_-]{1,40}$/', $s) !== 1) {
+                    throw new \InvalidArgumentException('MCP-Server-Kennung ungültig.');
+                }
+                $p['server'] = $s;
+                break;
+            case 'schedule':
+                $kind = (string) ($in['kind'] ?? '');
+                if (!in_array($kind, ['interval', 'daily', 'weekly', 'cron'], true)) {
+                    throw new \InvalidArgumentException('Zeitplanart ungültig.');
+                }
+                $s = ['kind' => $kind];
+                if ($kind === 'interval') {
+                    $s['minutes'] = (int) ($in['minutes'] ?? 0);
+                } elseif ($kind === 'cron') {
+                    $s['cron'] = trim((string) ($in['cron'] ?? ''));
+                } else {
+                    $s['time'] = trim((string) ($in['time'] ?? ''));
+                    if ($kind === 'weekly') {
+                        $s['weekday'] = (int) ($in['weekday'] ?? 1);
+                    }
+                }
+                $p['schedule'] = $s;
+                break;
+            default:
+                throw new \InvalidArgumentException('Prüfungsart unbekannt.');
+        }
+        $ok = $this->pdo->prepare("SELECT 1 FROM connect_connections WHERE id = ? AND status = 'active' AND FIND_IN_SET('agent.sync', scopes) > 0");
+        $ok->execute([$conn]);
+        if (!$ok->fetchColumn()) {
+            throw new \InvalidArgumentException('Runtime unbekannt oder nicht aktiv.');
+        }
+        return (new AgentPush($this->pdo, $this->now))->enqueueCommand($conn, null, 'probe', $by, $p);
+    }
+
+    /** @return list<array{runtime:string,type:string,target:string,code:?string,at:string,done:bool,data:array<string,mixed>,hint:string}> */
+    public function recent(int $limit = 30): array
+    {
+        $rows = $this->pdo->query("SELECT m.params, m.status, m.result_code, m.result_data, m.created_at, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'probe' ORDER BY m.created_at DESC LIMIT " . (int) $limit)->fetchAll();
+        $out = [];
+        foreach ($rows as $r) {
+            $p = json_decode((string) $r['params'], true) ?: [];
+            $d = json_decode((string) $r['result_data'], true) ?: [];
+            $type = (string) ($p['type'] ?? '?');
+            $code = $r['result_code'] !== null ? (string) $r['result_code'] : null;
+            $out[] = ['runtime' => (string) $r['runtime'], 'type' => $type, 'target' => (string) ($p['ref'] ?? $p['url'] ?? $p['server'] ?? ($p['schedule']['kind'] ?? '')), 'code' => $code, 'at' => (string) $r['created_at'],
+                'done' => $r['status'] === 'acknowledged', 'data' => $d, 'hint' => self::hint($type, $code, $r['status'] === 'expired')];
+        }
+        return $out;
+    }
+
+    public static function hint(string $type, ?string $code, bool $expired = false): string
+    {
+        if ($expired) {
+            return 'Die Runtime hat nicht rechtzeitig abgeholt. Läuft sie und ist sie online?';
+        }
+        if ($code === null) {
+            return 'Wartet auf die nächste Synchronisation der Runtime.';
+        }
+        return match ($code) {
+            'ok' => 'In Ordnung.',
+            'bad_ref', 'invalid' => 'Eingabe prüfen.',
+            'no_secret' => 'Der Schlüssel fehlt an der Runtime: Umgebungsvariable oder Docker-Secret mit dieser Referenz setzen.',
+            'unauthorized', 'azure_auth' => 'Anmeldung abgelehnt: Client-ID, Zertifikat in der App-Registrierung und Mandant prüfen.',
+            'queue_forbidden' => 'Anmeldung ok, aber kein Recht auf die Queue: Rolle „Storage Queue Data Message Processor“ für die Runtime-App auf Queue-Ebene vergeben.',
+            'not_configured' => 'Runtime gehört zu keiner Verarbeitungsgruppe mit Queue oder die Client-ID fehlt.',
+            'no_certificate' => 'Zertifikat fehlt: unter „Azure und Gruppen“ von der Runtime erzeugen lassen.',
+            'blocked' => 'Ziel gesperrt (privat/lokal oder Host nicht erlaubt).',
+            'no_feed' => 'Auf der Seite wurde kein RSS-/Atom-Feed gefunden. Feed-Adresse direkt angeben?',
+            'auth_required' => 'Der MCP-Server verlangt Anmeldung (OAuth) an der Runtime.',
+            'network' => 'Nicht erreichbar: Adresse, Netzwerk und Firewall der Runtime prüfen.',
+            'unsupported' => 'Diese Runtime-Version kann das nicht.',
+            default => 'Fehlercode ' . $code . ': Runtime-Log prüfen.',
+        };
+    }
+}
