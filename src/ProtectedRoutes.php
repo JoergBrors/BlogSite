@@ -30,7 +30,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -89,7 +89,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/admin/mcp-plattform/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job)$#', $path, $m) && $method === 'POST' => $this->mcpAdmin($m[1], $method),
             $path === '/admin/pruefungen' && in_array($method, ['GET', 'POST'], true) => $this->probesAdmin($method),
             $path === '/admin/azure' && $method === 'GET' => $this->azureAdmin('', $method),
-            (bool) preg_match('#^/admin/azure/(verbindung|gruppe|mitglied|identitaet|loeschen)$#', $path, $m) && $method === 'POST' => $this->azureAdmin($m[1], $method),
+            (bool) preg_match('#^/admin/azure/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test)$#', $path, $m) && $method === 'POST' => $this->azureAdmin($m[1], $method),
             $path === '/admin/provider' && in_array($method, ['GET', 'POST'], true) => $this->providersAdmin('speichern', '', $method),
             (bool) preg_match('#^/admin/provider/([a-z0-9][a-z0-9-]{1,39})/aktiv$#', $path, $m) && $method === 'POST' => $this->providersAdmin('aktiv', $m[1], $method),
             (bool) preg_match('#^/admin/provider/([a-z0-9][a-z0-9-]{1,39})/modelle$#', $path, $m) && $method === 'POST' => $this->providersAdmin('modelle', $m[1], $method),
@@ -858,6 +858,32 @@ final class ProtectedRoutes
                 } elseif ($verb === 'loeschen') {
                     $az->delete((int) $p('azure'));
                     $_SESSION['flash'] = ['message' => 'Azure-Verbindung entfernt (in Azure bleibt alles unverändert).', 'ok' => true];
+                } elseif ($verb === 'gruppe-loeschen') {
+                    $az->deleteGroup((int) $p('group'));
+                    $_SESSION['flash'] = ['message' => 'Verarbeitungsgruppe entfernt (in Azure bleibt die Queue bestehen).', 'ok' => true];
+                } elseif ($verb === 'test') {
+                    $aid = (int) $p('azure');
+                    $row = $az->get($aid);
+                    if ($row === null) {
+                        throw new \InvalidArgumentException('Verbindung unbekannt.');
+                    }
+                    $qn = '';
+                    foreach ($az->groups() as $g) {
+                        if ((int) $g['azure_id'] === $aid && $g['queue_name']) {
+                            $qn = (string) $g['queue_name'];
+                            break;
+                        }
+                    }
+                    $steps = \BlogSite\Azure\AzureCheck::run($row, $qn, \BlogSite\Azure\QueueFactory::tokenFn($row), \BlogSite\Azure\QueueFactory::sender($row));
+                    $az->recordTest($aid, $steps);
+                    $allOk = !in_array(false, array_column($steps, 'ok'), true);
+                    $_SESSION['flash'] = ['message' => $allOk ? 'Verbindungstest bestanden. Ergebnis siehe unten.' : 'Verbindungstest nicht bestanden. Details und Hinweise stehen unten.', 'ok' => $allOk];
+                    $to = '/admin/azure?id=' . $aid . '#test';
+                } elseif ($verb === 'runtime-test') {
+                    (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->request((int) $p('connection'), 'azure', [], $id->oid);
+                    $aid = (int) $p('azure');
+                    $to = '/admin/azure?id=' . $aid . '#runtimes';
+                    $_SESSION['flash'] = ['message' => 'Runtime-Test angefordert. Die Runtime führt ihn bei der nächsten Synchronisation aus; Ergebnis erscheint hier und unter „Prüfungen“.', 'ok' => true];
                 }
                 $this->audit()->log('azure.' . $verb, 'success', $id->oid);
             } catch (\InvalidArgumentException $e) {
@@ -879,8 +905,23 @@ final class ProtectedRoutes
         $steps = $sel > 0 && $az->get($sel) && $queue !== '' ? $az->setupSteps($sel, $queue) : [];
         $cfg = new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock());
         $certRow = array_values(array_filter($this->certRows(), static fn($r) => $r['key'] === 'azure'))[0] ?? null;
+        $connEdit = isset($_GET['bearbeiten']) ? $az->get((int) $_GET['bearbeiten']) : null;
+        $groupEdit = null;
+        foreach ($groups as $g) {
+            if (isset($_GET['gruppe']) && $g['name'] === (string) $_GET['gruppe']) {
+                $groupEdit = $g;
+            }
+        }
+        $selRow = $sel > 0 ? $az->get($sel) : null;
+        $lastProbe = [];
+        foreach ((new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->recent(60) as $pr) {
+            if ($pr['type'] === 'azure' && !isset($lastProbe[$pr['runtime']])) {
+                $lastProbe[$pr['runtime']] = $pr;
+            }
+        }
         $this->render('azure', 'Azure und Verarbeitungsgruppen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true,
-            'items' => $az->all(), 'groups' => $groups, 'runtimes' => $cfg->runtimes(), 'sel' => $sel, 'identities' => $sel > 0 ? $az->identities($sel) : [], 'steps' => $steps, 'cert' => $certRow]);
+            'items' => $az->all(), 'groups' => $groups, 'runtimes' => $cfg->runtimes(), 'sel' => $sel, 'selRow' => $selRow, 'identities' => $sel > 0 ? $az->identities($sel) : [], 'steps' => $steps, 'cert' => $certRow,
+            'connEdit' => $connEdit, 'groupEdit' => $groupEdit, 'membership' => $az->membership(), 'lastProbe' => $lastProbe, 'test' => $selRow && $selRow['last_test_json'] ? (json_decode((string) $selRow['last_test_json'], true) ?: []) : [], 'groupQueue' => $queue]);
     }
 
     /** Providerprofile (ADR-PLATFORM-008): Name, Anbieter, Modell, erlaubte Endpunkte, Kostenlimit und Secret-Referenz – nie ein Geheimnis. */

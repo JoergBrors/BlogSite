@@ -12,7 +12,8 @@
 <li>Im Management Center unter <strong>Azure</strong> die Verbindung anlegen (Tenant, Account, Queue, Client-ID). BlogSite zeigt die nötigen Azure-CLI-Befehle.</li>
 <li>BlogSite-Zertifikat erzeugen und in der Entra-App hinterlegen; Rolle <em>Storage Queue Data Message Sender</em> auf die Queue.</li>
 <li>Je Agent-Runtime im lokalen Bereich <strong>Azure-Queue</strong> ein Zertifikat erzeugen (der private Schlüssel bleibt lokal), öffentlich in einer eigenen Entra-App hinterlegen; Rolle <em>Message Processor</em>.</li>
-<li>Unter <strong>Prüfungen</strong> Endpunkt, Zertifikat und Queue testen.</li>
+<li>Auf der Seite <strong>Azure</strong> zeigt der <strong>Einrichtungsstatus</strong> je Schritt „Erledigt“ oder „Offen“. Mit <strong>Verbindung testen</strong> prüft BlogSite Konfiguration, Zertifikat, Entra-Anmeldung und Queue-Zugriff und sendet dabei eine neutrale Testnachricht (60 Sekunden Lebensdauer, kein Auftrag). Mit <strong>Runtime testen</strong> prüft die Runtime ihren eigenen Zugriff; das Ergebnis erscheint dort und unter <strong>Prüfungen</strong>.</li>
+<li>Verbindungen und Gruppen lassen sich über <strong>Bearbeiten</strong> ändern und über <strong>Löschen …</strong> (mit Bestätigung) entfernen. In Azure ändert sich dabei nichts.</li>
 </ol>
 <h2>MCP-Client verbinden</h2>
 <p>Unter <strong>MCP-Plattform</strong> ein persönliches Token erzeugen (wird einmal angezeigt, höchstens 90 Tage gültig) oder den Client per OAuth (Code mit PKCE S256) anmelden; die Zustimmung erfordert deinen BlogSite-Login. Werkzeuge sind einzeln freigebbar; <code>article_create_draft</code> ist standardmäßig aus. Die Kompatibilität mit echten Clients wurde noch nicht praktisch geprüft.</p>

@@ -13,7 +13,8 @@ Diese Anleitung beschreibt die Aufträge über Azure Queue Storage und den öffe
 2. Im Management Center unter **Azure** die Verbindung anlegen (Tenant, Account, Queue, Client-ID). BlogSite zeigt die nötigen Azure-CLI-Befehle.
 3. BlogSite-Zertifikat erzeugen und in der Entra-App hinterlegen; Rolle *Storage Queue Data Message Sender* auf die Queue.
 4. Je Agent-Runtime im lokalen Bereich **Azure-Queue** ein Zertifikat erzeugen (der private Schlüssel bleibt lokal), öffentlich in einer eigenen Entra-App hinterlegen; Rolle *Message Processor*.
-5. Unter **Prüfungen** Endpunkt, Zertifikat und Queue testen.
+5. Auf der Seite **Azure** zeigt der **Einrichtungsstatus** je Schritt „Erledigt“ oder „Offen“. Mit **Verbindung testen** prüft BlogSite Konfiguration, Zertifikat, Entra-Anmeldung und Queue-Zugriff und sendet dabei eine neutrale Testnachricht (60 Sekunden Lebensdauer, kein Auftrag). Mit **Runtime testen** prüft die Runtime ihren eigenen Zugriff; das Ergebnis erscheint dort und unter **Prüfungen**.
+6. Verbindungen und Gruppen lassen sich über **Bearbeiten** ändern und über **Löschen …** (mit Bestätigung) entfernen. In Azure ändert sich dabei nichts.
 
 ## MCP-Client verbinden
 Unter **MCP-Plattform** ein persönliches Token erzeugen (wird einmal angezeigt, höchstens 90 Tage gültig) oder den Client per OAuth (Code mit PKCE S256) anmelden; die Zustimmung erfordert deinen BlogSite-Login. Werkzeuge sind einzeln freigebbar; `article_create_draft` ist standardmäßig aus. Die Kompatibilität mit echten Clients wurde noch nicht praktisch geprüft.

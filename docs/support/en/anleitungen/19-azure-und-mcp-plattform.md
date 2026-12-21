@@ -13,7 +13,8 @@ This guide covers jobs via Azure Queue Storage and the public MCP endpoint `http
 2. In the management center under **Azure**, create the connection (tenant, account, queue, client ID). BlogSite shows the required Azure CLI commands.
 3. Generate the BlogSite certificate and register it in the Entra app; assign *Storage Queue Data Message Sender* on the queue.
 4. For each agent runtime, generate a certificate in the local **Azure queue** area (the private key stays local), register it publicly in its own Entra app; role *Message Processor*.
-5. Test endpoint, certificate and queue under **Checks**.
+5. On the **Azure** page the **setup status** shows each step as done or open. **Test connection** checks configuration, certificate, Entra sign-in and queue access from BlogSite and sends one neutral test message (60 seconds lifetime, not a job). **Test runtime** makes the runtime check its own access; the result appears there and under **Checks**.
+6. Connections and groups can be changed with **Edit** and removed with **Delete …** (with confirmation). Nothing changes in Azure.
 
 ## Connecting an MCP client
 Under **MCP platform** create a personal token (shown once, valid at most 90 days) or sign the client in via OAuth (code with PKCE S256); consent requires your BlogSite login. Tools can be enabled individually; `article_create_draft` is off by default. Compatibility with real clients has not yet been tested in practice.

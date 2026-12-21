@@ -57,6 +57,29 @@ final class AzureConnections
         return $st->fetch() ?: null;
     }
 
+    /** Speichert das Ergebnis eines Verbindungstests (nur Schrittnamen, Status und feste Texte). @param list<array<string,mixed>> $steps */
+    public function recordTest(int $id, array $steps): void
+    {
+        $json = json_encode(array_map(static fn($s) => ['key' => $s['key'], 'label' => $s['label'], 'ok' => $s['ok'], 'detail' => mb_substr((string) $s['detail'], 0, 160)], $steps), JSON_UNESCAPED_UNICODE) ?: '[]';
+        $this->pdo->prepare('UPDATE azure_connections SET last_test_at = ?, last_test_json = ? WHERE id = ?')->execute([$this->ts(), mb_strlen($json) <= 2048 ? $json : mb_substr($json, 0, 2048), $id]);
+    }
+
+    /** Gruppen je Runtime (connection_id → Gruppennamen). @return array<int,list<string>> */
+    public function membership(): array
+    {
+        $out = [];
+        foreach ($this->pdo->query('SELECT r.connection_id, g.name FROM group_runtimes r JOIN processing_groups g ON g.id = r.group_id ORDER BY g.name')->fetchAll() as $r) {
+            $out[(int) $r['connection_id']][] = (string) $r['name'];
+        }
+        return $out;
+    }
+
+    /** Löscht eine Verarbeitungsgruppe samt Queue-Eintrag, Mitgliedschaften und zugehörigen Aufträgen (Kaskade); in Azure bleibt alles. */
+    public function deleteGroup(int $id): void
+    {
+        $this->pdo->prepare('DELETE FROM processing_groups WHERE id = ?')->execute([$id]);
+    }
+
     public function delete(int $id): void
     {
         $this->pdo->prepare('DELETE FROM azure_connections WHERE id = ?')->execute([$id]);

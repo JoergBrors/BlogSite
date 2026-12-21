@@ -12,7 +12,8 @@
 <li>In the management center under <strong>Azure</strong>, create the connection (tenant, account, queue, client ID). BlogSite shows the required Azure CLI commands.</li>
 <li>Generate the BlogSite certificate and register it in the Entra app; assign <em>Storage Queue Data Message Sender</em> on the queue.</li>
 <li>For each agent runtime, generate a certificate in the local <strong>Azure queue</strong> area (the private key stays local), register it publicly in its own Entra app; role <em>Message Processor</em>.</li>
-<li>Test endpoint, certificate and queue under <strong>Checks</strong>.</li>
+<li>On the <strong>Azure</strong> page the <strong>setup status</strong> shows each step as done or open. <strong>Test connection</strong> checks configuration, certificate, Entra sign-in and queue access from BlogSite and sends one neutral test message (60 seconds lifetime, not a job). <strong>Test runtime</strong> makes the runtime check its own access; the result appears there and under <strong>Checks</strong>.</li>
+<li>Connections and groups can be changed with <strong>Edit</strong> and removed with <strong>Delete …</strong> (with confirmation). Nothing changes in Azure.</li>
 </ol>
 <h2>Connecting an MCP client</h2>
 <p>Under <strong>MCP platform</strong> create a personal token (shown once, valid at most 90 days) or sign the client in via OAuth (code with PKCE S256); consent requires your BlogSite login. Tools can be enabled individually; <code>article_create_draft</code> is off by default. Compatibility with real clients has not yet been tested in practice.</p>
