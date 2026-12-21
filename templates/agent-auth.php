@@ -56,6 +56,13 @@ $err = static fn() => !empty($error) ? '<p class="mc-alert bad" role="alert"><sp
   <p>Wenn zu dieser Adresse ein Konto besteht, haben wir einen Link zum Zurücksetzen gesendet. Er gilt 60 Minuten.</p>
 <?php else: ?>
   <h2>Link ungültig</h2>
+<?php $reason = (string) ($reason ?? ''); ?>
+<?php if ($reason === 'connection_inactive'): ?>
+  <p class="mc-alert bad" role="alert">Die Verbindung dieses Agenten ist in BlogSite nicht aktiv. Ein Administrator muss sie unter <strong>Verbindungen</strong> bestätigen beziehungsweise aktivieren, oder der Agent muss neu gekoppelt werden.</p>
+<?php elseif ($reason === 'rate_limited'): ?>
+  <p class="mc-alert bad" role="alert">Zu viele Versuche. Bitte warte einige Minuten und starte die Anmeldung danach in der Agent-Oberfläche neu.</p>
+<?php else: ?>
   <p class="mc-alert bad" role="alert">Der Vorgang ist ungültig oder abgelaufen. Starte die Anmeldung erneut in der Agent-Oberfläche beziehungsweise fordere eine neue Einladung an.</p>
+<?php endif; ?>
 <?php endif; ?>
 </div>

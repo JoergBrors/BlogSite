@@ -192,7 +192,7 @@ final class ProtectedRoutes
                     $rid = $limited ? null : $svc->begin((int) $q('rt'), $q('state'), $q('challenge'), $q('redirect'));
                     if ($rid === null) { // Grund nur ins Audit (keine Details nach außen, damit nichts über Verbindungen verraten wird)
                         $audit->log('agent.login.begin', 'failure', null, null, $limited ? 'rate_limited' : (string) $svc->lastBeginFailure . ' rt=' . (int) $q('rt'));
-                        $page('invalid');
+                        $page('invalid', ['reason' => $limited ? 'rate_limited' : (string) $svc->lastBeginFailure]);
                         return;
                     }
                     $page('login', ['rid' => $rid]);
