@@ -1438,7 +1438,8 @@ final class ProtectedRoutes
         $silent = ($_GET['r'] ?? '') === '1' && Session::identity() !== null; // stille Neubestätigung nur für bestehende Sitzungen
         try {
             $req = $oidc->startAuthorization($silent);
-        } catch (OidcException) {
+        } catch (OidcException $e) {
+            $this->logOidcFailure('login-start', $e);
             $this->plain(502, 'Der Identity Provider ist nicht erreichbar.');
             return;
         }
@@ -1896,7 +1897,8 @@ final class ProtectedRoutes
         if ($path === '/auth/login') {
             try {
                 $req = $oidc->startAuthorization();
-            } catch (OidcException) {
+            } catch (OidcException $e) {
+                $this->logOidcFailure('setup-start', $e);
                 $this->plain(502, 'Der Identity Provider ist nicht erreichbar.');
                 return;
             }
