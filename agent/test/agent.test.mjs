@@ -161,3 +161,16 @@ test('Oberfläche: Host-Prüfung, Token, Cookie, CSRF, Origin, CSP, keine Geheim
     assert.equal(store.hasIdentity(), false, 'Entkoppeln löscht den Schlüssel');
   } finally { await ui.close(); }
 });
+
+test('Verbindungen-Bereich: gekoppelt zeigt "Neu koppeln" vorbefüllt, ungekoppelt "Koppeln"', async () => {
+  const { renderArea } = await import('../src/areas.mjs');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const mk = (i) => renderArea('verbindungen', { esc, row: (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`, i: { scopes: [], ...i }, sess: { csrf: 'x' }, f: () => '', notice: null, notes: '', when: (x) => x });
+  const paired = mk({ paired: true, baseUrl: 'https://blog.example', name: 'mein-agent' });
+  assert.match(paired, /Neu koppeln/);
+  assert.match(paired, /value="https:\/\/blog\.example"/);
+  assert.match(paired, /action="\/pair"/);
+  const fresh = mk({ paired: false });
+  assert.match(fresh, /Mit BlogSite koppeln/);
+  assert.doesNotMatch(fresh, /<details>/);
+});

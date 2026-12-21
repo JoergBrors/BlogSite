@@ -77,14 +77,17 @@ ${tile(cs.state === 'synced' ? 'ok' : cs.state === 'none' ? '' : 'warn', 'Zentra
 <h3>Details</h3>${base}`;
   };
 
+  const pairForm = (re) => { const form = `<form method="post" action="/pair" autocomplete="off"><input type="hidden" name="csrf" value="${esc(sess.csrf)}">
+<label for="u">BlogSite-Adresse</label><input id="u" name="url" type="url" required placeholder="https://blog.example" size="40" value="${re ? esc(i.baseUrl ?? '') : ''}">
+<label for="n">Name dieser Installation</label><input id="n" name="name" maxlength="60" required value="${esc(re ? (i.name ?? 'docker-agent') : 'docker-agent')}">
+<label for="c">Kopplungscode (aus BlogSite → Verbindungen)</label><input id="c" name="code" required autocomplete="off" spellcheck="false" size="40">
+<p><button type="submit">${re ? 'Neu koppeln' : 'Koppeln'}</button></p></form><p>Der Code wird nicht gespeichert. Der private Schlüssel entsteht hier und verlässt diesen Rechner nie.</p>`;
+    return re ? `<details><summary>Neu koppeln (bestehende Verbindung ersetzen)</summary><p>Mit einem neuen Kopplungscode wird dieser Agent neu eingerichtet: Es entsteht ein neuer Schlüssel. Schlägt die Kopplung fehl, bleibt die bisherige Verbindung unverändert. Die alte Verbindung in BlogSite danach bitte widerrufen oder entfernen.</p>${form}</details>` : `<h3>Mit BlogSite koppeln</h3>${form}`; };
+
   switch (area) {
     case 'verbindungen': return `<h2>Verbindungen</h2>${notes}<table>${row('BlogSite', esc(i.baseUrl ?? '–'))}${row('Name', esc(i.name ?? '–'))}${row('Status', i.paired ? 'gekoppelt' : 'nicht gekoppelt')}${row('Letzter Kontakt', esc(i.lastContact ?? '–'))}${row('Funktionen', esc(i.scopes.join(', ') || '–'))}</table>
-${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/unpair', 'Entkoppeln', 'sec')}</p>${centralSection()}` : `<h3>Mit BlogSite koppeln</h3>
-<form method="post" action="/pair" autocomplete="off"><input type="hidden" name="csrf" value="${esc(sess.csrf)}">
-<label for="u">BlogSite-Adresse</label><input id="u" name="url" type="url" required placeholder="https://blog.example" size="40">
-<label for="n">Name dieser Installation</label><input id="n" name="name" maxlength="60" required value="docker-agent">
-<label for="c">Kopplungscode (aus BlogSite → Verbindungen)</label><input id="c" name="code" required autocomplete="off" spellcheck="false" size="40">
-<p><button type="submit">Koppeln</button></p></form><p>Der Code wird nicht gespeichert. Der private Schlüssel entsteht hier und verlässt diesen Rechner nie.</p>`}`;
+${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/unpair', 'Entkoppeln', 'sec')}</p>` : ''}
+${pairForm(i.paired)}${i.paired ? centralSection() : ''}`;
     case 'zertifikate': return `<h2>Zertifikate</h2>${notes}<table>${row('Fingerabdruck', i.fingerprint ? `<code>${esc(i.fingerprint)}</code>` : '–')}${row('Gültig bis', esc(i.certNotAfter ?? '–'))}</table>
 ${i.paired ? `<p>${f('/renew', 'Zertifikat erneuern')}</p><p>Der private Schlüssel bleibt in diesem Container und wird nie angezeigt.</p>` : none('Erst nach der Kopplung gibt es ein Zertifikat.')}`;
     case 'agenten': return definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, esc, edit, runtime ? Object.fromEntries(sched.snapshot().map((s) => [s.key, s])) : {}) : '<h2>Agenten</h2>' + none('Nicht verfügbar.');

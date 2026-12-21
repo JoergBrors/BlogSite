@@ -5,3 +5,11 @@
 <li>Koppeln wie unter <a href="/support/connect">Connect</a> beschrieben.</li>
 </ol>
 <p>Der Container läuft als normaler Benutzer, mit schreibgeschütztem Dateisystem und ohne zusätzliche Rechte. Provider-Schlüssel (z. B. <code>ANTHROPIC_API_KEY</code>) werden nur als Umgebungsvariablen übergeben und nie gespeichert oder angezeigt. Das Datenvolumen enthält den Verbindungsschlüssel und die Agentendatenbank (<code>agent.db</code> mit Definitionen, Zeitplänen, Läufen und wartenden Übertragungen) – sichere es wie ein Passwort und sichere es mit dem Container angehalten (siehe Backup und Restore). Der Container meldet seinen Zustand über <code>/healthz</code>.</p>
+<h2>Agent neu koppeln oder zurücksetzen</h2>
+<p><strong>Neu koppeln (Daten bleiben):</strong> Öffne die Agent-Oberfläche → <strong>Verbindungen</strong>. Ist der Agent schon gekoppelt, gibt es dort den Abschnitt <strong>Neu koppeln</strong>. Erzeuge in BlogSite unter <em>Administration → Verbindungen</em> einen neuen Kopplungscode, trage ihn ein und bestätige die neue Verbindung in BlogSite. Schlägt die Kopplung fehl, bleibt die bisherige Verbindung unverändert. Die alte Verbindung bitte in BlogSite widerrufen oder entfernen.</p>
+<p><strong>Komplett zurücksetzen (löscht Schlüssel und lokalen Zustand):</strong></p>
+<pre tabindex="0"><code>docker compose -f agent/docker-compose.yml down
+docker volume rm &lt;projekt&gt;_agent-data      # Name mit „docker volume ls“ prüfen
+docker compose -f agent/docker-compose.yml up -d
+</code></pre>
+<p>Danach den Einrichtungs-Link aus <code>docker logs &lt;Containername&gt;</code> öffnen und neu koppeln. Das Löschen des Volumes ist unwiderruflich; die alte Verbindung in BlogSite danach widerrufen.</p>

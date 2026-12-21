@@ -5,3 +5,11 @@
 <li>Pair as described under <a href="/support/connect">Connect</a>.</li>
 </ol>
 <p>The container runs as a normal user with a read-only file system and no extra privileges. Provider keys (for example <code>ANTHROPIC_API_KEY</code>) are passed as environment variables only and are never stored or displayed. The data volume holds the connection key and the agent database (<code>agent.db</code> with definitions, schedules, runs and pending transfers) – protect it like a password and back it up while the container is stopped (see Backup and restore). The container reports its state at <code>/healthz</code>.</p>
+<h2>Re-pairing or resetting the agent</h2>
+<p><strong>Re-pair (data is kept):</strong> Open the agent UI → <strong>Connections</strong>. If the agent is already paired, there is a <strong>Re-pair</strong> section. Create a new pairing code in BlogSite under <em>Administration → Connections</em>, enter it and confirm the new connection in BlogSite. If pairing fails, the existing connection stays unchanged. Please revoke or remove the old connection in BlogSite afterwards.</p>
+<p><strong>Full reset (deletes keys and local state):</strong></p>
+<pre tabindex="0"><code>docker compose -f agent/docker-compose.yml down
+docker volume rm &lt;project&gt;_agent-data      # check the name with &quot;docker volume ls&quot;
+docker compose -f agent/docker-compose.yml up -d
+</code></pre>
+<p>Then open the setup link from <code>docker logs &lt;container name&gt;</code> and pair again. Deleting the volume is irreversible; revoke the old connection in BlogSite afterwards.</p>
