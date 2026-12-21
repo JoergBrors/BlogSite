@@ -83,7 +83,8 @@ async function buildMsi() {
   stageApp(app);
   // node.exe aus dem offiziellen ZIP (tar von Windows 10+ entpackt ZIP)
   const tmp = join(stage, 'node-tmp'); mkdirSync(tmp);
-  run(process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'bsdtar', ['-xf', zip, '-C', tmp, '--strip-components=1', `node-v${NODE_VERSION}-win-x64/node.exe`, `node-v${NODE_VERSION}-win-x64/LICENSE`]);
+  if (process.platform === 'win32') run(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', tmp, '--strip-components=1', `node-v${NODE_VERSION}-win-x64/node.exe`, `node-v${NODE_VERSION}-win-x64/LICENSE`]);
+  else run('unzip', ['-q', '-j', '-o', zip, `node-v${NODE_VERSION}-win-x64/node.exe`, `node-v${NODE_VERSION}-win-x64/LICENSE`, '-d', tmp]);
   cpSync(join(tmp, 'node.exe'), join(app, 'node.exe')); cpSync(join(tmp, 'LICENSE'), join(app, 'NODE-LICENSE.txt'));
   for (const f of ['run-agent.cmd', 'install-task.ps1', 'remove-task.ps1', 'show-setup-url.ps1']) cpSync(join(ROOT, 'packaging', 'agent', 'windows', f), join(app, f));
   const msi = `blogsite-agent-${version}-x64.msi`;

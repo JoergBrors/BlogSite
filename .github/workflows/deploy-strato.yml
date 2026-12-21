@@ -9,6 +9,7 @@ on:
     inputs:
       confirm: { description: 'Zum Fortfahren DEPLOY eingeben', required: true, type: string }
       dry_run: { description: 'Nur bauen und Dateiliste zeigen, nichts übertragen', type: boolean, default: true }
+      agent_packages: { description: 'Agent-Installationspakete (Windows .msi, Debian .deb) einmal bauen und mit hochladen (public/downloads/agent/)', type: boolean, default: false }
       release_version: { description: 'Optional: Version eines veröffentlichten GitHub-Release (z. B. 1.2.3); sein streng geprüftes release-manifest.json kommt ins Paket (Support-Downloads)', type: string, default: '' }
 permissions:
   contents: read
@@ -28,6 +29,25 @@ jobs:
         run: composer install --no-interaction --no-progress && vendor/bin/phpunit
       - name: Paket bauen
         run: bash tools/build-release.sh "$RUNNER_TEMP/blogsite-release"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: ${{ inputs.agent_packages }}
+        with: { node-version: '22' }
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        if: ${{ inputs.agent_packages }}
+        with: { dotnet-version: '8.0.x' }
+      - name: Agent-Pakete bauen (.msi mit WiX, .deb im Debian-Container) und ins Paket legen
+        if: ${{ inputs.agent_packages }}
+        run: |
+          set -euo pipefail
+          dotnet tool install wix --version 5.0.2 --tool-path "$RUNNER_TEMP/wix"
+          WIX_TOOL="$RUNNER_TEMP/wix/wix" node packaging/agent/build.mjs all
+          dest="$RUNNER_TEMP/blogsite-release/public/downloads/agent"
+          mkdir -p "$dest"
+          cp out/agent-packages/*.msi out/agent-packages/*.deb out/agent-packages/*.sha256 "$dest/"
+          # Pakete sind Downloads: nie ausführen oder anzeigen, nur als Anhang ausliefern
+          printf '%s\n' 'Options -Indexes' '<FilesMatch "\.(msi|deb|sha256)$">' '  ForceType application/octet-stream' '</FilesMatch>' '<IfModule mod_headers.c>' '  <FilesMatch "\.(msi|deb|sha256)$">' '    Header set Content-Disposition attachment' '  </FilesMatch>' '</IfModule>' > "$dest/.htaccess"
+          ls -l "$dest"
+          (cd "$dest" && sha256sum --check --strict *.sha256)
       - name: Release-Manifest streng prüfen und ins Paket legen (nur wenn release_version gesetzt)
         if: ${{ inputs.release_version != '' }}
         env:

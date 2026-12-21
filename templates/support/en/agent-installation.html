@@ -1,5 +1,5 @@
 <p>Besides the Docker image (<a href="/support/docker-desktop">Docker Desktop</a>), the BlogSite Agent is available as an installation package. The packages contain the runtime (Node.js) and no credentials or keys; these are only created when you pair, in the local data folder.</p>
-<p><strong>Download:</strong> <a href="https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.0" rel="noopener noreferrer">BlogSite Agent 0.1.0 on GitHub</a> (pre-release)</p>
+<p><strong>Download:</strong> directly from this site (pre-release) – <a href="/downloads/agent/blogsite-agent-0.1.0-x64.msi">Windows (.msi)</a>, <a href="/downloads/agent/blogsite-agent_0.1.0_amd64.deb">Debian/Ubuntu (.deb)</a>; checksums: <a href="/downloads/agent/blogsite-agent-0.1.0-x64.msi.sha256">msi</a>, <a href="/downloads/agent/blogsite-agent_0.1.0_amd64.deb.sha256">deb</a>. The same files are also available as a <a href="https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.0" rel="noopener noreferrer">GitHub release</a>.</p>
 <div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
 <thead>
 <tr>
@@ -19,7 +19,7 @@
 </tbody>
 </table></div>
 <h2>Before installing: verify the file</h2>
-<p>Each file has a matching <code>.sha256</code> file. The checksum must match.</p>
+<p>Each file has a matching <code>.sha256</code> file. The checksum must match; if in doubt, compare it with the checksum in the GitHub release.</p>
 <ul>
 <li>Windows (PowerShell): <code>Get-FileHash .\blogsite-agent-0.1.0-x64.msi -Algorithm SHA256</code></li>
 <li>Linux: <code>sha256sum -c blogsite-agent_0.1.0_amd64.deb.sha256</code></li>

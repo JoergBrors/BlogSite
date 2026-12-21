@@ -27,6 +27,9 @@ sudo blogsite-agent-url          # Einrichtungs-Adresse mit Token (nur lokal, 12
 - Startmenü „BlogSite Agent – Oberfläche öffnen“ öffnet die Einrichtungsoberfläche (fragt nach Administratorrechten, weil das Protokoll den Token enthält).
 - Deinstallieren über „Apps“; die Daten unter `ProgramData` bleiben erhalten und können von Hand gelöscht werden.
 
+## Auslieferung über den Deploy
+`deploy-strato` hat die Option `agent_packages`. Ist sie gesetzt, baut der Workflow beide Pakete einmal (Ubuntu-Runner, WiX, Docker), legt sie mit Prüfsummen nach `public/downloads/agent/` und lädt sie mit dem Release per SFTP hoch (nur nach Freigabe in `strato-production`; beim Dry-Run wird gebaut, aber nichts übertragen). Die Support-Seite „Agent installieren“ verlinkt dorthin.
+
 ## Grenzen (ehrlich)
 
 - Der Windows-Installer ist **nicht signiert** (SmartScreen warnt). Ein Signaturzertifikat ist nicht vorhanden.

@@ -2,7 +2,7 @@
 
 Neben dem Docker-Image ([Docker Desktop](/support/docker-desktop)) gibt es den BlogSite Agent als Installationspaket. Die Pakete enthalten die Laufzeit (Node.js) und keinerlei Zugangsdaten oder Schlüssel; diese entstehen erst beim Koppeln im lokalen Datenordner.
 
-**Download:** [BlogSite Agent 0.1.0 auf GitHub](https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.0) (Vorabversion)
+**Download:** direkt von dieser Seite (Vorabversion) – [Windows (.msi)](/downloads/agent/blogsite-agent-0.1.0-x64.msi), [Debian/Ubuntu (.deb)](/downloads/agent/blogsite-agent_0.1.0_amd64.deb); Prüfsummen: [msi](/downloads/agent/blogsite-agent-0.1.0-x64.msi.sha256), [deb](/downloads/agent/blogsite-agent_0.1.0_amd64.deb.sha256). Dieselben Dateien liegen auch als [GitHub-Release](https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.0).
 
 | System | Datei |
 |---|---|
@@ -10,7 +10,7 @@ Neben dem Docker-Image ([Docker Desktop](/support/docker-desktop)) gibt es den B
 | Debian, Ubuntu (amd64) | `blogsite-agent_0.1.0_amd64.deb` |
 
 ## Vor der Installation: Datei prüfen
-Neben jeder Datei liegt eine `.sha256`-Datei. Die Prüfsumme muss mit der Datei übereinstimmen.
+Zu jeder Datei gibt es eine `.sha256`-Datei. Die Prüfsumme muss mit der Datei übereinstimmen; vergleiche sie im Zweifel mit der Prüfsumme im GitHub-Release.
 - Windows (PowerShell): `Get-FileHash .\blogsite-agent-0.1.0-x64.msi -Algorithm SHA256`
 - Linux: `sha256sum -c blogsite-agent_0.1.0_amd64.deb.sha256`
 

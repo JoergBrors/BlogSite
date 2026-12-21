@@ -1,5 +1,5 @@
 <p>Neben dem Docker-Image (<a href="/support/docker-desktop">Docker Desktop</a>) gibt es den BlogSite Agent als Installationspaket. Die Pakete enthalten die Laufzeit (Node.js) und keinerlei Zugangsdaten oder Schlüssel; diese entstehen erst beim Koppeln im lokalen Datenordner.</p>
-<p><strong>Download:</strong> <a href="https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.0" rel="noopener noreferrer">BlogSite Agent 0.1.0 auf GitHub</a> (Vorabversion)</p>
+<p><strong>Download:</strong> direkt von dieser Seite (Vorabversion) – <a href="/downloads/agent/blogsite-agent-0.1.0-x64.msi">Windows (.msi)</a>, <a href="/downloads/agent/blogsite-agent_0.1.0_amd64.deb">Debian/Ubuntu (.deb)</a>; Prüfsummen: <a href="/downloads/agent/blogsite-agent-0.1.0-x64.msi.sha256">msi</a>, <a href="/downloads/agent/blogsite-agent_0.1.0_amd64.deb.sha256">deb</a>. Dieselben Dateien liegen auch als <a href="https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.0" rel="noopener noreferrer">GitHub-Release</a>.</p>
 <div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
 <thead>
 <tr>
@@ -19,7 +19,7 @@
 </tbody>
 </table></div>
 <h2>Vor der Installation: Datei prüfen</h2>
-<p>Neben jeder Datei liegt eine <code>.sha256</code>-Datei. Die Prüfsumme muss mit der Datei übereinstimmen.</p>
+<p>Zu jeder Datei gibt es eine <code>.sha256</code>-Datei. Die Prüfsumme muss mit der Datei übereinstimmen; vergleiche sie im Zweifel mit der Prüfsumme im GitHub-Release.</p>
 <ul>
 <li>Windows (PowerShell): <code>Get-FileHash .\blogsite-agent-0.1.0-x64.msi -Algorithm SHA256</code></li>
 <li>Linux: <code>sha256sum -c blogsite-agent_0.1.0_amd64.deb.sha256</code></li>
