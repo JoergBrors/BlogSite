@@ -56,3 +56,6 @@ author-app/out/
 /agent-pool/node_modules/
 /config/.htaccess
 /release-manifest.json
+
+# Lokale Debug-Daten (Agent-Datenordner)
+/.dev/

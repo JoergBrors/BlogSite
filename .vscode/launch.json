@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "BlogSite Agent (lokal, Debug)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/agent/src/main.mjs",
+      "cwd": "${workspaceFolder}/agent",
+      "env": {
+        "AGENT_DATA_DIR": "${workspaceFolder}/.dev/agent-data",
+        "AGENT_UI_PORT": "8788",
+        "AGENT_PROFILE": "connect",
+        "AGENT_NAME": "Debug",
+        "AGENT_DEBUG": "1"
+      },
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Agent-Tests (node --test, aktuelle Datei)",
+      "type": "node",
+      "request": "launch",
+      "program": "${file}",
+      "cwd": "${workspaceFolder}/agent",
+      "runtimeArgs": ["--test"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

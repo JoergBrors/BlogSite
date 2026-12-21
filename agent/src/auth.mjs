@@ -65,6 +65,7 @@ export class LocalAuth {
     const state = b64u(randomBytes(24)), verifier = b64u(randomBytes(48));
     this.pending.set(state, { verifier, exp: this.now() + 600_000 });
     const q = new URLSearchParams({ rt: String(this.store.state().connectionId), state, challenge: b64u(createHash('sha256').update(verifier).digest()), redirect: this.redirectUri() });
+    if (process.env.AGENT_DEBUG) console.log(`[agent:debug] Anmeldung: Server=${this.store.state().baseUrl} Verbindung=${this.store.state().connectionId} Redirect=${this.redirectUri()} (state/challenge nicht protokolliert)`);
     return `${this.store.state().baseUrl}/auth/agent?${q}`;
   }
   redirectUri() { return `http://localhost:${this.port}/auth/callback`; }

@@ -188,8 +188,14 @@ final class ProtectedRoutes
             case '/auth/agent':
                 if (!$post) {
                     $q = static fn(string $k): string => is_string($_GET[$k] ?? null) ? substr((string) $_GET[$k], 0, 200) : '';
-                    $rid = $lim->allow('agent-begin', $subj, 30, 900) ? $svc->begin((int) $q('rt'), $q('state'), $q('challenge'), $q('redirect')) : null;
-                    $rid === null ? $page('invalid') : $page('login', ['rid' => $rid]);
+                    $limited = !$lim->allow('agent-begin', $subj, 30, 900);
+                    $rid = $limited ? null : $svc->begin((int) $q('rt'), $q('state'), $q('challenge'), $q('redirect'));
+                    if ($rid === null) { // Grund nur ins Audit (keine Details nach außen, damit nichts über Verbindungen verraten wird)
+                        $audit->log('agent.login.begin', 'failure', null, null, $limited ? 'rate_limited' : (string) $svc->lastBeginFailure . ' rt=' . (int) $q('rt'));
+                        $page('invalid');
+                        return;
+                    }
+                    $page('login', ['rid' => $rid]);
                     return;
                 }
                 $rid = $str('rid', 40);

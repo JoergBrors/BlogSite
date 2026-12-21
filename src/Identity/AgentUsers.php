@@ -58,6 +58,8 @@ final class AgentUsers
 
     /** Technischer Grund der letzten fehlgeschlagenen Codeprüfung (nur für Audit; nie Code oder Hash). */
     public ?string $lastCodeFailure = null;
+    /** Grund, warum begin() abgelehnt hat (nur fürs Audit/Debugging): bad_params | connection_inactive */
+    public ?string $lastBeginFailure = null;
 
     private function mail(array $user, string $type, array $vars): bool
     {
@@ -249,12 +251,15 @@ final class AgentUsers
      */
     public function begin(int $conn, string $state, string $challenge, string $redirect): ?string
     {
+        $this->lastBeginFailure = null;
         if (preg_match('/^[A-Za-z0-9_-]{16,128}$/', $state) !== 1 || preg_match('/^[A-Za-z0-9_-]{43}$/', $challenge) !== 1 || preg_match(self::REDIRECT, $redirect) !== 1) {
+            $this->lastBeginFailure = 'bad_params';
             return null;
         }
         $c = $this->pdo->prepare("SELECT 1 FROM connect_connections WHERE id = ? AND status = 'active'");
         $c->execute([$conn]);
         if (!$c->fetchColumn()) {
+            $this->lastBeginFailure = 'connection_inactive';
             return null;
         }
         $id = bin2hex(random_bytes(16));

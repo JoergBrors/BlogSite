@@ -1,0 +1,18 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "BlogSite Dev-Server (8765)",
+      "type": "shell",
+      "command": "powershell -NoProfile -File tools/dev.ps1",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "PHPUnit",
+      "type": "shell",
+      "command": "powershell -NoProfile -File tools/php.ps1 vendor/bin/phpunit",
+      "problemMatcher": []
+    }
+  ]
+}
