@@ -1,0 +1,197 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Mcp;
+
+use BlogSite\ArticleRepository;
+use PDO;
+
+/**
+ * Minimaler, zustandsloser MCP-Server (Streamable HTTP, nur POST/JSON, ADR-CONNECT-010). JSON-RPC 2.0, keine Batches, kein SSE.
+ * Unterstützt: initialize, notifications/initialized, ping, tools/list, tools/call. Eingaben sind öffentlich; es gibt kein Veröffentlichen,
+ * Löschen, keine Rollen-/Sicherheitsänderung und keinen Zugriff auf Zugangsdaten.
+ */
+final class McpServer
+{
+    public const VERSIONS = ['2025-06-18', '2025-03-26'];
+    public const MAX_BODY = 65536;
+
+    /** Werkzeugdefinitionen: [Beschreibung, Schema, Scope, Standardfreigabe]. */
+    private const TOOLS = [
+        'article_search' => ['Durchsucht veröffentlichte Artikel (Titel, Zusammenfassung, Text).', ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'maxLength' => 120], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 20], 'language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'required' => ['query'], 'additionalProperties' => false], 'articles:read', true],
+        'article_get_public' => ['Liefert einen veröffentlichten Artikel (Kopfdaten, Zusammenfassung, Quellen).', ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'required' => ['slug'], 'additionalProperties' => false], 'articles:read', true],
+        'article_list_topics' => ['Listet Themen mit Anzahl veröffentlichter Artikel.', ['type' => 'object', 'properties' => ['language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'additionalProperties' => false], 'articles:read', true],
+        'job_get_status' => ['Status eines eigenen Auftrags (nur neutrale Angaben).', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'articles:read', true],
+        'job_get_result' => ['Ergebnis eines eigenen Auftrags: nur Status und Hinweis auf die Prüfaufgabe in BlogSite, nie Entwurfstext.', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'articles:read', true],
+        'article_create_draft' => ['Beauftragt einen Entwurf. ACHTUNG: Die Eingaben sind öffentlich freigegeben und werden nicht vertraulich behandelt. Der Entwurf entsteht lokal, wird verschlüsselt und von einem Menschen geprüft; veröffentlicht wird nie automatisch.', ['type' => 'object', 'properties' => ['topic' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 200], 'notes' => ['type' => 'string', 'maxLength' => 4000], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'idempotencyKey' => ['type' => 'string', 'pattern' => '^[A-Za-z0-9._:-]{8,80}$']], 'required' => ['topic'], 'additionalProperties' => false], 'drafts:write', false],
+        'job_cancel' => ['Bricht einen eigenen, noch nicht abgeschlossenen Auftrag ab.', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'drafts:write', true],
+    ];
+
+    /**
+     * @param \Closure(string):bool $granted Werkzeug durch Administrator freigegeben?
+     * @param \Closure():?array{id:int,queue:?\BlogSite\Azure\QueueClient,name:?string,component:?string} $group Gruppe für MCP-Aufträge
+     */
+    public function __construct(private readonly ArticleRepository $articles, private readonly Jobs $jobs, private readonly \Closure $granted, private readonly \Closure $group)
+    {
+    }
+
+    /** @return array<string,array{0:string,1:array<string,mixed>,2:string,3:bool}> */
+    public static function catalog(): array
+    {
+        return self::TOOLS;
+    }
+
+    /**
+     * @param array<string,mixed> $auth Ergebnis von Tokens::authenticate
+     * @return array{0:int,1:?array<string,mixed>} HTTP-Status und JSON-Antwort (null = leer, 202)
+     */
+    public function handle(string $body, array $auth): array
+    {
+        if (strlen($body) > self::MAX_BODY) {
+            return [413, null];
+        }
+        $m = json_decode($body, true);
+        if (!is_array($m) || array_is_list($m)) {
+            return [400, $this->err(null, -32600, 'Ungültige Anfrage (Batches werden nicht unterstützt).')];
+        }
+        $id = $m['id'] ?? null;
+        $method = $m['method'] ?? null;
+        if (($m['jsonrpc'] ?? '') !== '2.0' || !is_string($method) || (isset($m['id']) && !is_int($id) && !is_string($id))) {
+            return [400, $this->err(null, -32600, 'Ungültige Anfrage.')];
+        }
+        if (!array_key_exists('id', $m)) {
+            return [202, null]; // Benachrichtigung
+        }
+        return [200, match ($method) {
+            'initialize' => $this->initialize($id, is_array($m['params'] ?? null) ? $m['params'] : []),
+            'ping' => ['jsonrpc' => '2.0', 'id' => $id, 'result' => new \stdClass()],
+            'tools/list' => $this->list($id, $auth),
+            'tools/call' => $this->call($id, is_array($m['params'] ?? null) ? $m['params'] : [], $auth),
+            default => $this->err($id, -32601, 'Methode unbekannt.'),
+        }];
+    }
+
+    /** @return array<string,mixed> */
+    private function err(mixed $id, int $code, string $msg): array
+    {
+        return ['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => $code, 'message' => $msg]];
+    }
+
+    /** @param array<string,mixed> $p @return array<string,mixed> */
+    private function initialize(mixed $id, array $p): array
+    {
+        $want = is_string($p['protocolVersion'] ?? null) ? $p['protocolVersion'] : '';
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['protocolVersion' => in_array($want, self::VERSIONS, true) ? $want : self::VERSIONS[0], 'capabilities' => ['tools' => ['listChanged' => false]],
+            'serverInfo' => ['name' => 'blogsite', 'version' => '1.0'], 'instructions' => 'Eingaben an dieses MCP sind öffentlich freigegeben. Entwürfe werden von Menschen geprüft; es wird nie automatisch veröffentlicht.']];
+    }
+
+    /** @param array<string,mixed> $auth @return array<string,mixed> */
+    private function list(mixed $id, array $auth): array
+    {
+        $tools = [];
+        foreach (self::TOOLS as $name => [$desc, $schema, $scope]) {
+            if (in_array($scope, $auth['scopes'], true) && ($this->granted)($name)) {
+                $tools[] = ['name' => $name, 'description' => $desc, 'inputSchema' => $schema, 'annotations' => ['readOnlyHint' => $scope === 'articles:read', 'destructiveHint' => false, 'openWorldHint' => false]];
+            }
+        }
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['tools' => $tools]];
+    }
+
+    /** @param array<string,mixed> $p @param array<string,mixed> $auth @return array<string,mixed> */
+    private function call(mixed $id, array $p, array $auth): array
+    {
+        $name = is_string($p['name'] ?? null) ? $p['name'] : '';
+        $args = is_array($p['arguments'] ?? null) ? $p['arguments'] : [];
+        if (!isset(self::TOOLS[$name])) {
+            return $this->err($id, -32602, 'Werkzeug unbekannt.');
+        }
+        if (!in_array(self::TOOLS[$name][2], $auth['scopes'], true) || !($this->granted)($name)) {
+            return $this->err($id, -32602, 'Werkzeug nicht freigegeben oder Scope fehlt.');
+        }
+        $bad = $this->validate(self::TOOLS[$name][1], $args);
+        if ($bad !== null) {
+            return $this->err($id, -32602, 'Ungültige Argumente: ' . $bad);
+        }
+        try {
+            $out = $this->run($name, $args, $auth);
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['content' => [['type' => 'text', 'text' => json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]], 'structuredContent' => $out, 'isError' => false]];
+        } catch (\InvalidArgumentException $e) {
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true]];
+        }
+    }
+
+    /** Schlanke Schema-Prüfung (Typ, Länge, Enum, Muster, Grenzen, keine Zusatzfelder). @param array<string,mixed> $schema @param array<string,mixed> $args */
+    private function validate(array $schema, array $args): ?string
+    {
+        $props = $schema['properties'] ?? [];
+        foreach ($args as $k => $v) {
+            if (!isset($props[$k])) {
+                return "unbekanntes Feld {$k}";
+            }
+            $d = $props[$k];
+            if ($d['type'] === 'string') {
+                if (!is_string($v) || mb_strlen($v) > ($d['maxLength'] ?? 10000) || mb_strlen($v) < ($d['minLength'] ?? 0) || (isset($d['enum']) && !in_array($v, $d['enum'], true)) || (isset($d['pattern']) && preg_match('/' . $d['pattern'] . '/', $v) !== 1)) {
+                    return "{$k} ungültig";
+                }
+            } elseif ($d['type'] === 'integer' && (!is_int($v) || $v < ($d['minimum'] ?? PHP_INT_MIN) || $v > ($d['maximum'] ?? PHP_INT_MAX))) {
+                return "{$k} ungültig";
+            }
+        }
+        foreach ($schema['required'] ?? [] as $r) {
+            if (!array_key_exists($r, $args)) {
+                return "{$r} fehlt";
+            }
+        }
+        return null;
+    }
+
+    /** @param array<string,mixed> $a @param array<string,mixed> $auth @return array<string,mixed> */
+    private function run(string $name, array $a, array $auth): array
+    {
+        $lang = (string) ($a['language'] ?? '');
+        switch ($name) {
+            case 'article_search':
+                $rows = $this->articles->search(['q' => (string) $a['query'], 'lang' => $lang], (int) ($a['limit'] ?? 10));
+                return ['results' => array_map(static fn($r) => ['slug' => $r['slug'], 'kind' => $r['kind'], 'language' => $r['lang'], 'title' => $r['title'], 'summary' => $r['summary'], 'category' => $r['category'], 'publishedAt' => $r['published_at']], $rows)];
+            case 'article_get_public':
+                $r = $this->articles->find((string) ($a['kind'] ?? 'article'), (string) $a['slug'], $lang);
+                if (!$r) {
+                    throw new \InvalidArgumentException('Artikel nicht gefunden.');
+                }
+                return ['slug' => $r['slug'], 'kind' => $r['kind'], 'language' => $r['lang'], 'title' => $r['title'], 'summary' => $r['summary'], 'category' => $r['category'], 'publishedAt' => $r['published_at'], 'aiAssisted' => (bool) $r['ai_assisted'], 'topics' => array_map(static fn($t) => is_array($t) ? ($t['name'] ?? '') : $t, (array) $r['topics']), 'sources' => $r['sources']];
+            case 'article_list_topics':
+                return ['topics' => $this->articles->topics($lang)];
+            case 'job_get_status':
+            case 'job_get_result':
+                $j = $this->own((string) $a['jobId'], $auth);
+                return ['jobId' => $j['id'], 'state' => $j['state'], 'code' => $j['code'], 'createdAt' => $j['created_at'], 'finishedAt' => $j['finished_at']]
+                    + ($name === 'job_get_result' ? ['note' => $j['state'] === 'done' ? 'Der Entwurf liegt verschlüsselt zur Prüfung in BlogSite bereit; Inhalte werden hier nie ausgeliefert.' : 'Noch kein Ergebnis.'] : []);
+            case 'job_cancel':
+                $j = $this->own((string) $a['jobId'], $auth);
+                $this->jobs->cancel($j['id']);
+                return ['jobId' => $j['id'], 'state' => $this->jobs->get($j['id'])['state']];
+            case 'article_create_draft':
+                $g = ($this->group)();
+                if (!$g) {
+                    throw new \InvalidArgumentException('Aufträge sind derzeit nicht eingerichtet.');
+                }
+                $key = isset($a['idempotencyKey']) ? $auth['oid'] . ':' . $a['idempotencyKey'] : null;
+                $r = $this->jobs->register((int) $g['id'], 'article.draft.request', ['topic' => $a['topic'], 'notes' => (string) ($a['notes'] ?? ''), 'language' => (string) ($a['language'] ?? 'de')], $g['component'], $key !== null ? substr(hash('sha256', $key), 0, 40) : null, 'mcp:' . substr(hash('sha256', (string) $auth['oid']), 0, 12));
+                if ($r['created']) {
+                    $this->jobs->dispatch($r['id'], $g['queue'], $g['name']);
+                }
+                return ['jobId' => $r['id'], 'state' => $this->jobs->get($r['id'])['state'], 'duplicate' => !$r['created'], 'note' => 'Eingaben gelten als öffentlich. Status mit job_get_status abrufen.'];
+        }
+        throw new \InvalidArgumentException('Unbekannt.');
+    }
+
+    /** @param array<string,mixed> $auth @return array<string,mixed> */
+    private function own(string $id, array $auth): array
+    {
+        $j = $this->jobs->get($id);
+        if (!$j || $j['created_by'] !== 'mcp:' . substr(hash('sha256', (string) $auth['oid']), 0, 12)) {
+            throw new \InvalidArgumentException('Auftrag nicht gefunden.'); // fremde und unbekannte Aufträge sind nicht unterscheidbar
+        }
+        return $j;
+    }
+}

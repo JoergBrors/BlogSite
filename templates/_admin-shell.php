@@ -16,6 +16,7 @@ $groups = [
         ['provider', '/admin/provider', 'KI-Provider', '✦', 'control.view'],
         ['mcp', '/admin/agenten/mcp-quellen', 'MCP-Integrationen', '⌘', 'control.view'],
         ['azure', '/admin/azure', 'Azure und Gruppen', '☁', 'control.view'],
+        ['mcp-plattform', '/admin/mcp-plattform', 'MCP-Plattform', '⇄', 'personal.area'],
     ],
     'Redaktion' => [
         ['workspace', '/workspace', 'Artikel', '▤', 'personal.area'],

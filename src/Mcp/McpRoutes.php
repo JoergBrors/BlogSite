@@ -1,0 +1,302 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Mcp;
+
+use BlogSite\{ArticleRepository, Db, Env};
+use BlogSite\Auth\Session;
+
+/** HTTP-Anbindung des MCP-Endpunkts und der OAuth-Endpunkte (ADR-CONNECT-010/011); wird von ProtectedRoutes eingebunden. */
+trait McpRoutes
+{
+    private function mcpBase(): string
+    {
+        return rtrim((string) Env::get('APP_URL', ''), '/');
+    }
+
+    private function mcpJson(int $status, ?array $body, array $headers = []): void
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        foreach ($headers as $h) {
+            header($h);
+        }
+        if ($body !== null) {
+            echo json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+    }
+
+    private function mcpTokens(): Tokens
+    {
+        return new Tokens(Db::pdo(), $this->clock());
+    }
+
+    private function mcpOAuth(): OAuthServer
+    {
+        $hosts = array_values(array_filter(array_map('trim', explode(',', (string) Env::get('MCP_REDIRECT_HOSTS', '')))));
+        return new OAuthServer(Db::pdo(), $this->clock(), $this->mcpTokens(), $this->mcpBase(), $hosts ?: ['claude.ai', 'claude.com', 'chatgpt.com', 'chat.openai.com']);
+    }
+
+    /** @return ?array{id:int,queue:?\BlogSite\Azure\QueueClient,name:?string,component:?string} */
+    private function mcpGroup(): ?array
+    {
+        $r = Db::pdo()->query("SELECT g.id, g.mcp_component, a.*, q.queue_name FROM processing_groups g JOIN azure_connections a ON a.id = g.azure_id LEFT JOIN queues q ON q.group_id = g.id AND q.purpose = 'jobs' WHERE g.mcp_enabled = 1 ORDER BY g.id LIMIT 1")->fetch();
+        if (!$r || !$r['queue_name']) {
+            return null;
+        }
+        return ['id' => (int) $r['id'], 'queue' => \BlogSite\Azure\QueueFactory::sender($r), 'name' => (string) $r['queue_name'], 'component' => $r['mcp_component']];
+    }
+
+    /** Opportunistisches Wiederholen fälliger Sendungen (kein Cron). */
+    private function mcpRetry(): void
+    {
+        try {
+            $pdo = Db::pdo();
+            (new Jobs($pdo, $this->clock()))->retryDue(function (int $gid) use ($pdo): array {
+                $st = $pdo->prepare("SELECT a.*, q.queue_name FROM processing_groups g JOIN azure_connections a ON a.id = g.azure_id JOIN queues q ON q.group_id = g.id AND q.purpose = 'jobs' WHERE g.id = ?");
+                $st->execute([$gid]);
+                $r = $st->fetch();
+                return $r ? [\BlogSite\Azure\QueueFactory::sender($r), (string) $r['queue_name']] : [null, null];
+            });
+        } catch (\Throwable $e) {
+            error_log('BlogSite mcp retry: ' . $e::class);
+        }
+    }
+
+    private function mcpGranted(): \Closure
+    {
+        $pdo = Db::pdo();
+        $rows = [];
+        foreach ($pdo->query('SELECT tool, enabled FROM mcp_tool_grants')->fetchAll() as $r) {
+            $rows[$r['tool']] = (int) $r['enabled'] === 1;
+        }
+        return static fn(string $t): bool => $rows[$t] ?? (McpServer::catalog()[$t][3] ?? false);
+    }
+
+    private function mcpEndpoint(string $method): void
+    {
+        $base = $this->mcpBase();
+        $challenge = 'WWW-Authenticate: Bearer resource_metadata="' . $base . '/.well-known/oauth-protected-resource/mcp"';
+        if ($method !== 'POST') {
+            $this->mcpJson(405, ['error' => 'method_not_allowed'], ['Allow: POST']); // kein SSE, kein Dauerprozess
+            return;
+        }
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
+        if (is_string($origin) && $origin !== $base && !preg_match('#^https://(claude\.ai|www\.claude\.ai|chatgpt\.com)$#', $origin)) {
+            $this->mcpJson(403, ['error' => 'origin_not_allowed']); // DNS-Rebinding-Schutz
+            return;
+        }
+        if (!$this->limiter()->allow('mcp-anon', $this->limiter()->subject(), 300, 60)) {
+            $this->mcpJson(429, ['error' => 'rate_limited']);
+            return;
+        }
+        $h = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+        $auth = preg_match('/^Bearer (\S{20,200})$/', $h, $m) === 1 ? $this->mcpTokens()->authenticate($m[1]) : null;
+        if ($auth === null) {
+            $this->audit()->log('mcp.auth', 'denied', null, null, 'invalid_token');
+            $this->mcpJson(401, ['error' => 'unauthorized'], [$challenge]);
+            return;
+        }
+        if (!$this->limiter()->allow('mcp', 'tok' . $auth['id'], 120, 60)) {
+            $this->mcpJson(429, ['error' => 'rate_limited']);
+            return;
+        }
+        $ver = $_SERVER['HTTP_MCP_PROTOCOL_VERSION'] ?? null;
+        if (is_string($ver) && !in_array($ver, McpServer::VERSIONS, true)) {
+            $this->mcpJson(400, ['error' => 'unsupported_protocol_version']);
+            return;
+        }
+        $body = (string) file_get_contents('php://input', false, null, 0, McpServer::MAX_BODY + 1);
+        $pdo = Db::pdo();
+        $srv = new McpServer(new ArticleRepository($pdo), new Jobs($pdo, $this->clock()), $this->mcpGranted(), fn() => $this->mcpGroup());
+        [$status, $out] = $srv->handle($body, $auth);
+        $req = json_decode($body, true);
+        $tool = is_array($req) && ($req['method'] ?? '') === 'tools/call' && is_string($req['params']['name'] ?? null) ? $req['params']['name'] : (is_array($req) && is_string($req['method'] ?? null) ? $req['method'] : '?');
+        $this->audit()->log('mcp.call', $status < 400 && !isset($out['error']) && empty($out['result']['isError']) ? 'success' : 'denied', $auth['oid'], substr((string) preg_replace('/[^a-z0-9_\/.]/i', '', $tool), 0, 40)); // nie Inhalte
+        $this->mcpJson($status, $out);
+        $this->mcpRetry();
+    }
+
+    private function mcpWellKnown(string $which): void
+    {
+        $o = $this->mcpOAuth();
+        header('Access-Control-Allow-Origin: *'); // öffentliche Metadaten
+        $this->mcpJson(200, $which === 'resource' ? $o->protectedResourceMetadata() : $o->authorizationServerMetadata());
+    }
+
+    private function oauthError(\BlogSite\Mcp\OAuthException $e, int $status = 400): void
+    {
+        $this->mcpJson($e->error === 'invalid_client' ? 401 : $status, ['error' => $e->error, 'error_description' => $e->getMessage()]);
+    }
+
+    private function oauthToken(): void
+    {
+        if (!$this->limiter()->allow('oauth-token', $this->limiter()->subject(), 60, 60)) {
+            $this->mcpJson(429, ['error' => 'rate_limited']);
+            return;
+        }
+        try {
+            $out = $this->mcpOAuth()->token($_POST);
+            $this->audit()->log('mcp.oauth.token', 'success', null, (string) ($_POST['grant_type'] ?? ''));
+            $this->mcpJson(200, $out, ['Pragma: no-cache']);
+        } catch (OAuthException $e) {
+            $this->audit()->log('mcp.oauth.token', 'denied', null, null, $e->error);
+            $this->oauthError($e);
+        }
+    }
+
+    private function oauthRegister(): void
+    {
+        if (!$this->limiter()->allow('oauth-register', $this->limiter()->subject(), 10, 3600)) {
+            $this->mcpJson(429, ['error' => 'rate_limited']);
+            return;
+        }
+        $in = json_decode((string) file_get_contents('php://input', false, null, 0, 8192), true);
+        try {
+            $out = $this->mcpOAuth()->register(is_array($in) ? $in : []);
+            $this->audit()->log('mcp.oauth.register', 'success', null, substr((string) $out['client_id'], 0, 20));
+            $this->mcpJson(201, $out);
+        } catch (OAuthException $e) {
+            $this->audit()->log('mcp.oauth.register', 'denied', null, null, $e->error);
+            $this->oauthError($e);
+        }
+    }
+
+    private function oauthRevoke(): void
+    {
+        $cid = is_string($_POST['client_id'] ?? null) ? $_POST['client_id'] : '';
+        if (is_string($_POST['token'] ?? null) && $cid !== '' && $this->limiter()->allow('oauth-revoke', $this->limiter()->subject(), 30, 60)) {
+            $this->mcpTokens()->revokePlain($_POST['token'], $cid);
+        }
+        $this->mcpJson(200, []); // RFC 7009: immer 200
+    }
+
+    private function oauthAuthorize(string $method): void
+    {
+        $this->session();
+        $o = $this->mcpOAuth();
+        $q = $method === 'POST' ? $_POST : $_GET;
+        try {
+            $v = $o->validateAuthorize($q);
+        } catch (OAuthException $e) {
+            if (!$e->redirectable) {
+                $this->plain(400, 'Die Anmeldeanfrage ist ungültig (' . $e->getMessage() . ').');
+                return;
+            }
+            $this->plain(400, 'Die Anmeldeanfrage ist ungültig: ' . $e->error);
+            return;
+        }
+        $id = Session::identity();
+        if (!$id) {
+            $_SESSION['oauth_return'] = '/oauth/authorize?' . http_build_query(array_intersect_key($_GET, array_flip(['response_type', 'client_id', 'redirect_uri', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource'])));
+            $this->redirect('/auth/login');
+            return;
+        }
+        $allowed = array_values(array_filter($v['scopes'], static fn($s) => $s === 'articles:read' ? $id->can('personal.area') : $id->can('draft.create')));
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null) || !$this->limiter()->allow('oauth-consent', $id->oid, 20, 60)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            $sep = str_contains($v['redirect'], '?') ? '&' : '?';
+            if (($_POST['decision'] ?? '') !== 'allow' || !$allowed) {
+                $to = $v['redirect'] . $sep . http_build_query(['error' => 'access_denied'] + ($v['state'] !== '' ? ['state' => $v['state']] : []));
+            } else {
+                $code = $o->issueCode($v, $id->oid, $allowed);
+                $this->audit()->log('mcp.oauth.consent', 'success', $id->oid, substr((string) $v['client']['client_id'], 0, 20), implode(' ', $allowed));
+                $to = $v['redirect'] . $sep . http_build_query(['code' => $code] + ($v['state'] !== '' ? ['state' => $v['state']] : []));
+            }
+            // Eine Weiterleitung per Formular würde die CSP (form-action 'self') blockieren: Seite mit Link statt 303.
+            $this->render('mcp-consent', 'Zustimmung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'done', 'client' => $v['client'], 'scopes' => $allowed, 'target' => $to, 'denied' => !str_contains($to, 'code=')]);
+            return;
+        }
+        $this->render('mcp-consent', 'Zugriff erlauben?', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'ask', 'client' => $v['client'], 'scopes' => $allowed, 'asked' => $v['scopes'], 'query' => array_intersect_key($q, array_flip(['response_type', 'client_id', 'redirect_uri', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource']))]);
+    }
+
+    /** Verwaltung: eigene Tokens für alle Angemeldeten, Clients/Freigaben/Gruppen/Aufträge für mcp.manage. */
+    private function mcpAdmin(string $verb, string $method): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('personal.area')) {
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $pdo = Db::pdo();
+        $tokens = $this->mcpTokens();
+        $manage = $id->can('mcp.manage');
+        $jobs = new Jobs($pdo, $this->clock());
+        $fresh = null;
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('connect-admin', $id->oid, 30, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            $p = static fn(string $k): string => trim((string) ($_POST[$k] ?? ''));
+            try {
+                if ($verb === 'token') {
+                    $sc = array_values(array_filter((array) ($_POST['scope'] ?? []), 'is_string'));
+                    foreach ($sc as $s) {
+                        if (!($s === 'articles:read' ? $id->can('personal.area') : $id->can('draft.create'))) {
+                            throw new \InvalidArgumentException('Für diesen Scope fehlt dir die Rolle.');
+                        }
+                    }
+                    $fresh = $tokens->createPersonal($id->oid, $sc, $p('label'), (int) $p('days') ?: 30);
+                    $this->audit()->log('mcp.token.create', 'success', $id->oid, (string) $fresh['id']);
+                    $_SESSION['flash'] = ['message' => 'Token erstellt. Es wird nur jetzt angezeigt – kopiere es sofort.', 'ok' => true, 'token' => $fresh['token']];
+                } elseif ($verb === 'token-widerruf') {
+                    $ok = $tokens->revoke((int) $p('id'), $manage ? null : $id->oid);
+                    $this->audit()->log('mcp.token.revoke', $ok ? 'success' : 'denied', $id->oid, $p('id'));
+                    $_SESSION['flash'] = ['message' => $ok ? 'Token widerrufen.' : 'Token nicht gefunden.', 'ok' => $ok];
+                } elseif ($manage && $verb === 'client') {
+                    $uris = array_values(array_filter(array_map('trim', preg_split('/\R/', $p('uris')) ?: [])));
+                    $cid = $this->mcpOAuth()->addClient($p('name'), $uris, 'admin');
+                    $this->audit()->log('mcp.client.add', 'success', $id->oid, substr($cid, 0, 20));
+                    $_SESSION['flash'] = ['message' => 'Client angelegt: ' . $cid, 'ok' => true];
+                } elseif ($manage && $verb === 'client-aus') {
+                    $pdo->prepare('UPDATE mcp_clients SET enabled = ? WHERE client_id = ?')->execute([$p('on') === '1' ? 1 : 0, $p('client')]);
+                    $_SESSION['flash'] = ['message' => 'Client geändert.', 'ok' => true];
+                } elseif ($manage && $verb === 'werkzeug' && isset(McpServer::catalog()[$p('tool')])) {
+                    $pdo->prepare('INSERT INTO mcp_tool_grants (tool, enabled) VALUES (?,?) ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)')->execute([$p('tool'), $p('on') === '1' ? 1 : 0]);
+                    $this->audit()->log('mcp.tool.grant', 'success', $id->oid, $p('tool'), $p('on'));
+                    $_SESSION['flash'] = ['message' => 'Werkzeugfreigabe geändert.', 'ok' => true];
+                } elseif ($manage && $verb === 'gruppe') {
+                    $comp = $p('component');
+                    if ($comp !== '' && preg_match('/^[a-z0-9][a-z0-9-]{1,27}$/', $comp) !== 1) {
+                        throw new \InvalidArgumentException('Komponentenkennung ungültig.');
+                    }
+                    $pdo->exec('UPDATE processing_groups SET mcp_enabled = 0');
+                    if ($p('group') !== '') {
+                        $pdo->prepare('UPDATE processing_groups SET mcp_enabled = 1, mcp_component = ? WHERE id = ?')->execute([$comp !== '' ? $comp : null, (int) $p('group')]);
+                    }
+                    $_SESSION['flash'] = ['message' => 'Gruppe für MCP-Aufträge gesetzt.', 'ok' => true];
+                } elseif ($manage && $verb === 'job') {
+                    $p('act') === 'cancel' ? $jobs->cancel($p('job')) : $jobs->resend($p('job'));
+                    $this->mcpRetry();
+                    $_SESSION['flash'] = ['message' => 'Auftrag aktualisiert.', 'ok' => true];
+                }
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            $this->redirect('/admin/mcp-plattform');
+            return;
+        }
+        $flash = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $grants = $this->mcpGranted();
+        $this->render('mcp-plattform', 'MCP-Plattform', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'newToken' => $flash['token'] ?? null,
+            'manage' => $manage, 'tokens' => $tokens->list($manage ? null : $id->oid), 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
+            'clients' => $manage ? $pdo->query('SELECT client_id, name, redirect_uris, source, enabled, created_at FROM mcp_clients ORDER BY created_at DESC LIMIT 50')->fetchAll() : [],
+            'groups' => $manage ? $pdo->query('SELECT g.id, g.name, g.mcp_enabled, g.mcp_component, q.queue_name FROM processing_groups g LEFT JOIN queues q ON q.group_id = g.id ORDER BY g.name')->fetchAll() : [],
+            'jobs' => $manage ? $jobs->recent(30) : [], 'counts' => $manage ? $jobs->counts() : [], 'canWrite' => $id->can('draft.create'), 'base' => $this->mcpBase()]);
+    }
+}

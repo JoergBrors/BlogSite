@@ -14,6 +14,8 @@ use BlogSite\Setup\{BootstrapToken, SetupState, SystemCheck, Wizard};
  */
 final class ProtectedRoutes
 {
+    use \BlogSite\Mcp\McpRoutes;
+
     private string $config;
 
     public function __construct(private readonly string $root)
@@ -23,12 +25,12 @@ final class ProtectedRoutes
 
     public function isProtectedPath(string $path): bool
     {
-        return (bool) preg_match('#^/(setup|auth|workspace|admin|audit|api/connect)(/|$)#', $path);
+        return (bool) preg_match('#^/(setup|auth|workspace|admin|audit|api/connect|mcp|oauth|\.well-known/oauth-(protected-resource|authorization-server))(/|$)#', $path);
     }
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -76,6 +78,15 @@ final class ProtectedRoutes
             $path === '/admin/komponenten' && $method === 'POST' => $this->componentsAdmin('neu', '', $method),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})$#', $path, $m) && $method === 'GET' => $this->componentsAdmin('detail', $m[1], $method),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
+            $path === '/mcp' => $this->mcpEndpoint($method),
+            (bool) preg_match('#^/\.well-known/oauth-protected-resource(/mcp)?$#', $path) && $method === 'GET' => $this->mcpWellKnown('resource'),
+            $path === '/.well-known/oauth-authorization-server' && $method === 'GET' => $this->mcpWellKnown('as'),
+            $path === '/oauth/authorize' && in_array($method, ['GET', 'POST'], true) => $this->oauthAuthorize($method),
+            $path === '/oauth/token' && $method === 'POST' => $this->oauthToken(),
+            $path === '/oauth/register' && $method === 'POST' => $this->oauthRegister(),
+            $path === '/oauth/revoke' && $method === 'POST' => $this->oauthRevoke(),
+            $path === '/admin/mcp-plattform' && $method === 'GET' => $this->mcpAdmin('', $method),
+            (bool) preg_match('#^/admin/mcp-plattform/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job)$#', $path, $m) && $method === 'POST' => $this->mcpAdmin($m[1], $method),
             $path === '/admin/azure' && $method === 'GET' => $this->azureAdmin('', $method),
             (bool) preg_match('#^/admin/azure/(verbindung|gruppe|mitglied|identitaet|loeschen)$#', $path, $m) && $method === 'POST' => $this->azureAdmin($m[1], $method),
             $path === '/admin/provider' && in_array($method, ['GET', 'POST'], true) => $this->providersAdmin('speichern', '', $method),
@@ -1412,10 +1423,11 @@ final class ProtectedRoutes
             $this->plain(403, 'Anmeldung abgelehnt.');
             return;
         }
+        $oauthReturn = is_string($_SESSION['oauth_return'] ?? null) ? $_SESSION['oauth_return'] : null; // laufende MCP-Zustimmung fortsetzen
         Session::login($identity);
         (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->touch($identity);
         $audit->log('auth.login', 'success', $identity->oid);
-        $this->redirect('/workspace');
+        $this->redirect($oauthReturn !== null && preg_match('#^/oauth/authorize\?[A-Za-z0-9=&%._~:+/-]{1,1500}$#', $oauthReturn) === 1 ? $oauthReturn : '/workspace');
     }
 
     /** Ergebnis der stillen Neubestätigung: bei jedem Fehler wird die Sitzung beendet (fail closed) und eine normale Anmeldung verlangt. */

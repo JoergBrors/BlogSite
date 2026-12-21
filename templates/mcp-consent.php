@@ -1,0 +1,23 @@
+<?php
+use BlogSite\View as V;
+
+$labels = \BlogSite\Mcp\Tokens::SCOPES;
+?>
+<?php if ($step === 'done'): ?>
+<h1><?= $denied ? 'Zugriff abgelehnt' : 'Zugriff erlaubt' ?></h1>
+<p class="lead"><?= $denied ? 'Es wurde nichts freigegeben.' : 'Die Zustimmung wurde gespeichert.' ?> Weiter geht es mit einem Klick (die Weiterleitung geschieht nicht automatisch, damit die Sicherheitsrichtlinie der Seite eingehalten bleibt):</p>
+<p><a class="btn btn-primary" href="<?= V::e($target) ?>" rel="noopener noreferrer">Zurück zu <?= V::e($client['name']) ?></a></p>
+<?php else: ?>
+<h1>Zugriff erlauben?</h1>
+<p class="lead"><strong><?= V::e($client['name']) ?></strong> möchte in deinem Namen auf BlogSite zugreifen.</p>
+<?php if (!$scopes): ?><p class="notice" role="alert">Für die angefragten Rechte fehlt dir die Rolle. Es kann nichts freigegeben werden.</p><?php else: ?>
+<ul><?php foreach ($scopes as $s): ?><li><strong><?= V::e($s) ?></strong> – <?= V::e($labels[$s] ?? '') ?></li><?php endforeach; ?></ul>
+<?php endif; ?>
+<p class="meta">Eingaben über diese Verbindung gelten als öffentlich. BlogSite veröffentlicht nie automatisch; Entwürfe prüft ein Mensch. Den Zugriff kannst du jederzeit unter „MCP-Plattform“ widerrufen.</p>
+<form method="post" action="/oauth/authorize" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <?php foreach ($query as $k => $v): ?><input type="hidden" name="<?= V::e((string) $k) ?>" value="<?= V::e((string) $v) ?>"><?php endforeach; ?>
+  <p><button class="btn btn-primary" type="submit" name="decision" value="allow"<?= $scopes ? '' : ' disabled' ?>>Erlauben</button>
+     <button class="btn" type="submit" name="decision" value="deny">Ablehnen</button></p>
+</form>
+<?php endif; ?>

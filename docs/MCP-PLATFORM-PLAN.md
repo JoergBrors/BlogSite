@@ -10,7 +10,7 @@ Stufen: dokumentiert · implementiert · getestet (automatisiert) · praktisch g
 | M3 | Ausgehendes MCP: Pagination, erweiterter Fingerabdruck, Zugriffsklassen, Profile/Schnittmenge, OAuth-Client (Discovery, PKCE S256, Refresh, Token-Speicher), Bearer im HttpClient | implementiert, getestet (Mock); UI-Verbindungsassistent für OAuth und Profilauswahl je Komponente offen |
 | M4 | Azure-Grundlage: Migration 025, Queue-REST-Client (PHP/Agent), Entra-Token per Zertifikat, lokales Runtime-Zertifikat (Befehl azure.cert), Admin-Seite „Azure und Gruppen“ mit Checkliste/CLI, Mock-Azure | implementiert, getestet gegen Mock (RBAC/Entra real nicht geprüft) |
 | M5 | Verarbeitungsgruppen, Jobs (Migration 026), Zustandsmaschine, opportunistisches Retry, Agent-Queue-Worker (Idempotenz, Visibility, Backoff, Poison, Löschen nach Übertragung) | implementiert, getestet (PHPUnit + Mock-E2E); echter Azure-Test offen |
-| M6 | Öffentlicher MCP-Endpunkt, OAuth/Tokens (Migration 028) | offen |
+| M6 | Öffentlicher MCP-Endpunkt (/mcp, zustandslos), Tokens (Hash), OAuth (PKCE S256, Refresh-Rotation, DCR begrenzt), Metadaten, 7 Werkzeuge (Lesen + Entwurfsauftrag + Abbruch), Verwaltungsseite (Migration 027) | implementiert, getestet (PHPUnit, E2E tests/e2e/mcp-endpoint.mjs); mit echten Clients (Claude/ChatGPT/Inspector) NICHT geprüft; weitere Schreibwerkzeuge (update/add_source/…) offen |
 | M7 | Discovery-/Testsystem | offen |
 | M8 | Management-Center-Navigation, Monitoring, Cockpit | offen |
 | M9 | Setup Windows/Debian/Docker | offen |
