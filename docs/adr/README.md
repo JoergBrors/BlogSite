@@ -54,6 +54,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-AGENT-005 – Lokaler Jobspeicher](ADR-AGENT-005-local-job-store.md)
 - [ADR-AGENT-006 – Offline-Betrieb und Wiederanlauf](ADR-AGENT-006-offline-and-recovery.md)
 - [ADR-AGENT-007 – Zentrale Steuerung](ADR-AGENT-007-central-control.md)
+- [ADR-AGENT-008 – Installierbare Pakete (Debian, Windows)](ADR-AGENT-008-installable-packages.md)
 - [ADR-CONNECT-009 – Agentenregistrierung und Push-Schnittstelle](ADR-CONNECT-009-agent-registration-push.md)
 - [ADR-PLATFORM-001 – Zentrale Control Plane](ADR-PLATFORM-001-control-plane.md)
 - [ADR-PLATFORM-002 – Runtime- und Workload-Modell](ADR-PLATFORM-002-runtime-and-workload.md)

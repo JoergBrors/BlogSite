@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+  if ! getent passwd blogsite-agent >/dev/null; then
+    adduser --system --group --home /var/lib/blogsite-agent --no-create-home --shell /usr/sbin/nologin --gecos "BlogSite Agent" blogsite-agent
+  fi
+  install -d -o blogsite-agent -g blogsite-agent -m 0700 /var/lib/blogsite-agent
+  chown root:blogsite-agent /etc/blogsite-agent/agent.env
+  chmod 0640 /etc/blogsite-agent/agent.env
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl enable blogsite-agent.service >/dev/null 2>&1 || true
+    systemctl restart blogsite-agent.service || true
+    echo "BlogSite Agent gestartet. Einrichtungs-Adresse: sudo blogsite-agent-url   (Oberfläche nur auf 127.0.0.1:8787)"
+  fi
+fi
+exit 0

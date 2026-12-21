@@ -1,0 +1,16 @@
+Package: blogsite-agent
+Version: @VERSION@
+Architecture: @ARCH@
+Section: web
+Priority: optional
+Installed-Size: @SIZE@
+Maintainer: BlogSite <noreply@brors.org>
+Depends: adduser, systemd
+Homepage: https://brors.org
+Description: BlogSite Agent (lokale Runtime)
+ Der Agent koppelt sich zertifikatsgebunden mit BlogSite, führt zentral
+ konfigurierte Komponenten lokal und ohne zentralen Scheduler aus und
+ verschlüsselt Ergebnisse lokal. Er enthält die Node.js-Laufzeit.
+ Die Oberfläche lauscht nur auf 127.0.0.1:8787. Der Einrichtungs-Token steht
+ im Dienstprotokoll (blogsite-agent-url). Es werden keine Zugangsdaten
+ mitgeliefert.

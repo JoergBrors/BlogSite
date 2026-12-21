@@ -1,0 +1,4 @@
+#!/bin/sh
+# Zeigt die Einrichtungs-Adresse mit Token aus dem Dienstprotokoll (nur für root bzw. Mitglieder von systemd-journal sichtbar).
+journalctl -u blogsite-agent --no-pager -o cat 2>/dev/null | grep 'Einrichtung:' | tail -n 1 | sed 's/^\[agent\] Einrichtung: //' \
+  || echo "Kein Eintrag gefunden: sudo systemctl status blogsite-agent"
