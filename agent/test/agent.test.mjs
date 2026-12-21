@@ -113,7 +113,7 @@ test('Oberfläche: Host-Prüfung, Token, Cookie, CSRF, Origin, CSP, keine Geheim
     const first = await fetch(base + `/?t=${ui.startToken}`, { redirect: 'manual' });
     assert.equal(first.status, 303);
     const cookie = first.headers.get('set-cookie');
-    assert.match(cookie, /HttpOnly; SameSite=Strict/);
+    assert.match(cookie, /HttpOnly; SameSite=Lax/);
     const sid = cookie.split(';')[0];
     const page = await fetch(base + '/?b=provider', { headers: { cookie: sid } });
     const html = await page.text();

@@ -1,5 +1,5 @@
 // Lokale Einrichtungsoberfläche (ADR-CONNECT-004). Standard: nur Loopback. Schutz: Host-Prüfung gegen DNS-Rebinding,
-// Start-Token (steht nur im lokalen Container-Log), Sitzungs-Cookie (HttpOnly, SameSite=Strict), CSRF-Token, Origin-Prüfung,
+// Start-Token (steht nur im lokalen Container-Log), Sitzungs-Cookie (HttpOnly, SameSite=Lax), CSRF-Token, Origin-Prüfung,
 // strenge CSP ohne Skripte. Der Kopplungscode wird nur an die Verbindung weitergereicht und nie gespeichert oder geloggt.
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -38,7 +38,8 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
   const sessions = new Map(); // sid -> { csrf, role, actor, born, seen }
   const audit = (sess, action, target, outcome) => { try { auth?.audit?.log(sess?.actor ?? '-', sess?.role ?? null, action, target, outcome); } catch { /* Audit darf die Oberfläche nie blockieren */ } };
   const newSession = (role, actor, who = {}) => { const sid = randomBytes(24).toString('hex'); sessions.set(sid, { csrf: randomBytes(24).toString('hex'), role, actor, oid: who.oid ?? null, sv: who.sv ?? null, born: now(), seen: now() }); return sid; };
-  const cookie = (sid) => `sid=${sid}; HttpOnly; SameSite=Strict; Path=/`;
+  // Lax statt Strict: Die Rückkehr von der BlogSite-Anmeldung ist eine seitenübergreifende Navigation; mit Strict wird das Cookie nach der Weiterleitung auf „/“ nicht gesendet und die Anmeldung wirkt wirkungslos. POSTs bleiben durch Lax, CSRF-Token und Origin-Prüfung geschützt.
+  const cookie = (sid) => `sid=${sid}; HttpOnly; SameSite=Lax; Path=/`;
   const allowedHost = (h) => new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}$`).test(h ?? '');
   const THEMES = ['system', 'light', 'dark'];
   const themeOf = (req) => { const t = cookieOf(req).theme; return THEMES.includes(t) ? t : 'system'; };
