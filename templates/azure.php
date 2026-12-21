@@ -99,7 +99,7 @@ foreach ($membership as $cid => $names) {
 
 <section aria-labelledby="verbindungen">
 <h2 id="verbindungen">Azure-Verbindungen</h2>
-<p class="toolbar"><a class="btn btn-primary" href="#dlg-conn-new" data-dialog-open="dlg-conn-new">Neue Verbindung …</a> <a class="btn" href="#dlg-grp-new" data-dialog-open="dlg-grp-new">Neue Verbindungs-Gruppe …</a></p>
+<p class="action-bar"><a class="btn btn-primary" href="#dlg-conn-new" data-dialog-open="dlg-conn-new">Neue Verbindung …</a> <a class="btn" href="#dlg-grp-new" data-dialog-open="dlg-grp-new">Neue Verbindungs-Gruppe …</a></p>
 <?php if (!$items): ?><p class="meta">Noch keine Verbindung. Lege unten die erste an.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">
   <caption class="sr-only">Gespeicherte Azure-Verbindungen</caption>
