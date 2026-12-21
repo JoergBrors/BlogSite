@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+. /usr/share/debconf/confmodule
+db_input medium blogsite-agent/port || true
+db_input low blogsite-agent/name || true
+db_input low blogsite-agent/profile || true
+db_go || true

@@ -22,7 +22,11 @@
     </StandardDirectory>
 
     <!-- Aufgabe einrichten (nach dem Kopieren) und entfernen (vor dem Löschen). Daten unter ProgramData bleiben beim Deinstallieren erhalten. -->
-    <SetProperty Id="InstallTask" Before="InstallTask" Sequence="execute" Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]install-task.ps1&quot;" />
+    <!-- Öffentliche Eigenschaften für die Einrichtung (msiexec /i … UI_PORT=8800 AGENT_NAME=Redaktion AGENT_PROFILE=worker); das Skript prüft jeden Wert streng. -->
+    <Property Id="UI_PORT" Value="8787" Secure="yes" />
+    <Property Id="AGENT_NAME" Value=" " Secure="yes" />
+    <Property Id="AGENT_PROFILE" Value="worker" Secure="yes" />
+    <SetProperty Id="InstallTask" Before="InstallTask" Sequence="execute" Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]install-task.ps1&quot; -Port [UI_PORT] -Profile [AGENT_PROFILE] -Name &quot;[AGENT_NAME]&quot;" />
     <CustomAction Id="InstallTask" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="no" Return="check" />
     <SetProperty Id="RemoveTask" Before="RemoveTask" Sequence="execute" Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]remove-task.ps1&quot;" />
     <CustomAction Id="RemoveTask" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="no" Return="ignore" />

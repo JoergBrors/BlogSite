@@ -1,5 +1,6 @@
 #!/bin/sh
 set -e
+[ -f /usr/share/debconf/confmodule ] && . /usr/share/debconf/confmodule
 if [ "$1" = "configure" ]; then
   if ! getent passwd blogsite-agent >/dev/null; then
     adduser --system --group --home /var/lib/blogsite-agent --no-create-home --shell /usr/sbin/nologin --gecos "BlogSite Agent" blogsite-agent
@@ -7,11 +8,26 @@ if [ "$1" = "configure" ]; then
   install -d -o blogsite-agent -g blogsite-agent -m 0700 /var/lib/blogsite-agent
   chown root:blogsite-agent /etc/blogsite-agent/agent.env
   chmod 0640 /etc/blogsite-agent/agent.env
+  # Erstinstallation: Antworten aus debconf (oder Preseed) in die Konfiguration übernehmen; spätere Änderungen des Betreibers bleiben unangetastet.
+  if [ -z "$2" ] && command -v db_get >/dev/null 2>&1; then
+    db_get blogsite-agent/port || true; PORT="${RET:-8787}"
+    db_get blogsite-agent/name || true; NAME="$(printf '%s' "${RET:-}" | tr -cd 'A-Za-z0-9 ._-' | cut -c1-60)"
+    db_get blogsite-agent/profile || true; PROFILE="${RET:-worker}"
+    case "$PORT" in ''|*[!0-9]*) PORT=8787 ;; esac
+    [ "$PORT" -ge 1024 ] 2>/dev/null && [ "$PORT" -le 65535 ] || PORT=8787
+    case "$PROFILE" in worker|connect|research|all-in-one) ;; *) PROFILE=worker ;; esac
+    sed -i -e "s/^AGENT_UI_PORT=.*/AGENT_UI_PORT=$PORT/" -e "s/^AGENT_PROFILE=.*/AGENT_PROFILE=$PROFILE/" /etc/blogsite-agent/agent.env
+    sed -i "s/^AGENT_NAME=.*/AGENT_NAME=$NAME/" /etc/blogsite-agent/agent.env
+    if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | grep -q "[:.]$PORT[[:space:]]"; then
+      echo "WARNUNG: Port $PORT ist bereits belegt. Bitte AGENT_UI_PORT in /etc/blogsite-agent/agent.env ändern und den Dienst neu starten." >&2
+    fi
+  fi
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
     systemctl enable blogsite-agent.service >/dev/null 2>&1 || true
     systemctl restart blogsite-agent.service || true
-    echo "BlogSite Agent gestartet. Einrichtungs-Adresse: sudo blogsite-agent-url   (Oberfläche nur auf 127.0.0.1:8787)"
+    echo "BlogSite Agent gestartet. Einrichtungs-Adresse: sudo blogsite-agent-url   (Oberfläche nur lokal, Port siehe /etc/blogsite-agent/agent.env)"
   fi
 fi
+[ -f /usr/share/debconf/confmodule ] && db_stop || true
 exit 0

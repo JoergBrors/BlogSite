@@ -5,7 +5,7 @@ Section: web
 Priority: optional
 Installed-Size: @SIZE@
 Maintainer: BlogSite <noreply@brors.org>
-Depends: adduser, systemd
+Depends: adduser, systemd, debconf (>= 0.5) | debconf-2.0
 Homepage: https://brors.org
 Description: BlogSite Agent (lokale Runtime)
  Der Agent koppelt sich zertifikatsgebunden mit BlogSite, führt zentral

@@ -1,0 +1,18 @@
+Template: blogsite-agent/port
+Type: string
+Default: 8787
+Description: Port der lokalen Oberfläche:
+ Die Oberfläche des BlogSite Agents lauscht nur auf 127.0.0.1. Wähle einen freien Port (1024-65535).
+
+Template: blogsite-agent/name
+Type: string
+Default:
+Description: Anzeigename dieser Installation (optional):
+ Erscheint in der Diagnose des Agenten, z. B. "Redaktions-Server".
+
+Template: blogsite-agent/profile
+Type: select
+Choices: worker, connect, research, all-in-one
+Default: worker
+Description: Profil des Agenten:
+ worker führt zentral konfigurierte Komponenten aus, connect koppelt nur, research und all-in-one enthalten zusätzliche Funktionen.

@@ -21,13 +21,18 @@ if (!(profile in PROFILES)) { console.error(`Profil "${profile}" ist in dieser V
 const store = new Store(process.env.AGENT_DATA_DIR ?? '/data');
 const conn = new Connection({ store, log });
 const port = Number(process.env.AGENT_UI_PORT ?? 8787);
+if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error('AGENT_UI_PORT muss eine Zahl von 1 bis 65535 sein.'); process.exit(2); }
+export const agentName = String(process.env.AGENT_NAME ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60); // Anzeigename dieser Installation (nur Anzeige)
 const gateway = PROFILES[profile].mcp ? Gateway.fromDir(store.dir) : null;
 const adapters = { mock, anthropic: anthropic(), openai: openai(), google: google(), 'azure-foundry': azure() }; // Provider-Zugangsdaten nur aus der Umgebung, nie aus Konfiguration oder Server
 const runtime = createRuntime({ dir: store.dir, conn, profile, worker: PROFILES[profile].worker, version, gateway, adapters, log });
 const auth = new LocalAuth({ store, conn, db: runtime.db, central: runtime.central, audit: new Audit(runtime.db), port: Number(process.env.AGENT_PUBLIC_PORT ?? port) });
 const ui = createUi({ auth, conn, gateway, definitions: runtime.repo, runtime, profile, version, port, bind: process.env.AGENT_UI_BIND ?? '127.0.0.1', log });
-await ui.listen();
-log(`BlogSite Agent ${version}, Profil ${profile}`);
+try { await ui.listen(); } catch (e) {
+  if (e?.code === 'EADDRINUSE') { console.error(`Port ${port} ist bereits belegt. Setze AGENT_UI_PORT auf einen freien Port (z. B. 8788) und starte den Agenten neu.`); process.exit(3); }
+  throw e;
+}
+log(`BlogSite Agent ${version}, Profil ${profile}${agentName ? ', Name ' + agentName : ''}`);
 log(`Einrichtung: http://127.0.0.1:${port}/?t=${ui.startToken}`);
 runtime.start();
 

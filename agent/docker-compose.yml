@@ -2,15 +2,18 @@
 # Start:  docker compose up -d   ·   Einrichtungslink:  docker compose logs agent | findstr "Einrichtung"   (Linux/macOS: grep Einrichtung)
 services:
   agent:
-    image: ${AGENT_IMAGE:-ghcr.io/joergbrors/blogsite-agent:latest}   # für reproduzierbare Installationen: ...:<version>@sha256:<digest>
+    # Version und Digest sind Pflicht (kein :latest): AGENT_IMAGE=ghcr.io/joergbrors/blogsite-agent:<version>@sha256:<digest>
+    image: ${AGENT_IMAGE:?AGENT_IMAGE setzen (Version@Digest aus dem Release-Manifest, lokal z. B. blogsite-agent:dev)}
     # Lokal bauen statt laden:  docker build -f agent/Dockerfile -t blogsite-agent:dev .   und AGENT_IMAGE=blogsite-agent:dev setzen
     environment:
       AGENT_PROFILE: ${AGENT_PROFILE:-connect}          # connect | worker | research | all-in-one
+      AGENT_NAME: ${AGENT_NAME:-}                      # Anzeigename dieser Installation (optional)
+      AGENT_UI_PORT: ${AGENT_UI_PORT:-8787}            # Port in Container und Host; bei Belegung z. B. 8788
       # Provider-Schlüssel nur hier oder als Secret – nie ins Image oder Repository:
       # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
-      - "127.0.0.1:8787:8787"     # nur lokal erreichbar; keine Freigabe ins Netzwerk oder Internet
+      - "127.0.0.1:${AGENT_UI_PORT:-8787}:${AGENT_UI_PORT:-8787}"     # nur lokal erreichbar; keine Freigabe ins Netzwerk oder Internet
     volumes:
       - agent-data:/data          # Schlüssel und Zustand; wird beim Löschen des Volumes unwiderruflich entfernt
     restart: unless-stopped
