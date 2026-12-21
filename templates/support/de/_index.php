@@ -129,19 +129,26 @@ return array (
   ),
   18 => 
   array (
+    'slug' => 'azure-und-mcp-plattform',
+    'group' => 'guides',
+    'title' => 'Azure-Queue und MCP-Plattform einrichten',
+    'text' => 'Diese Anleitung beschreibt die Aufträge über Azure Queue Storage und den öffentlichen MCP-Endpunkt https://www.brors.org/mcp. Die Azure-Ressourcen legst du selbst an; BlogSite erzeugt sie nie automatisch. Datenschutzgrenzen Über MCP eingehende Eingaben gelten als öffentlich. Private Inhalte gehören nicht hinein. Die Queue enthält nur neutrale Metadaten und eine Auftrags-ID, nie Passwörter, Tokens, Schlüssel oder Texte. Agenten und MCP veröffentlichen nie. Ein Mensch übernimmt Ergebnisse und veröffentlicht ausdrücklich. Private Schlüssel (Azure-Zertifikat, age) verlassen die Runtime nie und liegen weder auf STRATO noch in Azure. Azure einrichten Storage Account (Standard, LRS, EU) und eine Queue anlegen; Shared-Key-Zugriff deaktivieren. Im Management Center unter Azure die Verbindung anlegen (Tenant, Account, Queue, Client-ID). BlogSite zeigt die nötigen Azure-CLI-Befehle. BlogSite-Zertifikat erzeugen und in der Entra-App hinterlegen; Rolle Storage Queue Data Message Sender auf die Queue. Je Agent-Runtime im lokalen Bereich Azure-Queue ein Zertifikat erzeugen (der private Schlüssel bleibt lokal), öffentlich in einer eigenen Entra-App hinterlegen; Rolle Message Processor. Unter Prüfungen Endpunkt, Zertifikat und Queue testen. MCP-Client verbinden Unter MCP-Plattform ein persönliches Token erzeugen (wird einmal angezeigt, höchstens 90 Tage gültig) oder den Client per OAuth (Code mit PKCE S256) anmelden; die Zustimmung erfordert deinen BlogSite-Login. Werkzeuge sind einzeln freigebbar; article_create_draft ist standardmäßig aus. Die Kompatibilität mit echten Clients wurde noch nicht praktisch geprüft. Agent-Installation: neue Optionen Windows (MSI): Properties UI_PORT, AGENT_NAME, AGENT_PROFILE, z. B. msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Redaktion. Debian: Fragen per debconf, vorbelegbar mit Preseed; Werte stehen in /etc/blogsite-agent/agent.env. Docker: AGENT_IMAGE ist Pflicht (feste Version, kein latest); AGENT_UI_PORT und AGENT_NAME sind optional. Ist der Port belegt, endet der Agent mit einer Meldung (Exit-Code 3). Sicherung Die neuen Tabellen (Azure, Verarbeitungsgruppen, Aufträge, MCP-Clients/Tokens) sind Teil der normalen Datenbanksicherung; Tokens liegen nur als Hash vor.',
+  ),
+  19 => 
+  array (
     'slug' => 'connect-api',
     'group' => 'reference',
     'title' => 'Connect-API',
     'text' => 'Alle Anfragen verwenden JSON über HTTPS. Endpunkt Zweck POST /api/connect/pair Kopplung mit Code, Zertifikat und Besitznachweis GET /api/connect/status Status und Rechte (signiert) POST /api/connect/renew Zertifikatserneuerung (signiert mit dem bisherigen Schlüssel) POST /api/connect/agent/sync Registrierung, Heartbeat, Scheduler-Zustand; Antwort mit Ausführungsfreigabe und Befehlen (Funktion agent.sync) POST /api/connect/agent/events Lauf gestartet, fehlgeschlagen, abgebrochen, übersprungen POST /api/connect/agent/results Ergebnis als age-Chiffrat; 201 neu, 200 Duplikat, 409 abweichender Inhalt zur selben Lauf-Identität (Funktion agent.result) POST /api/connect/agent/commands/ack Befehl bestätigen POST /api/connect/agent/definition Lokale Definition der Zentrale vorschlagen (nur freigegebene Felder, nie Geheimnisse; Funktion agent.sync) Signatur: HTTP Message Signatures (RFC 9421), Algorithmus ecdsa-p256-sha256, abgedeckt: @method, @target-uri, content-digest (RFC 9530, SHA-256), content-type; Parameter created, expires, nonce, keyid (SHA-256-Fingerabdruck des Zertifikats). Zeitfenster ±120 s, Gültigkeit höchstens 300 s, jede Kennung nur einmal. Fehlerantworten sind nach außen einheitlich 401. Sync-Felder (Version 2, additiv): Anfrage config{applied_version,checksum,state,error}, capabilities, released; Antwort desired{version,checksum,package} nur bei Abweichung. Ergebnisse und Ereignisse nehmen nur aktive oder auslaufende Zuweisungen an (sonst 409 not_assigned).',
   ),
-  19 => 
+  20 => 
   array (
     'slug' => 'release-manifest',
     'group' => 'reference',
     'title' => 'Release-Manifest',
     'text' => 'Jedes Release enthält release-manifest.json und SHA256SUMS. Das Manifest nennt Version, Commit, Komponenten (Kern, Agent-Image mit Digest, Author App, Compose-Datei), Datenbankmigrationen, die Connect-API-Kompatibilität und alle Artefakte mit SHA-256. Die Prüfung ist streng: Fehlt eine Datei, ist eine zusätzlich vorhanden oder stimmt eine Prüfsumme nicht, gilt das Release als ungültig. Die Downloads auf dieser Seite entstehen ausschließlich aus dem Manifest dieser Installation.',
   ),
-  20 => 
+  21 => 
   array (
     'slug' => 'konfiguration',
     'group' => 'reference',

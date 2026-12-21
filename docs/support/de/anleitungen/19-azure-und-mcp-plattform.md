@@ -1,0 +1,28 @@
+# Azure-Queue und MCP-Plattform einrichten
+
+Diese Anleitung beschreibt die Aufträge über Azure Queue Storage und den öffentlichen MCP-Endpunkt `https://www.brors.org/mcp`. Die Azure-Ressourcen legst du selbst an; BlogSite erzeugt sie nie automatisch.
+
+## Datenschutzgrenzen
+- Über MCP eingehende Eingaben gelten als **öffentlich**. Private Inhalte gehören nicht hinein.
+- Die Queue enthält nur neutrale Metadaten und eine Auftrags-ID, nie Passwörter, Tokens, Schlüssel oder Texte.
+- Agenten und MCP **veröffentlichen nie**. Ein Mensch übernimmt Ergebnisse und veröffentlicht ausdrücklich.
+- Private Schlüssel (Azure-Zertifikat, age) verlassen die Runtime nie und liegen weder auf STRATO noch in Azure.
+
+## Azure einrichten
+1. Storage Account (Standard, LRS, EU) und eine Queue anlegen; Shared-Key-Zugriff deaktivieren.
+2. Im Management Center unter **Azure** die Verbindung anlegen (Tenant, Account, Queue, Client-ID). BlogSite zeigt die nötigen Azure-CLI-Befehle.
+3. BlogSite-Zertifikat erzeugen und in der Entra-App hinterlegen; Rolle *Storage Queue Data Message Sender* auf die Queue.
+4. Je Agent-Runtime im lokalen Bereich **Azure-Queue** ein Zertifikat erzeugen (der private Schlüssel bleibt lokal), öffentlich in einer eigenen Entra-App hinterlegen; Rolle *Message Processor*.
+5. Unter **Prüfungen** Endpunkt, Zertifikat und Queue testen.
+
+## MCP-Client verbinden
+Unter **MCP-Plattform** ein persönliches Token erzeugen (wird einmal angezeigt, höchstens 90 Tage gültig) oder den Client per OAuth (Code mit PKCE S256) anmelden; die Zustimmung erfordert deinen BlogSite-Login. Werkzeuge sind einzeln freigebbar; `article_create_draft` ist standardmäßig aus. Die Kompatibilität mit echten Clients wurde noch nicht praktisch geprüft.
+
+## Agent-Installation: neue Optionen
+- Windows (MSI): Properties `UI_PORT`, `AGENT_NAME`, `AGENT_PROFILE`, z. B. `msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Redaktion`.
+- Debian: Fragen per debconf, vorbelegbar mit Preseed; Werte stehen in `/etc/blogsite-agent/agent.env`.
+- Docker: `AGENT_IMAGE` ist Pflicht (feste Version, kein `latest`); `AGENT_UI_PORT` und `AGENT_NAME` sind optional.
+- Ist der Port belegt, endet der Agent mit einer Meldung (Exit-Code 3).
+
+## Sicherung
+Die neuen Tabellen (Azure, Verarbeitungsgruppen, Aufträge, MCP-Clients/Tokens) sind Teil der normalen Datenbanksicherung; Tokens liegen nur als Hash vor.

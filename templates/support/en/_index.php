@@ -129,19 +129,26 @@ return array (
   ),
   18 => 
   array (
+    'slug' => 'azure-und-mcp-plattform',
+    'group' => 'guides',
+    'title' => 'Setting up the Azure queue and MCP platform',
+    'text' => 'This guide covers jobs via Azure Queue Storage and the public MCP endpoint https://www.brors.org/mcp. You create the Azure resources yourself; BlogSite never provisions them. Privacy boundaries Input arriving via MCP is treated as public. Do not send private content. The queue holds only neutral metadata and a job ID, never passwords, tokens, keys or text. Agents and MCP never publish. A person adopts results and publishes explicitly. Private keys (Azure certificate, age) never leave the runtime and are stored neither on STRATO nor in Azure. Azure setup Create a storage account (Standard, LRS, EU) and a queue; disable shared-key access. In the management center under Azure, create the connection (tenant, account, queue, client ID). BlogSite shows the required Azure CLI commands. Generate the BlogSite certificate and register it in the Entra app; assign Storage Queue Data Message Sender on the queue. For each agent runtime, generate a certificate in the local Azure queue area (the private key stays local), register it publicly in its own Entra app; role Message Processor. Test endpoint, certificate and queue under Checks. Connecting an MCP client Under MCP platform create a personal token (shown once, valid at most 90 days) or sign the client in via OAuth (code with PKCE S256); consent requires your BlogSite login. Tools can be enabled individually; article_create_draft is off by default. Compatibility with real clients has not yet been tested in practice. Agent installation: new options Windows (MSI): properties UI_PORT, AGENT_NAME, AGENT_PROFILE, e.g. msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Editorial. Debian: questions via debconf, preseedable; values are stored in /etc/blogsite-agent/agent.env. Docker: AGENT_IMAGE is required (pinned version, no latest); AGENT_UI_PORT and AGENT_NAME are optional. If the port is in use, the agent exits with a message (exit code 3). Backup The new tables (Azure, processing groups, jobs, MCP clients/tokens) are part of the normal database backup; tokens are stored as hashes only.',
+  ),
+  19 => 
+  array (
     'slug' => 'connect-api',
     'group' => 'reference',
     'title' => 'Connect API',
     'text' => 'All requests use JSON over HTTPS. Endpoint Purpose POST /api/connect/pair Pairing with code, certificate and proof of possession GET /api/connect/status Status and permissions (signed) POST /api/connect/renew Certificate renewal (signed with the current key) POST /api/connect/agent/sync Registration, heartbeat, scheduler state; response carries the execution grant and commands (function agent.sync) POST /api/connect/agent/events Run started, failed, cancelled, skipped POST /api/connect/agent/results Result as age ciphertext; 201 new, 200 duplicate, 409 different content for the same run identity (function agent.result) POST /api/connect/agent/commands/ack Acknowledge a command POST /api/connect/agent/definition Propose a local definition to the control plane (approved fields only, never secrets; function agent.sync) Signature: HTTP Message Signatures (RFC 9421), algorithm ecdsa-p256-sha256, covered: @method, @target-uri, content-digest (RFC 9530, SHA-256), content-type; parameters created, expires, nonce, keyid (SHA-256 fingerprint of the certificate). Time window ±120 s, validity at most 300 s, each identifier only once. Error responses look uniformly like 401 from outside. Sync fields (version 2, additive): request config{applied_version,checksum,state,error}, capabilities, released; response desired{version,checksum,package} only when it differs. Results and events are accepted only for active or handover assignments (otherwise 409 not_assigned).',
   ),
-  19 => 
+  20 => 
   array (
     'slug' => 'release-manifest',
     'group' => 'reference',
     'title' => 'Release manifest',
     'text' => 'Every release contains release-manifest.json and SHA256SUMS. The manifest lists version, commit, components (core, agent image with digest, Author App, Compose file), database migrations, Connect API compatibility and all artifacts with SHA-256. Verification is strict: if a file is missing, an extra one is present or a checksum differs, the release is invalid. The downloads on this page are generated only from this installation’s manifest.',
   ),
-  20 => 
+  21 => 
   array (
     'slug' => 'konfiguration',
     'group' => 'reference',

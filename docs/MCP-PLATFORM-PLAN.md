@@ -12,8 +12,8 @@ Stufen: dokumentiert · implementiert · getestet (automatisiert) · praktisch g
 | M5 | Verarbeitungsgruppen, Jobs (Migration 026), Zustandsmaschine, opportunistisches Retry, Agent-Queue-Worker (Idempotenz, Visibility, Backoff, Poison, Löschen nach Übertragung) | implementiert, getestet (PHPUnit + Mock-E2E); echter Azure-Test offen |
 | M6 | Öffentlicher MCP-Endpunkt (/mcp, zustandslos), Tokens (Hash), OAuth (PKCE S256, Refresh-Rotation, DCR begrenzt), Metadaten, 7 Werkzeuge (Lesen + Entwurfsauftrag + Abbruch), Verwaltungsseite (Migration 027) | implementiert, getestet (PHPUnit, E2E tests/e2e/mcp-endpoint.mjs); mit echten Clients (Claude/ChatGPT/Inspector) NICHT geprüft; weitere Schreibwerkzeuge (update/add_source/…) offen |
 | M7 | Prüfsystem: Befehl `probe` (Secret, Feed-Erkennung+Vorschau, Azure-Auth/Queue-Peek, MCP-Discovery, Zeitplan-Vorschau), Seite „Prüfungen“ mit Lösungshinweisen | implementiert, getestet; kein kostenpflichtiger Modelltest, kein Azure-End-to-End-Test mit echtem Konto |
-| M8 | Management-Center-Navigation, Monitoring, Cockpit | offen |
-| M9 | Setup Windows/Debian/Docker | offen |
-| M10 | Doku, Support, Abnahme | offen |
+| M8 | Management-Center-Navigation, Monitoring, Cockpit | umgesetzt (Monitoring/Cockpit; UI nur per Seitenabruf geprüft) |
+| M9 | Setup Windows/Debian/Docker | umgesetzt (deb im Container getestet; MSI nicht neu gebaut/installiert) |
+| M10 | Doku, Support, Abnahme | umgesetzt (Support de/en) |
 
 Randbedingungen: keine Produktivbereitstellung, keine neuen Agent-Pakete, keine Azure-Ressourcen und keine echten Zugangsdaten ohne ausdrückliche Freigabe. ADRs: CONNECT-010..012, INFRA-008/009, PLATFORM-011/012.

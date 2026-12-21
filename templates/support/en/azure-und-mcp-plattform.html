@@ -1,0 +1,27 @@
+<p>This guide covers jobs via Azure Queue Storage and the public MCP endpoint <code>https://www.brors.org/mcp</code>. You create the Azure resources yourself; BlogSite never provisions them.</p>
+<h2>Privacy boundaries</h2>
+<ul>
+<li>Input arriving via MCP is treated as <strong>public</strong>. Do not send private content.</li>
+<li>The queue holds only neutral metadata and a job ID, never passwords, tokens, keys or text.</li>
+<li>Agents and MCP <strong>never publish</strong>. A person adopts results and publishes explicitly.</li>
+<li>Private keys (Azure certificate, age) never leave the runtime and are stored neither on STRATO nor in Azure.</li>
+</ul>
+<h2>Azure setup</h2>
+<ol>
+<li>Create a storage account (Standard, LRS, EU) and a queue; disable shared-key access.</li>
+<li>In the management center under <strong>Azure</strong>, create the connection (tenant, account, queue, client ID). BlogSite shows the required Azure CLI commands.</li>
+<li>Generate the BlogSite certificate and register it in the Entra app; assign <em>Storage Queue Data Message Sender</em> on the queue.</li>
+<li>For each agent runtime, generate a certificate in the local <strong>Azure queue</strong> area (the private key stays local), register it publicly in its own Entra app; role <em>Message Processor</em>.</li>
+<li>Test endpoint, certificate and queue under <strong>Checks</strong>.</li>
+</ol>
+<h2>Connecting an MCP client</h2>
+<p>Under <strong>MCP platform</strong> create a personal token (shown once, valid at most 90 days) or sign the client in via OAuth (code with PKCE S256); consent requires your BlogSite login. Tools can be enabled individually; <code>article_create_draft</code> is off by default. Compatibility with real clients has not yet been tested in practice.</p>
+<h2>Agent installation: new options</h2>
+<ul>
+<li>Windows (MSI): properties <code>UI_PORT</code>, <code>AGENT_NAME</code>, <code>AGENT_PROFILE</code>, e.g. <code>msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Editorial</code>.</li>
+<li>Debian: questions via debconf, preseedable; values are stored in <code>/etc/blogsite-agent/agent.env</code>.</li>
+<li>Docker: <code>AGENT_IMAGE</code> is required (pinned version, no <code>latest</code>); <code>AGENT_UI_PORT</code> and <code>AGENT_NAME</code> are optional.</li>
+<li>If the port is in use, the agent exits with a message (exit code 3).</li>
+</ul>
+<h2>Backup</h2>
+<p>The new tables (Azure, processing groups, jobs, MCP clients/tokens) are part of the normal database backup; tokens are stored as hashes only.</p>

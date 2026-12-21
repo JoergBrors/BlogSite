@@ -1,0 +1,27 @@
+<p>Diese Anleitung beschreibt die Aufträge über Azure Queue Storage und den öffentlichen MCP-Endpunkt <code>https://www.brors.org/mcp</code>. Die Azure-Ressourcen legst du selbst an; BlogSite erzeugt sie nie automatisch.</p>
+<h2>Datenschutzgrenzen</h2>
+<ul>
+<li>Über MCP eingehende Eingaben gelten als <strong>öffentlich</strong>. Private Inhalte gehören nicht hinein.</li>
+<li>Die Queue enthält nur neutrale Metadaten und eine Auftrags-ID, nie Passwörter, Tokens, Schlüssel oder Texte.</li>
+<li>Agenten und MCP <strong>veröffentlichen nie</strong>. Ein Mensch übernimmt Ergebnisse und veröffentlicht ausdrücklich.</li>
+<li>Private Schlüssel (Azure-Zertifikat, age) verlassen die Runtime nie und liegen weder auf STRATO noch in Azure.</li>
+</ul>
+<h2>Azure einrichten</h2>
+<ol>
+<li>Storage Account (Standard, LRS, EU) und eine Queue anlegen; Shared-Key-Zugriff deaktivieren.</li>
+<li>Im Management Center unter <strong>Azure</strong> die Verbindung anlegen (Tenant, Account, Queue, Client-ID). BlogSite zeigt die nötigen Azure-CLI-Befehle.</li>
+<li>BlogSite-Zertifikat erzeugen und in der Entra-App hinterlegen; Rolle <em>Storage Queue Data Message Sender</em> auf die Queue.</li>
+<li>Je Agent-Runtime im lokalen Bereich <strong>Azure-Queue</strong> ein Zertifikat erzeugen (der private Schlüssel bleibt lokal), öffentlich in einer eigenen Entra-App hinterlegen; Rolle <em>Message Processor</em>.</li>
+<li>Unter <strong>Prüfungen</strong> Endpunkt, Zertifikat und Queue testen.</li>
+</ol>
+<h2>MCP-Client verbinden</h2>
+<p>Unter <strong>MCP-Plattform</strong> ein persönliches Token erzeugen (wird einmal angezeigt, höchstens 90 Tage gültig) oder den Client per OAuth (Code mit PKCE S256) anmelden; die Zustimmung erfordert deinen BlogSite-Login. Werkzeuge sind einzeln freigebbar; <code>article_create_draft</code> ist standardmäßig aus. Die Kompatibilität mit echten Clients wurde noch nicht praktisch geprüft.</p>
+<h2>Agent-Installation: neue Optionen</h2>
+<ul>
+<li>Windows (MSI): Properties <code>UI_PORT</code>, <code>AGENT_NAME</code>, <code>AGENT_PROFILE</code>, z. B. <code>msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Redaktion</code>.</li>
+<li>Debian: Fragen per debconf, vorbelegbar mit Preseed; Werte stehen in <code>/etc/blogsite-agent/agent.env</code>.</li>
+<li>Docker: <code>AGENT_IMAGE</code> ist Pflicht (feste Version, kein <code>latest</code>); <code>AGENT_UI_PORT</code> und <code>AGENT_NAME</code> sind optional.</li>
+<li>Ist der Port belegt, endet der Agent mit einer Meldung (Exit-Code 3).</li>
+</ul>
+<h2>Sicherung</h2>
+<p>Die neuen Tabellen (Azure, Verarbeitungsgruppen, Aufträge, MCP-Clients/Tokens) sind Teil der normalen Datenbanksicherung; Tokens liegen nur als Hash vor.</p>

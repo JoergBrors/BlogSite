@@ -1,0 +1,28 @@
+# Setting up the Azure queue and MCP platform
+
+This guide covers jobs via Azure Queue Storage and the public MCP endpoint `https://www.brors.org/mcp`. You create the Azure resources yourself; BlogSite never provisions them.
+
+## Privacy boundaries
+- Input arriving via MCP is treated as **public**. Do not send private content.
+- The queue holds only neutral metadata and a job ID, never passwords, tokens, keys or text.
+- Agents and MCP **never publish**. A person adopts results and publishes explicitly.
+- Private keys (Azure certificate, age) never leave the runtime and are stored neither on STRATO nor in Azure.
+
+## Azure setup
+1. Create a storage account (Standard, LRS, EU) and a queue; disable shared-key access.
+2. In the management center under **Azure**, create the connection (tenant, account, queue, client ID). BlogSite shows the required Azure CLI commands.
+3. Generate the BlogSite certificate and register it in the Entra app; assign *Storage Queue Data Message Sender* on the queue.
+4. For each agent runtime, generate a certificate in the local **Azure queue** area (the private key stays local), register it publicly in its own Entra app; role *Message Processor*.
+5. Test endpoint, certificate and queue under **Checks**.
+
+## Connecting an MCP client
+Under **MCP platform** create a personal token (shown once, valid at most 90 days) or sign the client in via OAuth (code with PKCE S256); consent requires your BlogSite login. Tools can be enabled individually; `article_create_draft` is off by default. Compatibility with real clients has not yet been tested in practice.
+
+## Agent installation: new options
+- Windows (MSI): properties `UI_PORT`, `AGENT_NAME`, `AGENT_PROFILE`, e.g. `msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Editorial`.
+- Debian: questions via debconf, preseedable; values are stored in `/etc/blogsite-agent/agent.env`.
+- Docker: `AGENT_IMAGE` is required (pinned version, no `latest`); `AGENT_UI_PORT` and `AGENT_NAME` are optional.
+- If the port is in use, the agent exits with a message (exit code 3).
+
+## Backup
+The new tables (Azure, processing groups, jobs, MCP clients/tokens) are part of the normal database backup; tokens are stored as hashes only.
