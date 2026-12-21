@@ -507,6 +507,28 @@ final class ConfigService
         return $st->fetchAll();
     }
 
+    /**
+     * Wer darf sich an der lokalen Oberfläche dieser Runtime anmelden? Beide Herkünfte in einer Liste, mit lesbarer Bezeichnung.
+     * Agent-Konten haben Name und E-Mail; Entra-Benutzer sind nur durch ihre Objekt-ID bekannt (BlogSite speichert dazu bewusst keine Namen).
+     * @return array<int,array{origin:string,id:string,name:string,detail:string,role:string,status:string}>
+     */
+    public function runtimeAccess(int $conn): array
+    {
+        $out = [];
+        $a = $this->pdo->prepare('SELECT u.id, u.display_name, u.email, u.status, r.role FROM agent_user_runtimes r JOIN agent_users u ON u.id = r.user_id WHERE r.connection_id = ? ORDER BY u.display_name');
+        $a->execute([$conn]);
+        foreach ($a->fetchAll() as $x) {
+            $out[] = ['origin' => 'agent', 'id' => (string) $x['id'], 'name' => (string) $x['display_name'], 'detail' => (string) $x['email'], 'role' => (string) $x['role'], 'status' => (string) $x['status']];
+        }
+        $e = $this->pdo->prepare('SELECT r.oid, r.role, k.roles, k.last_login FROM runtime_users r LEFT JOIN known_users k ON k.oid = r.oid WHERE r.connection_id = ? ORDER BY r.oid');
+        $e->execute([$conn]);
+        foreach ($e->fetchAll() as $x) {
+            $detail = 'Objekt-ID ' . $x['oid'] . ($x['last_login'] !== null ? ', zuletzt angemeldet ' . substr((string) $x['last_login'], 0, 16) . ' UTC' : ', noch nie angemeldet');
+            $out[] = ['origin' => 'entra', 'id' => (string) $x['oid'], 'name' => 'Entra-Benutzer ' . substr((string) $x['oid'], 0, 8), 'detail' => $detail, 'role' => (string) $x['role'], 'status' => 'active'];
+        }
+        return $out;
+    }
+
     /** @return array<string,mixed> gewünschte und gemeldete Konfigurationsstände einer Runtime */
     public function runtimeConfig(int $conn): array
     {

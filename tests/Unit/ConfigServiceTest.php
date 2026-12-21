@@ -285,6 +285,23 @@ final class ConfigServiceTest extends TestCase
         $this->assertSame([], $this->cfg->recipientKeys([$id]), 'stillgelegter Empfänger wird nicht mehr vergeben');
     }
 
+    public function testRuntimeAccessListsBothOriginsWithReadableNames(): void
+    {
+        $c = $this->conn();
+        $now = fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $users = new \BlogSite\Identity\AgentUsers($this->pdo, $now, null, '', str_repeat('s', 40), '');
+        $r = $users->invite('zugriff@agent-test.invalid', 'Zugriff Test', 'de', [$c => 'viewer'], 'admin');
+        $this->cfg->setUser($c, 'd085818d-dc3f-4c0c-8b3d-970ad5477bf6', 'operator', 'admin');
+        $rows = $this->cfg->runtimeAccess($c);
+        $agent = array_values(array_filter($rows, static fn($x) => $x['origin'] === 'agent'))[0];
+        $this->assertSame(['Zugriff Test', 'zugriff@agent-test.invalid', 'viewer', 'invited'], [$agent['name'], $agent['detail'], $agent['role'], $agent['status']], 'Agent-Konto mit Name, E-Mail und Status');
+        $entra = array_values(array_filter($rows, static fn($x) => $x['origin'] === 'entra'))[0];
+        $this->assertSame('Entra-Benutzer d085818d', $entra['name']);
+        $this->assertStringContainsString('d085818d-dc3f-4c0c-8b3d-970ad5477bf6', $entra['detail'], 'Entra: Objekt-ID bleibt nachvollziehbar');
+        $this->assertSame('operator', $entra['role']);
+        $this->pdo->exec("DELETE FROM agent_users WHERE email LIKE '%@agent-test.invalid'");
+    }
+
     public function testAgentUsersAreShippedInPackageAndWithdrawalBumpsVersion(): void
     {
         $c = $this->conn();

@@ -59,13 +59,27 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 <section class="mc-panel" data-panel="benutzer" data-title="Benutzer">
 <h3>Zugriff auf die lokale Oberfläche</h3>
 <p class="meta">Wer sich an der Oberfläche dieser Runtime anmelden darf und mit welchem Recht (Administrator: alles lokal; Operator: Läufe steuern; Viewer: nur lesen). Die Liste enthält nur Kennungen und Rollen und wandert mit der Konfiguration zur Runtime.</p>
-<?php if ($rtConfig['users'] ?? []): ?><ul class="app-list"><?php foreach ($rtConfig['users'] as $u): ?><li><code><?= V::e($u['oid']) ?></code> – <?= V::e(['admin' => 'Administrator', 'operator' => 'Operator', 'viewer' => 'Viewer'][$u['role']] ?? $u['role']) ?>
-  <form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/benutzer-entfernen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="oid" value="<?= V::e($u['oid']) ?>"><button class="btn" type="submit">Entfernen</button></form></li><?php endforeach; ?></ul>
-<?php else: ?><p class="meta">Noch niemand zugeordnet.</p><?php endif; ?>
+<?php $accessRoles = ['runtime_admin' => 'Runtime Administrator', 'workload_admin' => 'Workload Administrator', 'operator' => 'Operator', 'provider_admin' => 'Provider Administrator', 'mcp_admin' => 'MCP Administrator', 'security_admin' => 'Security Administrator', 'auditor' => 'Auditor', 'viewer' => 'Viewer', 'admin' => 'Administrator']; $originLabel = ['agent' => 'Agent-Konto (E-Mail, Passwort und Code)', 'entra' => 'Entra ID']; $assignedAgent = array_column(array_filter($access, static fn($x) => $x['origin'] === 'agent'), 'id'); ?>
+<?php if ($access): ?><table class="mc-table"><thead><tr><th>Person</th><th>Herkunft</th><th>Recht</th><th></th></tr></thead><tbody>
+<?php foreach ($access as $u): ?><tr><td><strong><?= V::e($u['name']) ?></strong><br><span class="meta"><?= V::e($u['detail']) ?><?= $u['status'] !== 'active' ? ' · Status: ' . V::e(['invited' => 'eingeladen', 'locked' => 'gesperrt'][$u['status']] ?? $u['status']) : '' ?></span></td>
+  <td><?= V::e($originLabel[$u['origin']] ?? $u['origin']) ?></td><td><?= V::e($accessRoles[$u['role']] ?? $u['role']) ?></td>
+  <td><?php if ($u['origin'] === 'entra'): ?><form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/benutzer-entfernen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="oid" value="<?= V::e($u['id']) ?>"><button class="btn" type="submit">Entfernen</button></form>
+  <?php else: ?><form method="post" action="/admin/agent-benutzer/<?= (int) $u['id'] ?>/abziehen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="connection" value="<?= (int) $conn['id'] ?>"><input type="hidden" name="back" value="/admin/verbindungen/<?= (int) $conn['id'] ?>"><button class="btn" type="submit">Entfernen</button></form><?php endif; ?></td></tr>
+<?php endforeach; ?></tbody></table><?php else: ?><p class="meta">Noch niemand zugeordnet.</p><?php endif; ?>
+<h4>Agent-Konto zuordnen</h4>
+<?php $freeAgents = array_values(array_filter($agentAccounts, static fn($x) => !in_array((string) $x['id'], $assignedAgent, true))); ?>
+<?php if ($freeAgents): ?><ul class="app-list"><?php foreach ($freeAgents as $x): ?><li><strong><?= V::e($x['display_name']) ?></strong> – <?= V::e($x['email']) ?>
+  <form method="post" action="/admin/agent-benutzer/<?= (int) $x['id'] ?>/zuordnen" class="inline">
+    <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="connection" value="<?= (int) $conn['id'] ?>"><input type="hidden" name="back" value="/admin/verbindungen/<?= (int) $conn['id'] ?>">
+    <label class="meta">Recht <select class="field" name="role"><?php foreach (\BlogSite\Identity\AgentUsers::ROLES as $r): ?><option value="<?= V::e($r) ?>"<?= $r === 'viewer' ? ' selected' : '' ?>><?= V::e($accessRoles[$r]) ?></option><?php endforeach; ?></select></label>
+    <button class="btn btn-primary" type="submit">Zugriff erteilen</button></form></li><?php endforeach; ?></ul>
+<?php else: ?><p class="meta">Alle Agent-Konten sind zugeordnet. Neue Konten legst du unter <a href="/admin/agent-benutzer">Agent-Benutzer</a> an.</p><?php endif; ?>
+<h4>Entra-Benutzer zuordnen</h4>
 <form method="post" action="/admin/verbindungen/<?= (int) $conn['id'] ?>/benutzer" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <p><label>Person <input class="field" name="oid" list="known-users" maxlength="64" required autocomplete="off"></label><datalist id="known-users"><?php foreach ($knownUsers as $ku): ?><option value="<?= V::e($ku['oid']) ?>"><?php endforeach; ?></datalist>
+  <p><label>Benutzer (Objekt-ID) <input class="field" name="oid" list="known-users" maxlength="64" required autocomplete="off"></label><datalist id="known-users"><?php foreach ($knownUsers as $ku): ?><option value="<?= V::e($ku['oid']) ?>"><?= V::e('Entra-Benutzer ' . substr((string) $ku['oid'], 0, 8) . ' – ' . ($ku['last_login'] ?? 'noch nie angemeldet')) ?></option><?php endforeach; ?></datalist>
      <label>Recht <select class="field" name="role"><option value="admin">Administrator</option><option value="operator">Operator</option><option value="viewer">Viewer</option></select></label></p>
+  <p class="meta">Entra-Benutzer sind nur an ihrer Objekt-ID erkennbar; BlogSite speichert dazu keine Namen oder E-Mail-Adressen.</p>
   <p><button class="btn btn-primary" type="submit">Zugriff erteilen</button></p>
 </form>
 <?php $central = array_column($rtWorkloads, 'workload_key'); $local = array_values(array_filter($rtConfig['mirror'] ?? [], static fn($m) => !in_array($m['local_key'], $central, true))); ?>

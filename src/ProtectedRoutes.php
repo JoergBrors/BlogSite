@@ -329,7 +329,8 @@ final class ProtectedRoutes
             } catch (\InvalidArgumentException $e) {
                 $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
             }
-            $this->redirect('/admin/agent-benutzer');
+            $back = (string) ($_POST['back'] ?? '');
+            $this->redirect(preg_match('#^/admin/verbindungen/\d{1,9}$#', $back) === 1 ? $back : '/admin/agent-benutzer'); // Rückkehr zur Verbindungsseite, von der die Zuordnung kam
             return;
         }
         $flash = $_SESSION['flash'] ?? null;
@@ -546,7 +547,7 @@ final class ProtectedRoutes
             }
             $message = $_SESSION['flash'] ?? null;
             unset($_SESSION['flash']);
-            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'rtMetrics' => (static fn($s) => $s ? end($s) : null)((new \BlogSite\Connect\Metrics(Db::pdo(), $this->clock()))->series((int) $d['conn']['id'], '1h')), 'rtWorkloads' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->workloadsOf((int) $d['conn']['id']), 'proposals' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->proposals((int) $d['conn']['id']), 'runtimes' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes(), 'knownUsers' => (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->list(''), 'rtConfig' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeConfig((int) $d['conn']['id'])] + $d);
+            $this->render('verbindung-detail', 'Verbindung: ' . $d['conn']['name'], ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'rtMetrics' => (static fn($s) => $s ? end($s) : null)((new \BlogSite\Connect\Metrics(Db::pdo(), $this->clock()))->series((int) $d['conn']['id'], '1h')), 'rtWorkloads' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->workloadsOf((int) $d['conn']['id']), 'proposals' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->proposals((int) $d['conn']['id']), 'runtimes' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes(), 'knownUsers' => (new \BlogSite\Auth\UserDirectory(Db::pdo(), $this->clock()))->list(''), 'access' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeAccess((int) $d['conn']['id']), 'agentAccounts' => $this->agentUsers()->users(), 'rtConfig' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimeConfig((int) $d['conn']['id'])] + $d);
             return;
         }
         $message = $_SESSION['flash'] ?? null;
