@@ -41,6 +41,9 @@ const MIGRATIONS = [
   // v5: lokale Freigabe auch für öffentliche Empfängerschlüssel (ADR-UX-005)
   `CREATE TABLE trust_allow_new (kind TEXT NOT NULL CHECK (kind IN ('endpoint','source','recipient')), value TEXT NOT NULL, created_ms INTEGER NOT NULL, PRIMARY KEY (kind, value));
    INSERT INTO trust_allow_new SELECT kind, value, created_ms FROM trust_allow; DROP TABLE trust_allow; ALTER TABLE trust_allow_new RENAME TO trust_allow;`,
+  // v6: Azure-Queue-Konfiguration (nur Bezeichner) und lokaler Eingang für Aufträge (Idempotenz, ADR-CONNECT-012)
+  `ALTER TABLE central_state ADD COLUMN azure TEXT NOT NULL DEFAULT 'null';
+   CREATE TABLE job_inbox (job_id TEXT PRIMARY KEY, op TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('received','running','done','failed','poison')), code TEXT, input TEXT NOT NULL DEFAULT '{}', received_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

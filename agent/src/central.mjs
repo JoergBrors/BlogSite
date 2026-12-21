@@ -47,6 +47,9 @@ export class Central {
   }
   #set(f) { const keys = Object.keys(f); this.db.run(`UPDATE central_state SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_ms = ? WHERE id = 1`, ...keys.map((k) => f[k]), this.now()); }
 
+  /** Azure-Queue-Konfiguration der Verarbeitungsgruppe (Konto, Queue, Tenant, Client-ID – keine Secrets) oder null. */
+  azureConfig() { try { return JSON.parse(this.db.get('SELECT azure FROM central_state WHERE id = 1').azure); } catch { return null; } }
+
   /** Letzte erfolgreiche Synchronisation (Aktualität der Benutzerliste, ADR-PLATFORM-006). */
   touchSynced() { this.db.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('users_ok_ms', ?)", String(this.now())); }
 
@@ -103,7 +106,7 @@ export class Central {
         const keep = new Set();
         for (const w of pkg.workloads) { this.repo.saveCentral(w.key, w.definition, { epoch: w.epoch, version: w.version, enabled: w.enabled !== false }); keep.add(w.key); }
         for (const a of this.db.all("SELECT key FROM agents WHERE origin = 'central'")) if (!keep.has(a.key)) this.db.run('UPDATE agents SET retiring = 1, paused = 1 WHERE key = ?', a.key);
-        this.#set({ applied_version: d.version, checksum: d.checksum, state: 'synced', error: null, detail: null, pending: null, pending_version: null, providers: JSON.stringify(pkg.providers ?? []), users: JSON.stringify(pkg.users ?? []), mcp: JSON.stringify(pkg.mcp ?? []) });
+        this.#set({ applied_version: d.version, checksum: d.checksum, state: 'synced', error: null, detail: null, pending: null, pending_version: null, providers: JSON.stringify(pkg.providers ?? []), azure: JSON.stringify(pkg.azure ?? null), users: JSON.stringify(pkg.users ?? []), mcp: JSON.stringify(pkg.mcp ?? []) });
       });
       this.sweep();
       return { ok: true, state: 'synced' };

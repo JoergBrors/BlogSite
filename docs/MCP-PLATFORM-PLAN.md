@@ -8,8 +8,8 @@ Stufen: dokumentiert · implementiert · getestet (automatisiert) · praktisch g
 | M1 | Provider bearbeiten, Modell-Discovery (kostenloser Abruf, Befehl provider.models) | implementiert, getestet; Modelltest (kostenpflichtig) offen |
 | M2 | Komponententypen (component/monitor, PHP+Agent-Validierung, Formularabschnitt „Typ“), Feed-Erkennung (Modul, ohne UI-Anbindung bis M7) | implementiert, getestet; keine Migration nötig (Definition ist JSON) |
 | M3 | Ausgehendes MCP: Pagination, erweiterter Fingerabdruck, Zugriffsklassen, Profile/Schnittmenge, OAuth-Client (Discovery, PKCE S256, Refresh, Token-Speicher), Bearer im HttpClient | implementiert, getestet (Mock); UI-Verbindungsassistent für OAuth und Profilauswahl je Komponente offen |
-| M4 | Azure-Grundlage (Migration 026), Mock-Azure | offen |
-| M5 | Verarbeitungsgruppen, Jobzuverlässigkeit (Migration 027) | offen |
+| M4 | Azure-Grundlage: Migration 025, Queue-REST-Client (PHP/Agent), Entra-Token per Zertifikat, lokales Runtime-Zertifikat (Befehl azure.cert), Admin-Seite „Azure und Gruppen“ mit Checkliste/CLI, Mock-Azure | implementiert, getestet gegen Mock (RBAC/Entra real nicht geprüft) |
+| M5 | Verarbeitungsgruppen, Jobs (Migration 026), Zustandsmaschine, opportunistisches Retry, Agent-Queue-Worker (Idempotenz, Visibility, Backoff, Poison, Löschen nach Übertragung) | implementiert, getestet (PHPUnit + Mock-E2E); echter Azure-Test offen |
 | M6 | Öffentlicher MCP-Endpunkt, OAuth/Tokens (Migration 028) | offen |
 | M7 | Discovery-/Testsystem | offen |
 | M8 | Management-Center-Navigation, Monitoring, Cockpit | offen |

@@ -788,7 +788,13 @@ final class ProtectedRoutes
                     $_SESSION['flash'] = ['message' => 'Mitgliedschaft geändert. Die Runtime erhält die Queue mit der nächsten Konfiguration.', 'ok' => true];
                 } elseif ($verb === 'identitaet') {
                     $aid = (int) $p('azure');
-                    $p('revoke') === '1' ? $az->revokeIdentity($aid, (int) $p('connection')) : $az->planIdentity($aid, (int) $p('connection'), $p('client'));
+                    if ($p('cert') === '1') {
+                        (new \BlogSite\Connect\AgentPush(Db::pdo(), $this->clock()))->enqueueCommand((int) $p('connection'), null, 'azure.cert', $id->oid);
+                    } elseif ($p('revoke') === '1') {
+                        $az->revokeIdentity($aid, (int) $p('connection'));
+                    } else {
+                        $az->planIdentity($aid, (int) $p('connection'), $p('client'));
+                    }
                     $to = '/admin/azure?id=' . $aid;
                     $_SESSION['flash'] = ['message' => 'Runtime-Identität gespeichert.', 'ok' => true];
                 } elseif ($verb === 'loeschen') {

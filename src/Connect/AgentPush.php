@@ -15,7 +15,7 @@ final class AgentPush
 {
     public const GRANT_HOURS = 72;
     public const MAX_RESULT_BYTES = 8 * 1024 * 1024;
-    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'provider.models'];
+    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'provider.models', 'azure.cert'];
     public const COMMAND_TTL = 86400;
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,27}$/';
     private const SCHEDULES = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
@@ -304,6 +304,16 @@ final class AgentPush
             $u = $this->pdo->prepare("UPDATE connect_commands SET status = 'acknowledged', acked_at = COALESCE(acked_at, ?), result_code = COALESCE(result_code, ?), result_data = COALESCE(result_data, ?) WHERE id = ? AND connection_id = ? AND status IN ('pending','delivered','acknowledged')");
             $u->execute([$this->ts(), $code, $data, $id, $conn]);
             $res[$id] = $u->rowCount() > 0 || $this->commandExists($conn, $id) ? 'ok' : 'unknown'; // fremde/unbekannte IDs sind nicht unterscheidbar
+            if ($u->rowCount() > 0 && is_array($a['data'] ?? null) && is_string($a['data']['thumbprint'] ?? null) && is_string($a['data']['notAfter'] ?? null) && $code === 'ok') {
+                try { // Azure-Zertifikat der Runtime: nur öffentliche Angaben (Fingerabdruck, Ablauf)
+                    $k = $this->pdo->prepare("SELECT 1 FROM connect_commands WHERE id = ? AND kind = 'azure.cert'");
+                    $k->execute([$id]);
+                    if ($k->fetchColumn()) {
+                        (new \BlogSite\Azure\AzureConnections($this->pdo, $this->now))->reportCertificate($conn, $a['data']['thumbprint'], $a['data']['notAfter']);
+                    }
+                } catch (\Throwable) {
+                }
+            }
         }
         return ['stored' => true, 'receipt' => 'ack-' . count($res), 'results' => $res];
     }

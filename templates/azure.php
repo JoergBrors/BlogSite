@@ -31,7 +31,8 @@ use BlogSite\View as V;
 <form method="post" action="/admin/azure/identitaet" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="azure" value="<?= (int) $sel ?>">
   <p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $r): ?><option value="<?= (int) $r['id'] ?>"><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label>
-     <label>Client-ID der Runtime-App <input class="field" name="client" pattern="[0-9a-fA-F\-]{36}"></label> <button class="btn" type="submit">Speichern</button></p>
+     <label>Client-ID der Runtime-App <input class="field" name="client" pattern="[0-9a-fA-F\-]{36}"></label> <button class="btn" type="submit">Speichern</button>
+     <button class="btn" type="submit" name="cert" value="1" formnovalidate>Zertifikat von der Runtime erzeugen lassen</button></p>
 </form>
 <?php if ($identities): ?><div class="table-scroll"><table class="checks"><thead><tr><th>Runtime</th><th>Client-ID</th><th>Zertifikat</th><th>Status</th></tr></thead><tbody>
 <?php foreach ($identities as $i): ?><tr><td><?= V::e($i['runtime']) ?></td><td><code><?= V::e((string) $i['client_id']) ?: '–' ?></code></td>
