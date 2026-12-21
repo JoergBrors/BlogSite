@@ -7,7 +7,7 @@ Stufen: dokumentiert · implementiert · getestet (automatisiert) · praktisch g
 | M0 | P0 Secret-Referenzen (`GOOGLE_API_KEY`), ADRs, Grundsätze | implementiert, getestet |
 | M1 | Provider bearbeiten, Modell-Discovery (kostenloser Abruf, Befehl provider.models) | implementiert, getestet; Modelltest (kostenpflichtig) offen |
 | M2 | Komponententypen (component/monitor, PHP+Agent-Validierung, Formularabschnitt „Typ“), Feed-Erkennung (Modul, ohne UI-Anbindung bis M7) | implementiert, getestet; keine Migration nötig (Definition ist JSON) |
-| M3 | Ausgehendes MCP: Pagination, OAuth/PKCE, Fingerprint, Zugriffsklassen | offen |
+| M3 | Ausgehendes MCP: Pagination, erweiterter Fingerabdruck, Zugriffsklassen, Profile/Schnittmenge, OAuth-Client (Discovery, PKCE S256, Refresh, Token-Speicher), Bearer im HttpClient | implementiert, getestet (Mock); UI-Verbindungsassistent für OAuth und Profilauswahl je Komponente offen |
 | M4 | Azure-Grundlage (Migration 026), Mock-Azure | offen |
 | M5 | Verarbeitungsgruppen, Jobzuverlässigkeit (Migration 027) | offen |
 | M6 | Öffentlicher MCP-Endpunkt, OAuth/Tokens (Migration 028) | offen |

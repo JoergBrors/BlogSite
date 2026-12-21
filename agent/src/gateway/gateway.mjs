@@ -25,8 +25,18 @@ export class Gateway {
     try { return await fn(c); } finally { c.close(); }
   }
   async discover(serverId) {
-    const r = await this.#with(serverId, (c) => c.request('tools/list', {}));
-    const out = this.registry.discover(serverId, Array.isArray(r?.tools) ? r.tools : []);
+    const s = this.servers.get(serverId);
+    const tools = await this.#with(serverId, async (c) => {
+      const all = []; let cursor;
+      for (let page = 0; page < 20; page++) { // Pagination (nextCursor); harte Obergrenze gegen Endlosschleifen
+        const r = await c.request('tools/list', cursor ? { cursor } : {});
+        all.push(...(Array.isArray(r?.tools) ? r.tools : []));
+        cursor = typeof r?.nextCursor === 'string' && r.nextCursor ? r.nextCursor : undefined;
+        if (!cursor || all.length >= 500) break;
+      }
+      return all.slice(0, 500);
+    });
+    const out = this.registry.discover(serverId, tools, `${serverId}|${s?.type}|${s?.url ?? s?.command ?? ''}`);
     this.#audit({ ev: 'discover', server: serverId, ...out }); return out;
   }
   async call(key, args = {}) {

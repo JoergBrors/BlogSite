@@ -81,7 +81,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:r})+'\\n')});`
   try {
     const g = new Gateway({ dir, servers: [{ id: 'local', type: 'stdio', command: process.execPath, args: [srv] }] });
     assert.deepEqual(await g.discover('local'), { added: 1, relocked: 0 });
-    g.registry.approve('local/echo', { scope: 'research.read' });
+    g.registry.approve('local/echo', { scope: 'research.read', confirmUnknown: true });
     const r = await g.call('local/echo', { a: 1 });
     assert.match(r.text, /hallo {"a":1} kein-key/);
   } finally { delete process.env.ANTHROPIC_API_KEY; }
@@ -204,4 +204,58 @@ test('Crawler: nur genannte Hosts, öffentliche Adressen, Markup entfernt, Ergeb
   assert.equal(r[2].ok, false); assert.equal(r[3].ok, false);
   const priv = await crawl({ sources: ['https://gut.example/a'] }, { fetchImpl, resolve: async () => [{ address: '10.0.0.1' }] });
   assert.equal(priv[0].ok, false); assert.match(priv[0].error, /gesperrt/);
+});
+
+import { classify, effectivePermission, PROFILES } from '../src/gateway/classes.mjs';
+test('Zugriffsklassen: Namensheuristik, Annotation nur als Hinweis, Unbekanntes gesperrt', () => {
+  assert.equal(classify({ name: 'search_articles' }).cls, 'read');
+  assert.equal(classify({ name: 'delete_article' }).cls, 'delete');
+  assert.equal(classify({ name: 'article_create_draft' }).cls, 'create');
+  assert.equal(classify({ name: 'update_title' }).cls, 'edit');
+  assert.equal(classify({ name: 'publish_article' }).cls, 'execute');
+  assert.equal(classify({ name: 'frobnicate' }).cls, 'unknown');
+  assert.equal(classify({ name: 'delete_all', annotations: { readOnlyHint: true } }).cls, 'delete', 'Name schlägt readOnlyHint (Server kann lügen)');
+  assert.equal(classify({ name: 'x', annotations: { destructiveHint: true } }).cls, 'delete');
+  assert.equal(classify({ name: 'frob', annotations: { readOnlyHint: true } }).cls, 'read');
+  assert.deepEqual(PROFILES.research, ['read']);
+  const t = { key: 's/a', name: 'create_x' };
+  assert.equal(effectivePermission({ tool: t, profile: 'research' }).allowed, false);
+  assert.equal(effectivePermission({ tool: t, profile: 'assisted' }).allowed, true);
+  assert.equal(effectivePermission({ tool: t, profile: 'assisted', centralApproved: false }).allowed, false);
+  assert.equal(effectivePermission({ tool: t, profile: 'assisted', componentTools: ['s/other'] }).allowed, false);
+  assert.equal(effectivePermission({ tool: { key: 's/f', name: 'frob' }, profile: 'custom' }).allowed, false);
+});
+
+import { discoverOAuth, buildAuthUrl, newVerifier, challengeOf, exchangeCode, TokenStore } from '../src/gateway/oauth.mjs';
+import { HttpClient } from '../src/gateway/mcp-client.mjs';
+test('Ausgehendes MCP: OAuth-Discovery, PKCE S256, Token-Tausch, Refresh, Bearer nur im Header', async () => {
+  const resolve = async () => [{ address: '93.184.216.34' }];
+  const as = { issuer: 'https://auth.example.org', authorization_endpoint: 'https://auth.example.org/authorize', token_endpoint: 'https://auth.example.org/token', code_challenge_methods_supported: ['S256'] };
+  const pages = { 'https://mcp.example.org/.well-known/oauth-protected-resource/mcp': { resource: 'https://mcp.example.org/mcp', authorization_servers: ['https://auth.example.org'] }, 'https://auth.example.org/.well-known/oauth-authorization-server': as };
+  const bodies = [];
+  const fetchImpl = async (url, o) => {
+    if (o?.method === 'POST' && url.endsWith('/token')) { bodies.push(String(o.body)); const g = /grant_type=([a-z_]+)/.exec(String(o.body))[1]; return rsp({ access_token: 'AT-' + g, refresh_token: 'RT2', expires_in: 1 }); }
+    if (o?.method === 'POST' && url.endsWith('/mcp')) { bodies.push(JSON.stringify(o.headers)); return rsp({ jsonrpc: '2.0', id: 1, result: { ok: true } }); }
+    return pages[url] ? rsp(pages[url]) : { status: 404, headers: new Headers(), arrayBuffer: async () => Buffer.from('') };
+  };
+  const rsp = (j) => ({ status: 200, headers: new Headers({ 'content-type': 'application/json' }), arrayBuffer: async () => Buffer.from(JSON.stringify(j)) });
+  const o = { allowHosts: ['mcp.example.org', 'auth.example.org'], resolve, fetchImpl };
+  const meta = await discoverOAuth('https://mcp.example.org/mcp', o);
+  assert.equal(meta.token_endpoint, as.token_endpoint);
+  const v = newVerifier(); const url = new URL(buildAuthUrl(meta, { clientId: 'cid', redirectUri: 'http://127.0.0.1:8787/cb', state: 'st', verifier: v }));
+  assert.equal(url.searchParams.get('code_challenge'), challengeOf(v)); assert.equal(url.searchParams.get('code_challenge_method'), 'S256'); assert.equal(url.searchParams.get('resource'), 'https://mcp.example.org/mcp');
+  const tok = await exchangeCode(meta, { clientId: 'cid', redirectUri: 'http://127.0.0.1:8787/cb', code: 'c1', verifier: v }, o);
+  assert.match(bodies[0], new RegExp('code_verifier=' + v));
+  const store = new TokenStore(tmp()); store.set('srv', tok);
+  assert.equal(await store.bearer('srv', meta, 'cid', o), 'AT-authorization_code');
+  store.set('srv', { ...store.get('srv'), expires_at: Date.now() - 1 });
+  assert.equal(await store.bearer('srv', meta, 'cid', o), 'AT-refresh_token');
+  assert.equal(store.get('srv').refresh_token, 'RT2');
+  const c = new HttpClient({ url: 'https://mcp.example.org/mcp', ...o, bearer: async () => 'AT-xyz' });
+  await c.request('ping', {});
+  assert.match(bodies.at(-1), /"authorization":"Bearer AT-xyz"/);
+  pages['https://auth.example.org/.well-known/oauth-authorization-server'] = { ...as, code_challenge_methods_supported: ['plain'] };
+  await assert.rejects(discoverOAuth('https://mcp.example.org/mcp', o), /PKCE S256/);
+  pages['https://auth.example.org/.well-known/oauth-authorization-server'] = { ...as, issuer: 'https://evil.example' };
+  await assert.rejects(discoverOAuth('https://mcp.example.org/mcp', o), /Issuer/);
 });

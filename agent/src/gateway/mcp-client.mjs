@@ -38,11 +38,13 @@ export class StdioClient {
 }
 
 export class HttpClient {
-  constructor({ url, allowHosts, resolve, fetchImpl, allowHttp, localAllow }) { this.cfg = { url, allowHosts, resolve, fetchImpl, allowHttp, localAllow }; this.n = 0; }
+  constructor({ url, allowHosts, resolve, fetchImpl, allowHttp, localAllow, bearer }) { this.cfg = { url, allowHosts, resolve, fetchImpl, allowHttp, localAllow }; this.bearer = bearer; this.n = 0; }
   async start() { await this.request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'blogsite-agent', version: '0.1.0' } }); }
   async request(method, params, timeoutMs = 15000) {
-    const r = await safeFetch(this.cfg.url, { ...this.cfg, timeoutMs, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(this.sid ? { 'mcp-session-id': this.sid } : {}) }, body: JSON.stringify(rpc(++this.n, method, params)) });
+    const tok = this.bearer ? await this.bearer() : null; // OAuth-/Bearer-Token nur lokal, nur im Header
+    const r = await safeFetch(this.cfg.url, { ...this.cfg, timeoutMs, method: 'POST', headers: { ...(tok ? { authorization: `Bearer ${tok}` } : {}), 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(this.sid ? { 'mcp-session-id': this.sid } : {}) }, body: JSON.stringify(rpc(++this.n, method, params)) });
     this.sid ??= r.headers?.get?.('mcp-session-id') ?? undefined;
+    if (r.status === 401) throw Object.assign(new Error('MCP-Server verlangt Anmeldung (OAuth)'), { code: 'auth_required' });
     if (r.status >= 400) throw new Error(`MCP-Server antwortet mit ${r.status}`);
     let m; const ct = r.headers?.get?.('content-type') ?? '';
     if (ct.includes('text/event-stream')) { for (const l of r.text.split('\n')) if (l.startsWith('data:')) { try { const x = JSON.parse(l.slice(5)); if (x.id === this.n) m = x; } catch { /* ignorieren */ } } }
