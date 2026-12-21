@@ -67,11 +67,11 @@ $now = V::dateTime($d['generated_at']);
 <?php endif; ?>
 
 <h2>Aufträge und Azure-Queue</h2>
-<?php $queueWarn = $jobs['poison'] > 0 || $jobs['send_pending'] > 0 || $certs; ?>
+<?php $queueWarn = $queue['poison'] > 0 || $queue['send_pending'] > 0 || $certs; ?>
 <div class="mc-grid">
-  <div class="mc-card mc-kpi<?= $jobs['open'] > 20 ? ' warn' : '' ?>"><div class="lab">Offene Aufträge</div><div class="val"><?= (int) $jobs['open'] ?></div><div class="sub">gemessen<?= $jobs['oldest_open_minutes'] !== null ? ', ältester seit ' . (int) $jobs['oldest_open_minutes'] . ' min' : '' ?></div></div>
-  <div class="mc-card mc-kpi<?= $jobs['send_pending'] ? ' warn' : '' ?>"><div class="lab">Senden ausstehend</div><div class="val"><?= (int) $jobs['send_pending'] ?></div><div class="sub">Azure nicht erreichbar oder nicht eingerichtet; Wiederholung läuft</div></div>
-  <div class="mc-card mc-kpi<?= $jobs['poison'] ? ' warn' : '' ?>"><div class="lab">Poison (nicht verarbeitbar)</div><div class="val"><?= (int) $jobs['poison'] ?></div><div class="sub">zu oft zugestellt</div></div>
+  <div class="mc-card mc-kpi<?= $queue['open'] > 20 ? ' warn' : '' ?>"><div class="lab">Offene Aufträge</div><div class="val"><?= (int) $queue['open'] ?></div><div class="sub">gemessen<?= $queue['oldest_open_minutes'] !== null ? ', ältester seit ' . (int) $queue['oldest_open_minutes'] . ' min' : '' ?></div></div>
+  <div class="mc-card mc-kpi<?= $queue['send_pending'] ? ' warn' : '' ?>"><div class="lab">Senden ausstehend</div><div class="val"><?= (int) $queue['send_pending'] ?></div><div class="sub">Azure nicht erreichbar oder nicht eingerichtet; Wiederholung läuft</div></div>
+  <div class="mc-card mc-kpi<?= $queue['poison'] ? ' warn' : '' ?>"><div class="lab">Poison (nicht verarbeitbar)</div><div class="val"><?= (int) $queue['poison'] ?></div><div class="sub">zu oft zugestellt</div></div>
   <div class="mc-card mc-kpi<?= $certs ? ' warn' : '' ?>"><div class="lab">Azure-Zertifikate &lt; 30 Tage</div><div class="val"><?= count($certs) ?></div><div class="sub"><?= $certs ? V::e(implode(', ', array_map(static fn($c) => $c['runtime'] . ' (' . $c['days'] . ' T)', $certs))) : 'keine' ?></div></div>
 </div>
 <p class="meta">Die Länge der Azure-Queue selbst wird nicht abgefragt (dafür braucht BlogSite ein Leserecht); Zustände stammen aus den Aufträgen in BlogSite. <a href="/admin/mcp-plattform">Aufträge ansehen</a></p>

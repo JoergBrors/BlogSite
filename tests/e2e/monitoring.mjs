@@ -15,6 +15,7 @@ ok(r.status === 200 && /<h1>Monitoring<\/h1>/.test(h) && /no-store/.test(r.heade
 ok(/mc-side|mc-shell/.test(h), 'Seite im Management-Center-Rahmen');
 for (const z of ['1h', '24h', '7d', '30d']) ok((await req('/admin/monitoring?zeitraum=' + z, admin)).status === 200, 'Zeitraum ' + z);
 ok((await req('/admin/monitoring?zeitraum=<script>&runtime=x', admin)).status === 200, 'ungültige Filter werden ignoriert');
+ok(!/(Warning|Notice|Deprecated|Fatal error)<\/b>:|<b>(Warning|Notice)|(Warning|Notice): (Undefined|Trying)/.test(h) && /Aufträge und Azure-Queue/.test(h) && /Offene Aufträge/.test(h), 'keine PHP-Meldungen; Abschnitt Aufträge und Azure-Queue gerendert')
 const m = await req('/admin/monitoring?modus=monitor&refresh=10', admin), mh = await m.text();
 ok(m.status === 200 && /mc-monitor/.test(mh) && !/mc-side/.test(mh) && /monitor\.js/.test(mh) && /value="10" selected/.test(mh), 'Monitormodus ohne Sidebar, Aktualisierung 10 s');
 ok(!/<form[^>]*method="post"/i.test(mh) && !/name="csrf"/.test(mh), 'Monitormodus ist nur lesend (kein Formular, kein CSRF-Token)');
