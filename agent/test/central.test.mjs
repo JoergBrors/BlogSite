@@ -188,3 +188,13 @@ test('Neue öffentliche Empfängerschlüssel warten auf lokale Freigabe (ADR-UX-
   assert.equal(central.handle(pack(2, [wl('wl-a', { recipients: [key2] }, { version: 2 })])).state, 'pending_approval');
   assert.deepEqual(repo.get('wl-a').def.recipients, [key]);
 });
+
+test('Benutzerliste gilt auch, solange ein Paket auf lokale Freigabe wartet (Zugang und Entzug)', () => {
+  const { central } = env();
+  const u = [{ oid: 'au-1', role: 'operator', sv: 1, name: 'A' }];
+  const r = central.handle(pack(1, [wl('wl-a', { recipients: ['age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p'] })], { users: u }));
+  assert.equal(r.state, 'pending_approval');
+  assert.deepEqual(central.state().users, u, 'neuer Benutzer ist trotz wartender Freigabe bekannt');
+  central.handle(pack(2, [wl('wl-a', { recipients: ['age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p'] }, { version: 2 })], { users: [] }));
+  assert.deepEqual(central.state().users, [], 'Entzug wirkt ebenfalls sofort');
+});

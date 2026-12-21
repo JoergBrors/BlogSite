@@ -85,7 +85,7 @@ export class Central {
         if (this.repo.origin(w.key) === 'local' && !sameDef(this.repo.getDef(w.key), w.definition)) throw fail('local_conflict', `${w.key}: lokal vorhanden, nicht zentral verwaltet`);
       }
       const gaps = this.#gaps(pkg);
-      if (gaps.length) { this.#set({ state: 'pending_approval', error: null, detail: null, pending: JSON.stringify({ version: d.version, checksum: d.checksum, text: d.package, pkg }), pending_version: d.version }); this.log(`zentrale Konfiguration v${d.version} wartet auf lokale Freigabe (${gaps.length})`); return { ok: false, state: 'pending_approval' }; }
+      if (gaps.length) { this.#set({ state: 'pending_approval', error: null, detail: null, pending: JSON.stringify({ version: d.version, checksum: d.checksum, text: d.package, pkg }), pending_version: d.version, users: JSON.stringify(Array.isArray(pkg.users) ? pkg.users : []) }); this.log(`zentrale Konfiguration v${d.version} wartet auf lokale Freigabe (${gaps.length})`); return { ok: false, state: 'pending_approval' }; }
       this.db.tx(() => {
         const keep = new Set();
         for (const w of pkg.workloads) { this.repo.saveCentral(w.key, w.definition, { epoch: w.epoch, version: w.version, enabled: w.enabled !== false }); keep.add(w.key); }
