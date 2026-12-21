@@ -98,7 +98,7 @@ jobs:
           retention-days: 7
   deploy:
     needs: build
-    if: ${{ inputs.confirm == 'DEPLOY' && !inputs.dry_run }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.confirm == 'DEPLOY' && !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: strato-production   # <- Freigabe-Abfrage durch den eingetragenen Prüfer; Secrets liegen in dieser Umgebung
