@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/aktiv)?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -78,6 +78,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
             $path === '/admin/provider' && in_array($method, ['GET', 'POST'], true) => $this->providersAdmin('speichern', '', $method),
             (bool) preg_match('#^/admin/provider/([a-z0-9][a-z0-9-]{1,39})/aktiv$#', $path, $m) && $method === 'POST' => $this->providersAdmin('aktiv', $m[1], $method),
+            (bool) preg_match('#^/admin/provider/([a-z0-9][a-z0-9-]{1,39})/modelle$#', $path, $m) && $method === 'POST' => $this->providersAdmin('modelle', $m[1], $method),
             $path === '/admin/agenten/mcp-quellen' && $method === 'GET' => $this->agentsAdmin('mcpseite', $method),
             $path === '/admin/agenten' && $method === 'GET' => $this->agentsAdmin(null, $method),
             $path === '/admin/agenten/befehl' && $method === 'POST' => $this->agentsAdmin('befehl', $method),
@@ -771,7 +772,10 @@ final class ProtectedRoutes
                 return;
             }
             try {
-                if ($verb === 'aktiv') {
+                if ($verb === 'modelle') {
+                    $cfg->requestModelDiscovery($name, (int) ($_POST['connection'] ?? 0), $id->oid);
+                    $_SESSION['flash'] = ['message' => 'Abruf der Modellliste angefordert. Die Runtime holt ihn bei der nächsten Synchronisation ab und ruft die Liste mit dem lokalen Schlüssel ab (kostenlos, kein Modellaufruf).', 'ok' => true];
+                } elseif ($verb === 'aktiv') {
                     $cfg->setProviderEnabled($name, ($_POST['on'] ?? '') === '1');
                     $_SESSION['flash'] = ['message' => 'Status geändert.', 'ok' => true];
                 } else {
@@ -789,7 +793,7 @@ final class ProtectedRoutes
         }
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
-        $this->render('provider', 'KI-Provider', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'items' => $cfg->providers()]);
+        $this->render('provider', 'KI-Provider', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'items' => $cfg->providers(), 'runtimes' => $cfg->runtimes(), 'checks' => $cfg->modelChecks(), 'edit' => is_string($_GET['bearbeiten'] ?? null) && preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', $_GET['bearbeiten']) === 1 ? $_GET['bearbeiten'] : '']);
     }
 
     /** @return array{method:string,uri:string,headers:array<string,string>,body:string}|null null = APP_URL fehlt (die Ziel-URI wird nie aus dem Host-Header abgeleitet) */

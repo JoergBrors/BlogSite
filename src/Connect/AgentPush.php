@@ -15,7 +15,7 @@ final class AgentPush
 {
     public const GRANT_HOURS = 72;
     public const MAX_RESULT_BYTES = 8 * 1024 * 1024;
-    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition'];
+    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'provider.models'];
     public const COMMAND_TTL = 86400;
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,27}$/';
     private const SCHEDULES = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];

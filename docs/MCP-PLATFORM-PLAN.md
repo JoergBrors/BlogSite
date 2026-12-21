@@ -5,7 +5,7 @@ Stufen: dokumentiert · implementiert · getestet (automatisiert) · praktisch g
 | Slice | Inhalt | Stand |
 |---|---|---|
 | M0 | P0 Secret-Referenzen (`GOOGLE_API_KEY`), ADRs, Grundsätze | implementiert, getestet |
-| M1 | Provider bearbeiten, Modell-Discovery, Auth- vs. Modelltest | offen |
+| M1 | Provider bearbeiten, Modell-Discovery (kostenloser Abruf, Befehl provider.models) | implementiert, getestet; Modelltest (kostenpflichtig) offen |
 | M2 | Typabhängige Komponenten, Feed-Discovery (Migration 025) | offen |
 | M3 | Ausgehendes MCP: Pagination, OAuth/PKCE, Fingerprint, Zugriffsklassen | offen |
 | M4 | Azure-Grundlage (Migration 026), Mock-Azure | offen |

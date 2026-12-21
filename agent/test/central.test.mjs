@@ -210,3 +210,15 @@ test('Secret-Referenzen: GOOGLE_API_KEY wörtlich als Umgebungsvariable, Altsche
   assert.equal(defaultSecretPresent('ANTHROPIC_API_KEY', {}, () => false), false, 'fehlt: nur boolesch gemeldet');
   assert.equal(defaultSecretValue('../etc/passwd', {}), null, 'kein Pfad aus der Referenz');
 });
+
+import { discoverModels } from '../src/provider-models.mjs';
+test('Modell-Discovery: Namen, Auth-Fehler, fehlender Schlüssel; Schlüssel nur im Header', async () => {
+  let seen;
+  const f = async (url, o) => { seen = { url, o }; return { status: 200, json: async () => ({ models: [{ name: 'models/gemini-x', supportedGenerationMethods: ['generateContent'] }, { name: 'models/emb', supportedGenerationMethods: ['embed'] }] }) }; };
+  const r = await discoverModels({ provider: 'google', secretRef: 'GOOGLE_API_KEY' }, { secretValue: () => 'k-123', fetchImpl: f });
+  assert.deepEqual(r, { code: 'ok', data: { n: 1, m: ['gemini-x'] } });
+  assert.ok(!seen.url.includes('k-123')); assert.equal(seen.o.headers['x-goog-api-key'], 'k-123');
+  assert.equal((await discoverModels({ provider: 'openai', secretRef: 'X_KEY' }, { secretValue: () => null })).code, 'no_secret');
+  assert.equal((await discoverModels({ provider: 'openai', secretRef: 'X_KEY' }, { secretValue: () => 'k', fetchImpl: async () => ({ status: 401 }) })).code, 'unauthorized');
+  assert.equal((await discoverModels({ provider: 'azure-foundry' }, {})).code, 'manual');
+});

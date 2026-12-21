@@ -1,5 +1,6 @@
 // Push-Client (ADR-AGENT-004, ADR-CONNECT-009): der Agent initiiert jede Verbindung. Synchronisation, Befehle, Outbox-Versand.
 import { iso } from './schedule.mjs';
+import { discoverModels } from './provider-models.mjs';
 
 const API_MIN = 2;
 const parseUtc = (s) => { const t = Date.parse(s); return Number.isFinite(t) ? t : null; };
@@ -57,11 +58,21 @@ export class PushClient {
       if (typeof c?.id !== 'string' || !/^[0-9a-f]{26}$/.test(c.id) || this.db.get('SELECT 1 AS x FROM commands WHERE id = ?', c.id)) continue;
       const exp = parseUtc(c.expires_at);
       if (exp === null || exp <= t) { this.db.run('INSERT INTO commands (id, agent_key, kind, expires_ms, status, result_code, received_ms) VALUES (?,?,?,?,\'expired\',\'expired\',?)', c.id, c.agent_key ?? null, String(c.kind).slice(0, 24), exp ?? 0, t); continue; }
+      if (c.kind === 'provider.models') { this.#discover(c, exp, t); continue; } // asynchron; Quittung folgt nach dem Abruf
       const { code, data } = this.#run(c);
       this.db.run('INSERT INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES (?,?,?,?,?,?,?,?,?)', c.id, c.agent_key ?? null, String(c.kind).slice(0, 24), JSON.stringify(data ?? {}).slice(0, 2048), exp, code === 'ok' ? 'applied' : 'rejected', code, t, t);
       this.log(`befehl ${c.kind} -> ${code}`);
       if (['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status'].includes(c.kind)) this.forceSync = true; // Status sofort melden
     }
+  }
+  /** Modell-Discovery (kostenlos): Ergebnis wird erst nach dem Anbieterabruf quittiert. Der Schlüssel bleibt lokal. */
+  #discover(c, exp, t) {
+    let p = {}; try { p = typeof c.params === 'string' ? JSON.parse(c.params) : (c.params ?? {}); } catch { /* leer */ }
+    this.inflight ??= new Set(); if (this.inflight.has(c.id)) return; this.inflight.add(c.id);
+    const secretValue = this.central?.secretValue ?? (() => null);
+    const done = (code, data) => { this.inflight.delete(c.id); this.db.run('INSERT OR IGNORE INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES (?,?,?,?,?,?,?,?,?)', c.id, null, 'provider.models', JSON.stringify({ profile: p.profile, ...(data ?? {}) }).slice(0, 2048), exp, code === 'ok' ? 'applied' : 'rejected', code, t, this.now()); this.forceSync = true; };
+    discoverModels({ provider: String(p.provider ?? ''), secretRef: typeof p.secret_ref === 'string' ? p.secret_ref : '' }, { secretValue }).then((r) => done(r.code, r.data)).catch(() => done('error'));
+    this.log('befehl provider.models gestartet');
   }
   #run(c) {
     const key = typeof c.agent_key === 'string' ? c.agent_key : null;

@@ -298,6 +298,21 @@ final class ConfigServiceTest extends TestCase
         $this->pdo->exec("DELETE FROM provider_profiles WHERE name = 'tst-gp'");
     }
 
+    public function testModelDiscoveryCommandCarriesOnlyTheReferenceAndShowsLastResult(): void
+    {
+        $c = $this->conn();
+        $this->cfg->saveProvider('tst-md', 'google', null, [], 'GOOGLE_API_KEY', null);
+        $cmd = $this->cfg->requestModelDiscovery('tst-md', $c, 'oid');
+        $row = $this->pdo->query("SELECT params FROM connect_commands WHERE id = '$cmd'")->fetch();
+        $p = json_decode($row['params'], true);
+        $this->assertSame(['profile' => 'tst-md', 'provider' => 'google', 'secret_ref' => 'GOOGLE_API_KEY'], $p);
+        $this->push->ack($c, ['acks' => [['id' => $cmd, 'code' => 'ok', 'data' => ['n' => 2, 'm' => ['a', 'b']]]]]);
+        $chk = $this->cfg->modelChecks()['tst-md'];
+        $this->assertSame(['ok', ['a', 'b'], 2], [$chk['code'], $chk['models'], $chk['count']]);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->cfg->requestModelDiscovery('tst-md', 999999999, 'oid');
+    }
+
     public function testRuntimeAccessListsBothOriginsWithReadableNames(): void
     {
         $c = $this->conn();

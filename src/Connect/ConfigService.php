@@ -631,6 +631,39 @@ final class ConfigService
         return $this->pdo->query('SELECT name, provider, model, endpoints, secret_ref, max_cost_eur, enabled FROM provider_profiles ORDER BY name')->fetchAll();
     }
 
+    /** Fordert die kostenlose Modell-Discovery bei einer Runtime an (Befehl provider.models; Schlüssel bleibt lokal). */
+    public function requestModelDiscovery(string $name, int $conn, string $byOid): string
+    {
+        $st = $this->pdo->prepare('SELECT provider, secret_ref FROM provider_profiles WHERE name = ?');
+        $st->execute([$name]);
+        $p = $st->fetch();
+        $ok = $this->pdo->prepare("SELECT 1 FROM connect_connections WHERE id = ? AND status = 'active' AND FIND_IN_SET('agent.sync', scopes) > 0");
+        $ok->execute([$conn]);
+        if (!$p || !$ok->fetchColumn()) {
+            throw new \InvalidArgumentException('Profil oder Runtime unbekannt.');
+        }
+        return (new AgentPush($this->pdo, $this->now))->enqueueCommand($conn, null, 'provider.models', $byOid, ['profile' => $name, 'provider' => (string) $p['provider'], 'secret_ref' => (string) ($p['secret_ref'] ?? '')]);
+    }
+
+    /**
+     * Letztes Ergebnis der Modell-Discovery je Profil.
+     * @return array<string,array{code:?string,models:list<string>,count:int,at:?string,runtime:string}>
+     */
+    public function modelChecks(): array
+    {
+        $rows = $this->pdo->query("SELECT m.params, m.result_code, m.result_data, m.created_at, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'provider.models' ORDER BY m.created_at DESC LIMIT 100")->fetchAll();
+        $out = [];
+        foreach ($rows as $r) {
+            $prof = (json_decode((string) $r['params'], true) ?: [])['profile'] ?? null;
+            if (!is_string($prof) || isset($out[$prof])) {
+                continue;
+            }
+            $d = json_decode((string) $r['result_data'], true) ?: [];
+            $out[$prof] = ['code' => $r['result_code'], 'models' => array_values(array_filter((array) ($d['m'] ?? []), 'is_string')), 'count' => (int) ($d['n'] ?? 0), 'at' => $r['created_at'], 'runtime' => (string) $r['runtime']];
+        }
+        return $out;
+    }
+
     public function setProviderEnabled(string $name, bool $on): void
     {
         $this->pdo->prepare('UPDATE provider_profiles SET enabled = ? WHERE name = ?')->execute([$on ? 1 : 0, $name]);
