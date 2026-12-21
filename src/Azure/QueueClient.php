@@ -89,7 +89,6 @@ final class QueueClient
             }] + ($body !== '' ? [CURLOPT_POSTFIELDS => $body] : []));
         $res = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
         if ($res === false) {
             throw new \RuntimeException('Azure nicht erreichbar.');
         }
