@@ -12,7 +12,7 @@ use BlogSite\Setup\{CertificateGenerator, ConfigWriter};
  */
 final class CertManager
 {
-    public const WHICH = ['entra', 'mail'];
+    public const WHICH = ['entra', 'mail', 'azure'];
 
     public function __construct(private readonly ConfigWriter $writer, private readonly string $configDir, private readonly string $publicDir, private readonly ?string $opensslConf = null)
     {

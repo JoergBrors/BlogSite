@@ -44,7 +44,7 @@ foreach (Settings::FIELDS as $k => $f) {
 <h2>Zertifikate</h2>
 <p class="meta">Zertifikate erzeugst und erneuerst du hier (RSA 3072, 12 Monate, wie im Setup). Der private Schlüssel bleibt auf dem Server; nur das öffentliche Zertifikat (.cer) ist herunterladbar – zum Hochladen in Entra. Erneuern ohne Aussperren: neues erzeugen → .cer in Entra hochladen → aktivieren → altes entfernen.</p>
 <p class="meta">Ablage: <code>config/certs/</code> (außerhalb des öffentlichen Ordners). Zugriffssperre <code>.htaccess</code>: config/ <?= !empty($guard['config']) ? 'vorhanden' : '<strong>FEHLT</strong>' ?>, config/certs/ <?= !empty($guard['certs']) ? 'vorhanden' : ($certDir ? '<strong>FEHLT</strong>' : 'Ordner wird beim Erzeugen angelegt') ?>.</p>
-<?php foreach ($certs as $c): $n = $c['key'] === 'mail' ? 'Mailversand-App' : 'Anmelde-App'; $k = V::e($c['key']); ?>
+<?php foreach ($certs as $c): $n = ['mail' => 'Mailversand-App', 'azure' => 'Azure-Queue-App (Sender)'][$c['key']] ?? 'Anmelde-App'; $k = V::e($c['key']); ?>
   <h3><?= V::e($n) ?></h3>
   <table class="checks"><tbody>
     <tr><th scope="row">Aktiv</th>

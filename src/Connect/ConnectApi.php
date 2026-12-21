@@ -20,6 +20,7 @@ final class ConnectApi
         private readonly ?AgentPush $push = null,
         private readonly ?\Closure $afterResult = null, // z. B. Benachrichtigung; Fehler dürfen die Antwort nie beeinflussen
         private readonly ?\BlogSite\Identity\AgentUsers $agentUsers = null,
+        private readonly ?\BlogSite\Mcp\Jobs $jobs = null,
     ) {
     }
 
@@ -27,7 +28,7 @@ final class ConnectApi
     public function handle(string $path, array $req): array
     {
         $isDraft = (bool) preg_match('#^/api/connect/drafts(/[0-9A-Z]{26})?$#', $path, $dm);
-        $isPush = (bool) preg_match('#^/api/connect/agent/(sync|events|results|commands/ack|definition|auth/exchange)$#', $path, $pm);
+        $isPush = (bool) preg_match('#^/api/connect/agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs)$#', $path, $pm);
         if (strlen($req['body']) > ($isDraft ? \BlogSite\Editorial\DraftRepository::MAX_BYTES + 1 : ($isPush ? ($pm[1] === 'results' ? 12 * 1024 * 1024 : 131072) : 16384))) {
             return [413, ['error' => 'too_large']];
         }
@@ -144,6 +145,20 @@ final class ConnectApi
                     break;
                 case 'commands/ack':
                     $out = [200, $this->push->ack($cid, $in)];
+                    break;
+                case 'jobs':
+                    // Auftragsabruf und Statusmeldung der Runtime (ADR-CONNECT-012): nur Gruppenmitglieder, nur eigene Aufträge
+                    $jid = is_string($in['jobId'] ?? null) && preg_match('/^[0-9A-Z]{26}$/', $in['jobId']) === 1 ? $in['jobId'] : throw new \InvalidArgumentException('jobId');
+                    if ($this->jobs === null) {
+                        $out = [404, ['error' => 'not_found']];
+                    } elseif (($in['op'] ?? '') === 'claim') {
+                        $c = $this->jobs->claim($cid, $jid);
+                        $out = $c === null ? [404, ['error' => 'gone']] : [200, $c];
+                    } elseif (($in['op'] ?? '') === 'report') {
+                        $out = [200, ['applied' => $this->jobs->report($cid, $jid, (string) ($in['state'] ?? ''), is_string($in['code'] ?? null) ? $in['code'] : null)]];
+                    } else {
+                        throw new \InvalidArgumentException('op');
+                    }
                     break;
                 default:
                     $out = $this->push->result($cid, $in);

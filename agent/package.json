@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/main.mjs",
-    "test": "node --test test/agent.test.mjs test/gateway.test.mjs test/schedule.test.mjs test/scheduler.test.mjs test/push.test.mjs test/central.test.mjs test/auth.test.mjs test/metrics.test.mjs"
+    "test": "node --test test/agent.test.mjs test/gateway.test.mjs test/schedule.test.mjs test/scheduler.test.mjs test/push.test.mjs test/central.test.mjs test/auth.test.mjs test/metrics.test.mjs test/azure.test.mjs"
   },
   "dependencies": {
     "@peculiar/x509": "1.14.0"

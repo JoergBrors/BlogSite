@@ -23,7 +23,7 @@ final class SecretInventory
     public function check(): array
     {
         $out = [];
-        foreach (['ENTRA' => 'Entra-Anmeldezertifikat', 'MAIL' => 'Mail-Versandzertifikat'] as $p => $label) {
+        foreach (['ENTRA' => 'Entra-Anmeldezertifikat', 'MAIL' => 'Mail-Versandzertifikat', 'AZURE' => 'Azure-Queue-Zertifikat'] as $p => $label) {
             $cert = ($this->env)("{$p}_CERT_PATH");
             $key = ($this->env)("{$p}_KEY_PATH");
             if (!$cert && !$key) {

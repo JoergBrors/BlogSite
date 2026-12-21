@@ -28,7 +28,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-2]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -63,8 +63,8 @@ final class ProtectedRoutes
             $path === '/admin/verbindungen' && in_array($method, ['GET', 'POST'], true) => $this->connectAdmin(null, $method),
             (bool) preg_match('#^/admin/verbindungen/(\d{1,9})$#', $path, $m) && $method === 'GET' => $this->connectAdmin('detail:' . $m[1], $method),
             (bool) preg_match('#^/admin/verbindungen/(\d{1,9})/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen)$#', $path, $m) && $method === 'POST' => $this->connectAdmin($m[2] . ':' . $m[1], $method),
-            (bool) preg_match('#^/admin/zertifikate/(entra|mail)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
-            (bool) preg_match('#^/admin/zertifikate/(entra|mail)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
+            (bool) preg_match('#^/admin/zertifikate/(entra|mail|azure)(-neu)?\.cer$#', $path, $m) && $method === 'GET' => $this->certDownload($m[1], ($m[2] ?? '') === '-neu'),
+            (bool) preg_match('#^/admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)$#', $path, $m) && $method === 'POST' => $this->certAction($m[1], $m[2]),
             (bool) preg_match('#^/admin/oauth/mail/(start|callback)$#', $path, $m) && $method === 'GET' => $this->mailOauth($m[1]),
             $path === '/admin/oauth/mail/trennen' && $method === 'POST' => $this->mailOauth('trennen'),
             $path === '/admin/einstellungen/testmail' && $method === 'POST' => $this->testMail(),
@@ -76,6 +76,8 @@ final class ProtectedRoutes
             $path === '/admin/komponenten' && $method === 'POST' => $this->componentsAdmin('neu', '', $method),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})$#', $path, $m) && $method === 'GET' => $this->componentsAdmin('detail', $m[1], $method),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
+            $path === '/admin/azure' && $method === 'GET' => $this->azureAdmin('', $method),
+            (bool) preg_match('#^/admin/azure/(verbindung|gruppe|mitglied|identitaet|loeschen)$#', $path, $m) && $method === 'POST' => $this->azureAdmin($m[1], $method),
             $path === '/admin/provider' && in_array($method, ['GET', 'POST'], true) => $this->providersAdmin('speichern', '', $method),
             (bool) preg_match('#^/admin/provider/([a-z0-9][a-z0-9-]{1,39})/aktiv$#', $path, $m) && $method === 'POST' => $this->providersAdmin('aktiv', $m[1], $method),
             (bool) preg_match('#^/admin/provider/([a-z0-9][a-z0-9-]{1,39})/modelle$#', $path, $m) && $method === 'POST' => $this->providersAdmin('modelle', $m[1], $method),
@@ -747,6 +749,76 @@ final class ProtectedRoutes
         $this->render('empfaenger', 'Empfängerschlüssel', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'items' => $cfg->recipients(), 'canManage' => $id->can('workload.manage')]);
     }
 
+    /** Azure-Verbindungen und Verarbeitungsgruppen (ADR-INFRA-008/009): nur Bezeichner und Zertifikat-Fingerabdrücke, keine Azure-Ressourcen werden angelegt. */
+    private function azureAdmin(string $verb, string $method): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can($method === 'POST' ? 'runtime.manage' : 'control.view')) {
+            $this->audit()->log('access.azure', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $az = new \BlogSite\Azure\AzureConnections(Db::pdo(), $this->clock());
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('connect-admin', $id->oid, 30, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            $to = '/admin/azure';
+            try {
+                $p = static fn(string $k): string => trim((string) ($_POST[$k] ?? ''));
+                if ($verb === 'verbindung') {
+                    $aid = $az->save($p('name'), $p('tenant'), $p('subscription'), $p('rg'), $p('account'), $p('client'));
+                    $to = '/admin/azure?id=' . $aid;
+                    $_SESSION['flash'] = ['message' => 'Azure-Verbindung gespeichert. Es wurde nichts in Azure angelegt – die Schritte stehen unten.', 'ok' => true];
+                } elseif ($verb === 'gruppe') {
+                    $az->saveGroup($p('name'), $p('description'), (int) $p('azure') ?: null, $p('queue'));
+                    $_SESSION['flash'] = ['message' => 'Verarbeitungsgruppe gespeichert.', 'ok' => true];
+                } elseif ($verb === 'mitglied') {
+                    $az->setGroupMember((int) $p('group'), (int) $p('connection'), $p('on') === '1');
+                    $_SESSION['flash'] = ['message' => 'Mitgliedschaft geändert. Die Runtime erhält die Queue mit der nächsten Konfiguration.', 'ok' => true];
+                } elseif ($verb === 'identitaet') {
+                    $aid = (int) $p('azure');
+                    $p('revoke') === '1' ? $az->revokeIdentity($aid, (int) $p('connection')) : $az->planIdentity($aid, (int) $p('connection'), $p('client'));
+                    $to = '/admin/azure?id=' . $aid;
+                    $_SESSION['flash'] = ['message' => 'Runtime-Identität gespeichert.', 'ok' => true];
+                } elseif ($verb === 'loeschen') {
+                    $az->delete((int) $p('azure'));
+                    $_SESSION['flash'] = ['message' => 'Azure-Verbindung entfernt (in Azure bleibt alles unverändert).', 'ok' => true];
+                }
+                $this->audit()->log('azure.' . $verb, 'success', $id->oid);
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            $this->redirect($to);
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $sel = (int) ($_GET['id'] ?? 0);
+        $groups = $az->groups();
+        $queue = '';
+        foreach ($groups as $g) {
+            if ((int) $g['azure_id'] === $sel && $g['queue_name']) {
+                $queue = (string) $g['queue_name'];
+            }
+        }
+        $steps = $sel > 0 && $az->get($sel) && $queue !== '' ? $az->setupSteps($sel, $queue) : [];
+        $cfg = new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock());
+        $certRow = array_values(array_filter($this->certRows(), static fn($r) => $r['key'] === 'azure'))[0] ?? null;
+        $this->render('azure', 'Azure und Verarbeitungsgruppen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true,
+            'items' => $az->all(), 'groups' => $groups, 'runtimes' => $cfg->runtimes(), 'sel' => $sel, 'identities' => $sel > 0 ? $az->identities($sel) : [], 'steps' => $steps, 'cert' => $certRow]);
+    }
+
     /** Providerprofile (ADR-PLATFORM-008): Name, Anbieter, Modell, erlaubte Endpunkte, Kostenlimit und Secret-Referenz – nie ein Geheimnis. */
     private function providersAdmin(string $verb, string $name, string $method): void
     {
@@ -847,7 +919,7 @@ final class ProtectedRoutes
         $pdo = Db::pdo();
         $clock = $this->clock();
         $api = new \BlogSite\Connect\ConnectApi(new \BlogSite\Connect\ConnectService($pdo, $this->clock()), $this->connectVerifier($pdo), $this->audit(), $this->limiter(), $this->limiter()->subject(), new DraftRepository($pdo),
-            new \BlogSite\Connect\AgentPush($pdo, $clock), static fn() => \BlogSite\Agents\Notifier::fromEnv($pdo, $clock)?->notifyNew(), $this->agentUsers());
+            new \BlogSite\Connect\AgentPush($pdo, $clock), static fn() => \BlogSite\Agents\Notifier::fromEnv($pdo, $clock)?->notifyNew(), $this->agentUsers(), new \BlogSite\Mcp\Jobs($pdo, $clock));
         [$status, $body] = $api->handle($path, $req);
         http_response_code($status);
         echo json_encode($body, JSON_UNESCAPED_SLASHES);
@@ -1072,7 +1144,7 @@ final class ProtectedRoutes
         }
         $path = (string) (new \BlogSite\Setup\ConfigWriter($this->config . '/.env'))->read()[strtoupper($which) . '_CERT_PATH' . ($next ? '_NEXT' : '')] ?? '';
         if ($path === '' && !$next) {
-            $path = (string) Env::get($which === 'mail' ? 'MAIL_CERT_PATH' : 'ENTRA_CERT_PATH', '');
+            $path = (string) Env::get(strtoupper($which) . '_CERT_PATH', '');
         }
         $info = $path === '' ? null : \BlogSite\Admin\CertFiles::publicInfo(\BlogSite\Admin\CertFiles::absolute($path, $this->root));
         if ($info === null) {
