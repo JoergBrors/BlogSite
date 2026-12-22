@@ -297,6 +297,19 @@ final class Publishing
         }
     }
 
+    /** Artikel archivieren (aus der öffentlichen Seite nehmen) oder aus dem Archiv zurückholen; Versionen bleiben erhalten. */
+    public function setArticleArchived(Identity $actor, int $articleId, bool $archived): void
+    {
+        if (!$actor->can('publish') || in_array(\BlogSite\Auth\Authorization::AGENT, $actor->roles, true)) {
+            throw new WorkflowDenied('Berechtigung fehlt.');
+        }
+        $u = $this->pdo->prepare('UPDATE articles SET status = ? WHERE id = ? AND status = ?');
+        $u->execute([$archived ? 'archived' : 'published', $articleId, $archived ? 'published' : 'archived']);
+        if ($u->rowCount() !== 1) {
+            throw new DraftRejected($archived ? 'Nur veröffentlichte Artikel können archiviert werden.' : 'Der Artikel ist nicht archiviert.');
+        }
+    }
+
     public function archive(Identity $actor, string $id): void
     {
         $this->transition($id, function (array $row) use ($actor) {

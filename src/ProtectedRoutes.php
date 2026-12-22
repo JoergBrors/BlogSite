@@ -30,7 +30,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/bearbeiten|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -59,6 +59,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/bearbeiten$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->draftEdit($m[1], $method),
             $path === '/workspace/vorschau' && $method === 'POST' => $this->mdPreview(),
             $path === '/workspace/artikel' && $method === 'GET' => $this->articleList(),
+            (bool) preg_match('#^/workspace/artikel/(\d{1,9})/(archivieren|reaktivieren)$#', $path, $m) && $method === 'POST' => $this->articleArchivePost((int) $m[1], $m[2] === 'archivieren'),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/(versionen|vergleich)$#', $path, $m) && $method === 'GET' => $this->articleVersions((int) $m[1], $m[2]),
             (bool) preg_match('#^/workspace/zugriff/(entwurf|artikel)/([0-9A-Z]{1,26})$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->accessPage($m[1], $m[2], $method),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/bearbeiten$#', $path, $m) && $method === 'POST' => $this->articleEdit((int) $m[1]),
@@ -2009,7 +2010,11 @@ final class ProtectedRoutes
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         $pdo = Db::pdo();
-        $rows = $pdo->query("SELECT id, slug, lang, kind, title, is_test_data, owner_oid, published_at FROM articles WHERE status = 'published' ORDER BY is_test_data, published_at DESC LIMIT 500")->fetchAll();
+        $archive = ($_GET['ansicht'] ?? '') === 'archiv';
+        $q = $pdo->prepare('SELECT id, slug, lang, kind, title, is_test_data, owner_oid, published_at FROM articles WHERE status = ? ORDER BY is_test_data, published_at DESC LIMIT 500');
+        $q->execute([$archive ? 'archived' : 'published']);
+        $rows = $q->fetchAll();
+        $archivedCount = (int) $pdo->query("SELECT COUNT(*) FROM articles WHERE status = 'archived'")->fetchColumn();
         $global = \BlogSite\Editorial\Access::global($id);
         $mine = [];
         if (!$global) {
@@ -2023,7 +2028,34 @@ final class ProtectedRoutes
             $r['can_manage'] = $global || $own;
         }
         unset($r);
-        $this->render('artikel-liste', 'Artikel', ['identity' => $id, 'csrf' => Session::csrfToken(), 'rows' => $rows, 'plainOk' => $this->encPolicy()->isPlain('draft_upload'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
+        $this->render('artikel-liste', 'Artikel', ['identity' => $id, 'csrf' => Session::csrfToken(), 'rows' => $rows, 'archive' => $archive, 'archivedCount' => $archivedCount, 'canArchive' => $id->can('publish'), 'plainOk' => $this->encPolicy()->isPlain('draft_upload'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
+    }
+
+    private function articleArchivePost(int $articleId, bool $archive): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if (!$this->limiter()->allow('workflow', $id->oid, 60, 60)) {
+            $this->plain(429, 'Zu viele Anfragen.');
+            return;
+        }
+        try {
+            $this->publishing()->setArticleArchived($id, $articleId, $archive);
+            $this->audit()->log($archive ? 'article.archive' : 'article.unarchive', 'success', $id->oid, (string) $articleId);
+            $_SESSION['flash'] = ['message' => $archive ? 'Artikel archiviert und von der öffentlichen Seite genommen.' : 'Artikel aus dem Archiv zurückgeholt und wieder veröffentlicht.', 'ok' => true];
+        } catch (WorkflowDenied | DraftRejected $e) {
+            $this->audit()->log($archive ? 'article.archive' : 'article.unarchive', 'denied', $id->oid, (string) $articleId, 'rule');
+            $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+        }
+        $this->redirect('/workspace/artikel' . ($archive ? '' : '?ansicht=archiv'));
     }
 
     private function articleEdit(int $articleId): void

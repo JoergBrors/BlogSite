@@ -253,6 +253,19 @@ final class PublishingTest extends TestCase
         try { $this->pub->restoreVersion($this->publisher, $aid, (int) $vers[1]); $this->fail('archiviert'); } catch (DraftRejected) { $this->addToAssertionCount(1); }
     }
 
+    public function testArticleCanBeArchivedAndReactivatedByPublisherOnly(): void
+    {
+        [$id, $pkg] = $this->approved();
+        $this->pub->publish($this->publisher, $id, $pkg);
+        $aid = (int) $this->pdo->query('SELECT id FROM articles WHERE slug = ' . $this->pdo->quote($this->slug))->fetchColumn();
+        try { $this->pub->setArticleArchived($this->reviewer, $aid, true); $this->fail('Rolle'); } catch (WorkflowDenied) { $this->addToAssertionCount(1); }
+        $this->pub->setArticleArchived($this->publisher, $aid, true);
+        $this->assertSame('archived', $this->pdo->query("SELECT status FROM articles WHERE id = {$aid}")->fetchColumn());
+        try { $this->pub->setArticleArchived($this->publisher, $aid, true); $this->fail('doppelt'); } catch (DraftRejected) { $this->addToAssertionCount(1); }
+        $this->pub->setArticleArchived($this->publisher, $aid, false);
+        $this->assertSame('published', $this->pdo->query("SELECT status FROM articles WHERE id = {$aid}")->fetchColumn());
+    }
+
     public function testManifestIsLineEndingStableAndMatchesAuthorAppVector(): void
     {
         $this->assertSame(Manifest::hash("a\r\nb\r\n\r\n"), Manifest::hash("a\nb"));

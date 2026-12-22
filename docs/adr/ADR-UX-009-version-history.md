@@ -2,6 +2,8 @@
 
 Status: angenommen (auf Nutzerwunsch)
 
+Ergänzung: Artikel lassen sich archivieren (Reiter „Artikel“ → Archiv, Zurückholen); nur Rolle Veröffentlichen, Versionen bleiben erhalten.
+
 ## Entscheidung
 - Im Reiter „Artikel“ und im Reiter „Veröffentlichen“ sind Version, Ansicht einer alten Fassung und der Verlauf erreichbar (`/workspace/artikel/ID/versionen`, `?v=N`).
 - Der Zeilenvergleich (`/workspace/artikel/ID/vergleich?von=&nach=`) nutzt `Editorial\LineDiff` (Präfix/Suffix, LCS, Kontext 3, Größenlimit mit Ersetzungsdarstellung), ohne Abhängigkeit.
