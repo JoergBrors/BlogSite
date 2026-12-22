@@ -22,3 +22,10 @@ test('health: MCP-Redaktionsworker braucht keinen Empfänger, andere Komponenten
   assert.deepEqual(health({ component: 'mcp-worker', recipients: [] }).issues, []);
   assert.deepEqual(health({ component: 'research', recipients: [] }).issues, ['no_recipients']);
 });
+
+test('Definition: MCP-Redaktionsworker ohne Werkzeuge und ohne Empfänger ist gültig, MCP-Workflow ohne Werkzeuge nicht', async () => {
+  const { validateDefinition } = await import('../src/definition.mjs');
+  const base = { name: 'W', task: 't', instructions: 'i', provider: 'mock', review: true, schedule: { kind: 'manual' }, tools: [], sources: [], recipients: [] };
+  assert.equal(validateDefinition({ ...base, component: 'mcp-worker' }).ok, true);
+  assert.equal(validateDefinition({ ...base, component: 'mcp-workflow' }).ok, false);
+});

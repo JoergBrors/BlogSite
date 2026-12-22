@@ -244,7 +244,7 @@ test('Komponententypen: Monitor braucht https-URL, MCP-Typ braucht Werkzeug', ()
   assert.equal(validateDefinition({ ...base, component: 'rss', monitor: { url: 'https://example.org/feed' } }).ok, true);
   assert.equal(validateDefinition({ ...base, component: 'rss' }).ok, false);
   assert.equal(validateDefinition({ ...base, component: 'rss', monitor: { url: 'http://example.org' } }).ok, false);
-  assert.equal(validateDefinition({ ...base, component: 'mcp-worker' }).ok, false);
+  assert.equal(validateDefinition({ ...base, component: 'mcp-workflow' }).ok, false);
   assert.equal(validateDefinition({ ...base, component: 'mcp-worker', tools: ['srv/tool'] }).ok, true);
   assert.equal(validateDefinition({ ...base, component: 'zzz' }).ok, false);
 });

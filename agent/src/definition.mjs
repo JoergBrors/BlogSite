@@ -27,7 +27,7 @@ export function validateDefinition(d) {
     const m = d.monitor;
     if (!m || typeof m !== 'object' || typeof m.url !== 'string' || !/^https:\/\/[^\s/@]+(\/\S*)?$/.test(m.url) || m.url.length > 300) e.push('monitor.url: https-Adresse erforderlich');
     for (const f of ['include', 'exclude']) if (m?.[f] != null && (!Array.isArray(m[f]) || m[f].length > 20 || m[f].some((x) => typeof x !== 'string' || !x || x.length > 60))) e.push(`monitor.${f} ungültig`);
-  } else if (['mcp-worker', 'mcp-workflow'].includes(comp) && !(d.tools?.length)) e.push('MCP-Komponenten brauchen mindestens ein Werkzeug (Server/Werkzeug)');
+  } else if (comp === 'mcp-workflow' && !(d.tools?.length)) e.push('Ein MCP-Workflow braucht mindestens ein Werkzeug (Server/Werkzeug)'); // der Redaktionsworker bekommt den Auftragstext mit dem Auftrag
   if (d.review !== true) e.push('review muss true sein (Agenten veröffentlichen nie)');
   if (d.privateContentToProvider != null && d.privateContentToProvider !== false) e.push('Private Inhalte an Provider sind in dieser Version nicht zulässig');
   return e.length ? { ok: false, errors: e } : { ok: true, errors: [], def: { ...d, tools: d.tools ?? [], sources: d.sources ?? [], intervalMinutes: d.intervalMinutes ?? 1440, maxCostEur: d.maxCostEur ?? 1, maxRuntimeSeconds: d.maxRuntimeSeconds ?? 600, schedule, recipients: [...new Set(d.recipients ?? [])], catchupMinutes: d.catchupMinutes ?? 120, maxAttempts: d.maxAttempts ?? 3, concurrency: d.concurrency ?? 1, maxCostEurPerDay: d.maxCostEurPerDay ?? 0 } };
