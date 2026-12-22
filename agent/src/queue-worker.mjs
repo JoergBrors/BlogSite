@@ -22,15 +22,17 @@ export class QueueWorker {
     await this.#maintain(q);
     if (this.now() < this.nextPollMs || this.active.size >= MAX_ACTIVE) return 0;
     let msgs;
-    try { msgs = await q.receive(MAX_ACTIVE - this.active.size, this.visibilitySec); this.lastAuthOk = this.now(); this.errorCount = 0; this.state = 'polling'; this.lastError = null; }
+    const before = this.state;
+    try { msgs = await q.receive(MAX_ACTIVE - this.active.size, this.visibilitySec); this.lastAuthOk = this.now(); this.errorCount = 0; this.state = 'polling'; this.lastError = null; if (before !== 'polling') this.log('queue: Abfrage läuft (Anmeldung bei Azure erfolgreich)'); }
     catch (e) {
-      this.errorCount++; this.lastError = e.code ?? 'error'; this.state = 'error';
+      this.errorCount++; this.lastError = e.code ?? 'error'; this.state = 'error'; if (this.errorCount <= 1 || this.errorCount % 10 === 0) this.log(`queue: Abfrage fehlgeschlagen (${this.lastError}${e.status ? ', HTTP ' + e.status : ''}), Wiederholung mit Wartezeit`);
       this.nextPollMs = this.now() + Math.min(300_000, 2000 * 2 ** Math.min(this.errorCount, 8)) * (0.75 + this.random() * 0.5); // Backoff mit Jitter
       return 0;
     }
     this.lastPollMs = this.now();
     if (!msgs.length) { this.idleMs = Math.min(60_000, Math.round(this.idleMs * 1.7)); this.nextPollMs = this.now() + this.idleMs; return 0; } // adaptives Polling im Leerlauf
     this.idleMs = 2000; this.nextPollMs = 0;
+    this.log(`queue: ${msgs.length} Nachricht(en) empfangen`);
     for (const m of msgs) await this.#handle(q, m);
     return msgs.length;
   }
@@ -43,6 +45,7 @@ export class QueueWorker {
   async #handle(q, m) {
     let j; try { j = JSON.parse(m.text); } catch { j = null; }
     if (!j || j.v !== 1 || !JOB.test(j.jobId ?? '') || !OPS.has(j.op)) { await q.remove(m.id, m.receipt); this.log('queue: ungültige Nachricht verworfen'); return; }
+    this.log(`queue: Auftrag ${j.jobId.slice(0, 10)} (${j.op})`);
     const known = this.db.get('SELECT * FROM job_inbox WHERE job_id = ?', j.jobId);
     if (known && ['done', 'failed', 'poison'].includes(known.state)) { await q.remove(m.id, m.receipt); return; } // At-least-once: Duplikat
     if (this.active.has(j.jobId)) { this.active.get(j.jobId).msg = m; return; }
