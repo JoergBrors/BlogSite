@@ -37,7 +37,7 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
   <p><label>Aufgabe (eine Zeile)<br><input class="field" name="task" maxlength="200" required value="<?= $val('task') ?>"></label></p>
   <p><label>Anweisungen<br><textarea class="field" name="instructions" rows="6" maxlength="8000" required><?= $val('instructions') ?></textarea></label></p>
   <div class="mc-grid two">
-    <p><label>KI-Anbieter<br><select class="field" name="provider"><?php foreach (CS::PROVIDERS as $p): ?><option value="<?= V::e($p) ?>"<?= ($def['provider'] ?? 'mock') === $p ? ' selected' : '' ?>><?= V::e($p === 'mock' ? 'mock (Test, keine Kosten)' : $p) ?></option><?php endforeach; ?></select></label></p>
+    <p><label>KI-Anbieter<br><select class="field" name="provider"><?php foreach (CS::PROVIDERS as $p): ?><option value="<?= V::e($p) ?>"<?= ($def['provider'] ?? 'mock') === $p ? ' selected' : '' ?>><?= V::e($p === 'mock' ? 'mock (Testbetrieb, Platzhaltertext)' : ($p === 'direct' ? 'direct (Text direkt übernehmen, ohne KI)' : $p)) ?></option><?php endforeach; ?></select></label></p>
     <p><label>Providerprofil<br><select class="field" name="provider_profile"><option value="">– keines –</option><?php foreach ($providers as $p): if (!(int) $p['enabled']) { continue; } ?><option value="<?= V::e($p['name']) ?>"<?= ($def['provider_profile'] ?? '') === $p['name'] ? ' selected' : '' ?>><?= V::e($p['name']) ?> (<?= V::e($p['provider']) ?>)</option><?php endforeach; ?></select></label></p>
     <?php $curModel = (string) ($def['model'] ?? ''); $inList = false; ?>
     <p><label>Modell<br><select class="field" name="model_pick"><option value="">– Standard des Anbieters –</option>

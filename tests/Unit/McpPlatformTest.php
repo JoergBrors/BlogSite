@@ -193,6 +193,14 @@ final class McpPlatformTest extends TestCase
         $this->assertTrue($other['isError'], 'fremde Aufträge sind nicht sichtbar');
         $this->assertSame('failed', $call(['id' => 9, 'method' => 'tools/call', 'params' => ['name' => 'job_cancel', 'arguments' => ['jobId' => $jobId]]], $writer)[1]['result']['structuredContent']['state']);
         $s = $call(['id' => 10, 'method' => 'tools/call', 'params' => ['name' => 'article_search', 'arguments' => ['query' => 'blog', 'limit' => 3]]], $reader)[1]['result'];
+        // Direkt übernehmen: der KI-Client liefert den fertigen Text mit; er geht in die Auftragsdaten, nie in die Queue-Nachricht
+        $md = "# Titel\n\nFertiger Text mit Geheimsatz-XYZ im Artikel.";
+        $before = count($sent);
+        $m = $call(['id' => 30, 'method' => 'tools/call', 'params' => ['name' => 'article_create_draft', 'arguments' => ['topic' => 'Direkt', 'markdown' => $md]]], $writer)[1]['result'];
+        $payload = json_decode((string) \BlogSite\Db::pdo()->query("SELECT payload FROM mcp_jobs WHERE id = '" . $m['structuredContent']['jobId'] . "'")->fetchColumn(), true);
+        $this->assertSame($md, $payload['markdown']);
+        $this->assertStringNotContainsString('Geheimsatz', base64_decode((string) preg_replace('/.*<MessageText>(.*)<\/MessageText>.*/', '$1', $sent[$before])), 'Text nie in der Queue');
+        $this->assertArrayHasKey('error', $call(['id' => 31, 'method' => 'tools/call', 'params' => ['name' => 'article_create_draft', 'arguments' => ['topic' => 'Direkt', 'markdown' => 'zu kurz']]], $writer)[1]);
         $this->assertFalse($s['isError']);
     }
 }

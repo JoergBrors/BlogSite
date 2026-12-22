@@ -13,7 +13,7 @@ use PDO;
 final class ConfigService
 {
     public const KINDS = ['openai', 'anthropic', 'google', 'foundry', 'research', 'crawler', 'mcp_gateway', 'source_watch', 'custom'];
-    public const PROVIDERS = ['mock', 'anthropic', 'openai', 'google', 'azure-foundry'];
+    public const PROVIDERS = ['mock', 'direct', 'anthropic', 'openai', 'google', 'azure-foundry'];
     public const USER_ROLES = ['admin', 'operator', 'viewer'];
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,26}$/';
     private const SCHEDULE_KINDS = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];

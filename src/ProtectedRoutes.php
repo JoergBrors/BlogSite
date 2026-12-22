@@ -621,8 +621,8 @@ final class ProtectedRoutes
                         $post = \BlogSite\Connect\ComponentPresets::schedulePreset($post['schedule_preset']) + $post;
                     }
                     $prof = (string) ($post['provider_profile'] ?? '');
-                    if ($prof === 'mock') {
-                        $post['provider'] = 'mock';
+                    if ($prof === 'mock' || $prof === 'direct') { // Pseudo-Profile ohne Schlüssel: Testbetrieb bzw. Text direkt übernehmen
+                        $post['provider'] = $prof;
                         $post['provider_profile'] = '';
                     } elseif ($prof !== '' && trim((string) ($post['provider'] ?? '')) === '') {
                         foreach ($cfg->providers() as $pr) {

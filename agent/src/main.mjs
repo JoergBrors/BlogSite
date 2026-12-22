@@ -1,6 +1,7 @@
 // BlogSite Agent – Einstieg (ADR-CONNECT-004, ADR-AGENT-003). Profile: connect | worker | research | all-in-one.
 import { readFileSync } from 'node:fs';
 import { mock } from '../../runner/src/adapters/mock.mjs';
+import { direct } from '../../runner/src/adapters/direct.mjs';
 import { anthropic } from '../../runner/src/adapters/anthropic.mjs';
 import { openai } from '../../runner/src/adapters/openai.mjs';
 import { google } from '../../runner/src/adapters/google.mjs';
@@ -24,7 +25,7 @@ const port = Number(process.env.AGENT_UI_PORT ?? 8787);
 if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error('AGENT_UI_PORT muss eine Zahl von 1 bis 65535 sein.'); process.exit(2); }
 export const agentName = String(process.env.AGENT_NAME ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60); // Anzeigename dieser Installation (nur Anzeige)
 const gateway = PROFILES[profile].mcp ? Gateway.fromDir(store.dir) : null;
-const adapters = { mock, anthropic: anthropic(), openai: openai(), google: google(), 'azure-foundry': azure() }; // Provider-Zugangsdaten nur aus der Umgebung, nie aus Konfiguration oder Server
+const adapters = { mock, direct, anthropic: anthropic(), openai: openai(), google: google(), 'azure-foundry': azure() }; // Provider-Zugangsdaten nur aus der Umgebung, nie aus Konfiguration oder Server
 const runtime = createRuntime({ dir: store.dir, conn, profile, worker: PROFILES[profile].worker, version, gateway, adapters, log });
 const auth = new LocalAuth({ store, conn, db: runtime.db, central: runtime.central, audit: new Audit(runtime.db), port: Number(process.env.AGENT_PUBLIC_PORT ?? port) });
 const ui = createUi({ auth, conn, gateway, definitions: runtime.repo, runtime, profile, version, port, bind: process.env.AGENT_UI_BIND ?? '127.0.0.1', log });

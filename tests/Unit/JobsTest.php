@@ -63,7 +63,7 @@ final class JobsTest extends TestCase
         $this->assertTrue($a['created']);
         $this->assertFalse($b['created']);
         $this->assertSame($a['id'], $b['id']);
-        foreach ([['evil.exec', []], ['probe.ping', ['x' => str_repeat('a', 17000)]]] as [$op, $pl]) {
+        foreach ([['evil.exec', []], ['probe.ping', ['x' => str_repeat('a', 64001)]]] as [$op, $pl]) {
             try {
                 $this->jobs->register($this->group, $op, $pl, null, null, 't');
                 $this->fail();

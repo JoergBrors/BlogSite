@@ -31,14 +31,15 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     if (!adapter) throw fail('runner_error');
     const prof = central.resolveProfile(def); // Fehler (Profil/Secret/Endpunkt) → Fehlercode ohne Details, nie ein Geheimnis
     const rdef = toRunnerDefinition(def, prof);
+    let jobInput = null;
     if (String(run.trigger_id ?? '').startsWith('job-')) { // öffentliche Auftragseingabe: abgegrenzt und als unvertrauenswürdig markiert
       const job = db.get('SELECT op, input FROM job_inbox WHERE job_id = ?', String(run.trigger_id).slice(4));
-      if (job) rdef.instructions_text += jobPrompt(job.op, job.input);
+      if (job) { rdef.instructions_text += jobPrompt(job.op, job.input); try { jobInput = JSON.parse(job.input); } catch { /* abgeschnitten/ungültig: kein Direkttext */ } }
     }
     const mcp = resolvedFromRegistry(gateway?.registry);
     if (!checkMcp(rdef, mcp).ok) throw fail('runner_error'); // Server oder Tool nicht (mehr) freigegeben
     const tools = gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw fail('runner_error'); return r.text; } } : undefined;
-    return adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools, ...(prof.credentials ? { credentials: prof.credentials } : {}) });
+    return adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools, input: jobInput, ...(prof.credentials ? { credentials: prof.credentials } : {}) });
   };
   const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log });
   const makeApi = apiFactory ?? (() => createApi({ baseUrl: conn.store.state().baseUrl, sign: conn.signer() }));

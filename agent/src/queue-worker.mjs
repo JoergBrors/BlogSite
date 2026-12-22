@@ -59,7 +59,7 @@ export class QueueWorker {
     let r; try { r = await this.api('/api/connect/agent/jobs', { op: 'claim', jobId: j.jobId }); } catch { return; } // später erneut (Nachricht wird wieder sichtbar)
     if (r.status === 404) { this.#ensureInbox(j); this.#setInbox(j.jobId, 'failed', 'gone'); await q.remove(m.id, m.receipt); return; }
     if (r.status !== 200 || !OPS.has(r.body?.op) || r.body.op !== j.op) return;
-    this.#ensureInbox(j, JSON.stringify(r.body.payload ?? {}).slice(0, 16000), r.body.delivery === 'plain' && j.op !== 'probe.ping' ? 'plain' : 'encrypted');
+    this.#ensureInbox(j, JSON.stringify(r.body.payload ?? {}).slice(0, 190000), r.body.delivery === 'plain' && j.op !== 'probe.ping' ? 'plain' : 'encrypted');
     if (j.op === 'probe.ping') {
       if (await this.#report(j.jobId, 'done', 'pong')) { this.#setInbox(j.jobId, 'done', 'pong'); await q.remove(m.id, m.receipt); }
       return;

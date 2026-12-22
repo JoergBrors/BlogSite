@@ -1,6 +1,6 @@
 import { validateSchedule } from './schedule.mjs';
 // Deklarative Agentendefinition (ADR-AGENT-001): reine Daten, nie Code. Prüfung vor Speichern/Ausführen.
-export const PROVIDERS = ['mock', 'anthropic', 'openai', 'google', 'azure-foundry'];
+export const PROVIDERS = ['mock', 'direct', 'anthropic', 'openai', 'google', 'azure-foundry'];
 export const COMPONENTS = { research: 1, declarative: 1, 'mcp-worker': 1, 'mcp-workflow': 1, rss: 1, 'web-monitor': 1, 'api-monitor': 1, crawler: 1, custom: 1 };
 export const MONITORS = ['rss', 'web-monitor', 'api-monitor', 'crawler'];
 const KEY = /^[a-z0-9_-]{1,40}\/[\w.\-]{1,64}$/;

@@ -29,3 +29,16 @@ test('Definition: MCP-Redaktionsworker ohne Werkzeuge und ohne Empfänger ist g�
   assert.equal(validateDefinition({ ...base, component: 'mcp-worker' }).ok, true);
   assert.equal(validateDefinition({ ...base, component: 'mcp-workflow' }).ok, false);
 });
+
+test('Adapter direct: übernimmt den mitgesendeten Text unverändert ohne KI, sonst klarer Fehlercode', async () => {
+  const { direct } = await import('../../runner/src/adapters/direct.mjs');
+  const r = await direct.run({ input: { markdown: '# Titel\r\n\r\nEin fertiger Absatz des Artikels.\r\n' }, attempt: 1 });
+  assert.equal(r.text, '# Titel\n\nEin fertiger Absatz des Artikels.\n');
+  assert.equal(r.costCents, 0);
+  await assert.rejects(direct.run({ input: { topic: 'x' }, attempt: 1 }), { code: 'no_text' });
+  await assert.rejects(direct.run({ input: { markdown: 'kurz' }, attempt: 1 }), { code: 'no_text' });
+  await assert.rejects(direct.run({ input: { markdown: 'x'.repeat(50001) }, attempt: 1 }), { code: 'text_too_long' });
+  const { validateDefinition } = await import('../src/definition.mjs');
+  const base = { name: 'W', task: 't', instructions: 'i', provider: 'direct', review: true, schedule: { kind: 'manual' }, component: 'mcp-worker' };
+  assert.equal(validateDefinition(base).ok, true);
+});

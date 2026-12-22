@@ -40,8 +40,10 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
 
   <p><label>KI-Anbieter<br><select class="field" name="provider_profile">
     <?php foreach ($activeProviders as $p): ?><option value="<?= V::e($p['name']) ?>"><?= V::e($p['name']) ?> (<?= V::e($p['provider']) ?>)</option><?php endforeach; ?>
-    <option value="mock"<?= $activeProviders ? '' : ' selected' ?>>Testbetrieb (keine KI, keine Kosten)</option></select></label>
-    <?php if (!$activeProviders): ?><span class="mc-help">Noch kein Providerprofil: unter <a href="/admin/provider">KI-Provider</a> eines anlegen.</span><?php endif; ?></p>
+    <?php $direct = $typ === 'mcp-worker'; ?>
+    <option value="direct"<?= $direct ? ' selected' : '' ?>>Text direkt übernehmen (ohne KI – der KI-Client liefert den fertigen Text)</option>
+    <option value="mock"<?= !$direct && !$activeProviders ? ' selected' : '' ?>>Testbetrieb (Platzhaltertext, keine KI, keine Kosten)</option></select></label>
+    <?php if (!$activeProviders && !$direct): ?><span class="mc-help">Noch kein Providerprofil: unter <a href="/admin/provider">KI-Provider</a> eines anlegen.</span><?php endif; ?></p>
   <?php if ($modelChecks): ?><p><label>Modell<br><select class="field" name="model_pick"><option value="">– Standard des Anbieters –</option>
     <?php foreach ($modelChecks as $pn => $mc): if (empty($mc['models'])) { continue; } ?><optgroup label="<?= V::e($pn) ?>"><?php foreach ($mc['models'] as $mn): ?><option value="<?= V::e($mn) ?>"><?= V::e($mn) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select></label></p><?php endif; ?>
 

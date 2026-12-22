@@ -16,7 +16,7 @@ final class Jobs
 {
     /** Erlaubte Operationen (Allowlist; die Runtime prüft zusätzlich lokal). */
     public const OPS = ['probe.ping', 'article.draft.request', 'article.revise.request', 'article.review.request'];
-    public const MAX_PAYLOAD = 16000;
+    public const MAX_PAYLOAD = 64000; // Platz für einen fertigen Artikeltext (markdown, bis 50000 Zeichen)
     public const MAX_SEND_ATTEMPTS = 8;
     private const NEXT = [
         'registered' => ['enqueued', 'failed'],

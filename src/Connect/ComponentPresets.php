@@ -68,7 +68,7 @@ final class ComponentPresets
         if (($def['recipients'] ?? []) === [] && ($def['component'] ?? '') !== 'mcp-worker') {
             $p[] = 'Es ist kein Empfängerschlüssel gewählt. Ohne Empfänger kann die Runtime Ergebnisse nicht verschlüsseln und führt die Komponente nie aus.';
         }
-        if (($def['provider'] ?? 'mock') !== 'mock') {
+        if (!in_array($def['provider'] ?? 'mock', ['mock', 'direct'], true)) {
             $prof = (string) ($def['provider_profile'] ?? '');
             $row = null;
             foreach ($providers as $r) {
