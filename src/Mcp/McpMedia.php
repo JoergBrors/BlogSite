@@ -59,6 +59,45 @@ final class McpMedia
         return $this->upload($oid, $a + ['dataBase64' => base64_encode($bytes)]);
     }
 
+    /**
+     * Diagnose der Dateiübergabe: lädt die Datei, prüft sie und speichert nichts. Nennt die Stufe, an der es scheitert; die (temporäre) Adresse wird nie ausgegeben.
+     * @param array<string,mixed> $a @return array<string,mixed>
+     */
+    public function probeFile(array $a): array
+    {
+        $f = is_array($a['file'] ?? null) ? $a['file'] : [];
+        $r = ['file_received' => $f !== [], 'file_name' => (string) ($f['file_name'] ?? ''), 'declared_mime_type' => (string) ($f['mime_type'] ?? ''),
+            'download_url_received' => (string) ($f['download_url'] ?? '') !== '', 'stage' => 'handoff', 'download_successful' => false, 'status' => 'error'];
+        if (!$r['download_url_received']) {
+            return $r + ['error' => 'ChatGPT hat keine download_url übergeben (Dateiübergabe nicht ausgelöst).'];
+        }
+        $host = strtolower((string) (parse_url((string) $f['download_url'], PHP_URL_HOST) ?? ''));
+        $r['download_host'] = $host;
+        $r['stage'] = 'download';
+        try {
+            $url = (string) $f['download_url'];
+            $p = parse_url($url);
+            $allowed = false;
+            foreach (self::allowedHosts() as $h) {
+                $allowed = $allowed || $host === $h || str_ends_with($host, '.' . $h);
+            }
+            if (($p['scheme'] ?? '') !== 'https' || $host === '' || isset($p['user'])) {
+                throw new \InvalidArgumentException('Adresse ungültig (nur https).');
+            }
+            if (!$allowed) {
+                throw new \InvalidArgumentException('Host nicht freigegeben (MCP_FILE_HOSTS).');
+            }
+            $bytes = $this->fetch !== null ? ($this->fetch)($url, []) : $this->download($url, $host);
+            $r['download_successful'] = true;
+            $r['size_bytes'] = strlen($bytes);
+            $r['stage'] = 'validation';
+            $info = MediaValidator::inspect($bytes);
+            return ['stage' => 'done', 'status' => 'ok', 'detected_mime_type' => $info['mime'], 'width' => $info['width'], 'height' => $info['height']] + $r + ['note' => 'Nichts gespeichert. Für die Übernahme media_upload_file aufrufen.'];
+        } catch (\InvalidArgumentException | DraftRejected $e) {
+            return $r + ['error' => $e->getMessage()];
+        }
+    }
+
     private function download(string $url, string $host): string
     {
         $ips = array_merge((array) @gethostbynamel($host), []);

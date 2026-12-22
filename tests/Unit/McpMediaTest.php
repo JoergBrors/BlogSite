@@ -135,4 +135,20 @@ final class McpMediaTest extends TestCase
         }
         $this->assertArrayHasKey('error', $call($args(['download_url' => 'https://files.oaiusercontent.com/a'])), 'file_id fehlt');
     }
+
+    public function testProbeReportsStagesWithoutStoringOrEchoingTheUrl(): void
+    {
+        $m = new McpMedia($this->pdo, fn(string $u) => base64_decode(self::PNG));
+        $before = (int) $this->pdo->query('SELECT COUNT(*) FROM mcp_media')->fetchColumn();
+        $ok = $m->probeFile(['file' => ['download_url' => 'https://files.oaiusercontent.com/secret-token', 'file_id' => 'f', 'file_name' => 'a.png']]);
+        $this->assertSame('ok', $ok['status']);
+        $this->assertSame('image/png', $ok['detected_mime_type']);
+        $this->assertStringNotContainsString('secret-token', json_encode($ok));
+        $this->assertSame($before, (int) $this->pdo->query('SELECT COUNT(*) FROM mcp_media')->fetchColumn(), 'Diagnose speichert nichts');
+        $this->assertSame('handoff', $m->probeFile(['file' => []])['stage']);
+        $bad = $m->probeFile(['file' => ['download_url' => 'https://evil.example/x', 'file_id' => 'f']]);
+        $this->assertSame(['download', 'error'], [$bad['stage'], $bad['status']]);
+        $junk = (new McpMedia($this->pdo, fn() => str_repeat('x', 100)))->probeFile(['file' => ['download_url' => 'https://files.oaiusercontent.com/x', 'file_id' => 'f']]);
+        $this->assertSame(['validation', true], [$junk['stage'], $junk['download_successful']]);
+    }
 }
