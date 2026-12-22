@@ -51,5 +51,6 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
   <details class="help"><summary>Aufgabe und Anweisungen anpassen (Vorschlag ist vorausgefüllt)</summary>
     <p><label>Aufgabe<br><input class="field" name="task" maxlength="200" required value="<?= V::e($old['task'] ?? $pre['task']) ?>"></label></p>
     <p><label>Anweisungen<br><textarea class="field" name="instructions" rows="6" maxlength="8000" required><?= V::e($old['instructions'] ?? $pre['instructions']) ?></textarea></label></p></details>
-  <p class="mc-sticky"><button class="btn btn-primary" type="submit"<?= $blockers ? ' disabled' : '' ?>>Komponente anlegen</button> <a class="btn" href="/admin/komponenten">Abbrechen</a></p>
+  <p class="mc-sticky"><button class="btn btn-primary" type="submit"<?= $blockers ? ' disabled aria-describedby="wiz-blocked"' : '' ?>>Komponente anlegen</button> <a class="btn" href="/admin/komponenten">Abbrechen</a>
+    <?php if ($blockers): ?><span id="wiz-blocked" class="mc-help"><strong>Gesperrt:</strong> <?= count($blockers) ?> Voraussetzung<?= count($blockers) > 1 ? 'en fehlen' : ' fehlt' ?> – siehe Hinweis<?= count($blockers) > 1 ? 'e' : '' ?> oben.</span><?php endif; ?></p>
 </form>

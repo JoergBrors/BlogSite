@@ -133,3 +133,4 @@ form[data-dirty] { max-width: none; }
 .wiz-card:hover, .wiz-card:focus-visible { border-color: var(--accent); }
 .wiz-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .wiz-modes { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-3) 0; }
+.btn:disabled, button.btn[disabled] { opacity: .45; cursor: not-allowed; filter: grayscale(.6); }
