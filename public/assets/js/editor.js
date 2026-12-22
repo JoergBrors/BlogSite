@@ -71,6 +71,9 @@
     window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
     src.addEventListener('input', function () { dirty = true; });
     src.hidden = true; area.hidden = false; saved = md(); void saved;
+    // Schmale Bildschirme: Angaben zum Artikel eingeklappt, der Text steht im Vordergrund
+    var meta = form && form.querySelector('details.rv-meta');
+    if (meta && window.matchMedia('(max-width: 79.99rem)').matches) meta.open = false;
   }
   document.addEventListener('DOMContentLoaded', function () { if (!window.BSMd) return; document.querySelectorAll('[data-wysiwyg]').forEach(init); });
 })();

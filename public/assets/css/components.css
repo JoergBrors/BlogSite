@@ -307,3 +307,33 @@ form.inline { display: inline; }
 .wy-src[hidden],.wy-area[hidden],.wy-bar[hidden]{display:none}
 .wy-foot{display:flex;gap:var(--space-3);align-items:center;margin:0;padding:var(--space-2);border-top:1px solid var(--line)}
 @media (max-width:640px){.rd-tabs ul{overflow-x:auto;flex-wrap:nowrap;width:100%}.wy-bar{gap:var(--space-1)}}
+
+/* Redaktion: Layout je Bildschirm (Desktop zweispaltig, Tablet/Handy einspaltig, PWA mit Safe-Area) */
+.rd-form{display:grid;gap:var(--space-4);max-width:none;width:100%;grid-template-columns:minmax(0,1fr)}
+.rd-form .rv-meta{margin:0}
+.rd-form h2{margin:0 0 var(--space-2)}
+.rd-form .field{font-size:1rem;max-width:100%}
+.rd-text{min-width:0}
+.rd-actions{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom,0px));background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-m)}
+.rd-actions .btn{flex:1 1 12rem;justify-content:center;text-align:center;min-height:var(--touch-min)}
+.wy-area{min-height:50vh;font-size:var(--reader-size);line-height:var(--reader-leading)}
+.wy-src{min-height:50vh;font-size:1rem}
+@media (max-width:47.99rem){
+  .wy-bar{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+  .wy-btn{flex:0 0 auto}
+  .wy-area{padding:var(--space-3)}
+  .rd-actions{margin-inline:calc(var(--space-4) * -1);border-radius:0;border-inline:0}
+}
+@media (min-width:48rem){
+  .wy-area{padding-inline:max(var(--space-4),calc((100% - var(--reader-measure)) / 2))}
+}
+@media (min-width:80rem){
+  .rd-form{grid-template-columns:minmax(18rem,22rem) minmax(0,1fr);column-gap:var(--space-5);align-items:start}
+  .rd-form .rv-meta{grid-column:1;grid-row:1;position:sticky;top:var(--space-4);max-height:calc(100vh - var(--space-6));overflow:auto}
+  .rd-form .rd-text{grid-column:2;grid-row:1}
+  .rd-form .rd-actions{grid-column:1 / -1}
+  .wy-area,.wy-src{min-height:65vh}
+}
+@media (display-mode:standalone){
+  .mc-main{padding-left:max(var(--space-4),env(safe-area-inset-left));padding-right:max(var(--space-4),env(safe-area-inset-right))}
+}

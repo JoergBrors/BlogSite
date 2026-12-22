@@ -10,12 +10,12 @@ use BlogSite\View as V;
 <p class="notice" role="status"><strong>Der Editor speichert Klartext auf dem Server.</strong> Das ist derzeit nicht erlaubt (Verschlüsselung ist an). Verschlüsselte Entwürfe schreibst und verschlüsselst du in der Autoren-App und lädst sie unter <a href="/workspace/entwuerfe">Entwürfe</a> hoch.
 <?php if ($identity->can('admin')): ?> Als Administrator kannst du Klartext unter <a href="/admin/verschluesselung">Verschlüsselung</a> für „Entwürfe hochladen“ erlauben.<?php endif; ?></p>
 <?php else: ?>
-<form method="post" action="<?= $draftId === null ? '/workspace/entwuerfe/neu' : '/workspace/entwuerfe/' . V::e($draftId) . '/bearbeiten' ?>" class="stack rd-form">
+<form method="post" action="<?= $draftId === null ? '/workspace/entwuerfe/neu' : '/workspace/entwuerfe/' . V::e($draftId) . '/bearbeiten' ?>" class="rd-form">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <?= V::render('_article-meta', ['f' => $f, 'topics' => $topics]) ?>
-  <h2 id="af-text">Text</h2>
-  <?= V::render('_editor', ['markdown' => $f['body'], 'csrf' => $csrf]) ?>
-  <div class="rv-bar">
+  <section class="rd-text" aria-labelledby="af-text"><h2 id="af-text">Text</h2>
+  <?= V::render('_editor', ['markdown' => $f['body'], 'csrf' => $csrf]) ?></section>
+  <div class="rd-actions">
     <button class="btn btn-primary" type="submit" name="act" value="save">Speichern</button>
     <button class="btn" type="submit" name="act" value="submit">Speichern und zur Prüfung einreichen</button>
     <?php if (!empty($canQuickPublish)): ?><button class="btn" type="submit" name="act" value="publish">Speichern und veröffentlichen</button><?php endif; ?>
