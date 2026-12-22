@@ -95,9 +95,9 @@ final class AuditReader
     }
 
     /** @return list<array{type:string,outcome:string,n:int}> Häufigkeiten der letzten 24 Stunden für auffällige Ereignisse */
-    public function summary(\DateTimeImmutable $now): array
+    public function summary(\DateTimeImmutable $now, int $limit = 15): array
     {
-        $st = $this->pdo->prepare("SELECT type, outcome, COUNT(*) AS n FROM audit_events WHERE at_utc >= ? AND outcome <> 'success' GROUP BY type, outcome ORDER BY n DESC LIMIT 15");
+        $st = $this->pdo->prepare("SELECT type, outcome, COUNT(*) AS n FROM audit_events WHERE at_utc >= ? AND outcome <> 'success' GROUP BY type, outcome ORDER BY n DESC LIMIT " . max(1, min(500, $limit)));
         $st->execute([$now->setTimezone(new \DateTimeZone('UTC'))->modify('-24 hours')->format('Y-m-d H:i:s')]);
         return array_map(static fn($r) => ['type' => $r['type'], 'outcome' => $r['outcome'], 'n' => (int) $r['n']], $st->fetchAll());
     }

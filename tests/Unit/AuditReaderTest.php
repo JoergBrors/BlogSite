@@ -50,7 +50,7 @@ final class AuditReaderTest extends TestCase
         $this->assertCount(AuditReader::PAGE, $r->search(['type' => 'test.page', 'from' => '2000-01-01', 'to' => '2999-12-31'])['rows']);
         $this->assertCount(0, $r->search(['type' => 'test.', 'to' => '2000-01-01'])['rows']);
         $this->assertSame(['test-aud-2', 'denied'], [$r->search(['type' => 'test.deny'])['rows'][0]['actor_oid'], $r->search(['type' => 'test.deny'])['rows'][0]['outcome']]);
-        $s = $r->summary(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $s = $r->summary(new \DateTimeImmutable('now', new \DateTimeZone('UTC')), 500); // große Grenze: die Dev-Datenbank enthält viele andere Ereignisarten
         $this->assertContains('test.deny', array_column($s, 'type'));
     }
 
