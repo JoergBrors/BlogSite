@@ -110,7 +110,9 @@ trait McpRoutes
         $body = (string) file_get_contents('php://input', false, null, 0, McpServer::MAX_BODY + 1);
         $pdo = Db::pdo();
         $srv = new McpServer(new ArticleRepository($pdo), new Jobs($pdo, $this->clock()), $this->mcpGranted(), fn() => $this->mcpGroup(), new McpMedia($pdo));
+        ob_start(); // verirrte Meldungen (Hinweise/Warnungen) dürfen die JSON-Antwort nie verfälschen
         [$status, $out] = $srv->handle($body, $auth);
+        ob_end_clean();
         $req = json_decode($body, true);
         $tool = is_array($req) && ($req['method'] ?? '') === 'tools/call' && is_string($req['params']['name'] ?? null) ? $req['params']['name'] : (is_array($req) && is_string($req['method'] ?? null) ? $req['method'] : '?');
         $this->audit()->log('mcp.call', $status < 400 && !isset($out['error']) && empty($out['result']['isError']) ? 'success' : 'denied', $auth['oid'], substr((string) preg_replace('/[^a-z0-9_\/.]/i', '', $tool), 0, 40)); // nie Inhalte

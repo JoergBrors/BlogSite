@@ -115,9 +115,10 @@ final class McpMedia
             }]);
         $okc = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
+        $err = curl_errno($ch);
+        unset($ch); // curl_close() ist seit PHP 8.5 veraltet und ohne Wirkung; die Meldung zerstörte die JSON-Antwort
         if ($okc === false || $code !== 200) {
-            throw new \InvalidArgumentException('Datei konnte nicht geladen werden (HTTP ' . $code . ', oder größer als 2 MB).');
+            throw new \InvalidArgumentException('Datei konnte nicht geladen werden (' . ($code > 0 ? 'HTTP ' . $code : 'Verbindungsfehler ' . $err) . ', oder größer als 2 MB).');
         }
         return $buf;
     }
