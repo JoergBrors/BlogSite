@@ -70,4 +70,12 @@ final class ComponentWizardTest extends TestCase
         self::assertNotSame([], ComponentPresets::problems(['component' => 'research'] + $d, [], []));
         self::assertSame(['no_recipients'], \BlogSite\Connect\Hints::health(['component' => 'research'] + $d));
     }
+
+    public function testAllComponentActionsAreAllowedPostRoutes(): void
+    {
+        foreach (['speichern', 'zuweisen', 'abziehen', 'aktiv', 'ausfuehren', 'duplizieren', 'archivieren', 'wiederherstellen', 'loeschen'] as $verb) {
+            self::assertTrue(\BlogSite\ProtectedRoutes::allowsPost('/admin/komponenten/blor-review/' . $verb), $verb);
+        }
+        self::assertTrue(\BlogSite\ProtectedRoutes::allowsPost('/admin/komponenten'));
+    }
 }
