@@ -155,7 +155,7 @@ final class McpPlatformTest extends TestCase
             $sent[] = $b;
             return [201, [], ''];
         });
-        $grants = ['article_create_draft' => true];
+        $grants = ['article_create_draft' => true, 'article_request_review' => true, 'article_request_revision' => true];
         $srv = new McpServer(new ArticleRepository($this->pdo), $jobs, fn(string $t) => $grants[$t] ?? (McpServer::catalog()[$t][3]), fn() => ['id' => $g, 'queue' => $queue, 'name' => 'mcp-jobs', 'component' => 'redaktion']);
         $reader = ['oid' => 'tst-r', 'scopes' => ['articles:read'], 'id' => 1];
         $writer = ['oid' => 'tst-w', 'scopes' => ['articles:read', 'drafts:write'], 'id' => 2];
@@ -168,6 +168,14 @@ final class McpPlatformTest extends TestCase
         $names = fn(array $auth) => array_column($call(['id' => 2, 'method' => 'tools/list'], $auth)[1]['result']['tools'], 'name');
         $this->assertNotContains('article_create_draft', $names($reader), 'Schreibwerkzeug nur mit Scope');
         $this->assertContains('article_create_draft', $names($writer));
+
+        $this->assertContains('article_list_categories', $names($reader), 'Lesewerkzeug mit articles:read');
+        $this->assertFalse(McpServer::catalog()['article_request_review'][3] || McpServer::catalog()['article_request_revision'][3], 'neue Schreibwerkzeuge sind ohne ausdrückliche Freigabe aus');
+        $this->assertContains('article_request_review', $names($writer));
+        $this->assertNotContains('article_request_revision', $names($reader));
+        $nf = $call(['id' => 20, 'method' => 'tools/call', 'params' => ['name' => 'article_request_review', 'arguments' => ['slug' => 'gibt-es-nicht']]], $writer)[1];
+        $this->assertTrue($nf['result']['isError'] ?? false, 'unbekannter Artikel wird abgelehnt, kein Auftrag');
+        $this->assertArrayHasKey('error', $call(['id' => 21, 'method' => 'tools/call', 'params' => ['name' => 'article_request_revision', 'arguments' => ['slug' => 'x', 'instruction' => 'ab']]], $writer)[1], 'zu kurze Anweisung ungültig');
         $this->assertNotContains('article_publish', $names($writer), 'es gibt kein Veröffentlichen');
         $this->assertArrayHasKey('error', $call(['id' => 3, 'method' => 'tools/call', 'params' => ['name' => 'article_create_draft', 'arguments' => ['topic' => 'Thema X']]], $reader)[1]);
         $this->assertArrayHasKey('error', $call(['id' => 4, 'method' => 'tools/call', 'params' => ['name' => 'article_create_draft', 'arguments' => ['topic' => 'Thema X', 'evil' => 1]]], $writer)[1], 'Zusatzfelder abgelehnt');

@@ -20,6 +20,8 @@ This guide covers jobs via Azure Queue Storage and the public MCP endpoint `http
 ## Connecting an MCP client
 Under **MCP platform** create a personal token (shown once, valid at most 90 days) or sign the client in via OAuth (code with PKCE S256); consent requires your BlogSite login. Tools can be enabled individually; `article_create_draft` is off by default. Compatibility with real clients has not yet been tested in practice.
 
+Tools (selection): read `article_search`, `article_get_public`, `article_list_topics`, `article_list_categories`; draft and revision `article_create_draft`, `article_request_revision` (a new draft for a published article, the article itself stays unchanged); review `article_request_review` (review notes for humans: facts, style, structure, sources); jobs `job_get_status`, `job_get_result`, `job_cancel`. Write tools start disabled and need the `drafts:write` scope (role BlogSite.Author or BlogSite.Editor). Nothing is ever published via MCP.
+
 ## Agent installation: new options
 - Windows (MSI): properties `UI_PORT`, `AGENT_NAME`, `AGENT_PROFILE`, e.g. `msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Editorial`.
 - Debian: questions via debconf, preseedable; values are stored in `/etc/blogsite-agent/agent.env`.

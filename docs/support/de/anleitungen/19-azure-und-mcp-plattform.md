@@ -20,6 +20,8 @@ Diese Anleitung beschreibt die Aufträge über Azure Queue Storage und den öffe
 ## MCP-Client verbinden
 Unter **MCP-Plattform** ein persönliches Token erzeugen (wird einmal angezeigt, höchstens 90 Tage gültig) oder den Client per OAuth (Code mit PKCE S256) anmelden; die Zustimmung erfordert deinen BlogSite-Login. Werkzeuge sind einzeln freigebbar; `article_create_draft` ist standardmäßig aus. Die Kompatibilität mit echten Clients wurde noch nicht praktisch geprüft.
 
+Werkzeuge (Auswahl): Lesen `article_search`, `article_get_public`, `article_list_topics`, `article_list_categories`; Entwurf und Überarbeitung `article_create_draft`, `article_request_revision` (neuer Entwurf zu einem veröffentlichten Artikel, der Artikel selbst bleibt unverändert); Review `article_request_review` (Prüfhinweise für Menschen: Fakten, Stil, Aufbau, Quellen); Aufträge `job_get_status`, `job_get_result`, `job_cancel`. Schreibende Werkzeuge sind zunächst aus und brauchen das Recht `drafts:write` (Rolle BlogSite.Author oder BlogSite.Editor). Veröffentlicht wird nie über MCP.
+
 ## Agent-Installation: neue Optionen
 - Windows (MSI): Properties `UI_PORT`, `AGENT_NAME`, `AGENT_PROFILE`, z. B. `msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Redaktion`.
 - Debian: Fragen per debconf, vorbelegbar mit Preseed; Werte stehen in `/etc/blogsite-agent/agent.env`.

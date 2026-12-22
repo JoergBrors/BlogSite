@@ -75,6 +75,21 @@ final class ArticleRepository
     }
 
     /** @return list<array{name:string,n:int}> */
+    /** Kategorien veröffentlichter Artikel mit Anzahl. @return list<array{category:string,n:int|string}> */
+    public function categories(string $lang = ''): array
+    {
+        $vis = '1=1';
+        $args = [];
+        if ($lang !== '') {
+            [$vis, $args] = self::visible($lang, 'a');
+        }
+        $st = $this->pdo->prepare("SELECT a.category AS category, COUNT(*) AS n FROM articles a
+            WHERE a.status = 'published' AND a.category <> '' AND " . $vis . "
+            GROUP BY a.category ORDER BY a.category");
+        $st->execute($args);
+        return $st->fetchAll();
+    }
+
     public function topics(string $lang = ''): array
     {
         $vis = '1=1';

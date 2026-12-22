@@ -1,7 +1,7 @@
 // Queue-Worker der Runtime (ADR-CONNECT-012, ADR-INFRA-008): holt Aufträge aus Azure Queue Storage, ruft Nutzdaten über die signierte
 // Connect-Schnittstelle ab und führt nur freigegebene Operationen aus (Allowlist). Queue-Zugriff ist keine Berechtigung: Ablauf,
 // Mitgliedschaft (Server) und lokale Komponente werden zusätzlich geprüft. Nachricht wird erst nach bestätigter Ergebnisübertragung gelöscht.
-const OPS = new Set(['probe.ping', 'article.draft.request']);
+const OPS = new Set(['probe.ping', 'article.draft.request', 'article.revise.request', 'article.review.request']);
 const JOB = /^[0-9A-Z]{26}$/;
 const MAX_ACTIVE = 2;
 

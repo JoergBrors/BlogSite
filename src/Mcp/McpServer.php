@@ -24,6 +24,9 @@ final class McpServer
         'job_get_status' => ['Status eines eigenen Auftrags (nur neutrale Angaben).', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'articles:read', true],
         'job_get_result' => ['Ergebnis eines eigenen Auftrags: nur Status und Hinweis auf die Prüfaufgabe in BlogSite, nie Entwurfstext.', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'articles:read', true],
         'article_create_draft' => ['Beauftragt einen Entwurf. ACHTUNG: Die Eingaben sind öffentlich freigegeben und werden nicht vertraulich behandelt. Der Entwurf entsteht lokal, wird verschlüsselt und von einem Menschen geprüft; veröffentlicht wird nie automatisch.', ['type' => 'object', 'properties' => ['topic' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 200], 'notes' => ['type' => 'string', 'maxLength' => 4000], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'idempotencyKey' => ['type' => 'string', 'pattern' => '^[A-Za-z0-9._:-]{8,80}$']], 'required' => ['topic'], 'additionalProperties' => false], 'drafts:write', false],
+        'article_list_categories' => ['Listet Kategorien mit Anzahl veröffentlichter Artikel.', ['type' => 'object', 'properties' => ['language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'additionalProperties' => false], 'articles:read', true],
+        'article_request_revision' => ['Beauftragt die Überarbeitung eines veröffentlichten Artikels (z. B. kürzen, klarer formulieren, ergänzen). ACHTUNG: Die Anweisung ist öffentlich freigegeben. Die Überarbeitung entsteht lokal als neuer Entwurf, wird verschlüsselt und von einem Menschen geprüft; der veröffentlichte Artikel bleibt unverändert.', ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'instruction' => ['type' => 'string', 'minLength' => 5, 'maxLength' => 1500], 'idempotencyKey' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 64]], 'required' => ['slug', 'instruction'], 'additionalProperties' => false], 'drafts:write', false],
+        'article_request_review' => ['Beauftragt eine inhaltliche Prüfung eines veröffentlichten Artikels (Fakten, Stil, Aufbau, Quellen). Das Ergebnis sind Hinweise zur Prüfung durch einen Menschen in BlogSite; am Artikel wird nichts geändert. Die Eingaben sind öffentlich.', ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'focus' => ['type' => 'string', 'enum' => ['all', 'facts', 'style', 'structure', 'sources']], 'idempotencyKey' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 64]], 'required' => ['slug'], 'additionalProperties' => false], 'drafts:write', false],
         'job_cancel' => ['Bricht einen eigenen, noch nicht abgeschlossenen Auftrag ab.', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'drafts:write', true],
     ];
 
@@ -161,6 +164,26 @@ final class McpServer
                 return ['slug' => $r['slug'], 'kind' => $r['kind'], 'language' => $r['lang'], 'title' => $r['title'], 'summary' => $r['summary'], 'category' => $r['category'], 'publishedAt' => $r['published_at'], 'aiAssisted' => (bool) $r['ai_assisted'], 'topics' => array_map(static fn($t) => is_array($t) ? ($t['name'] ?? '') : $t, (array) $r['topics']), 'sources' => $r['sources']];
             case 'article_list_topics':
                 return ['topics' => $this->articles->topics($lang)];
+            case 'article_list_categories':
+                return ['categories' => $this->articles->categories($lang)];
+            case 'article_request_revision':
+            case 'article_request_review':
+                $art = $this->articles->find((string) ($a['kind'] ?? 'article'), (string) $a['slug'], $lang);
+                if (!$art) {
+                    throw new \InvalidArgumentException('Artikel nicht gefunden oder nicht veröffentlicht.');
+                }
+                $g = ($this->group)();
+                if (!$g) {
+                    throw new \InvalidArgumentException('Aufträge sind derzeit nicht eingerichtet.');
+                }
+                $isRev = $name === 'article_request_revision';
+                $payload = ['slug' => $art['slug'], 'kind' => $art['kind'], 'language' => $art['lang']] + ($isRev ? ['instruction' => (string) $a['instruction']] : ['focus' => (string) ($a['focus'] ?? 'all')]);
+                $key = isset($a['idempotencyKey']) ? $auth['oid'] . ':' . $name . ':' . $a['idempotencyKey'] : null;
+                $r = $this->jobs->register((int) $g['id'], $isRev ? 'article.revise.request' : 'article.review.request', $payload, $g['component'], $key !== null ? substr(hash('sha256', $key), 0, 40) : null, 'mcp:' . substr(hash('sha256', (string) $auth['oid']), 0, 12));
+                if ($r['created']) {
+                    $this->jobs->dispatch($r['id'], $g['queue'], $g['name']);
+                }
+                return ['jobId' => $r['id'], 'state' => $this->jobs->get($r['id'])['state'], 'duplicate' => !$r['created'], 'note' => ($isRev ? 'Der veröffentlichte Artikel bleibt unverändert; die Überarbeitung wird als Entwurf zur Prüfung bereitgestellt.' : 'Das Ergebnis sind Prüfhinweise zur Bearbeitung durch einen Menschen.') . ' Status mit job_get_status abrufen.'];
             case 'job_get_status':
             case 'job_get_result':
                 $j = $this->own((string) $a['jobId'], $auth);

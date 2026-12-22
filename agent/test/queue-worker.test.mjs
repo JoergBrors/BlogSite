@@ -86,6 +86,17 @@ test('Queue-Worker: Artikelauftrag startet Lauf der Komponente, hält die Nachri
   } finally { await mock.close(); }
 });
 
+test('Queue-Worker: Überarbeitungs- und Review-Aufträge sind erlaubte Operationen und starten die Komponente', async () => {
+  const { mock, q, send } = await env();
+  try {
+    const exp = Math.floor(Date.now() / 1000) + 600;
+    const { w, started } = worker({ q, jobs: { [ID(8)]: { op: 'article.review.request', payload: { slug: 'x', focus: 'facts' }, component: 'redaktion' }, [ID(9)]: { op: 'article.revise.request', payload: { slug: 'x', instruction: 'kürzer' }, component: 'redaktion' } } });
+    send({ v: 1, jobId: ID(8), op: 'article.review.request', exp }); send({ v: 1, jobId: ID(9), op: 'article.revise.request', exp });
+    await w.tick();
+    assert.deepEqual(started.sort(), ['job-' + ID(8), 'job-' + ID(9)].sort());
+  } finally { await mock.close(); }
+});
+
 test('Queue-Worker: Zugriff verweigert → Backoff mit Jitter, kein Absturz', async () => {
   const { mock, q } = await env();
   try {
