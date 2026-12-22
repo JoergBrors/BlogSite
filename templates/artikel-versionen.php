@@ -9,11 +9,12 @@ $base = '/workspace/artikel/' . (int) $article['id'];
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'artikel']) ?>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <p class="lead">Jede Veröffentlichung und jede Wiederherstellung legt eine neue Version an. Eine Wiederherstellung ersetzt nichts: Sie kopiert den damaligen Stand als neue Version („Wiederherstellung von vN“), alle bisherigen Versionen bleiben erhalten.</p>
-<p><a href="/workspace/artikel">← Artikel</a></p>
+<p class="back-bar"><a class="btn btn-primary" href="/workspace/artikel">← Zurück zur Artikelübersicht</a><?php if ($diff !== null || $view !== null): ?><a class="btn" href="<?= $base ?>/versionen">← Zurück zum Verlauf</a><?php endif; ?></p>
 
 <?php if ($diff !== null): ?>
   <h2>Vergleich v<?= (int) $from ?> → v<?= (int) $to ?></h2>
-  <?php if (!array_filter($diff, static fn(array $r): bool => $r['op'] === '+' || $r['op'] === '-')): ?><p class="meta">Kein Unterschied im Text.</p><?php endif; ?>
+  <?php $nAdd = count(array_filter($diff, static fn(array $r): bool => $r['op'] === '+')); $nDel = count(array_filter($diff, static fn(array $r): bool => $r['op'] === '-')); ?>
+  <p class="diff-summary"><span class="add">+ <?= $nAdd ?> Zeilen neu</span><span class="del">− <?= $nDel ?> Zeilen entfernt</span><?php if (!$nAdd && !$nDel): ?><span class="meta">Kein Unterschied im Text.</span><?php endif; ?></p>
   <div class="table-scroll"><table class="checks diff"><caption class="meta">Zeilenweise; „−“ entfernt, „+“ neu. <a href="<?= $base ?>/vergleich?von=<?= (int) $from ?>&amp;nach=<?= (int) $to ?>&amp;voll=1">Alles anzeigen</a></caption>
   <tbody>
   <?php foreach ($diff as $r): ?>

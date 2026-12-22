@@ -345,5 +345,12 @@ form.inline { display: inline; }
 /* Versionsvergleich (ADR-UX-009) */
 .diff td { padding: var(--space-1) var(--space-2); vertical-align: top; }
 .diff-line { margin: 0; white-space: pre-wrap; font-family: var(--font-mono); }
-.diff-add { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
-.diff-del { background: color-mix(in srgb, var(--line) 60%, var(--surface)); text-decoration: line-through; }
+.diff-add td { background: var(--ok-soft); }
+.diff-del td { background: var(--bad-soft); }
+.diff-add td:nth-child(3) { color: var(--ok); font-weight: 700; border-left: 4px solid var(--ok); }
+.diff-del td:nth-child(3) { color: var(--bad); font-weight: 700; border-left: 4px solid var(--bad); }
+.diff-same td { color: var(--ink-muted); }
+.diff-summary { display: flex; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-2) 0; }
+.diff-summary .add { color: var(--ok); font-weight: 700; }
+.diff-summary .del { color: var(--bad); font-weight: 700; }
+.back-bar { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0 var(--space-3); }
