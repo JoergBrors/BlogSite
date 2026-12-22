@@ -8,6 +8,8 @@ $recipientList = $recipientList ?? [];
 $mcpChoices = $mcpChoices ?? [];
 $haveTools = (array) ($def['tools'] ?? []);
 $offered = [];
+$mcpReported = $mcpReported ?? [];
+$modelChecks = $modelChecks ?? [];
 $s = $def['schedule'] ?? ['kind' => 'manual'];
 $val = static fn(string $k): string => V::e((string) ($def[$k] ?? ''));
 $list = static fn(string $k): string => V::e(implode("\n", (array) ($def[$k] ?? [])));
@@ -35,7 +37,13 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
   <div class="mc-grid two">
     <p><label>KI-Anbieter<br><select class="field" name="provider"><?php foreach (CS::PROVIDERS as $p): ?><option value="<?= V::e($p) ?>"<?= ($def['provider'] ?? 'mock') === $p ? ' selected' : '' ?>><?= V::e($p === 'mock' ? 'mock (Test, keine Kosten)' : $p) ?></option><?php endforeach; ?></select></label></p>
     <p><label>Providerprofil<br><select class="field" name="provider_profile"><option value="">– keines –</option><?php foreach ($providers as $p): if (!(int) $p['enabled']) { continue; } ?><option value="<?= V::e($p['name']) ?>"<?= ($def['provider_profile'] ?? '') === $p['name'] ? ' selected' : '' ?>><?= V::e($p['name']) ?> (<?= V::e($p['provider']) ?>)</option><?php endforeach; ?></select></label></p>
-    <p><label>Modell (optional)<br><input class="field" name="model" maxlength="80" value="<?= $val('model') ?>"></label></p>
+    <?php $curModel = (string) ($def['model'] ?? ''); $inList = false; ?>
+    <p><label>Modell<br><select class="field" name="model_pick"><option value="">– Standard des Anbieters –</option>
+      <?php foreach ($modelChecks as $pn => $mc): if (empty($mc['models'])) { continue; } ?><optgroup label="<?= V::e($pn) ?> (Runtime <?= V::e($mc['runtime']) ?>)">
+        <?php foreach ($mc['models'] as $mn): if ($mn === $curModel) { $inList = true; } ?><option value="<?= V::e($mn) ?>"<?= $mn === $curModel ? ' selected' : '' ?>><?= V::e($mn) ?></option><?php endforeach; ?></optgroup>
+      <?php endforeach; ?>
+      <?php if ($curModel !== '' && !$inList): ?><option value="<?= V::e($curModel) ?>" selected><?= V::e($curModel) ?> (gespeichert)</option><?php endif; ?></select></label>
+      <?php if (!$modelChecks): ?><span class="mc-help">Noch keine Modelle bekannt: beim KI-Provider „Modelle abrufen“ wählen, dann erscheinen sie hier.</span><?php endif; ?></p>
   </div>
   <p class="mc-help">Das Providerprofil enthält nur den Namen eines Geheimnisses. Den Schlüssel hinterlegst du lokal an der Runtime.</p>
 </section>
@@ -69,12 +77,15 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
 
 <section class="mc-panel" data-panel="mcp" data-title="MCP-Tools" aria-labelledby="pn-mcp">
   <h3 id="pn-mcp">MCP-Werkzeuge</h3>
-  <?php if ($mcpChoices): ?>
+  <?php if ($mcpChoices || $mcpReported): ?>
   <fieldset><legend>Werkzeuge auswählen</legend>
     <?php foreach ($mcpChoices as $srv): if (empty($srv['enabled'])) { continue; } foreach ((array) $srv['tools'] as $tn): $key = $srv['name'] . '/' . $tn; $offered[] = $key; ?>
       <label class="mc-check"><input type="checkbox" name="tools_pick[]" value="<?= V::e($key) ?>"<?= in_array($key, $haveTools, true) ? ' checked' : '' ?>> <code><?= V::e($key) ?></code></label>
-    <?php endforeach; endforeach; ?></fieldset>
-  <?php else: ?><p class="mc-alert" role="status"><span class="t">Noch keine MCP-Quelle hinterlegt.</span> <a href="/admin/agenten/mcp-quellen">MCP-Quelle anlegen</a>, dann erscheinen ihre Werkzeuge hier zur Auswahl.</p><?php endif; ?>
+    <?php endforeach; endforeach; ?>
+    <?php foreach ($mcpReported as $key => $rts): if (in_array($key, $offered, true)) { continue; } $offered[] = $key; ?>
+      <label class="mc-check"><input type="checkbox" name="tools_pick[]" value="<?= V::e($key) ?>"<?= in_array($key, $haveTools, true) ? ' checked' : '' ?>> <code><?= V::e($key) ?></code> <span class="mc-help">von Runtime <?= V::e(implode(', ', $rts)) ?></span></label>
+    <?php endforeach; ?></fieldset>
+  <?php else: ?><p class="mc-alert" role="status"><span class="t">Noch keine Werkzeuge bekannt.</span> Unter <a href="/admin/pruefungen">Prüfungen</a> „MCP-Server und Werkzeuge erkennen“ ohne Kennung ausführen: Die Runtime meldet ihre Werkzeuge, dann erscheinen sie hier zur Auswahl. Alternativ eine <a href="/admin/agenten/mcp-quellen">MCP-Quelle</a> anlegen.</p><?php endif; ?>
   <?php $extra = array_values(array_diff($haveTools, $offered)); ?>
   <details class="help"<?= $extra ? ' open' : '' ?>><summary>Werkzeug, das nur auf dem Agenten existiert</summary>
     <p><label>Werkzeuge (Server/Werkzeug, eine je Zeile)<br><textarea class="field" name="tools" rows="3"><?= V::e(implode("\n", $extra)) ?></textarea></label></p></details>

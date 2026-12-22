@@ -712,6 +712,9 @@ final class ConfigService
                 $d['monitor'] = ['url' => trim((string) ($p['monitor_url'] ?? '')), 'include' => $lines($p['monitor_include'] ?? ''), 'exclude' => $lines($p['monitor_exclude'] ?? '')];
             }
         }
+        if (trim((string) ($p['model'] ?? '')) === '' && is_string($p['model_pick'] ?? null)) { // Auswahl aus der Modell-Discovery, sofern nichts eingetippt wurde
+            $p['model'] = $p['model_pick'];
+        }
         foreach (['model', 'provider_profile', 'description'] as $k) {
             if (trim((string) ($p[$k] ?? '')) !== '') {
                 $d[$k] = trim((string) $p[$k]);

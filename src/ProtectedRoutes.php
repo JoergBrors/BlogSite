@@ -669,7 +669,7 @@ final class ProtectedRoutes
         }
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
-        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'providers' => $cfg->providers(), 'mcpChoices' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'recipientList' => $cfg->recipients()];
+        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'providers' => $cfg->providers(), 'mcpChoices' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'mcpReported' => (new \BlogSite\Connect\Probes($pdo, $now))->reportedTools(), 'modelChecks' => $cfg->modelChecks(), 'recipientList' => $cfg->recipients()];
         if ($verb === 'assistent') {
             $this->render('komponente-neu', 'Neue Komponente', $common);
             return;

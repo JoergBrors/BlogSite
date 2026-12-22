@@ -41,6 +41,9 @@ final class Probes
                 break;
             case 'mcp':
                 $s = trim((string) ($in['server'] ?? ''));
+                if ($s === '') { // leer = alle lokalen Server der Runtime abfragen
+                    break;
+                }
                 if (preg_match('/^[a-z0-9_-]{1,40}$/', $s) !== 1) {
                     throw new \InvalidArgumentException('MCP-Server-Kennung ungültig.');
                 }
@@ -73,6 +76,35 @@ final class Probes
             throw new \InvalidArgumentException('Runtime unbekannt oder nicht aktiv.');
         }
         return (new AgentPush($this->pdo, $this->now))->enqueueCommand($conn, null, 'probe', $by, $p);
+    }
+
+    /**
+     * Von Runtimes gemeldete Werkzeuge (letzte erfolgreiche Abfrage je Runtime) – nur Auswahl-Metadaten.
+     * @return array<string,list<string>> Schlüssel server/werkzeug → Runtime-Namen
+     */
+    public function reportedTools(): array
+    {
+        $rows = $this->pdo->query("SELECT m.params, m.result_data, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'probe' AND m.result_code = 'ok' AND m.status = 'acknowledged' ORDER BY m.created_at DESC LIMIT 60")->fetchAll();
+        $seen = [];
+        $out = [];
+        foreach ($rows as $r) {
+            $p = json_decode((string) $r['params'], true) ?: [];
+            if (($p['type'] ?? '') !== 'mcp' || isset($seen[$r['runtime']])) {
+                continue;
+            }
+            $d = json_decode((string) $r['result_data'], true) ?: [];
+            if (!isset($d['t']) || !is_array($d['t'])) {
+                continue;
+            }
+            $seen[$r['runtime']] = true;
+            foreach ($d['t'] as $k) {
+                if (is_string($k) && preg_match('#^[a-z0-9_-]{1,40}/[\w.\-]{1,64}$#', $k) === 1) {
+                    $out[$k][] = (string) $r['runtime'];
+                }
+            }
+        }
+        ksort($out);
+        return $out;
     }
 
     /** @return list<array{runtime:string,type:string,target:string,code:?string,at:string,done:bool,data:array<string,mixed>,hint:string}> */

@@ -11,7 +11,7 @@ use BlogSite\View as V;
     'secret' => [['ref', 'Secret-Referenz (z. B. GOOGLE_API_KEY)', 'maxlength="64"']],
     'feed' => [['url', 'Webseite oder Feed (https)', 'maxlength="300" inputmode="url"']],
     'azure' => [],
-    'mcp' => [['server', 'MCP-Server-Kennung', 'maxlength="40"']],
+    'mcp' => [['server', 'MCP-Server-Kennung (leer = alle lokalen Server abfragen)', 'maxlength="40"']],
     'schedule' => [['kind', 'Art (interval, daily, weekly, cron)', 'maxlength="10" value="interval"'], ['minutes', 'Minuten (interval)', 'type="number" min="5"'], ['time', 'Uhrzeit HH:MM (daily/weekly)', 'maxlength="5"'], ['cron', 'Cron (fünf Felder)', 'maxlength="60"']],
 ] as $type => $fields): ?>
 <form method="post" action="/admin/pruefungen" class="stack">

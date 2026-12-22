@@ -385,4 +385,15 @@ final class ConfigServiceTest extends TestCase
             $this->pdo->exec("DELETE FROM mcp_servers WHERE name = 'tst-mcp'");
         }
     }
+
+    public function testFormMergesPickedToolsAndModelAndRejectsBadToolFormat(): void
+    {
+        $d = ConfigService::definitionFromForm(['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'tools_pick' => ['blog/article_search'], 'tools' => "blog/article_search\nrss/fetch", 'model' => '', 'model_pick' => 'gpt-x']);
+        self::assertSame(['blog/article_search', 'rss/fetch'], $d['tools']);
+        self::assertSame('gpt-x', $d['model']);
+        $d['tools'] = ['nurname'];
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('falsche Format');
+        ConfigService::validateDefinition($d);
+    }
 }
