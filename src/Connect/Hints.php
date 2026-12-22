@@ -47,7 +47,7 @@ final class Hints
     public static function health(array $def): array
     {
         $issues = [];
-        if (!is_array($def['recipients'] ?? null) || $def['recipients'] === []) {
+        if (($def['component'] ?? '') !== 'mcp-worker' && (!is_array($def['recipients'] ?? null) || $def['recipients'] === [])) {
             $issues[] = 'no_recipients';
         }
         return $issues;

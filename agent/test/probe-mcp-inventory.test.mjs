@@ -16,3 +16,9 @@ test('mcp-Prüfung ohne Kennung meldet alle Werkzeuge als server/werkzeug und ka
 test('mcp-Prüfung ohne Server meldet no_servers', async () => {
   assert.equal((await runProbe({ type: 'mcp' }, { gateway: fakeGateway([], []) })).code, 'no_servers');
 });
+
+test('health: MCP-Redaktionsworker braucht keinen Empfänger, andere Komponenten schon', async () => {
+  const { health } = await import('../src/health.mjs');
+  assert.deepEqual(health({ component: 'mcp-worker', recipients: [] }).issues, []);
+  assert.deepEqual(health({ component: 'research', recipients: [] }).issues, ['no_recipients']);
+});

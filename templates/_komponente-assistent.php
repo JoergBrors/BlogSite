@@ -12,7 +12,7 @@ foreach ($mcpReported as $k => $rts) { $offer[$k] ??= implode(', ', $rts); }
 $activeProviders = array_values(array_filter($providers, static fn($p) => (int) $p['enabled'] === 1));
 $activeRecipients = array_values(array_filter($recipientList, static fn($r) => $r['status'] === 'active'));
 $blockers = [];
-if (!$activeRecipients) { $blockers[] = 'Es gibt noch keinen aktiven Empfängerschlüssel. <a href="/admin/empfaenger">Empfänger anlegen</a>.'; }
+if (!$activeRecipients && $typ !== 'mcp-worker') { $blockers[] = 'Es gibt noch keinen aktiven Empfängerschlüssel. <a href="/admin/empfaenger">Empfänger anlegen</a>.'; }
 if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkzeuge bekannt. Unter <a href="/admin/pruefungen">Prüfungen</a> „MCP-Server und Werkzeuge erkennen“ ausführen oder eine <a href="/admin/agenten/mcp-quellen">MCP-Quelle</a> anlegen.'; }
 ?>
 <h2><?= V::e(CS::COMPONENTS[$typ] ?? $typ) ?></h2>
@@ -45,7 +45,7 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
   <?php if ($modelChecks): ?><p><label>Modell<br><select class="field" name="model_pick"><option value="">– Standard des Anbieters –</option>
     <?php foreach ($modelChecks as $pn => $mc): if (empty($mc['models'])) { continue; } ?><optgroup label="<?= V::e($pn) ?>"><?php foreach ($mc['models'] as $mn): ?><option value="<?= V::e($mn) ?>"><?= V::e($mn) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select></label></p><?php endif; ?>
 
-  <?php if ($activeRecipients): ?><fieldset><legend>Ergebnisse verschlüsseln für</legend>
+  <?php if ($activeRecipients): ?><fieldset><legend><?= $typ === 'mcp-worker' ? 'Optional: Ergebnisse verschlüsselter Aufträge verschlüsseln für' : 'Ergebnisse verschlüsseln für' ?></legend>
     <?php foreach ($activeRecipients as $r): ?><label class="mc-check"><input type="checkbox" name="recipient_ids[]" value="<?= (int) $r['id'] ?>" checked> <?= V::e($r['name']) ?></label><?php endforeach; ?></fieldset><?php endif; ?>
 
   <details class="help"><summary>Aufgabe und Anweisungen anpassen (Vorschlag ist vorausgefüllt)</summary>

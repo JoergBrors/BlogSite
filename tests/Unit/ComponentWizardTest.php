@@ -61,4 +61,13 @@ final class ComponentWizardTest extends TestCase
             self::assertStringContainsString($t, $p);
         }
     }
+
+    public function testMcpWorkerNeedsNoRecipientButOthersDo(): void
+    {
+        $d = ['component' => 'mcp-worker', 'recipients' => [], 'provider' => 'mock', 'task' => 't', 'instructions' => 'i'];
+        self::assertSame([], ComponentPresets::problems($d, [], []));
+        self::assertSame([], \BlogSite\Connect\Hints::health($d));
+        self::assertNotSame([], ComponentPresets::problems(['component' => 'research'] + $d, [], []));
+        self::assertSame(['no_recipients'], \BlogSite\Connect\Hints::health(['component' => 'research'] + $d));
+    }
 }
