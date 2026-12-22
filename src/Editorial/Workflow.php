@@ -18,6 +18,12 @@ final class Workflow
     {
     }
 
+    /** Ist das Vier-Augen-Prinzip ausgeschaltet (Ein-Personen-Freigabe, SEC-09)? */
+    public function singlePerson(): bool
+    {
+        return $this->singlePersonException;
+    }
+
     public function edit(Version $v, Identity $actor, string $newHash): Version
     {
         $this->require($actor, 'content.edit');

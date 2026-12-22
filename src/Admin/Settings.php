@@ -56,7 +56,7 @@ final class Settings
         'LEGAL_REVIEWED' => ['legal', 'Angaben und Seiten wurden vom Betreiber rechtlich geprüft', 'bool', 'Erst dann werden Impressum, Datenschutz und Disclaimer angezeigt. Diese Software bietet keine Rechtsberatung.'],
         'SESSION_REVALIDATE_SECONDS' => ['security', 'Rollen-Neubestätigung (Sekunden)', 'int-opt', '300–1800, Standard 600'],
         'DB_ADMIN_EXCEPTION' => ['security', 'Ausnahme: Datenbankbenutzer mit erweiterten Rechten', 'bool', 'Setzt die Prüfung von Fehler auf Warnung (ADR-SEC-001). Ersetzt keine Rechtetrennung.'],
-        'SINGLE_PERSON_EXCEPTION' => ['security', 'Ausnahme: Ein-Personen-Freigabe (kein Vier-Augen-Prinzip)', 'bool', 'Nur mit ausdrücklicher Genehmigung.'],
+        'SINGLE_PERSON_EXCEPTION' => ['security', 'Vier-Augen-Prinzip ausschalten (Ein-Personen-Freigabe)', 'bool', 'Ist es aus, dürfen Autoren ihre eigenen Entwürfe selbst prüfen und freigeben (auch wer mitbearbeitet hat); im Editor erscheint „Speichern und veröffentlichen“. Veröffentlichen bleibt dem Publisher vorbehalten. Jede Aktion steht weiter im Audit-Protokoll.'],
     ];
 
     /** Schlüssel, bei denen eine falsche Eingabe die Anmeldung sperren kann → Bestätigung nötig. */

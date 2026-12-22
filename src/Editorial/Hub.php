@@ -37,7 +37,7 @@ final class Hub
                 $out['drafts'] = $n("SELECT COUNT(*) FROM drafts WHERE author_oid = ? AND status = 'DRAFT'", [$id->oid]);
             }
             if ($id->can('review.perform')) {
-                $out['review'] = $n("SELECT COUNT(*) FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ?", [$id->oid]);
+                $out['review'] = $n("SELECT COUNT(*) FROM drafts WHERE status = 'IN_REVIEW' AND (author_oid <> ? OR 1 = ?)", [$id->oid, \BlogSite\Env::get('SINGLE_PERSON_EXCEPTION') === '1' ? 1 : 0]);
             } elseif (self::hasReviewAssignments($id, $pdo)) {
                 $out['review'] = $n("SELECT COUNT(*) FROM drafts d JOIN editorial_assignments x ON x.kind = 'draft' AND x.ref = d.id AND x.user_oid = ? AND x.role = 'review' WHERE d.status = 'IN_REVIEW' AND d.author_oid <> ?", [$id->oid, $id->oid]);
             }

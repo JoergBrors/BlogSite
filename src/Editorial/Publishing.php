@@ -124,8 +124,8 @@ final class Publishing
         if (!DraftRepository::validId($id) || !(new Access($this->pdo))->canReviewDraft($actor, $id)) {
             return null;
         }
-        $s = $this->pdo->prepare("SELECT id, version_no, manifest_hash, body_plain FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND is_plain = 1 AND author_oid <> ?");
-        $s->execute([$id, $actor->oid]);
+        $s = $this->pdo->prepare("SELECT id, version_no, manifest_hash, body_plain FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND is_plain = 1 AND (author_oid <> ? OR 1 = ?)");
+        $s->execute([$id, $actor->oid, $this->workflow->singlePerson() ? 1 : 0]);
         $r = $s->fetch();
         return $r ? ['id' => (string) $r['id'], 'version_no' => (int) $r['version_no'], 'manifest_hash' => (string) $r['manifest_hash'], 'text' => (string) $r['body_plain']] : null;
     }
@@ -297,11 +297,11 @@ final class Publishing
         }
         // Mit Prüfrecht (Reviewer, Administrator): alle eingereichten Entwürfe anderer; sonst nur die, bei denen man als Prüfer zugewiesen ist.
         if ($actor->can('review.perform')) {
-            $s = $this->pdo->prepare("SELECT id, author_oid, version_no, manifest_hash, is_plain, LENGTH(COALESCE(body_plain, ciphertext)) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ? ORDER BY updated_at");
-            $s->execute([$actor->oid]);
+            $s = $this->pdo->prepare("SELECT id, author_oid, version_no, manifest_hash, is_plain, LENGTH(COALESCE(body_plain, ciphertext)) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND (author_oid <> ? OR 1 = ?) ORDER BY updated_at");
+            $s->execute([$actor->oid, $this->workflow->singlePerson() ? 1 : 0]);
         } else {
-            $s = $this->pdo->prepare("SELECT id, author_oid, version_no, manifest_hash, is_plain, LENGTH(COALESCE(body_plain, ciphertext)) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ? AND id IN (SELECT ref FROM editorial_assignments WHERE kind = 'draft' AND user_oid = ? AND role = 'review') ORDER BY updated_at");
-            $s->execute([$actor->oid, $actor->oid]);
+            $s = $this->pdo->prepare("SELECT id, author_oid, version_no, manifest_hash, is_plain, LENGTH(COALESCE(body_plain, ciphertext)) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND (author_oid <> ? OR 1 = ?) AND id IN (SELECT ref FROM editorial_assignments WHERE kind = 'draft' AND user_oid = ? AND role = 'review') ORDER BY updated_at");
+            $s->execute([$actor->oid, $this->workflow->singlePerson() ? 1 : 0, $actor->oid]);
         }
         return $s->fetchAll();
     }
@@ -321,8 +321,8 @@ final class Publishing
         if (!DraftRepository::validId($id) || !(new Access($this->pdo))->canReviewDraft($actor, $id)) {
             return null;
         }
-        $s = $this->pdo->prepare("SELECT ciphertext FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND is_plain = 0 AND author_oid <> ?");
-        $s->execute([$id, $actor->oid]);
+        $s = $this->pdo->prepare("SELECT ciphertext FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND is_plain = 0 AND (author_oid <> ? OR 1 = ?)");
+        $s->execute([$id, $actor->oid, $this->workflow->singlePerson() ? 1 : 0]);
         $c = $s->fetchColumn();
         return $c === false ? null : (string) $c;
     }

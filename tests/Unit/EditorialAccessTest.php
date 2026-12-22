@@ -154,4 +154,19 @@ final class EditorialAccessTest extends TestCase
             $this->pdo->exec("DELETE FROM articles WHERE slug = 'test-ac-art'");
         }
     }
+
+    public function testSinglePersonSettingLetsAuthorReviewOwnDraftButNeverPublishWithoutRole(): void
+    {
+        $id = $this->draft();
+        $solo = new Publishing($this->pdo, new Workflow(true));
+        $author = new Identity('t', 'test-ac-owner', 'O', [A::AUTHOR, A::REVIEWER]);
+        $solo->submit($author, $id, '');
+        $this->assertContains($id, array_column($solo->reviewQueue($author), 'id'), 'eigener Entwurf erscheint bei ausgeschaltetem Vier-Augen-Prinzip');
+        $view = $solo->reviewPlain($author, $id);
+        $this->assertNotNull($view);
+        $solo->approve($author, $id, $view['manifest_hash']);
+        $this->assertSame('APPROVED', $this->pdo->query("SELECT status FROM drafts WHERE id = '$id'")->fetchColumn());
+        $this->expectException(WorkflowDenied::class);
+        $solo->publishStored($author, $id); // Veröffentlichen bleibt dem Publisher vorbehalten
+    }
 }
