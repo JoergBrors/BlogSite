@@ -1504,8 +1504,9 @@ final class ProtectedRoutes
             return;
         }
         $this->audit()->log('agent.result_download', 'success', $id->oid, (string) $resultId);
-        header('Content-Type: application/octet-stream');
-        header('Content-Disposition: attachment; filename="agent-ergebnis-' . $resultId . '.age"');
+        $plain = $mon->resultIsPlain($resultId);
+        header('Content-Type: ' . ($plain ? 'text/markdown; charset=utf-8' : 'application/octet-stream'));
+        header('Content-Disposition: attachment; filename="agent-ergebnis-' . $resultId . ($plain ? '.md' : '.age') . '"');
         header('X-Content-Type-Options: nosniff');
         echo $bytes;
     }

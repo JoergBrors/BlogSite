@@ -82,6 +82,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-CONNECT-010 – Öffentlicher MCP-Endpunkt](ADR-CONNECT-010-mcp-endpoint.md)
 - [ADR-CONNECT-011 – MCP-Authentifizierung](ADR-CONNECT-011-mcp-auth.md)
 - [ADR-CONNECT-012 – Auftragszuverlässigkeit](ADR-CONNECT-012-job-reliability.md)
+- [ADR-CONNECT-013 – Ergebnisse öffentlicher MCP-Aufträge optional unverschlüsselt](ADR-CONNECT-013-plain-mcp-results.md)
 - [ADR-INFRA-008 – Azure Queue Storage](ADR-INFRA-008-azure-queue-storage.md)
 - [ADR-INFRA-009 – Verarbeitungsgruppen](ADR-INFRA-009-processing-groups.md)
 - [ADR-PLATFORM-011 – Typabhängige Komponenten und Discovery](ADR-PLATFORM-011-component-types.md)

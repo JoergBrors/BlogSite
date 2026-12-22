@@ -73,7 +73,7 @@ final class ReviewTasks
     public function list(Identity $actor, int $limit = 50): array
     {
         $this->guard($actor);
-        return $this->pdo->query('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256,
+        return $this->pdo->query('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256, r.is_plain,
             j.operation AS job_op, j.payload AS job_payload
             FROM review_tasks t JOIN agent_results r ON r.id = t.result_id JOIN agents a ON a.id = t.agent_id LEFT JOIN mcp_jobs j ON j.id = t.mcp_job_id ORDER BY t.state = \'open\' DESC, t.id DESC LIMIT ' . (int) $limit)->fetchAll();
     }
@@ -82,7 +82,7 @@ final class ReviewTasks
     public function find(Identity $actor, int $taskId): ?array
     {
         $this->guard($actor);
-        $st = $this->pdo->prepare('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256,
+        $st = $this->pdo->prepare('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256, r.is_plain, CASE WHEN r.is_plain = 1 THEN r.ciphertext END AS plain_text,
             j.operation AS job_op, j.payload AS job_payload
             FROM review_tasks t JOIN agent_results r ON r.id = t.result_id JOIN agents a ON a.id = t.agent_id LEFT JOIN mcp_jobs j ON j.id = t.mcp_job_id WHERE t.id = ?');
         $st->execute([$taskId]);
@@ -94,6 +94,11 @@ final class ReviewTasks
     public function adopt(Identity $actor, int $taskId): string
     {
         $this->guard($actor);
+        $pl = $this->pdo->prepare('SELECT r.is_plain FROM review_tasks t JOIN agent_results r ON r.id = t.result_id WHERE t.id = ?');
+        $pl->execute([$taskId]);
+        if ((int) $pl->fetchColumn() === 1) {
+            throw new DraftRejected('Unverschlüsseltes Ergebnis: Text kopieren oder als .md laden und in der Autoren-App einfügen (Entwürfe sind immer verschlüsselt).');
+        }
         [$cond, $args] = $this->free($actor);
         $claim = $this->pdo->prepare("UPDATE review_tasks SET state = 'adopted', resolved_by = ?, resolved_at = ? WHERE id = ? AND state = 'open' AND {$cond}");
         $claim->execute([$actor->oid, $this->ts(), $taskId, ...$args]);

@@ -131,14 +131,15 @@ export class Scheduler {
   async #execute(r, def, ac) {
     const timer = setTimeout(() => ac.abort(Object.assign(new Error('timeout'), { code: 'provider_timeout', retryable: true })), def.maxRuntimeSeconds * 1000);
     try {
-      if (!def.recipients?.length) throw nonRetry('no_recipients');
+      const plain = String(r.trigger_id ?? '').startsWith('job-') && this.db.get('SELECT delivery FROM job_inbox WHERE job_id = ?', String(r.trigger_id).slice(4))?.delivery === 'plain'; // ADR-CONNECT-013
+      if (!plain && !def.recipients?.length) throw nonRetry('no_recipients');
       const out = await this.runAdapter(def, r, ac.signal);
       if (ac.signal.aborted) throw ac.signal.reason;
       if (typeof out?.text !== 'string' || !out.text.trim()) throw nonRetry('invalid_output');
       const cost = Number.isInteger(out.costCents) && out.costCents >= 0 ? out.costCents : null;
       if (def.maxCostEur > 0 && cost !== null && cost > Math.round(def.maxCostEur * 100)) throw nonRetry('budget_exceeded');
-      const cipher = await this.encrypt(def.recipients, out.text);
-      const payload = { agent_key: r.agent_key, config_version: r.config_version, trigger: r.trigger, window_utc: r.window_ms ? iso(r.window_ms) : null, trigger_id: r.trigger_id, ciphertext_b64: b64(cipher), cipher_sha256: createHash('sha256').update(cipher).digest('hex'), cost_cents: cost, provider_run_id: out.providerRunId ?? null, finished_at: iso(this.now()) };
+      const cipher = plain ? Buffer.from(out.text, 'utf8') : await this.encrypt(def.recipients, out.text);
+      const payload = { agent_key: r.agent_key, config_version: r.config_version, trigger: r.trigger, window_utc: r.window_ms ? iso(r.window_ms) : null, trigger_id: r.trigger_id, [plain ? 'plaintext_b64' : 'ciphertext_b64']: b64(cipher), cipher_sha256: createHash('sha256').update(cipher).digest('hex'), cost_cents: cost, provider_run_id: out.providerRunId ?? null, finished_at: iso(this.now()) };
       this.db.tx(() => { // Ergebnis und Laufstatus atomar: erst gespeichert, dann „fertig“
         if (this.db.run('UPDATE runs SET state = \'succeeded\', finished_ms = ?, cost_cents = ?, transfer = \'pending\', error_code = NULL WHERE id = ? AND state = \'running\'', this.now(), cost, r.id).changes !== 1) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
         this.outbox.enqueue({ kind: 'result', agentKey: r.agent_key, runKey: r.run_key, dedupe: `result:${r.agent_key}:${r.run_key}`, payload });

@@ -59,7 +59,7 @@ export class QueueWorker {
     let r; try { r = await this.api('/api/connect/agent/jobs', { op: 'claim', jobId: j.jobId }); } catch { return; } // später erneut (Nachricht wird wieder sichtbar)
     if (r.status === 404) { this.#ensureInbox(j); this.#setInbox(j.jobId, 'failed', 'gone'); await q.remove(m.id, m.receipt); return; }
     if (r.status !== 200 || !OPS.has(r.body?.op) || r.body.op !== j.op) return;
-    this.#ensureInbox(j, JSON.stringify(r.body.payload ?? {}).slice(0, 16000));
+    this.#ensureInbox(j, JSON.stringify(r.body.payload ?? {}).slice(0, 16000), r.body.delivery === 'plain' && j.op !== 'probe.ping' ? 'plain' : 'encrypted');
     if (j.op === 'probe.ping') {
       if (await this.#report(j.jobId, 'done', 'pong')) { this.#setInbox(j.jobId, 'done', 'pong'); await q.remove(m.id, m.receipt); }
       return;
@@ -72,7 +72,7 @@ export class QueueWorker {
     this.active.set(j.jobId, { msg: m, key, extendedMs: this.now() });
     this.sched.pump?.();
   }
-  #ensureInbox(j, input = '{}') { this.db.run('INSERT OR IGNORE INTO job_inbox (job_id, op, state, input, received_ms, updated_ms) VALUES (?,?,?,?,?,?)', j.jobId, j.op, 'received', input, this.now(), this.now()); if (input !== '{}') this.db.run('UPDATE job_inbox SET input = ? WHERE job_id = ?', input, j.jobId); }
+  #ensureInbox(j, input = '{}', delivery = 'encrypted') { this.db.run('INSERT OR IGNORE INTO job_inbox (job_id, op, state, input, received_ms, updated_ms, delivery) VALUES (?,?,?,?,?,?,?)', j.jobId, j.op, 'received', input, this.now(), this.now(), delivery); if (input !== '{}') this.db.run('UPDATE job_inbox SET input = ?, delivery = ? WHERE job_id = ?', input, delivery, j.jobId); }
 
   /** Sichtbarkeit verlängern und abgeschlossene Läufe quittieren. */
   async #maintain(q) {

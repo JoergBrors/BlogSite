@@ -46,6 +46,8 @@ const MIGRATIONS = [
    CREATE TABLE job_inbox (job_id TEXT PRIMARY KEY, op TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('received','running','done','failed','poison')), code TEXT, input TEXT NOT NULL DEFAULT '{}', received_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);`,
   // v7: Ereignisprotokoll der Queue-Abfrage (nur Art, kurze Angabe, Auftrags-ID; nie Nachrichteninhalt)
   `CREATE TABLE queue_events (id INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', job_id TEXT);`,
+  // v8: Zustellart je Auftrag (ADR-CONNECT-013): 'encrypted' (age, Standard) oder 'plain' (öffentliche MCP-Aufträge, wenn BlogSite es anordnet)
+  `ALTER TABLE job_inbox ADD COLUMN delivery TEXT NOT NULL DEFAULT 'encrypted';`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

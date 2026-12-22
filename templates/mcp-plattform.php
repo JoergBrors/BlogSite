@@ -102,6 +102,8 @@ $dlgHead = static function (string $id, string $title): string {
     <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
     <div class="dlg-body">
       <div class="fld"><label for="dlg-gruppe-g">Verarbeitungsgruppe</label><select class="field" id="dlg-gruppe-g" name="group"><option value="">– keine (Aufträge aus) –</option><?php foreach ($groups as $g): ?><option value="<?= (int) $g['id'] ?>"<?= (int) $g['mcp_enabled'] ? ' selected' : '' ?>><?= V::e($g['name']) ?><?= $g['queue_name'] ? '' : ' (ohne Queue)' ?></option><?php endforeach; ?></select></div>
+      <div class="fld"><label class="mc-check"><input type="checkbox" name="encrypt" value="1"<?= (int) ((array_values(array_filter($groups, static fn($g) => (int) $g['mcp_enabled']))[0]['mcp_plain'] ?? 1)) === 1 ? '' : ' checked' ?>> Ergebnisse mit age verschlüsseln</label>
+        <small class="hint">Aus (derzeit Standard): Ergebnisse öffentlicher MCP-Aufträge liegen als Klartext in BlogSite und sind dort direkt lesbar. Ein: wie bisher nur als Chiffrat, lokal zu entschlüsseln. Gilt nie für private Inhalte (ADR-CONNECT-013).</small></div>
       <div class="fld"><label for="dlg-gruppe-c">Komponente (Kennung)</label><input class="field" id="dlg-gruppe-c" name="component" maxlength="28" value="<?= V::e((string) (array_values(array_filter($groups, static fn($g) => (int) $g['mcp_enabled']))[0]['mcp_component'] ?? '')) ?>"></div>
     </div>
     <div class="dlg-foot"><a class="btn" href="#" data-dialog-close>Abbrechen</a><button class="btn btn-primary" type="submit">Speichern</button></div>

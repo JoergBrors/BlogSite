@@ -276,7 +276,7 @@ trait McpRoutes
                     }
                     $pdo->exec('UPDATE processing_groups SET mcp_enabled = 0');
                     if ($p('group') !== '') {
-                        $pdo->prepare('UPDATE processing_groups SET mcp_enabled = 1, mcp_component = ? WHERE id = ?')->execute([$comp !== '' ? $comp : null, (int) $p('group')]);
+                        $pdo->prepare('UPDATE processing_groups SET mcp_enabled = 1, mcp_component = ?, mcp_plain = ? WHERE id = ?')->execute([$comp !== '' ? $comp : null, $p('encrypt') === '1' ? 0 : 1, (int) $p('group')]);
                     }
                     $_SESSION['flash'] = ['message' => 'Gruppe für MCP-Aufträge gesetzt.', 'ok' => true];
                 } elseif ($manage && $verb === 'job') {
@@ -296,7 +296,7 @@ trait McpRoutes
         $this->render('mcp-plattform', 'MCP-Plattform', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'newToken' => $flash['token'] ?? null,
             'manage' => $manage, 'tokens' => $tokens->list($manage ? null : $id->oid), 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
             'clients' => $manage ? $pdo->query('SELECT client_id, name, redirect_uris, source, enabled, created_at FROM mcp_clients ORDER BY created_at DESC LIMIT 50')->fetchAll() : [],
-            'groups' => $manage ? $pdo->query('SELECT g.id, g.name, g.mcp_enabled, g.mcp_component, q.queue_name FROM processing_groups g LEFT JOIN queues q ON q.group_id = g.id ORDER BY g.name')->fetchAll() : [],
+            'groups' => $manage ? $pdo->query('SELECT g.id, g.name, g.mcp_enabled, g.mcp_component, g.mcp_plain, q.queue_name FROM processing_groups g LEFT JOIN queues q ON q.group_id = g.id ORDER BY g.name')->fetchAll() : [],
             'jobs' => $manage ? $jobs->recent(30) : [], 'counts' => $manage ? $jobs->counts() : [], 'canWrite' => $id->can('draft.create'), 'base' => $this->mcpBase()]);
     }
 }

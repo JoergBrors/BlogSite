@@ -237,12 +237,16 @@ final class AgentPush
         $key = self::str($in['agent_key'] ?? null, self::KEY);
         $v = self::int($in['config_version'] ?? null, 1000000);
         [$trigger, $window, $tid] = $this->runIdentity($in);
-        $raw = is_string($in['ciphertext_b64'] ?? null) ? base64_decode($in['ciphertext_b64'], true) : false;
+        $plain = is_string($in['plaintext_b64'] ?? null);
+        $raw = is_string($in[$plain ? 'plaintext_b64' : 'ciphertext_b64'] ?? null) ? base64_decode($in[$plain ? 'plaintext_b64' : 'ciphertext_b64'], true) : false;
         if ($v < 1 || $raw === false || $raw === '') {
             throw new \InvalidArgumentException('shape');
         }
-        if (strlen($raw) > self::MAX_RESULT_BYTES || !DraftRepository::isAge($raw)) {
-            return [422, ['error' => 'not_age_ciphertext']]; // nie Klartext ablegen
+        if ($plain && (!$this->plainAllowed($conn, $tid) || !mb_check_encoding($raw, 'UTF-8'))) {
+            return [422, ['error' => 'plaintext_not_allowed']]; // Klartext nur für öffentliche MCP-Aufträge, wenn die Gruppe es erlaubt (ADR-CONNECT-013)
+        }
+        if (strlen($raw) > self::MAX_RESULT_BYTES || (!$plain && !DraftRepository::isAge($raw))) {
+            return [422, ['error' => 'not_age_ciphertext']]; // privater Inhalt nie im Klartext
         }
         if (!$this->config()->mayDeliver($conn, $key)) {
             return [409, ['error' => 'not_assigned']]; // Runtime ist nicht (mehr) die aktive Zuweisung dieses Workloads
@@ -272,7 +276,7 @@ final class AgentPush
                     ? [200, ['stored' => true, 'duplicate' => true, 'receipt' => 'res-' . $existing['id']]]
                     : [409, ['error' => 'conflict']];
             }
-            $this->pdo->prepare('INSERT INTO agent_results (job_id, agent_id, ciphertext, cipher_sha256, created_at) VALUES (?,?,?,?,?)')->execute([$job['id'], $agentId, $raw, $hash, $this->ts()]);
+            $this->pdo->prepare('INSERT INTO agent_results (job_id, agent_id, ciphertext, cipher_sha256, is_plain, created_at) VALUES (?,?,?,?,?,?)')->execute([$job['id'], $agentId, $raw, $hash, $plain ? 1 : 0, $this->ts()]);
             $rid = (int) $this->pdo->lastInsertId();
             $this->pdo->prepare('INSERT INTO review_tasks (result_id, agent_id, mcp_job_id, created_at) VALUES (?,?,?,?)')->execute([$rid, $agentId, preg_match('/^job-([0-9A-Z]{26})$/', $tid, $jm) === 1 ? $jm[1] : null, $this->ts()]);
             $this->pdo->prepare("UPDATE agent_jobs SET state = 'succeeded', finished_at = ?, provider_run_id = ?, cost_cents = ?, error_code = NULL WHERE id = ?")->execute([$fin, $run, $cost, $job['id']]);
@@ -284,6 +288,17 @@ final class AgentPush
             }
             throw $e;
         }
+    }
+
+    /** Klartext-Ergebnis nur für einen eigenen, angenommenen MCP-Auftrag einer Gruppe mit mcp_plain = 1 (ADR-CONNECT-013). */
+    private function plainAllowed(int $conn, string $tid): bool
+    {
+        if (preg_match('/^job-([0-9A-Z]{26})$/', $tid, $m) !== 1) {
+            return false;
+        }
+        $st = $this->pdo->prepare("SELECT 1 FROM mcp_jobs j JOIN processing_groups g ON g.id = j.group_id WHERE j.id = ? AND j.claimed_by = ? AND g.mcp_plain = 1 AND j.operation IN ('article.draft.request','article.revise.request','article.review.request') AND j.state IN ('claimed','running','result_received')");
+        $st->execute([$m[1], $conn]);
+        return $st->fetchColumn() !== false;
     }
 
     /** Befehlsbestätigungen (idempotent, nur eigene Befehle). @param array<string,mixed> $in @return array<string,mixed> */

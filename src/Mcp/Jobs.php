@@ -166,7 +166,9 @@ final class Jobs
         if (in_array($j['operation'], ['article.revise.request', 'article.review.request'], true)) {
             $payload['article'] = $this->publicArticle($payload); // nur veröffentlichter, öffentlicher Text
         }
-        return ['op' => (string) $j['operation'], 'payload' => $payload, 'component' => $j['component'], 'expires' => $exp];
+        $g = $this->pdo->prepare('SELECT mcp_plain FROM processing_groups WHERE id = ?');
+        $g->execute([(int) $j['group_id']]);
+        return ['delivery' => $j['operation'] !== 'probe.ping' && (int) $g->fetchColumn() === 1 ? 'plain' : 'encrypted', 'op' => (string) $j['operation'], 'payload' => $payload, 'component' => $j['component'], 'expires' => $exp];
     }
 
     /** Öffentlicher Text eines veröffentlichten Artikels für Überarbeitung/Review (gekürzt). @param array<string,mixed> $p @return array<string,mixed> */

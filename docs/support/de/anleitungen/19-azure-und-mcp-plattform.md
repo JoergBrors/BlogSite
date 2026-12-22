@@ -24,6 +24,8 @@ Werkzeuge (Auswahl): Lesen `article_search`, `article_get_public`, `article_list
 
 Ergebnisse (auch Überarbeitung und Review) erscheinen unter **Arbeitsbereich → Agenten-Ergebnisse**. „Ansehen“ zeigt Art, Artikel, Schwerpunkt bzw. Anweisung und den Auftrag; das Chiffrat selbst liest du lokal. Ein Review markierst du nach dem Abarbeiten als „Review abgearbeitet“, eine Überarbeitung übernimmst du als Entwurf.
 
+Ergebnisse öffentlicher MCP-Aufträge sind derzeit **unverschlüsselt** (ADR-CONNECT-013): Der Text erscheint direkt unter „Ergebnis ansehen“ und lässt sich als .md laden. Die Verschlüsselung schaltest du unter **MCP-Plattform → Verarbeitungsgruppe festlegen → „Ergebnisse mit age verschlüsseln“** wieder ein. Entwürfe in BlogSite bleiben immer verschlüsselt; Klartext-Ergebnisse fügst du in der Autoren-App ein.
+
 ## Agent-Installation: neue Optionen
 - Windows (MSI): Properties `UI_PORT`, `AGENT_NAME`, `AGENT_PROFILE`, z. B. `msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Redaktion`.
 - Debian: Fragen per debconf, vorbelegbar mit Preseed; Werte stehen in `/etc/blogsite-agent/agent.env`.

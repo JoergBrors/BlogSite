@@ -16,7 +16,8 @@ $mayAct = $task['state'] === 'open' && ($mine || !$active);
 $tid = (int) $task['id'];
 ?>
 <h1>Ergebnis ansehen: <?= V::e($kind) ?></h1>
-<p class="lead">Das Ergebnis liegt als age-Chiffrat vor; der Server kann es nicht lesen. Diese Ansicht zeigt, <strong>wozu</strong> es entstand und was als Nächstes zu tun ist.</p>
+<?php $plain = (int) ($task['is_plain'] ?? 0) === 1; ?>
+<p class="lead"><?php if ($plain): ?>Dieses Ergebnis stammt aus einem öffentlichen MCP-Auftrag und liegt <strong>unverschlüsselt</strong> vor (ADR-CONNECT-013).<?php else: ?>Das Ergebnis liegt als age-Chiffrat vor; der Server kann es nicht lesen.<?php endif; ?> Diese Ansicht zeigt, <strong>wozu</strong> es entstand und was als Nächstes zu tun ist.</p>
 
 <section aria-labelledby="kontext">
 <h2 id="kontext">1. Wozu das Ergebnis entstand</h2>
@@ -40,8 +41,14 @@ $tid = (int) $task['id'];
 
 <section aria-labelledby="lesen">
 <h2 id="lesen">2. Ergebnis lesen</h2>
+<?php if ($plain && (string) ($task['plain_text'] ?? '') !== ''): ?>
+<h3>Ergebnistext</h3>
+<pre class="result-text" tabindex="0"><?= V::e((string) $task['plain_text']) ?></pre>
+<p><a class="btn btn-primary" href="/workspace/agenten/<?= (int) $task['result_id'] ?>/chiffrat">Als .md laden</a></p>
+<?php else: ?>
 <p><a class="btn btn-primary" href="/workspace/agenten/<?= (int) $task['result_id'] ?>/chiffrat">Chiffrat laden</a></p>
-<details class="help"><summary>Hilfe: So liest du das Ergebnis</summary><div class="help-body"><p class="meta">Lade das Chiffrat und entschlüssele es lokal mit deinem privaten age-Schlüssel (Autoren-App oder <code>age -d</code>). Der Schlüssel verlässt deinen Rechner nie.
+<?php endif; ?>
+<details class="help"><summary>Hilfe: So liest du das Ergebnis</summary><div class="help-body"><p class="meta"><?php if ($plain): ?>Der Text steht oben und kann kopiert werden. Entwürfe in BlogSite sind immer verschlüsselt: Füge den Text in der Autoren-App ein, prüfe ihn dort und reiche ihn zur Prüfung ein. Die Verschlüsselung der Ergebnisse stellst du unter „MCP-Plattform → Verarbeitungsgruppe“ wieder ein.<?php else: ?>Lade das Chiffrat und entschlüssele es lokal mit deinem privaten age-Schlüssel (Autoren-App oder <code>age -d</code>). Der Schlüssel verlässt deinen Rechner nie.<?php endif; ?>
 <?php if ($isReview): ?> Ein Review enthält nur Prüfhinweise (Stelle, Problem, Vorschlag, Belegbedarf). Arbeite sie im Artikel ab und markiere das Review danach als abgearbeitet; am veröffentlichten Artikel ändert das Ergebnis nichts.
 <?php elseif ($op === 'article.revise.request'): ?> Die Überarbeitung ist nur ein Vorschlag. Übernimm sie als Entwurf, prüfe sie in der Autoren-App und reiche sie zur Prüfung ein; der veröffentlichte Artikel bleibt unverändert, bis ein Mensch veröffentlicht.
 <?php else: ?> Übernimm das Ergebnis als Entwurf, prüfe es lokal und reiche es zur Prüfung ein. Veröffentlicht wird nie automatisch.<?php endif; ?></p></div></details>
@@ -60,7 +67,7 @@ $tid = (int) $task['id'];
 <?php if ($mayAct): ?>
 <?php if ($isReview): ?>
   <form method="post" action="/workspace/agenten/<?= $tid ?>/verwerfen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="code" value="geprueft"><button class="btn btn-primary" type="submit">Review abgearbeitet</button></form>
-<?php else: ?>
+<?php elseif (!$plain): ?>
   <form method="post" action="/workspace/agenten/<?= $tid ?>/uebernehmen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn btn-primary" type="submit">Als Entwurf übernehmen</button></form>
 <?php endif; ?>
   <form method="post" action="/workspace/agenten/<?= $tid ?>/verwerfen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">

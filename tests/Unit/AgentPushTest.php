@@ -161,6 +161,41 @@ final class AgentPushTest extends TestCase
         $this->assertSame('01HZZZZZZZZZZZZZZZZZZZZZZZ', $st->fetchColumn(), 'Ergebnis zeigt auf den MCP-Auftrag');
     }
 
+    public function testPlaintextResultOnlyForClaimedPublicMcpJobOfPlainGroup(): void
+    {
+        $c = $this->connection();
+        $now = fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $az = new \BlogSite\Azure\AzureConnections($this->pdo, $now);
+        $jobs = new \BlogSite\Mcp\Jobs($this->pdo, $now);
+        $a = $az->save('tst-plain-az', 'd085818d-dc3f-4c0c-8b3d-970ad5477bf6', '', '', 'blogqueue01', '');
+        $g = $az->saveGroup('tst-plain-grp', '', $a, 'jobs-a');
+        $az->setGroupMember($g, (int) $c['id'], true);
+        try {
+            $text = "# Entwurf\n\nÖffentlicher Text";
+            $mk = static function (string $tid, string $txt): array {
+                return ['agent_key' => 'recherche', 'config_version' => 1, 'trigger' => 'command', 'trigger_id' => $tid, 'plaintext_b64' => base64_encode($txt), 'cipher_sha256' => hash('sha256', $txt), 'cost_cents' => 0, 'finished_at' => '2026-12-22T01:00:00.000Z'];
+            };
+            $j = $jobs->register($g, 'article.review.request', ['slug' => 'x'], 'redaktion', null, 'tester')['id'];
+            $this->assertSame(422, $this->call($c, 'results', $mk('job-' . $j, $text))[0], 'nicht angenommen: kein Klartext vor dem Abruf');
+            $claim = $jobs->claim((int) $c['id'], $j);
+            $this->assertSame('plain', $claim['delivery'], 'Standard: unverschlüsselt (ADR-CONNECT-013)');
+            $this->assertSame(422, $this->call($c, 'results', $mk('cmd-1', $text))[0], 'kein Klartext ohne MCP-Auftrag');
+            $this->assertSame(201, $this->call($c, 'results', $mk('job-' . $j, $text))[0]);
+            $st = $this->pdo->prepare('SELECT r.is_plain, r.ciphertext FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id = ?');
+            $st->execute([$c['id']]);
+            $row = $st->fetch();
+            $this->assertSame([1, $text], [(int) $row['is_plain'], $row['ciphertext']]);
+            $this->pdo->prepare('UPDATE processing_groups SET mcp_plain = 0 WHERE id = ?')->execute([$g]);
+            $j2 = $jobs->register($g, 'article.review.request', ['slug' => 'y'], 'redaktion', null, 'tester')['id'];
+            $this->assertSame('encrypted', $jobs->claim((int) $c['id'], $j2)['delivery'], 'Verschlüsselung wieder einschaltbar');
+            $this->assertSame(422, $this->call($c, 'results', $mk('job-' . $j2, $text))[0], 'Klartext abgelehnt, wenn die Gruppe verschlüsselt');
+            $this->assertSame('encrypted', $jobs->claim((int) $c['id'], $jobs->register($g, 'probe.ping', [], null, null, 't')['id'])['delivery'], 'probe.ping nie im Klartext');
+        } finally {
+            $this->pdo->exec("DELETE FROM processing_groups WHERE name = 'tst-plain-grp'");
+            $this->pdo->exec("DELETE FROM azure_connections WHERE name = 'tst-plain-az'");
+        }
+    }
+
     public function testNewWindowOrManualTriggerCreatesNewTask(): void
     {
         $c = $this->connection();

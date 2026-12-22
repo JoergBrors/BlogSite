@@ -37,6 +37,13 @@ final class Monitor
         return $this->pdo->query('SELECT r.id, a.agent_key, r.created_at, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256 FROM agent_results r JOIN agents a ON a.id = r.agent_id ORDER BY r.id DESC LIMIT ' . (int) $limit)->fetchAll();
     }
 
+    public function resultIsPlain(int $id): bool
+    {
+        $st = $this->pdo->prepare('SELECT is_plain FROM agent_results WHERE id = ?');
+        $st->execute([$id]);
+        return (int) $st->fetchColumn() === 1;
+    }
+
     public function resultCiphertext(int $id): ?string
     {
         $st = $this->pdo->prepare('SELECT ciphertext FROM agent_results WHERE id = ?');

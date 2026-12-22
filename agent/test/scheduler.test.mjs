@@ -239,3 +239,19 @@ test('Einrichtung erforderlich (ADR-UX-005): ohne Empfängerschlüssel entstehen
   for (let i = 0; i < 2; i++) { e.advance(15); e.sched.tick(); await e.sched.idle(); }
   assert.equal(runs(e).length, 2); assert.equal(e.calls.length, 2);
 });
+
+test('Auftrag mit Zustellart plain: Klartext statt Chiffrat; encrypted bleibt verschlüsselt (ADR-CONNECT-013)', async () => {
+  const e = env(); e.repo.save('a-1', base);
+  e.db.run("INSERT INTO job_inbox (job_id, op, state, input, received_ms, updated_ms, delivery) VALUES ('P'||'0000000000000000000000000','article.review.request','received','{}',1,1,'plain')");
+  e.db.run("INSERT INTO job_inbox (job_id, op, state, input, received_ms, updated_ms, delivery) VALUES ('E'||'0000000000000000000000000','article.review.request','received','{}',1,1,'encrypted')");
+  assert.equal(e.sched.runNow('a-1', 'job-P0000000000000000000000000').ok, true);
+  assert.equal(e.sched.runNow('a-1', 'job-E0000000000000000000000000').ok, true);
+  e.sched.pump(); await e.sched.idle(); e.sched.pump(); await e.sched.idle(); // Parallelität 1: nacheinander
+  const res = e.db.all("SELECT payload, run_key FROM outbox WHERE kind='result'").map((x) => JSON.parse(x.payload));
+  const plain = res.find((p) => p.trigger_id.startsWith('job-P')), enc = runs(e).find((r) => r.trigger_id.startsWith('job-E'));
+  assert.equal(Buffer.from(plain.plaintext_b64, 'base64').toString(), '---\ntitle: x\n---\nbody');
+  assert.equal(plain.ciphertext_b64, undefined);
+  assert.equal(enc.state, 'succeeded');
+  const encPayload = res.find((p) => p.trigger_id.startsWith('job-E'));
+  assert.ok(encPayload.ciphertext_b64 && encPayload.plaintext_b64 === undefined, 'verschlüsselter Auftrag: nur Chiffrat');
+});
