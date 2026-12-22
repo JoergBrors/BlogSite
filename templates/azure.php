@@ -136,15 +136,17 @@ $tested = $test ? !in_array(false, array_column($test, 'ok'), true) : null;
 <section aria-labelledby="anleitung">
 <h2 id="anleitung">2. Einrichtung in Azure (Checkliste und Befehle)</h2>
 <?php if (!$steps): ?><p class="meta">Lege unten eine Verarbeitungsgruppe mit Queue für diese Verbindung an, dann erscheinen die Befehle.</p><?php else: ?>
+<details class="help"><summary>Hilfe: Checkliste und Azure-CLI-Befehle anzeigen</summary><div class="help-body">
 <ol><?php foreach ($steps as $s): ?><li><strong><?= V::e($s['title']) ?></strong> – <?= V::e($s['why']) ?><pre tabindex="0"><code><?= V::e($s['cli']) ?></code></pre></li><?php endforeach; ?></ol>
 <p class="meta">Platzhalter in spitzen Klammern ersetzt du selbst. BlogSite führt diese Befehle nie aus.</p>
+</div></details>
 <?php endif; ?>
 </section>
 <?php endif; ?>
 
 <section aria-labelledby="gruppen">
 <h2 id="gruppen">3. Verarbeitungsgruppen und Queue</h2>
-<p class="meta">Eine Gruppe verbindet Runtimes mit einer Queue. Eine neue Queue legst du nur bei einer anderen Sicherheitsgrenze an.</p>
+<details class="help"><summary>Hilfe: Gruppen und Queues</summary><div class="help-body"><p class="meta">Eine Gruppe verbindet Runtimes mit einer Queue. Eine neue Queue legst du nur bei einer anderen Sicherheitsgrenze an.</p></div></details>
 <?php if (!$groups): ?><p class="meta">Noch keine Gruppe.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">
   <caption class="sr-only">Verarbeitungsgruppen</caption>
@@ -171,7 +173,7 @@ $tested = $test ? !in_array(false, array_column($test, 'ok'), true) : null;
 <?php if ($sel > 0 && $selRow): ?>
 <section aria-labelledby="runtimes">
 <h2 id="runtimes">4. Runtimes: Identität und Zertifikat</h2>
-<p class="meta">Jede Runtime braucht einen eigenen Service Principal (Client-ID). Ablauf: (a) „Zertifikat erzeugen“ – die Runtime erzeugt es lokal (oder direkt in der Agent-Oberfläche unter „Azure-Queue“), (b) „.cer herunterladen“ und in der Entra-App der Runtime hochladen, (c) Client-ID eintragen, (d) „Runtime testen“. Der private Schlüssel verlässt die Runtime nie.</p>
+<details class="help"><summary>Hilfe: Ablauf für Runtimes</summary><div class="help-body"><p class="meta">Jede Runtime braucht einen eigenen Service Principal (Client-ID). Ablauf: (a) „Zertifikat erzeugen“ – die Runtime erzeugt es lokal (oder direkt in der Agent-Oberfläche unter „Azure-Queue“), (b) „.cer herunterladen“ und in der Entra-App der Runtime hochladen, (c) Client-ID eintragen, (d) „Runtime testen“. Der private Schlüssel verlässt die Runtime nie.</p></div></details>
 <?php if (!$runtimes): ?><p class="meta">Es gibt noch keine gekoppelte Runtime.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">
   <caption class="sr-only">Runtimes und ihr Azure-Stand für <?= V::e($selRow['name']) ?></caption>
@@ -198,7 +200,7 @@ $tested = $test ? !in_array(false, array_column($test, 'ok'), true) : null;
 
 <section aria-labelledby="status">
 <h2 id="status">5. Einrichtungsstatus: <?= V::e($selRow['name']) ?></h2>
-<p class="meta">Abgleich dessen, was BlogSite weiß. Ob Azure die Rollen tatsächlich vergeben hat, zeigt erst der Verbindungstest.</p>
+<details class="help"><summary>Hilfe: Einrichtungsstatus</summary><div class="help-body"><p class="meta">Abgleich dessen, was BlogSite weiß. Ob Azure die Rollen tatsächlich vergeben hat, zeigt erst der Verbindungstest.</p></div></details>
 <div class="table-scroll"><table class="checks">
   <caption class="sr-only">Einrichtungsstatus der Verbindung <?= V::e($selRow['name']) ?></caption>
   <thead><tr><th scope="col">Schritt</th><th scope="col">Stand</th><th scope="col">Was zu tun ist</th></tr></thead>

@@ -26,3 +26,6 @@ Jede Eingabe, Bestätigung und Detailansicht der Verwaltung öffnet in einem mod
 - https://www.w3.org/TR/WCAG22/
 
 Apple-Richtlinien sind Inspiration für Webimplementierung, keine Garantie nativer Darstellung. Konkrete Werte sind Projektentscheidungen.
+
+## Hilfe (Verwaltung)
+Hilfetexte, Checklisten und Befehle: `<details class="help"><summary>Hilfe: …</summary><div class="help-body">…</div></details>`, standardmäßig eingeklappt ([ADR-UX-007](adr/ADR-UX-007-collapsible-help.md)).
