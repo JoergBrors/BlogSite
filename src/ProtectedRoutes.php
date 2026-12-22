@@ -59,6 +59,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/bearbeiten$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->draftEdit($m[1], $method),
             $path === '/workspace/vorschau' && $method === 'POST' => $this->mdPreview(),
             $path === '/workspace/artikel' && $method === 'GET' => $this->articleList(),
+            (bool) preg_match('#^/workspace/artikel/(\d{1,9})/ansicht$#', $path, $m) && $method === 'GET' => $this->articleView((int) $m[1]),
             $path === '/workspace/archiv' && $method === 'GET' => $this->archivePage(),
             (bool) preg_match('#^/workspace/archiv/(\d{1,9})/download$#', $path, $m) && $method === 'GET' => $this->archiveDownload((int) $m[1]),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/(archivieren|reaktivieren)$#', $path, $m) && $method === 'POST' => $this->articleArchivePost((int) $m[1], $m[2] === 'archivieren'),
@@ -2035,6 +2036,29 @@ final class ProtectedRoutes
         }
         unset($r);
         $this->render('artikel-liste', 'Artikel', ['identity' => $id, 'csrf' => Session::csrfToken(), 'rows' => $rows, 'archive' => $archive, 'archivedCount' => $archivedCount, 'canArchive' => $id->can('publish'), 'plainOk' => $this->encPolicy()->isPlain('draft_upload'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
+    }
+
+    /** Text eines Artikels: als Fragment (?teil=1) für das Overlay, sonst als Seite. */
+    private function articleView(int $articleId): void
+    {
+        $id = $this->authorOrDeny('article-view');
+        if (!$id) {
+            return;
+        }
+        $s = Db::pdo()->prepare('SELECT title, body_html FROM articles WHERE id = ?');
+        $s->execute([$articleId]);
+        $a = $s->fetch();
+        if (!$a) {
+            $this->plain(404, 'Artikel nicht gefunden.');
+            return;
+        }
+        if (($_GET['teil'] ?? '') === '1') {
+            header('Content-Type: text/html; charset=utf-8');
+            header('X-Content-Type-Options: nosniff');
+            echo (string) $a['body_html'];
+            return;
+        }
+        $this->render('artikel-ansicht', (string) $a['title'], ['identity' => $id, 'title' => $a['title'], 'html' => $a['body_html']]);
     }
 
     private function archivePage(): void
