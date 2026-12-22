@@ -130,7 +130,7 @@ final class OAuthServer
         if (isset($q['resource']) && $q['resource'] !== $this->resource()) {
             throw new OAuthException('invalid_target', 'resource muss ' . $this->resource() . ' sein.');
         }
-        $scopes = is_string($q['scope'] ?? null) && trim($q['scope']) !== '' ? preg_split('/\s+/', trim($q['scope'])) : ['articles:read'];
+        $scopes = is_string($q['scope'] ?? null) && trim($q['scope']) !== '' ? preg_split('/\s+/', trim($q['scope'])) : array_keys(Tokens::SCOPES); // ohne Angabe: alles Unterstützte anbieten; die Zustimmung kürzt auf die Rechte des Benutzers
         if (array_diff($scopes, array_keys(Tokens::SCOPES))) {
             throw new OAuthException('invalid_scope');
         }

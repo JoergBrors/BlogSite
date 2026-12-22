@@ -103,7 +103,8 @@ final class McpPlatformTest extends TestCase
         $cid = $this->oauth->addClient('Tst Client2', ['https://client.example/cb']);
         [, $chal] = self::pkce();
         $ok = ['response_type' => 'code', 'client_id' => $cid, 'redirect_uri' => 'https://client.example/cb', 'code_challenge' => $chal, 'code_challenge_method' => 'S256'];
-        $this->assertSame(['articles:read'], $this->oauth->validateAuthorize($ok)['scopes']);
+        $this->assertSame(['articles:read', 'drafts:write'], $this->oauth->validateAuthorize($ok)['scopes'], 'ohne scope: alles Unterstützte anbieten (Zustimmung kürzt nach Rolle)');
+        $this->assertSame(['articles:read'], $this->oauth->validateAuthorize($ok + ['scope' => 'articles:read'])['scopes'], 'ausdrücklich angefragt bleibt maßgeblich');
         $cases = [
             'redirect nicht exakt' => [['redirect_uri' => 'https://client.example/cb/'] + $ok, false],
             'fremder Client' => [['client_id' => 'mcpc_unbekannt'] + $ok, false],
