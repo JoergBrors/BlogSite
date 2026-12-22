@@ -2,6 +2,7 @@
 use BlogSite\View as V;
 ?>
 <h1>Prüfungen</h1>
+<?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'pruefungen']) ?>
 <p class="lead">Eingereichte Entwürfe anderer Autoren. Der Server kann sie nicht lesen: Lade das Chiffrat, importiere es in deiner Autoren-App (der Autor muss für dich verschlüsselt haben), prüfe den Text und bestätige die dort angezeigte Prüfsumme.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <?php if (!$items): ?><p class="meta">Keine Entwürfe zur Prüfung.</p><?php else: ?>

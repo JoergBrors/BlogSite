@@ -20,10 +20,8 @@ $groups = [
         ['mcp-plattform', '/admin/mcp-plattform', 'MCP-Plattform', '⇄', 'personal.area'],
     ],
     'Redaktion' => [
-        ['workspace', '/workspace', 'Artikel', '▤', 'personal.area'],
-        ['entwuerfe', '/workspace/entwuerfe', 'Entwürfe', '✎', 'draft.create'],
-        ['freigabe', '/workspace/freigabe', 'KI-Texte freigeben', '✔', 'freigabe.view'],
-        ['pruefungen', '/workspace/pruefungen', 'Prüfaufgaben', '✓', 'review.perform'],
+        ['workspace', '/workspace', 'Redaktion', '▤', 'personal.area'],
+        ['neutext', '/workspace/entwuerfe/neu', 'Neuer Text', '✎', 'draft.create'],
     ],
     'Sicherheit' => [
         ['benutzer', '/admin/benutzer', 'Benutzer und Rollen', '♙', 'admin'],

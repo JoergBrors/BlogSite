@@ -99,7 +99,7 @@ final class ReviewTasks
     }
 
     /** Übernimmt das Chiffrat als Entwurf des Redakteurs. @return string Entwurfs-ID @throws WorkflowDenied|DraftRejected */
-    public function adopt(Identity $actor, int $taskId): string
+    public function adopt(Identity $actor, int $taskId, ?string $markdown = null): string
     {
         $this->guard($actor);
         $pl = $this->pdo->prepare('SELECT r.is_plain FROM review_tasks t JOIN agent_results r ON r.id = t.result_id WHERE t.id = ?');
@@ -122,7 +122,7 @@ final class ReviewTasks
             $c = $this->pdo->prepare('SELECT r.ciphertext FROM review_tasks t JOIN agent_results r ON r.id = t.result_id WHERE t.id = ?');
             $c->execute([$taskId]);
             $blob = (string) $c->fetchColumn();
-            $saved = $plainResult ? $this->drafts->savePlain($actor->oid, null, $blob) : $this->drafts->save($actor->oid, null, $blob);
+            $saved = $plainResult ? $this->drafts->savePlain($actor->oid, null, $markdown ?? $blob) : $this->drafts->save($actor->oid, null, $blob);
         } catch (\Throwable $e) {
             $this->pdo->prepare("UPDATE review_tasks SET state = 'open', resolved_by = NULL, resolved_at = NULL WHERE id = ? AND state = 'adopted' AND draft_id IS NULL")->execute([$taskId]);
             throw $e;

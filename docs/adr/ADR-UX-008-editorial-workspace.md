@@ -1,0 +1,12 @@
+# ADR-UX-008: Redaktionsbereich mit Reitern und WYSIWYG-Editor
+
+Status: angenommen (Auftrag des Betreibers: Bereich „Redaktion“ überarbeiten, alle Wege redaktionell bearbeitbar, Menüführung prüfen). Ergänzt ADR-UX-004/006/007, ADR-CONNECT-014/015.
+
+## Entscheidung
+- **Menü:** Statt fünf Einträgen („Artikel“, „Entwürfe“, „KI-Texte freigeben“, „Prüfaufgaben“ …) gibt es zwei: **Redaktion** (Übersicht) und **Neuer Text**. Innerhalb der Redaktion führen **Reiter** durch den Ablauf: *Entwürfe → Prüfen → KI-Texte → Veröffentlichen → Artikel*, je mit Zähler offener Aufgaben (nur Anzahl, `Editorial\Hub`). Reiter erscheinen nur, wenn die Rolle sie darf; die Serverprüfung bleibt maßgeblich. Alle Redaktionsseiten liegen jetzt im Management-Center-Rahmen (vorher teils ohne Menü).
+- **Editor:** eigener, abhängigkeitsfreier WYSIWYG-Editor (`editor.js`, `editor-md.js`; CSP `script-src 'self'`), speichert **Markdown**. Werkzeugleiste (Fett, Kursiv, Überschriften, Listen, Zitat, Codeblock, Link per Inline-Feld, Trennlinie, Rückgängig), Tastatur (Strg+B/I/K), Umschalter auf die Markdown-Ansicht (Vorschau über `/workspace/vorschau`, serverseitig bereinigt), Einfügen nur als Text, Warnung bei ungespeicherten Änderungen, Bedienelemente ≥ 44 px. Ohne JavaScript bleibt das Markdown-Feld bedienbar. Bilder werden im Editor nicht eingefügt (Medien nur über Pakete).
+- **Wo bearbeitet werden kann:** (1) *Neuer Text* und eigene Klartext-Entwürfe, (2) KI-Texte vor der Veröffentlichung (Publisher, im Freigabeformular) oder als Entwurf übernommen (`result_import` = Klartext), (3) veröffentlichte Artikel („Bearbeiten“ legt einen Klartext-Entwurf an, der den Artikel nach Prüfung und Freigabe als neue Version ersetzt).
+- **Grenzen:** Verschlüsselte Entwürfe kann der Server nicht lesen und deshalb nicht bearbeiten; sie bleiben in der Autoren-App. Reviewer bearbeiten nicht (Vier-Augen-Prinzip: die Freigabe gilt für genau diesen Text). Der Editor speichert Klartext und ist daher nur aktiv, wenn „Entwürfe hochladen“ auf Klartext steht (ADR-CONNECT-015); sonst erklärt die Seite, was zu tun ist.
+
+## Tests
+`EditorRoundTripTest` (Markdown → HTML → Editor-Wandler (Node) → HTML ist unverändert; Routen erlaubt), `PlainReviewTest` (überarbeiteter Text wird veröffentlicht; KI-Text → Entwurf nur mit Richtlinie), `EncryptionPolicyTest`. Seiten per synthetischer Sitzung gerendert (Editor, Reiter, Vorschau, Anlegen/Bearbeiten). **Nicht** im Browser geprüft: Bedienung des Editors (Cursor, Auswahl, mobile Tastatur).

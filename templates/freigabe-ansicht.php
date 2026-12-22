@@ -15,6 +15,7 @@ $p = is_string($task['job_payload'] ?? null) ? (json_decode($task['job_payload']
 $text = (string) ($task['plain_text'] ?? '');
 ?>
 <h1>KI-Text prüfen</h1>
+<?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'freigabe']) ?>
 <p><a href="/workspace/freigabe">← Alle zu prüfenden Texte</a></p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <p class="meta"><span class="rv-badge rv-<?= $isReview ? 'review' : 'text' ?>"><?= V::e($kind) ?></span>
@@ -30,11 +31,18 @@ $text = (string) ($task['plain_text'] ?? '');
 <?php endif; ?>
 
 <?php else: ?>
+<?php $editable = $open && $canPublish && !$d['mock']; ?>
+<?php if (!$editable): ?>
 <section class="rv-preview" aria-labelledby="rv-h">
   <h2 id="rv-h"><?= V::e($d['title'] !== '' ? $d['title'] : 'Vorschau') ?></h2>
   <p class="rv-flag">KI-gestützt – wird mit dieser Kennzeichnung veröffentlicht</p>
   <div class="prose"><?= Markdown::toHtml($d['body']) ?></div>
 </section>
+<?php endif; ?>
+<?php if ($open && !$d['mock'] && !empty($draftOk)): ?>
+<form method="post" action="/workspace/freigabe/<?= $tid ?>/entwurf" class="rv-bar"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <button class="btn" type="submit">Als Entwurf übernehmen und bearbeiten</button></form>
+<?php endif; ?>
 
 <?php if ($d['mock']): ?><p class="notice" role="alert"><strong>Platzhaltertext vom Testadapter.</strong> Die Komponente läuft im Testbetrieb (Anbieter „mock“) und liefert keinen echten Inhalt. Dieser Text wird nicht veröffentlicht. Wähle bei der Komponente ein echtes Providerprofil und fordere den Text neu an.</p><?php endif; ?>
 <?php if ($open): ?>
@@ -54,6 +62,7 @@ $text = (string) ($task['plain_text'] ?? '');
     <p><label for="rv-nt">Neues Thema (optional)</label><input class="field" id="rv-nt" name="new_topic" maxlength="80"></p>
     <p><label for="rv-src">Quellen (optional, je Zeile „Titel | https://…“)</label><textarea class="field" id="rv-src" name="sources" rows="3"><?= V::e(implode("\n", $d['sources'])) ?></textarea></p>
   </details>
+  <?php if ($editable): ?><h2 id="rv-text">Text bearbeiten</h2><p class="rv-flag">KI-gestützt – wird mit dieser Kennzeichnung veröffentlicht</p><?= V::render('_editor', ['markdown' => $d['body'], 'csrf' => $csrf]) ?><?php endif; ?>
   <?php if ($canPublish && !$d['mock']): ?>
   <div class="rv-bar">
     <label class="mc-check"><input type="checkbox" name="confirm" value="1" required> Ich habe den Text gelesen und gebe ihn zur Veröffentlichung frei.</label>

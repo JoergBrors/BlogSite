@@ -106,6 +106,39 @@ final class PlainReviewTest extends TestCase
         $this->review->publish($this->publisher, $id, ['title' => 'T', 'slug' => 'test-pr-a2', 'lang' => 'de']);
     }
 
+    public function testEditedBodyIsPublishedInsteadOfAiText(): void
+    {
+        $id = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+        $this->review->publish($this->publisher, $id, ['title' => 'Bearbeitet', 'slug' => 'test-pr-edit', 'lang' => 'de', 'summary' => 'Kurz', 'body' => "## Neu\n\nVom Redakteur im Editor überarbeitet.\n"]);
+        $body = (string) $this->pdo->query("SELECT body_md FROM articles WHERE slug = 'test-pr-edit'")->fetchColumn();
+        self::assertStringContainsString('Vom Redakteur im Editor', $body);
+    }
+
+    public function testAiTextBecomesEditablePlainDraftOnlyWithPolicy(): void
+    {
+        $id = $this->task('article.draft.request', ['topic' => 'Tinte'], self::TEXT);
+        $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'encryption.%'");
+        try {
+            $this->review->toDraft($this->editor, $id);
+            self::fail('Standard: Übernahme von Klartext-Ergebnissen gesperrt');
+        } catch (DraftRejected) {
+            $this->addToAssertionCount(1);
+        }
+        (new \BlogSite\Editorial\EncryptionPolicy($this->pdo))->save(['global' => 'on', 'm' => ['result_import' => 'plain']], 'test-pr-ed');
+        try {
+            $draft = $this->review->toDraft($this->editor, $id);
+            $row = (new DraftRepository($this->pdo))->find($draft, 'test-pr-ed');
+            self::assertSame(1, (int) $row['is_plain']);
+            $f = \BlogSite\Editorial\ArticleForm::fromMarkdown((string) $row['body_plain']);
+            self::assertTrue($f['ai']);
+            self::assertNotSame('', $f['title']);
+            self::assertSame('adopted', $this->pdo->query("SELECT state FROM review_tasks WHERE id = $id")->fetchColumn());
+        } finally {
+            $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'encryption.%'");
+            $this->pdo->exec("DELETE FROM drafts WHERE author_oid = 'test-pr-ed'");
+        }
+    }
+
     public function testSlugClashKeepsTaskOpenAndReviseCreatesNewVersion(): void
     {
         $first = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);

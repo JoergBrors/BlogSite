@@ -107,6 +107,22 @@ final class PlainReview
         return implode("\n", $lines) . "\n" . $body . (str_ends_with($body, "\n") ? '' : "\n");
     }
 
+    /** Übernimmt einen offenen KI-Text als bearbeitbaren Klartext-Entwurf des Redakteurs (Richtlinie 'Agent-Ergebnis übernehmen' = Klartext). @return string Entwurfs-ID */
+    public function toDraft(Identity $actor, int $taskId): string
+    {
+        $task = $this->tasks->find($actor, $taskId);
+        if ($task === null || (int) ($task['is_plain'] ?? 0) !== 1 || !isset(self::OPS[(string) ($task['job_op'] ?? '')]) || $task['state'] !== 'open') {
+            throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen oder kein bearbeitbarer KI-Text.');
+        }
+        $d = $this->defaults($task);
+        if ($d['mock']) {
+            throw new DraftRejected('Platzhaltertext des Testadapters kann nicht übernommen werden.');
+        }
+        $md = ArticleForm::compose(['title' => $d['title'] !== '' ? $d['title'] : 'Ohne Titel', 'slug' => $d['slug'] !== '' ? $d['slug'] : 'ohne-titel-' . substr(bin2hex(random_bytes(3)), 0, 6), 'lang' => $d['lang'],
+            'summary' => $d['summary'], 'topics' => $d['topics'], 'sources' => $d['sources'], 'area' => 'blog', 'ai' => true, 'body' => $d['body']]);
+        return $this->tasks->adopt($actor, $taskId, $md);
+    }
+
     /**
      * Veröffentlicht den Text einer offenen Aufgabe nach Freigabe. Bei einem Fehler bleibt die Aufgabe offen.
      * @param array<string,mixed> $in title, slug, lang, summary, topics[], new_topic, sources (Zeilen „Titel | https://…“)
@@ -132,7 +148,8 @@ final class PlainReview
         if ($d['revise'] && $d['existing'] === null) {
             throw new DraftRejected('Der zu überarbeitende Artikel ist nicht (mehr) veröffentlicht. Bitte zurückweisen und einen neuen Entwurf anfordern.');
         }
-        $markdown = self::compose($meta, $d['body']);
+        $edited = str_replace(["\r\n", "\r"], "\n", (string) ($in['body'] ?? ''));
+        $markdown = self::compose($meta, trim($edited) !== '' ? $edited : $d['body']); // Text darf im Editor überarbeitet werden
         $this->tasks->claimForPublishing($actor, $taskId);
         try {
             return $this->publishing->publishPlain($actor, $markdown, $d['revise'] ? $d['existing'] : null);

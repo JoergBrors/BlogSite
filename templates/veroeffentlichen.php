@@ -2,6 +2,7 @@
 use BlogSite\View as V;
 ?>
 <h1>Veröffentlichung</h1>
+<?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'veroeffentlichen']) ?>
 <p class="lead">Erst mit dem Veröffentlichungspaket gelangt der Klartext auf den Server. Das Paket muss exakt der freigegebenen Fassung entsprechen (gleiche Prüfsumme), sonst wird es abgelehnt.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <?php if (!$items): ?><p class="meta">Keine freigegebenen oder veröffentlichten Entwürfe.</p><?php else: ?>

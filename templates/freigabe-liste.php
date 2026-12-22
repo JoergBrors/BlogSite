@@ -10,6 +10,7 @@ $done = array_slice(array_values(array_filter($mine, static fn($t) => $t['state'
 $label = static fn(array $t): string => (string) (json_decode((string) ($t['job_payload'] ?? ''), true)['topic'] ?? json_decode((string) ($t['job_payload'] ?? ''), true)['slug'] ?? 'Ohne Titel');
 ?>
 <h1>KI-Texte freigeben</h1>
+<?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'freigabe']) ?>
 <p class="lead">Texte, die ein KI-Client über die MCP-Plattform bestellt hat. Lies die Vorschau, prüfe die Angaben und gib frei oder weise zurück. Veröffentlicht wird nie automatisch.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 

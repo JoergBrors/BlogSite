@@ -2,6 +2,7 @@
 use BlogSite\View as V;
 ?>
 <h1>Klartext prüfen</h1>
+<?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'pruefungen']) ?>
 <p class="lead">Entwurf <code><?= V::e($item['id']) ?></code>, Version <?= (int) $item['version_no'] ?>. Dieser Entwurf liegt im Klartext auf dem Server (Einstellung „Verschlüsselung“). Prüfsumme: <code><?= V::e($item['manifest_hash']) ?></code></p>
 <pre class="rv-text" tabindex="0" aria-label="Text des Entwurfs"><?= V::e($item['text']) ?></pre>
 <form method="post" action="/workspace/pruefungen/<?= V::e($item['id']) ?>/freigeben" class="action-bar">
