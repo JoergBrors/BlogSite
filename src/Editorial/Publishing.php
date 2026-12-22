@@ -25,10 +25,13 @@ final class Publishing
     public function submit(Identity $actor, string $id, string $hash): void
     {
         $hash = strtolower(trim($hash));
-        if (!Manifest::validHash($hash)) {
-            throw new DraftRejected('Prüfsumme ungültig (64 Hex-Zeichen aus der Autoren-App).');
-        }
-        $this->transition($id, function (array $row) use ($actor, $hash) {
+        $this->transition($id, function (array $row) use ($actor, &$hash) {
+            if ((int) $row['is_plain'] === 1) {
+                $hash = (string) $row['cipher_sha256']; // Klartext-Entwurf: der Server kennt den Text und berechnet die Prüfsumme selbst
+            }
+            if (!Manifest::validHash($hash)) {
+                throw new DraftRejected('Prüfsumme ungültig (64 Hex-Zeichen aus der Autoren-App).');
+            }
             $this->ownerOnly($row, $actor);
             $this->workflow->submitForReview($this->version($row), $actor);
             return ['status' => 'IN_REVIEW', 'manifest_hash' => $hash, 'submitted_version' => $row['version_no'], 'approved_hash' => null, 'approved_by' => null, 'approved_version' => null];
@@ -79,6 +82,52 @@ final class Publishing
             }
             return ['status' => 'DRAFT', 'manifest_hash' => null, 'approved_hash' => null, 'approved_by' => null, 'approved_version' => null];
         }, 'PUBLISHED', 'draft.newversion', $actor);
+    }
+
+    /** Prüfsumme eines Pakets (Markdown oder Bundle) – identisch zu publish(). @throws DraftRejected */
+    public static function packageHash(string $package): string
+    {
+        if ($package === '' || strlen($package) > self::MAX_PACKAGE || !mb_check_encoding($package, 'UTF-8')) {
+            throw new DraftRejected('Text ungültig (UTF-8, höchstens 12 MB).');
+        }
+        $markdown = $package;
+        $media = [];
+        if (Bundle::isBundle($package)) {
+            $b = Bundle::parse($package);
+            $markdown = $b['markdown'];
+            $media = $b['media'];
+        } elseif (Bundle::imagePaths($package) !== []) {
+            throw new DraftRejected('Bilder sind nur in einem Paket mit Medien erlaubt (keine externen Bilder).');
+        }
+        Frontmatter::validatePublic(Frontmatter::parse($markdown)['meta']);
+        return Manifest::hashWithMedia($markdown, $media);
+    }
+
+    /** Klartext-Entwurf (Richtlinie 'publish' = Klartext): veröffentlicht den gespeicherten Text, kein Paket-Upload nötig. @return array{slug:string,kind:string} */
+    public function publishStored(Identity $actor, string $id): array
+    {
+        if (!DraftRepository::validId($id)) {
+            throw new DraftRejected('Entwurf nicht gefunden.');
+        }
+        $s = $this->pdo->prepare('SELECT body_plain FROM drafts WHERE id = ? AND is_plain = 1');
+        $s->execute([$id]);
+        $body = $s->fetchColumn();
+        if ($body === false || $body === null) {
+            throw new DraftRejected('Dieser Entwurf ist verschlüsselt: bitte das Veröffentlichungspaket hochladen.');
+        }
+        return $this->publish($actor, $id, (string) $body);
+    }
+
+    /** Klartext zur Prüfung im Browser (nur Reviewer, nur eingereichte Klartext-Entwürfe anderer Autoren). @return array{id:string,version_no:int,manifest_hash:string,text:string}|null */
+    public function reviewPlain(Identity $actor, string $id): ?array
+    {
+        if (!$actor->can('review.perform') || !DraftRepository::validId($id)) {
+            return null;
+        }
+        $s = $this->pdo->prepare("SELECT id, version_no, manifest_hash, body_plain FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND is_plain = 1 AND author_oid <> ?");
+        $s->execute([$id, $actor->oid]);
+        $r = $s->fetch();
+        return $r ? ['id' => (string) $r['id'], 'version_no' => (int) $r['version_no'], 'manifest_hash' => (string) $r['manifest_hash'], 'text' => (string) $r['body_plain']] : null;
     }
 
     /**
@@ -246,7 +295,7 @@ final class Publishing
         if (!$actor->can('review.perform')) {
             throw new WorkflowDenied('Berechtigung fehlt.');
         }
-        $s = $this->pdo->prepare("SELECT id, version_no, manifest_hash, LENGTH(ciphertext) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ? ORDER BY updated_at");
+        $s = $this->pdo->prepare("SELECT id, version_no, manifest_hash, is_plain, LENGTH(COALESCE(body_plain, ciphertext)) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ? ORDER BY updated_at");
         $s->execute([$actor->oid]);
         return $s->fetchAll();
     }
@@ -257,7 +306,7 @@ final class Publishing
         if (!$actor->can('publish')) {
             throw new WorkflowDenied('Berechtigung fehlt.');
         }
-        return $this->pdo->query("SELECT id, version_no, approved_hash, status, published_article_id, updated_at FROM drafts WHERE status IN ('APPROVED','PUBLISHED') ORDER BY updated_at")->fetchAll();
+        return $this->pdo->query("SELECT id, version_no, approved_hash, status, is_plain, published_article_id, updated_at FROM drafts WHERE status IN ('APPROVED','PUBLISHED') ORDER BY updated_at")->fetchAll();
     }
 
     /** Chiffrat zur lokalen Prüfung: nur für Reviewer, nur eingereichte Entwürfe anderer Autoren. */
@@ -266,7 +315,7 @@ final class Publishing
         if (!$actor->can('review.perform') || !DraftRepository::validId($id)) {
             return null;
         }
-        $s = $this->pdo->prepare("SELECT ciphertext FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND author_oid <> ?");
+        $s = $this->pdo->prepare("SELECT ciphertext FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND is_plain = 0 AND author_oid <> ?");
         $s->execute([$id, $actor->oid]);
         $c = $s->fetchColumn();
         return $c === false ? null : (string) $c;
@@ -286,7 +335,7 @@ final class Publishing
         $from = (array) $from;
         $this->pdo->beginTransaction();
         try {
-            $s = $this->pdo->prepare('SELECT id, author_oid, status, version_no, manifest_hash, approved_hash, approved_by, approved_version, published_article_id FROM drafts WHERE id = ? FOR UPDATE');
+            $s = $this->pdo->prepare('SELECT id, author_oid, status, version_no, is_plain, cipher_sha256, manifest_hash, approved_hash, approved_by, approved_version, published_article_id FROM drafts WHERE id = ? FOR UPDATE');
             $s->execute([$id]);
             $row = $s->fetch();
             if (!$row) {

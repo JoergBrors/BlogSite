@@ -168,7 +168,8 @@ final class Jobs
         }
         $g = $this->pdo->prepare('SELECT mcp_plain FROM processing_groups WHERE id = ?');
         $g->execute([(int) $j['group_id']]);
-        return ['delivery' => $j['operation'] !== 'probe.ping' && (int) $g->fetchColumn() === 1 ? 'plain' : 'encrypted', 'op' => (string) $j['operation'], 'payload' => $payload, 'component' => $j['component'], 'expires' => $exp];
+        $plain = (new \BlogSite\Editorial\EncryptionPolicy($this->pdo))->mcpPlain((int) $g->fetchColumn() === 1);
+        return ['delivery' => $j['operation'] !== 'probe.ping' && $plain ? 'plain' : 'encrypted', 'op' => (string) $j['operation'], 'payload' => $payload, 'component' => $j['component'], 'expires' => $exp];
     }
 
     /** Öffentlicher Text eines veröffentlichten Artikels für Überarbeitung/Review (gekürzt). @param array<string,mixed> $p @return array<string,mixed> */

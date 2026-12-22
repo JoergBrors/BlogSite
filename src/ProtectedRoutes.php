@@ -30,7 +30,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -59,6 +59,8 @@ final class ProtectedRoutes
             $path === '/workspace/pruefungen' && $method === 'GET' => $this->queuePage('pruefungen'),
             $path === '/workspace/veroeffentlichen' && $method === 'GET' => $this->queuePage('veroeffentlichen'),
             (bool) preg_match('#^/workspace/pruefungen/([0-9A-Z]{26})/chiffrat$#', $path, $m) && $method === 'GET' => $this->reviewCipher($m[1]),
+            (bool) preg_match('#^/workspace/pruefungen/([0-9A-Z]{26})/ansicht$#', $path, $m) && $method === 'GET' => $this->reviewPlainView($m[1]),
+            $path === '/admin/verschluesselung' && in_array($method, ['GET', 'POST'], true) => $this->encryptionAdmin($method),
             (bool) preg_match('#^/workspace/(entwuerfe|pruefungen|veroeffentlichen)/([0-9A-Z]{26})/(einreichen|zurueckziehen|neufassung|freigeben|ablehnen|publizieren|archivieren)$#', $path, $m) && $method === 'POST' => $this->workflowPost($m[1], $m[2], $m[3]),
             (bool) preg_match('#^/workspace/veroeffentlichen/artikel/(\d{1,9})/version/(\d{1,9})/wiederherstellen$#', $path, $m) && $method === 'POST' => $this->restorePost((int) $m[1], (int) $m[2]),
             str_starts_with($path, '/api/connect/') => $this->connectApi($path, $method),
@@ -1790,10 +1792,22 @@ final class ProtectedRoutes
             }
             $f = $_FILES['draft'] ?? null;
             $flash = ['message' => 'Upload fehlgeschlagen.', 'ok' => false];
+            $policy = new \BlogSite\Editorial\EncryptionPolicy(Db::pdo());
+            if ($policy->isOff('draft_upload')) {
+                $f = null;
+                $flash = ['message' => 'Das Hochladen von Entwürfen ist in den Verschlüsselungs-Einstellungen gesperrt.', 'ok' => false];
+            }
             if (is_array($f) && ($f['error'] ?? 1) === UPLOAD_ERR_OK && is_uploaded_file((string) $f['tmp_name'])) {
-                $targetId = preg_match('/^entwurf-([0-9A-Z]{26})\.age$/', (string) ($f['name'] ?? ''), $m) ? $m[1] : null;
+                $targetId = preg_match('/^entwurf-([0-9A-Z]{26})\.(age|md|json)$/', (string) ($f['name'] ?? ''), $m) ? $m[1] : null;
                 try {
-                    $r = $repo->save($id->oid, $targetId, (string) file_get_contents($f['tmp_name']));
+                    $bytes = (string) file_get_contents($f['tmp_name']);
+                    if (DraftRepository::isAge($bytes)) {
+                        $r = $repo->save($id->oid, $targetId, $bytes);
+                    } elseif ($policy->isPlain('draft_upload')) {
+                        $r = $repo->savePlain($id->oid, $targetId, $bytes);
+                    } else {
+                        throw new DraftRejected('Nur mit age verschlüsselte Dateien werden angenommen (Klartext ist in den Verschlüsselungs-Einstellungen nicht erlaubt).');
+                    }
                     $this->audit()->log($r['created'] ? 'draft.create' : 'draft.update', 'success', $id->oid, $r['id']);
                     $flash = ['message' => ($r['created'] ? 'Neuer Entwurf ' : 'Entwurf aktualisiert: ') . $r['id'] . ' (Version ' . $r['version'] . ').', 'ok' => true];
                 } catch (DraftRejected $e) {
@@ -1807,7 +1821,7 @@ final class ProtectedRoutes
             $this->redirect('/workspace/entwuerfe');
             return;
         }
-        $this->render('drafts', 'Entwürfe', ['identity' => $id, 'csrf' => Session::csrfToken(), 'drafts' => $repo->listFor($id->oid), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
+        $this->render('drafts', 'Entwürfe', ['identity' => $id, 'csrf' => Session::csrfToken(), 'drafts' => $repo->listFor($id->oid), 'plainUpload' => (new \BlogSite\Editorial\EncryptionPolicy(Db::pdo()))->isPlain('draft_upload'), 'uploadOff' => (new \BlogSite\Editorial\EncryptionPolicy(Db::pdo()))->isOff('draft_upload'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
     }
 
     private function publishing(): Publishing
@@ -1836,7 +1850,74 @@ final class ProtectedRoutes
             'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true,
             'items' => $area === 'pruefungen' ? $pub->reviewQueue($id) : $pub->publishQueue($id),
             'versions' => $area === 'veroeffentlichen' ? $pub->articleVersions($id) : [],
+            'reviewPlain' => $this->encPolicy()->isPlain('review'), 'reviewOff' => $this->encPolicy()->isOff('review'),
+            'publishPlain' => $this->encPolicy()->isPlain('publish'), 'publishOff' => $this->encPolicy()->isOff('publish'),
         ]);
+    }
+
+    private function encPolicy(): \BlogSite\Editorial\EncryptionPolicy
+    {
+        return new \BlogSite\Editorial\EncryptionPolicy(Db::pdo());
+    }
+
+    /** Klartext-Entwurf im Browser prüfen (nur wenn die Richtlinie 'Prüfen' = Klartext erlaubt). */
+    private function reviewPlainView(string $draftId): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        $r = $this->encPolicy()->isPlain('review') ? $this->publishing()->reviewPlain($id, $draftId) : null;
+        if ($r === null) {
+            $this->audit()->log('draft.review_view', 'denied', $id->oid, $draftId);
+            $this->notFound();
+            return;
+        }
+        $this->audit()->log('draft.review_view', 'success', $id->oid, $draftId);
+        $this->render('pruefung-ansicht', 'Prüfung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'item' => $r]);
+    }
+
+    /** Verschlüsselungs-Richtlinie (ADR-CONNECT-015): globaler Schalter und je Methode. Nur Administratoren. */
+    private function encryptionAdmin(string $method): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('admin')) {
+            $this->audit()->log('access.encryption', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $pol = $this->encPolicy();
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('encryption-admin', $id->oid, 10, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            $wasOff = $pol->globalOff();
+            if (($_POST['global'] ?? 'on') === 'off' && !$wasOff && ($_POST['confirm_off'] ?? '') !== '1') {
+                $_SESSION['flash'] = ['message' => 'Bitte bestätige, dass Inhalte unverschlüsselt auf dem Server liegen dürfen.', 'ok' => false];
+                $this->redirect('/admin/verschluesselung');
+                return;
+            }
+            $pol->save($_POST, $id->oid);
+            $this->audit()->log('encryption.policy', 'success', $id->oid, ($_POST['global'] ?? 'on') === 'off' ? 'global=off' : 'global=on');
+            $_SESSION['flash'] = ['message' => 'Verschlüsselungs-Einstellungen gespeichert.', 'ok' => true];
+            $this->redirect('/admin/verschluesselung');
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $this->render('verschluesselung', 'Verschlüsselung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'policy' => $pol->snapshot()]);
     }
 
     private function reviewCipher(string $draftId): void
@@ -1847,7 +1928,7 @@ final class ProtectedRoutes
             $this->redirect('/auth/login');
             return;
         }
-        $bytes = $this->publishing()->reviewCiphertext($id, $draftId);
+        $bytes = $this->encPolicy()->isOff('review') ? null : $this->publishing()->reviewCiphertext($id, $draftId);
         if ($bytes === null) {
             $this->audit()->log('draft.review_download', 'denied', $id->oid, $draftId);
             $this->notFound();
@@ -1878,6 +1959,12 @@ final class ProtectedRoutes
             return;
         }
         $pub = $this->publishing();
+        $pol = $this->encPolicy();
+        if (($area === 'pruefungen' && $pol->isOff('review')) || ($action === 'publizieren' && $pol->isOff('publish'))) {
+            $_SESSION['flash'] = ['message' => 'Diese Methode ist in den Verschlüsselungs-Einstellungen gesperrt.', 'ok' => false];
+            $this->redirect('/workspace/' . $area);
+            return;
+        }
         $msg = ['einreichen' => 'Zur Prüfung eingereicht.', 'zurueckziehen' => 'Zurückgezogen. Eine Freigabe gilt nicht mehr.', 'neufassung' => 'Neue Fassung begonnen. Die öffentliche Fassung bleibt bis zur nächsten Veröffentlichung bestehen.', 'freigeben' => 'Freigegeben.', 'ablehnen' => 'Abgelehnt und an den Autor zurückgegeben.', 'publizieren' => 'Veröffentlicht.', 'archivieren' => 'Archiviert.'][$action];
         try {
             match ($action) {
@@ -1929,6 +2016,10 @@ final class ProtectedRoutes
     private function doPublish(Publishing $pub, \BlogSite\Auth\Identity $id, string $draftId): void
     {
         $f = $_FILES['package'] ?? null;
+        if (($f === null || ($f['error'] ?? 0) === UPLOAD_ERR_NO_FILE) && $this->encPolicy()->isPlain('publish')) {
+            $pub->publishStored($id, $draftId); // Klartext-Entwurf: der gespeicherte Text wird veröffentlicht
+            return;
+        }
         if (!is_array($f) || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $f['tmp_name']) || ($f['size'] ?? 0) > Publishing::MAX_PACKAGE) {
             throw new DraftRejected('Veröffentlichungspaket fehlt oder ist zu groß (max. 12 MB).');
         }
@@ -1946,6 +2037,10 @@ final class ProtectedRoutes
             $d = $repo->find($draftId, $id->oid);
             if (!$d) {
                 $this->notFound(); // fremde und unbekannte IDs sind nicht unterscheidbar
+                return;
+            }
+            if ((int) ($d['is_plain'] ?? 0) === 1) {
+                $this->notFound(); // Klartext-Entwurf: es gibt kein Chiffrat
                 return;
             }
             $this->audit()->log('draft.download', 'success', $id->oid, $draftId);

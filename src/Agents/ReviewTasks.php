@@ -104,8 +104,13 @@ final class ReviewTasks
         $this->guard($actor);
         $pl = $this->pdo->prepare('SELECT r.is_plain FROM review_tasks t JOIN agent_results r ON r.id = t.result_id WHERE t.id = ?');
         $pl->execute([$taskId]);
-        if ((int) $pl->fetchColumn() === 1) {
-            throw new DraftRejected('Unverschlüsseltes Ergebnis: Text kopieren oder als .md laden und in der Autoren-App einfügen (Entwürfe sind immer verschlüsselt).');
+        $plainResult = (int) $pl->fetchColumn() === 1;
+        $policy = new \BlogSite\Editorial\EncryptionPolicy($this->pdo);
+        if ($policy->isOff('result_import')) {
+            throw new DraftRejected('Die Übernahme von Agent-Ergebnissen ist in den Verschlüsselungs-Einstellungen gesperrt.');
+        }
+        if ($plainResult && !$policy->isPlain('result_import')) {
+            throw new DraftRejected('Unverschlüsseltes Ergebnis: Text kopieren oder als .md laden und in der Autoren-App einfügen (Entwürfe sind verschlüsselt). Administratoren können die Übernahme als Klartext-Entwurf in den Verschlüsselungs-Einstellungen erlauben.');
         }
         [$cond, $args] = $this->free($actor);
         $claim = $this->pdo->prepare("UPDATE review_tasks SET state = 'adopted', resolved_by = ?, resolved_at = ? WHERE id = ? AND state = 'open' AND {$cond}");
@@ -116,7 +121,8 @@ final class ReviewTasks
         try {
             $c = $this->pdo->prepare('SELECT r.ciphertext FROM review_tasks t JOIN agent_results r ON r.id = t.result_id WHERE t.id = ?');
             $c->execute([$taskId]);
-            $saved = $this->drafts->save($actor->oid, null, (string) $c->fetchColumn());
+            $blob = (string) $c->fetchColumn();
+            $saved = $plainResult ? $this->drafts->savePlain($actor->oid, null, $blob) : $this->drafts->save($actor->oid, null, $blob);
         } catch (\Throwable $e) {
             $this->pdo->prepare("UPDATE review_tasks SET state = 'open', resolved_by = NULL, resolved_at = NULL WHERE id = ? AND state = 'adopted' AND draft_id IS NULL")->execute([$taskId]);
             throw $e;

@@ -12,7 +12,12 @@ use BlogSite\View as V;
     <tr>
       <td><code><?= V::e($d['id']) ?></code></td><td><?= V::e($d['status']) ?></td><td><?= (int) $d['version_no'] ?></td><td><code><?= V::e(substr((string) $d['approved_hash'], 0, 16)) ?>…</code></td>
       <td>
-      <?php if ($d['status'] === 'APPROVED'): ?>
+      <?php if ($d['status'] === 'APPROVED' && !empty($publishOff)): ?><span class="meta">Gesperrt (Verschlüsselungs-Einstellungen).</span>
+      <?php elseif ($d['status'] === 'APPROVED' && (int) ($d['is_plain'] ?? 0) === 1 && !empty($publishPlain)): ?>
+        <form method="post" action="/workspace/veroeffentlichen/<?= V::e($d['id']) ?>/publizieren" class="inline">
+          <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn btn-primary" type="submit">Veröffentlichen (Klartext-Entwurf)</button>
+        </form>
+      <?php elseif ($d['status'] === 'APPROVED'): ?>
         <form method="post" action="/workspace/veroeffentlichen/<?= V::e($d['id']) ?>/publizieren" enctype="multipart/form-data" class="inline">
           <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
           <input class="field" type="file" name="package" accept=".md,.json,text/markdown,application/json" required aria-label="Veröffentlichungspaket (.md oder .json mit Bildern)">

@@ -42,7 +42,7 @@ final class DraftRepository
                     throw new DraftRejected('Dieser Entwurf ist nicht mehr im Status Entwurf und kann nicht überschrieben werden.');
                 }
                 $v = (int) $row['version_no'] + 1;
-                $this->pdo->prepare('UPDATE drafts SET ciphertext = ?, cipher_sha256 = ?, version_no = ? WHERE id = ? AND author_oid = ?')->execute([$bytes, $hash, $v, $id, $authorOid]);
+                $this->pdo->prepare('UPDATE drafts SET ciphertext = ?, body_plain = NULL, is_plain = 0, cipher_sha256 = ?, version_no = ? WHERE id = ? AND author_oid = ?')->execute([$bytes, $hash, $v, $id, $authorOid]);
                 $this->pdo->commit();
                 return ['id' => $id, 'version' => $v, 'created' => false];
             }
@@ -66,10 +66,50 @@ final class DraftRepository
         }
     }
 
+    /**
+     * Klartext-Entwurf (nur wenn die Richtlinie es erlaubt, ADR-CONNECT-015): Markdown oder Paket (.json) mit Frontmatter.
+     * Die Prüfsumme berechnet der Server selbst. @return array{id:string,version:int,created:bool} @throws DraftRejected
+     */
+    public function savePlain(string $authorOid, ?string $id, string $text): array
+    {
+        $text = Manifest::canonical($text);
+        $hash = Publishing::packageHash($text);
+        $this->pdo->beginTransaction();
+        try {
+            $row = $id !== null ? $this->find($id, $authorOid, true) : null;
+            if ($row) {
+                if ($row['status'] !== 'DRAFT') {
+                    throw new DraftRejected('Dieser Entwurf ist nicht mehr im Status Entwurf und kann nicht überschrieben werden.');
+                }
+                $v = (int) $row['version_no'] + 1;
+                $this->pdo->prepare("UPDATE drafts SET ciphertext = '', body_plain = ?, is_plain = 1, cipher_sha256 = ?, version_no = ? WHERE id = ? AND author_oid = ?")->execute([$text, $hash, $v, $id, $authorOid]);
+                $this->pdo->commit();
+                return ['id' => $id, 'version' => $v, 'created' => false];
+            }
+            if ($id !== null && $this->exists($id)) {
+                throw new DraftRejected('Diese ID gehört nicht zu deinen Entwürfen.');
+            }
+            $count = $this->pdo->prepare('SELECT COUNT(*) FROM drafts WHERE author_oid = ?');
+            $count->execute([$authorOid]);
+            if ((int) $count->fetchColumn() >= self::MAX_PER_USER) {
+                throw new DraftRejected('Maximale Anzahl Entwürfe erreicht.');
+            }
+            $new = $id ?? self::newId();
+            $this->pdo->prepare("INSERT INTO drafts (id, author_oid, ciphertext, body_plain, is_plain, cipher_sha256) VALUES (?,?,'',?,1,?)")->execute([$new, $authorOid, $text, $hash]);
+            $this->pdo->commit();
+            return ['id' => $new, 'version' => 1, 'created' => true];
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     /** @return list<array{id:string,status:string,version_no:int,size:int,updated_at:string}> */
     public function listFor(string $authorOid): array
     {
-        $s = $this->pdo->prepare('SELECT id, status, version_no, LENGTH(ciphertext) AS size, updated_at FROM drafts WHERE author_oid = ? ORDER BY updated_at DESC');
+        $s = $this->pdo->prepare('SELECT id, status, version_no, is_plain, LENGTH(COALESCE(body_plain, ciphertext)) AS size, updated_at FROM drafts WHERE author_oid = ? ORDER BY updated_at DESC');
         $s->execute([$authorOid]);
         return $s->fetchAll();
     }
@@ -80,7 +120,7 @@ final class DraftRepository
         if (!self::validId($id)) {
             return null;
         }
-        $s = $this->pdo->prepare('SELECT id, author_oid, status, version_no, cipher_sha256' . ($lock ? '' : ', ciphertext') . ' FROM drafts WHERE id = ? AND author_oid = ?' . ($lock ? ' FOR UPDATE' : ''));
+        $s = $this->pdo->prepare('SELECT id, author_oid, status, version_no, is_plain, cipher_sha256' . ($lock ? '' : ', ciphertext, body_plain') . ' FROM drafts WHERE id = ? AND author_oid = ?' . ($lock ? ' FOR UPDATE' : ''));
         $s->execute([$id, $authorOid]);
         return $s->fetch() ?: null;
     }

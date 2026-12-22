@@ -296,9 +296,10 @@ final class AgentPush
         if (preg_match('/^job-([0-9A-Z]{26})$/', $tid, $m) !== 1) {
             return false;
         }
-        $st = $this->pdo->prepare("SELECT 1 FROM mcp_jobs j JOIN processing_groups g ON g.id = j.group_id WHERE j.id = ? AND j.claimed_by = ? AND g.mcp_plain = 1 AND j.operation IN ('article.draft.request','article.revise.request','article.review.request') AND j.state IN ('claimed','running','result_received')");
+        $st = $this->pdo->prepare("SELECT g.mcp_plain FROM mcp_jobs j JOIN processing_groups g ON g.id = j.group_id WHERE j.id = ? AND j.claimed_by = ? AND j.operation IN ('article.draft.request','article.revise.request','article.review.request') AND j.state IN ('claimed','running','result_received')");
         $st->execute([$m[1], $conn]);
-        return $st->fetchColumn() !== false;
+        $g = $st->fetchColumn();
+        return $g !== false && (new \BlogSite\Editorial\EncryptionPolicy($this->pdo))->mcpPlain((int) $g === 1);
     }
 
     /** Befehlsbestätigungen (idempotent, nur eigene Befehle). @param array<string,mixed> $in @return array<string,mixed> */

@@ -12,12 +12,16 @@ use BlogSite\View as V;
     <tr>
       <td><code><?= V::e($d['id']) ?></code></td><td><?= (int) $d['version_no'] ?></td><td><code><?= V::e(substr((string) $d['manifest_hash'], 0, 16)) ?>…</code></td>
       <td>
+        <?php if (!empty($reviewOff)): ?><span class="meta">Prüfen ist in den Verschlüsselungs-Einstellungen gesperrt.</span>
+        <?php elseif ((int) ($d['is_plain'] ?? 0) === 1): ?><a class="btn btn-primary" href="/workspace/pruefungen/<?= V::e($d['id']) ?>/ansicht">Text prüfen und freigeben</a>
+        <?php else: ?>
         <a href="/workspace/pruefungen/<?= V::e($d['id']) ?>/chiffrat">Chiffrat laden</a>
         <form method="post" action="/workspace/pruefungen/<?= V::e($d['id']) ?>/freigeben" class="inline">
           <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
           <input class="field" name="hash" placeholder="Geprüfte Prüfsumme (64 Hex)" size="20" required pattern="[0-9a-fA-F]{64}" aria-label="Prüfsumme aus der Autoren-App">
           <button class="btn btn-primary" type="submit">Freigeben</button>
         </form>
+        <?php endif; ?>
         <form method="post" action="/workspace/pruefungen/<?= V::e($d['id']) ?>/ablehnen" class="inline">
           <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Ablehnen</button>
         </form>
