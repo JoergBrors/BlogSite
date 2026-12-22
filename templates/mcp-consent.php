@@ -13,6 +13,7 @@ $labels = \BlogSite\Mcp\Tokens::SCOPES;
 <?php if (!$scopes): ?><p class="notice" role="alert">Für die angefragten Rechte fehlt dir die Rolle. Es kann nichts freigegeben werden.</p><?php else: ?>
 <ul><?php foreach ($scopes as $s): ?><li><strong><?= V::e($s) ?></strong> – <?= V::e($labels[$s] ?? '') ?></li><?php endforeach; ?></ul>
 <?php endif; ?>
+<?php $missing = array_values(array_diff($asked ?? [], $scopes)); if ($scopes && $missing): ?><p class="notice" role="status"><strong>Nicht freigegeben:</strong> <?= V::e(implode(', ', $missing)) ?> – dafür fehlt deinem Konto die Rolle (Entwürfe anlegen: BlogSite.Author oder BlogSite.Editor). Der Client sieht deshalb nur die passenden Werkzeuge.</p><?php endif; ?>
 <p class="meta">Eingaben über diese Verbindung gelten als öffentlich. BlogSite veröffentlicht nie automatisch; Entwürfe prüft ein Mensch. Den Zugriff kannst du jederzeit unter „MCP-Plattform“ widerrufen.</p>
 <form method="post" action="/oauth/authorize" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
