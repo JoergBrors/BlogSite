@@ -12,4 +12,4 @@ Erklärtexte, Checklisten und Befehlsbeispiele machten Verwaltungsseiten lang un
 5. Eine Abweichung erfordert eine eigene, ausdrücklich genehmigte ADR.
 
 ## Folgen
-Umgestellt: `/admin/azure`. Weitere Verwaltungsseiten folgen schrittweise (Provider, Komponenten, Verbindungen, Empfänger, MCP-Plattform, Einstellungen).
+Umgestellt: `/admin/azure` und die langen Erklärabsätze von Einstellungen, MCP-Plattform, MCP-Quellen, Monitoring, System, Benutzer, Komponente- und Verbindungsdetail. Neue Hilfe folgt demselben Muster.

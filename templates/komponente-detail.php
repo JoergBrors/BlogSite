@@ -38,7 +38,7 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/aktiv" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="on" value="<?= (int) $w['enabled'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= (int) $w['enabled'] ? 'Deaktivieren (pausiert auf der Runtime)' : 'Aktivieren' ?></button></form>
 
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/ausfuehren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit"<?= $open ? '' : ' disabled' ?>>Jetzt ausführen</button></form>
-<p class="meta">„Jetzt ausführen“ veranlasst nur die Runtime zu einem Lauf; veröffentlicht wird nie automatisch.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">„Jetzt ausführen“ veranlasst nur die Runtime zu einem Lauf; veröffentlicht wird nie automatisch.</p></div></details>
 </section>
 
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/speichern" class="stack" data-dirty id="konfiguration">
@@ -68,5 +68,5 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <div class="table-scroll"><table class="checks"><thead><tr><th>Zeitraum</th><th>Erfolgreiche Läufe</th><th>Gemessen</th><th>Ohne Kostenangabe</th><th>Geschätzt (nur Läufe ohne Angabe)</th></tr></thead><tbody>
 <?php foreach (['today' => 'Heute', 'month' => 'Dieser Monat', 'all' => 'Gesamt'] as $k => $l): $c = $hist['cost'][$k]; ?><tr><td><?= $l ?></td><td><?= (int) $c['runs'] ?></td><td><?= V::e($eur($c['known'])) ?></td><td><?= (int) $c['unknown'] ?></td><td><?= $c['estimated'] === null ? 'nicht verfügbar' : '≈ ' . V::e($eur($c['estimated'])) ?></td></tr><?php endforeach; ?>
 </tbody></table></div>
-<p class="meta">„Gemessen“ sind nur von der Runtime gemeldete Kosten. Die Schätzung nutzt den Durchschnitt der gemessenen Läufe und ist nie Teil der gemessenen Summe; ohne gemessene Läufe gibt es keine Schätzung.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">„Gemessen“ sind nur von der Runtime gemeldete Kosten. Die Schätzung nutzt den Durchschnitt der gemessenen Läufe und ist nie Teil der gemessenen Summe; ohne gemessene Läufe gibt es keine Schätzung.</p></div></details>
 </section>

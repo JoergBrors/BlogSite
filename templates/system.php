@@ -19,7 +19,7 @@ use BlogSite\View as V;
 </table>
 
 <h2>Geheimnisse</h2>
-<p class="meta">Nur Zustand, nie Werte. Ablauf und Rotation: <code>docs/SECRET-ROTATION.md</code>, Prüfung auch per <code>tools/secret-check.php</code>.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Nur Zustand, nie Werte. Ablauf und Rotation: <code>docs/SECRET-ROTATION.md</code>, Prüfung auch per <code>tools/secret-check.php</code>.</p></div></details>
 <table class="checks">
   <thead><tr><th>Geheimnis</th><th>Status</th><th>Detail</th></tr></thead>
   <tbody>
@@ -34,5 +34,5 @@ use BlogSite\View as V;
 Pflichtfelder: <?= \BlogSite\Legal::missing() ? 'es fehlen ' . \BlogSite\View::e(implode(', ', \BlogSite\Legal::missing())) : 'vollständig' ?><br>
 Prüfbestätigung („rechtlich geprüft“): <?= \BlogSite\Legal::reviewed() ? 'gesetzt' : 'fehlt' ?><br>Dies ist keine Rechtsberatung.</p>
 <?php endif; ?>
-<p class="meta">Administration und Redaktion melden sich über Microsoft Entra ID an; dafür speichert dieser Server nur pseudonyme Kennungen. Agent-Benutzer (Passwort und E-Mail-Code) verwaltest du unter Sicherheit → Agent-Benutzer.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Administration und Redaktion melden sich über Microsoft Entra ID an; dafür speichert dieser Server nur pseudonyme Kennungen. Agent-Benutzer (Passwort und E-Mail-Code) verwaltest du unter Sicherheit → Agent-Benutzer.</p></div></details>
 

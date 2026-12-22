@@ -42,7 +42,7 @@ foreach (Settings::FIELDS as $k => $f) {
   <button class="btn btn-primary" type="submit"<?= $writable ? '' : ' disabled' ?>>Speichern</button>
 </form>
 <h2>Zertifikate</h2>
-<p class="meta">Zertifikate erzeugst und erneuerst du hier (RSA 3072, 12 Monate, wie im Setup). Der private Schlüssel bleibt auf dem Server; nur das öffentliche Zertifikat (.cer) ist herunterladbar – zum Hochladen in Entra. Erneuern ohne Aussperren: neues erzeugen → .cer in Entra hochladen → aktivieren → altes entfernen.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Zertifikate erzeugst und erneuerst du hier (RSA 3072, 12 Monate, wie im Setup). Der private Schlüssel bleibt auf dem Server; nur das öffentliche Zertifikat (.cer) ist herunterladbar – zum Hochladen in Entra. Erneuern ohne Aussperren: neues erzeugen → .cer in Entra hochladen → aktivieren → altes entfernen.</p></div></details>
 <p class="meta">Ablage: <code>config/certs/</code> (außerhalb des öffentlichen Ordners). Zugriffssperre <code>.htaccess</code>: config/ <?= !empty($guard['config']) ? 'vorhanden' : '<strong>FEHLT</strong>' ?>, config/certs/ <?= !empty($guard['certs']) ? 'vorhanden' : ($certDir ? '<strong>FEHLT</strong>' : 'Ordner wird beim Erzeugen angelegt') ?>.</p>
 <?php foreach ($certs as $c): $n = ['mail' => 'Mailversand-App', 'azure' => 'Azure-Queue-App (Sender)'][$c['key']] ?? 'Anmelde-App'; $k = V::e($c['key']); ?>
   <h3><?= V::e($n) ?></h3>
@@ -68,7 +68,7 @@ foreach (Settings::FIELDS as $k => $f) {
 <?php endforeach; ?>
 
 <h2>OAuth-Anmeldung für den Mailversand</h2>
-<p class="meta">Alternative zum Zertifikats-Versand: Du meldest dich einmal mit Microsoft an, BlogSite speichert ein <strong>Refresh-Token</strong> in <code>config/.env</code> (wie die Datenbankzugangsdaten, nie angezeigt) und holt sich daraus bei jedem Versand ein kurzlebiges Access-Token. Versand als angemeldeter Benutzer (Versandweg <code>graph_oauth</code>). Das Refresh-Token verfällt nach etwa 90 Tagen ohne Nutzung bzw. bei Kennwortänderung/Widerruf – dann erneut anmelden.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Alternative zum Zertifikats-Versand: Du meldest dich einmal mit Microsoft an, BlogSite speichert ein <strong>Refresh-Token</strong> in <code>config/.env</code> (wie die Datenbankzugangsdaten, nie angezeigt) und holt sich daraus bei jedem Versand ein kurzlebiges Access-Token. Versand als angemeldeter Benutzer (Versandweg <code>graph_oauth</code>). Das Refresh-Token verfällt nach etwa 90 Tagen ohne Nutzung bzw. bei Kennwortänderung/Widerruf – dann erneut anmelden.</p></div></details>
 <p>Status: <?= $oauth['connected'] ? '<strong>verbunden</strong>' . ($oauth['account'] !== '' ? ' als ' . V::e($oauth['account']) : '') . ' (Token gespeichert)' : 'nicht verbunden' ?></p>
 <p class="meta">In der Entra-App (Versand-App) als <em>Web</em>-Umleitungs-URI eintragen: <code><?= V::e($oauth['redirect']) ?></code> · delegierte Berechtigung <code>Mail.Send</code> (und <code>offline_access</code>).</p>
 <div class="actions" style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-4)">
@@ -78,7 +78,7 @@ foreach (Settings::FIELDS as $k => $f) {
 </div>
 
 <h2>Testmail</h2>
-<p class="meta">Sendet eine Nachricht ohne Inhalte an das gespeicherte Teampostfach – zuerst Einstellungen speichern.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Sendet eine Nachricht ohne Inhalte an das gespeicherte Teampostfach – zuerst Einstellungen speichern.</p></div></details>
 <form method="post" action="/admin/einstellungen/testmail"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Testmail senden</button></form>
-<p class="meta">Nicht hier änderbar: Entra-Zertifikat und -Schlüssel (Rotation per <code>tools/rotate-cert.php</code>), Anwendungsgeheimnis und age-Empfänger.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Nicht hier änderbar: Entra-Zertifikat und -Schlüssel (Rotation per <code>tools/rotate-cert.php</code>), Anwendungsgeheimnis und age-Empfänger.</p></div></details>
 <p><a href="/admin">← Administration</a></p>

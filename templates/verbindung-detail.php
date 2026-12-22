@@ -58,7 +58,7 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 </section>
 <section class="mc-panel" data-panel="benutzer" data-title="Benutzer">
 <h3>Zugriff auf die lokale Oberfläche</h3>
-<p class="meta">Wer sich an der Oberfläche dieser Runtime anmelden darf und mit welchem Recht (Administrator: alles lokal; Operator: Läufe steuern; Viewer: nur lesen). Die Liste enthält nur Kennungen und Rollen und wandert mit der Konfiguration zur Runtime.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Wer sich an der Oberfläche dieser Runtime anmelden darf und mit welchem Recht (Administrator: alles lokal; Operator: Läufe steuern; Viewer: nur lesen). Die Liste enthält nur Kennungen und Rollen und wandert mit der Konfiguration zur Runtime.</p></div></details>
 <?php $accessRoles = ['runtime_admin' => 'Runtime Administrator', 'workload_admin' => 'Workload Administrator', 'operator' => 'Operator', 'provider_admin' => 'Provider Administrator', 'mcp_admin' => 'MCP Administrator', 'security_admin' => 'Security Administrator', 'auditor' => 'Auditor', 'viewer' => 'Viewer', 'admin' => 'Administrator']; $originLabel = ['agent' => 'Agent-Konto (E-Mail, Passwort und Code)', 'entra' => 'Entra ID']; $assignedAgent = array_column(array_filter($access, static fn($x) => $x['origin'] === 'agent'), 'id'); ?>
 <?php if ($access): ?><table class="mc-table"><thead><tr><th>Person</th><th>Herkunft</th><th>Recht</th><th></th></tr></thead><tbody>
 <?php foreach ($access as $u): ?><tr><td><strong><?= V::e($u['name']) ?></strong><br><span class="meta"><?= V::e($u['detail']) ?><?= $u['status'] !== 'active' ? ' · Status: ' . V::e(['invited' => 'eingeladen', 'locked' => 'gesperrt'][$u['status']] ?? $u['status']) : '' ?></span></td>
@@ -87,7 +87,7 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 <section class="mc-panel" data-panel="komponenten" data-title="Komponenten">
 <?php if ($local): ?>
 <h3>Lokal angelegte Agenten</h3>
-<p class="meta">Diese Agenten existieren nur auf der Runtime. Du kannst ihre Definition anfordern (ohne Geheimnisse und Ergebnisse) und als zentrale Komponente übernehmen; nichts geschieht automatisch.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Diese Agenten existieren nur auf der Runtime. Du kannst ihre Definition anfordern (ohne Geheimnisse und Ergebnisse) und als zentrale Komponente übernehmen; nichts geschieht automatisch.</p></div></details>
 <ul class="app-list"><?php foreach ($local as $m): ?><li><code><?= V::e($m['local_key']) ?></code>
   <form method="post" action="/admin/agenten/befehl" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="connection" value="<?= (int) $conn['id'] ?>"><input type="hidden" name="agent_key" value="<?= V::e($m['local_key']) ?>"><input type="hidden" name="kind" value="publish_definition"><button class="btn" type="submit">Definition anfordern</button></form></li><?php endforeach; ?></ul>
 <?php endif; ?>
@@ -125,7 +125,7 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 </form>
 </section>
 <?php endif; ?>
-<p class="meta">Veröffentlichen ist keine mögliche Funktion: Agenten und Apps können nur einreichen.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Veröffentlichen ist keine mögliche Funktion: Agenten und Apps können nur einreichen.</p></div></details>
 
 <section class="mc-panel" data-panel="monitoring" data-title="Monitoring">
 <h2>Monitoring</h2>
@@ -147,7 +147,7 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 <?php if (!is_array($caps)): ?><p class="meta">Keine Fähigkeiten gemeldet (nicht verfügbar).</p><?php else: ?>
 <table class="checks"><tbody><?php foreach ($caps as $k => $v): ?><tr><th scope="row"><?= V::e((string) $k) ?></th><td><?= V::e(is_scalar($v) ? (string) $v : json_encode($v, JSON_UNESCAPED_UNICODE)) ?></td></tr><?php endforeach; ?></tbody></table>
 <?php endif; ?>
-<p class="meta">Geheimnisse und Inhalte werden hier nie angezeigt. Die ausführliche Diagnose liegt in der lokalen Oberfläche unter „Diagnose“.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Geheimnisse und Inhalte werden hier nie angezeigt. Die ausführliche Diagnose liegt in der lokalen Oberfläche unter „Diagnose“.</p></div></details>
 </section>
 <section class="mc-panel" data-panel="zertifikate" data-title="Zertifikate">
 <h2>Zertifikate</h2>

@@ -5,7 +5,7 @@ use BlogSite\View as V;
 <?= V::render('_admin-nav', ['active' => 'mcp']) ?>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <h2>Freigegebene Server</h2>
-<p class="meta">Agenten dürfen nur hier freigegebene, aktive Server nennen – und nur die aufgeführten Werkzeuge. Hier stehen keine Zugangsdaten; sie bleiben in der externen Runtime. Ausgaben von MCP-Servern gelten als unvertrauenswürdig.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Agenten dürfen nur hier freigegebene, aktive Server nennen – und nur die aufgeführten Werkzeuge. Hier stehen keine Zugangsdaten; sie bleiben in der externen Runtime. Ausgaben von MCP-Servern gelten als unvertrauenswürdig.</p></div></details>
 <?php if (empty($mcp)): ?><p class="meta">Keine MCP-Server freigegeben.</p><?php else: ?>
 <table class="checks">
   <thead><tr><th>Name</th><th>URL</th><th>Erlaubte Werkzeuge</th><th>Status</th><th>Aktionen</th></tr></thead>

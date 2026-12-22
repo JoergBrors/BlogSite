@@ -74,7 +74,7 @@ $now = V::dateTime($d['generated_at']);
   <div class="mc-card mc-kpi<?= $queue['poison'] ? ' warn' : '' ?>"><div class="lab">Poison (nicht verarbeitbar)</div><div class="val"><?= (int) $queue['poison'] ?></div><div class="sub">zu oft zugestellt</div></div>
   <div class="mc-card mc-kpi<?= $certs ? ' warn' : '' ?>"><div class="lab">Azure-Zertifikate &lt; 30 Tage</div><div class="val"><?= count($certs) ?></div><div class="sub"><?= $certs ? V::e(implode(', ', array_map(static fn($c) => $c['runtime'] . ' (' . $c['days'] . ' T)', $certs))) : 'keine' ?></div></div>
 </div>
-<p class="meta">Die Länge der Azure-Queue selbst wird nicht abgefragt (dafür braucht BlogSite ein Leserecht); Zustände stammen aus den Aufträgen in BlogSite. <a href="/admin/mcp-plattform">Aufträge ansehen</a></p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Die Länge der Azure-Queue selbst wird nicht abgefragt (dafür braucht BlogSite ein Leserecht); Zustände stammen aus den Aufträgen in BlogSite. <a href="/admin/mcp-plattform">Aufträge ansehen</a></p></div></details>
 
 <h2>Läufe und Kosten nach Komponente</h2>
 <?php if (!$by['rows']): ?><div class="mc-empty">Keine gemeldeten Läufe im Zeitraum.</div><?php else: ?>

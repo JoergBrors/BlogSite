@@ -19,7 +19,7 @@ $scopes = \BlogSite\Mcp\Tokens::SCOPES;
     <?php if ($canWrite): ?><label class="mc-check"><input type="checkbox" name="scope[]" value="drafts:write"> <?= V::e($scopes['drafts:write']) ?></label><?php endif; ?></fieldset>
   <p><button class="btn btn-primary" type="submit">Token erzeugen</button></p>
 </form>
-<p class="meta">Das Token trägst du im MCP-Client als <code>Authorization: Bearer …</code> ein. BlogSite speichert nur einen Hash. Rollenänderungen wirken erst bei neuen Tokens – daher die kurze Laufzeit.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Das Token trägst du im MCP-Client als <code>Authorization: Bearer …</code> ein. BlogSite speichert nur einen Hash. Rollenänderungen wirken erst bei neuen Tokens – daher die kurze Laufzeit.</p></div></details>
 
 <h2>Tokens und Anmeldungen</h2>
 <?php if (!$tokens): ?><p class="meta">Keine Tokens.</p><?php else: ?>
@@ -31,14 +31,14 @@ $scopes = \BlogSite\Mcp\Tokens::SCOPES;
 
 <?php if ($manage): ?>
 <h2>Werkzeuge</h2>
-<p class="meta">Lesewerkzeuge sind standardmäßig an. Schreibende Werkzeuge schaltest du bewusst frei. Veröffentlichen, Löschen, Rollen und Zugangsdaten gibt es über MCP nie.</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Lesewerkzeuge sind standardmäßig an. Schreibende Werkzeuge schaltest du bewusst frei. Veröffentlichen, Löschen, Rollen und Zugangsdaten gibt es über MCP nie.</p></div></details>
 <div class="table-scroll"><table class="checks"><thead><tr><th>Werkzeug</th><th>Scope</th><th>Status</th></tr></thead><tbody>
 <?php foreach ($tools as $t): ?><tr><td><code><?= V::e($t['name']) ?></code><br><span class="meta"><?= V::e($t['desc']) ?></span></td><td><?= V::e($t['scope']) ?></td>
   <td><form method="post" action="/admin/mcp-plattform/werkzeug" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="tool" value="<?= V::e($t['name']) ?>"><input type="hidden" name="on" value="<?= $t['on'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= $t['on'] ? 'Aktiv – abschalten' : 'Aus – einschalten' ?></button></form></td></tr><?php endforeach; ?>
 </tbody></table></div>
 
 <h2>OAuth-Clients</h2>
-<p class="meta">Clients wie Claude oder ChatGPT melden sich per OAuth (PKCE S256) an; die Zustimmung erteilt eine angemeldete Person. Öffentliche Registrierung ist begrenzt (Tageslimit, nur bekannte Redirect-Hosts).</p>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Clients wie Claude oder ChatGPT melden sich per OAuth (PKCE S256) an; die Zustimmung erteilt eine angemeldete Person. Öffentliche Registrierung ist begrenzt (Tageslimit, nur bekannte Redirect-Hosts).</p></div></details>
 <form method="post" action="/admin/mcp-plattform/client" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <p><label>Name <input class="field" name="name" maxlength="80" required></label></p>
