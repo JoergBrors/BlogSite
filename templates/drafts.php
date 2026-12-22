@@ -19,6 +19,16 @@ use BlogSite\View as V;
 </form>
 <?php endif; ?>
 
+<?php
+$isArch = static fn(array $d): bool => ($d['status'] ?? '') === 'ARCHIVED';
+$archived = [];
+foreach ([['Eigener Entwurf', $drafts], ['Zugewiesen', $assigned ?? []], ['Von anderen', $others ?? []]] as [$src, $rowsIn]) {
+    foreach ($rowsIn as $d) { if ($isArch($d)) { $d['_src'] = $src; $archived[] = $d; } }
+}
+$drafts = array_values(array_filter($drafts, static fn(array $d): bool => !$isArch($d)));
+$assigned = array_values(array_filter($assigned ?? [], static fn(array $d): bool => !$isArch($d)));
+$others = array_values(array_filter($others ?? [], static fn(array $d): bool => !$isArch($d)));
+?>
 <h2>Deine Entwürfe</h2>
 <?php if (!$drafts): ?><p class="meta">Noch keine Entwürfe.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">
@@ -55,4 +65,13 @@ foreach ([['Mir zugewiesen', $assigned ?? [], 'Entwürfe anderer, bei denen du B
       <?php if ($identity->can('editorial.all')): ?><a href="/workspace/zugriff/entwurf/<?= V::e($d['id']) ?>">Zugriff</a><?php endif; ?></td></tr>
 <?php endforeach; ?></tbody></table></div>
 <?php endforeach; ?>
+<?php if ($archived): ?>
+<h2>Archiv (<?= count($archived) ?>)</h2>
+<details><summary>Archivierte Entwürfe anzeigen</summary>
+<div class="table-scroll"><table class="checks"><thead><tr><th>ID</th><th>Herkunft</th><th>Version</th><th>Geändert (UTC)</th><th>Aktionen</th></tr></thead><tbody>
+<?php foreach ($archived as $d): ?>
+  <tr><td><code><?= V::e($d['id']) ?></code></td><td><?= V::e($d['_src']) ?></td><td><?= (int) $d['version_no'] ?></td><td><?= V::e($d['updated_at']) ?></td><td><a href="/workspace/zugriff/entwurf/<?= V::e($d['id']) ?>">Zugriff</a></td></tr>
+<?php endforeach; ?></tbody></table></div>
+</details>
+<?php endif; ?>
 <p><a href="/workspace">← Arbeitsbereich</a></p>
