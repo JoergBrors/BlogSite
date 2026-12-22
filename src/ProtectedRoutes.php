@@ -2090,6 +2090,11 @@ final class ProtectedRoutes
             'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true,
             'items' => $area === 'pruefungen' ? $pub->reviewQueue($id) : $pub->publishQueue($id),
             'versions' => $area === 'veroeffentlichen' ? $pub->articleVersions($id) : [],
+            'ownInReview' => $area === 'pruefungen' ? (function () use ($id): int {
+                $c = Db::pdo()->prepare("SELECT COUNT(*) FROM drafts WHERE status = 'IN_REVIEW' AND author_oid = ?");
+                $c->execute([$id->oid]);
+                return (int) $c->fetchColumn();
+            })() : 0,
             'reviewPlain' => $this->encPolicy()->isPlain('review'), 'reviewOff' => $this->encPolicy()->isOff('review'),
             'publishPlain' => $this->encPolicy()->isPlain('publish'), 'publishOff' => $this->encPolicy()->isOff('publish'),
         ]);

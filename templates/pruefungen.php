@@ -3,9 +3,11 @@ use BlogSite\View as V;
 ?>
 <h1>Prüfungen</h1>
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'pruefungen']) ?>
-<p class="lead">Eingereichte Entwürfe anderer Autoren. Der Server kann sie nicht lesen: Lade das Chiffrat, importiere es in deiner Autoren-App (der Autor muss für dich verschlüsselt haben), prüfe den Text und bestätige die dort angezeigte Prüfsumme.</p>
+<p class="lead">Eingereichte Entwürfe anderer Autoren. Klartext-Entwürfe liest du direkt im Browser. Bei verschlüsselten lädst du das Chiffrat, importierst es in deiner Autoren-App (der Autor muss für dich verschlüsselt haben), prüfst den Text und bestätigst die dort angezeigte Prüfsumme.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
-<?php if (!$items): ?><p class="meta">Keine Entwürfe zur Prüfung.</p><?php else: ?>
+<?php if (!$items): ?><p class="meta">Keine Entwürfe zur Prüfung.</p>
+<?php if (!empty($ownInReview)): ?><p class="notice" role="status"><strong><?= (int) $ownInReview ?> eigener Entwurf<?= $ownInReview === 1 ? '' : 'e' ?></strong> wartet<?= $ownInReview === 1 ? '' : 'en' ?> auf Prüfung. Das Vier-Augen-Prinzip verbietet, eigene Entwürfe selbst zu prüfen: Eine andere Person mit Prüfrecht (Reviewer oder Administrator) oder ein Benutzer, dem du die Prüfung unter „Entwürfe → Zugriff“ zugewiesen hast, muss freigeben. Du kannst den Entwurf unter „Entwürfe“ auch zurückziehen.</p><?php endif; ?>
+<?php else: ?>
 <div class="table-scroll"><table class="checks">
   <thead><tr><th>ID</th><th>Version</th><th>Eingereichte Prüfsumme</th><th>Aktionen</th></tr></thead>
   <tbody>
