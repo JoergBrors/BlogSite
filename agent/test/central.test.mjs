@@ -248,3 +248,14 @@ test('Komponententypen: Monitor braucht https-URL, MCP-Typ braucht Werkzeug', ()
   assert.equal(validateDefinition({ ...base, component: 'mcp-worker', tools: ['srv/tool'] }).ok, true);
   assert.equal(validateDefinition({ ...base, component: 'zzz' }).ok, false);
 });
+
+test('zentral gelöschte Komponente (nicht mehr im Paket) wird lokal entfernt und als freigegeben gemeldet; lokale bleiben', () => {
+  const { repo, central, db } = env();
+  repo.save('lokal-x', def());
+  central.handle(pack(1, [wl('wl-a'), wl('wl-del')]));
+  assert.deepEqual(repo.list().map((a) => a.id).sort(), ['lokal-x', 'wl-a', 'wl-del']);
+  central.handle(pack(2, [wl('wl-a')]));
+  assert.deepEqual(repo.list().map((a) => a.id).sort(), ['lokal-x', 'wl-a'], 'gelöscht, lokale bleibt');
+  assert.deepEqual(central.released().map((r) => r.key), ['wl-del']);
+  assert.equal(db.get("SELECT COUNT(*) AS n FROM agents WHERE key = 'wl-del'").n, 0);
+});

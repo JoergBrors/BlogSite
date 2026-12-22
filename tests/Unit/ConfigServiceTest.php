@@ -402,4 +402,21 @@ final class ConfigServiceTest extends TestCase
         $d = ConfigService::definitionFromForm(['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'sources_pick' => ['https://a.example/feed'], 'sources' => "https://b.example/rss\nhttps://a.example/feed"]);
         self::assertSame(['https://a.example/feed', 'https://b.example/rss'], $d['sources']);
     }
+
+    public function testDeleteOnlyWhenNoRuntimeHoldsTheComponent(): void
+    {
+        $c = $this->conn();
+        $w = $this->cfg->saveWorkload('tst-del', 'research', 'D', $this->def(), 'admin');
+        $this->cfg->assign($w['id'], $c);
+        try {
+            $this->cfg->delete($w['id']);
+            $this->fail('zugewiesene Komponente darf nicht gelöscht werden');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('noch einer Runtime zugewiesen', $e->getMessage());
+        }
+        $this->cfg->unassign($w['id'], true);
+        $this->cfg->delete($w['id']);
+        $this->assertNull($this->cfg->workload('tst-del'));
+        $this->assertSame([], $this->cfg->current($c)['workloads'] ?? [], 'nicht mehr im Paket der Runtime');
+    }
 }

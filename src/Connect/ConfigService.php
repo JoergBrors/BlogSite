@@ -502,6 +502,21 @@ final class ConfigService
         return $this->saveWorkload($newKey, (string) $w['w']['kind'], $name, $w['def'], $by);
     }
 
+    /**
+     * Löscht eine Komponente endgültig (Definition, Versionen, Zuweisungshistorie). Nur wenn keine Runtime sie mehr hat:
+     * Die Runtime entfernt zentrale Komponenten, die nicht mehr im Paket stehen, selbst nach dem laufenden Lauf.
+     * @throws \InvalidArgumentException
+     */
+    public function delete(int $workloadId): void
+    {
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM workload_assignments WHERE workload_id = ? AND state <> 'released'");
+        $st->execute([$workloadId]);
+        if ((int) $st->fetchColumn() > 0) {
+            throw new \InvalidArgumentException('Die Komponente ist noch einer Runtime zugewiesen. Erst „Von der Runtime entfernen“ wählen und warten, bis die Runtime „freigegeben“ meldet.');
+        }
+        $this->pdo->prepare('DELETE FROM workloads WHERE id = ?')->execute([$workloadId]);
+    }
+
     /** Archivieren: deaktiviert, von der Runtime abgezogen (nach laufendem Lauf), aus Listen ausgeblendet; Historie bleibt. */
     public function archive(int $workloadId): void
     {

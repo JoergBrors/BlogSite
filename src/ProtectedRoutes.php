@@ -77,7 +77,7 @@ final class ProtectedRoutes
             $path === '/admin/komponenten' && $method === 'GET' => $this->componentsAdmin('liste', '', $method),
             $path === '/admin/komponenten' && $method === 'POST' => $this->componentsAdmin('neu', '', $method),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})$#', $path, $m) && $method === 'GET' => $this->componentsAdmin('detail', $m[1], $method),
-            (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
+            (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
             $path === '/mcp' => $this->mcpEndpoint($method),
             (bool) preg_match('#^/\.well-known/oauth-protected-resource(/mcp)?$#', $path) && $method === 'GET' => $this->mcpWellKnown('resource'),
             $path === '/.well-known/oauth-authorization-server' && $method === 'GET' => $this->mcpWellKnown('as'),
@@ -683,6 +683,14 @@ final class ProtectedRoutes
                         $cfg->archive($wid);
                         $this->audit()->log('workload.archive', 'success', $id->oid, $key);
                         $_SESSION['flash'] = ['message' => 'Komponente archiviert. Die Runtime beendet sie nach dem laufenden Lauf; die Historie bleibt erhalten.', 'ok' => true];
+                        $to = '/admin/komponenten';
+                    } elseif ($verb === 'loeschen') {
+                        if (($_POST['confirm'] ?? '') !== '1') {
+                            throw new \InvalidArgumentException('Bitte das Löschen bestätigen.');
+                        }
+                        $cfg->delete($wid);
+                        $this->audit()->log('workload.delete', 'success', $id->oid, $key);
+                        $_SESSION['flash'] = ['message' => 'Komponente „' . $key . '“ gelöscht. Eine Runtime, die sie noch lokal hält, entfernt sie beim nächsten Abgleich selbst.', 'ok' => true];
                         $to = '/admin/komponenten';
                     } elseif ($verb === 'wiederherstellen') {
                         $cfg->unarchive($wid);
