@@ -5,6 +5,9 @@ use BlogSite\View as V;
 /** @var array<string,mixed> $def @var list<array<string,mixed>> $providers @var list<array<string,mixed>> $recipientList */
 $def = $def ?? [];
 $recipientList = $recipientList ?? [];
+$mcpChoices = $mcpChoices ?? [];
+$haveTools = (array) ($def['tools'] ?? []);
+$offered = [];
 $s = $def['schedule'] ?? ['kind' => 'manual'];
 $val = static fn(string $k): string => V::e((string) ($def[$k] ?? ''));
 $list = static fn(string $k): string => V::e(implode("\n", (array) ($def[$k] ?? [])));
@@ -66,8 +69,16 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
 
 <section class="mc-panel" data-panel="mcp" data-title="MCP-Tools" aria-labelledby="pn-mcp">
   <h3 id="pn-mcp">MCP-Werkzeuge</h3>
-  <p><label>Werkzeuge (Server/Werkzeug, eine je Zeile)<br><textarea class="field" name="tools" rows="4"><?= $list('tools') ?></textarea></label></p>
-  <p class="mc-help">Dies sind Wünsche. Freigegeben wird ein Werkzeug erst, wenn die Runtime es lokal erlaubt.</p>
+  <?php if ($mcpChoices): ?>
+  <fieldset><legend>Werkzeuge auswählen</legend>
+    <?php foreach ($mcpChoices as $srv): if (empty($srv['enabled'])) { continue; } foreach ((array) $srv['tools'] as $tn): $key = $srv['name'] . '/' . $tn; $offered[] = $key; ?>
+      <label class="mc-check"><input type="checkbox" name="tools_pick[]" value="<?= V::e($key) ?>"<?= in_array($key, $haveTools, true) ? ' checked' : '' ?>> <code><?= V::e($key) ?></code></label>
+    <?php endforeach; endforeach; ?></fieldset>
+  <?php else: ?><p class="mc-alert" role="status"><span class="t">Noch keine MCP-Quelle hinterlegt.</span> <a href="/admin/agenten/mcp-quellen">MCP-Quelle anlegen</a>, dann erscheinen ihre Werkzeuge hier zur Auswahl.</p><?php endif; ?>
+  <?php $extra = array_values(array_diff($haveTools, $offered)); ?>
+  <details class="help"<?= $extra ? ' open' : '' ?>><summary>Werkzeug, das nur auf dem Agenten existiert</summary>
+    <p><label>Werkzeuge (Server/Werkzeug, eine je Zeile)<br><textarea class="field" name="tools" rows="3"><?= V::e(implode("\n", $extra)) ?></textarea></label></p></details>
+  <p class="mc-help"><strong>Meist leer lassen.</strong> Eintrag je Zeile im Format <code>server/werkzeug</code>, z. B. <code>blog/article_search</code>; ein bloßer Name ohne Server ist ungültig. Dies sind Wünsche: Freigegeben wird ein Werkzeug erst, wenn die Runtime es lokal erlaubt.</p>
 </section>
 
 <section class="mc-panel" data-panel="sicherheit" data-title="Sicherheit und Limits" aria-labelledby="pn-sicherheit">

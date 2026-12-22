@@ -67,6 +67,12 @@ final class ConfigService
                 $e[] = "{$k} ungültig";
             }
         }
+        foreach ((is_array($d['tools'] ?? null) ? $d['tools'] : []) as $t) {
+            if (is_string($t) && $t !== '' && preg_match('#^[a-z0-9_-]{1,40}/[\w.\-]{1,64}$#', $t) !== 1) {
+                $e[] = 'Werkzeug „' . mb_substr($t, 0, 40) . '“ hat das falsche Format. Erlaubt ist server/werkzeug, z. B. blog/article_search – das Feld leer lassen, wenn keine MCP-Werkzeuge gebraucht werden';
+                break;
+            }
+        }
         $num = static function (string $k, float $lo, float $hi) use ($d, &$e): void {
             if (isset($d[$k]) && (!(is_int($d[$k]) || is_float($d[$k])) || $d[$k] < $lo || $d[$k] > $hi)) {
                 $e[] = "{$k} außerhalb {$lo}–{$hi}";
@@ -695,7 +701,7 @@ final class ConfigService
     {
         $lines = static fn(mixed $v): array => array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $v) ?: []), static fn($x) => $x !== ''));
         $d = ['name' => trim((string) ($p['dname'] ?? '')), 'task' => trim((string) ($p['task'] ?? '')), 'instructions' => trim((string) ($p['instructions'] ?? '')), 'provider' => (string) ($p['provider'] ?? 'mock'),
-            'review' => true, 'sources' => $lines($p['sources'] ?? ''), 'tools' => $lines($p['tools'] ?? ''), 'recipients' => $lines($p['recipients'] ?? '')];
+            'review' => true, 'sources' => $lines($p['sources'] ?? ''), 'tools' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['tools_pick'] ?? []), 'is_string')), $lines($p['tools'] ?? '')))), 'recipients' => $lines($p['recipients'] ?? '')];
         if (isset($p['recipient_keys']) && is_array($p['recipient_keys'])) { // aus der Empfängerverwaltung gewählte öffentliche Schlüssel (vom Aufrufer aufgelöst)
             $d['recipients'] = array_values(array_unique(array_merge($p['recipient_keys'], $d['recipients'])));
         }
