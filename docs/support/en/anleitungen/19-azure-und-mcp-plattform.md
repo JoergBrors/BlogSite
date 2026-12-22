@@ -22,6 +22,8 @@ Under **MCP platform** create a personal token (shown once, valid at most 90 day
 
 Tools (selection): read `article_search`, `article_get_public`, `article_list_topics`, `article_list_categories`; draft and revision `article_create_draft`, `article_request_revision` (a new draft for a published article, the article itself stays unchanged); review `article_request_review` (review notes for humans: facts, style, structure, sources); jobs `job_get_status`, `job_get_result`, `job_cancel`. Write tools start disabled and need the `drafts:write` scope (role BlogSite.Author or BlogSite.Editor). Nothing is ever published via MCP.
 
+Results (including revision and review) appear under **Workspace → Agent results**. “View” shows the kind, article, focus or instruction and the job; you read the ciphertext itself locally. Mark a review as “Review done” once handled; adopt a revision as a draft.
+
 ## Agent installation: new options
 - Windows (MSI): properties `UI_PORT`, `AGENT_NAME`, `AGENT_PROFILE`, e.g. `msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Editorial`.
 - Debian: questions via debconf, preseedable; values are stored in `/etc/blogsite-agent/agent.env`.

@@ -19,6 +19,7 @@
 <h2>Connecting an MCP client</h2>
 <p>Under <strong>MCP platform</strong> create a personal token (shown once, valid at most 90 days) or sign the client in via OAuth (code with PKCE S256); consent requires your BlogSite login. Tools can be enabled individually; <code>article_create_draft</code> is off by default. Compatibility with real clients has not yet been tested in practice.</p>
 <p>Tools (selection): read <code>article_search</code>, <code>article_get_public</code>, <code>article_list_topics</code>, <code>article_list_categories</code>; draft and revision <code>article_create_draft</code>, <code>article_request_revision</code> (a new draft for a published article, the article itself stays unchanged); review <code>article_request_review</code> (review notes for humans: facts, style, structure, sources); jobs <code>job_get_status</code>, <code>job_get_result</code>, <code>job_cancel</code>. Write tools start disabled and need the <code>drafts:write</code> scope (role BlogSite.Author or BlogSite.Editor). Nothing is ever published via MCP.</p>
+<p>Results (including revision and review) appear under <strong>Workspace → Agent results</strong>. “View” shows the kind, article, focus or instruction and the job; you read the ciphertext itself locally. Mark a review as “Review done” once handled; adopt a revision as a draft.</p>
 <h2>Agent installation: new options</h2>
 <ul>
 <li>Windows (MSI): properties <code>UI_PORT</code>, <code>AGENT_NAME</code>, <code>AGENT_PROFILE</code>, e.g. <code>msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Editorial</code>.</li>

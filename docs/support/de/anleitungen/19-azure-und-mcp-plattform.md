@@ -22,6 +22,8 @@ Unter **MCP-Plattform** ein persönliches Token erzeugen (wird einmal angezeigt,
 
 Werkzeuge (Auswahl): Lesen `article_search`, `article_get_public`, `article_list_topics`, `article_list_categories`; Entwurf und Überarbeitung `article_create_draft`, `article_request_revision` (neuer Entwurf zu einem veröffentlichten Artikel, der Artikel selbst bleibt unverändert); Review `article_request_review` (Prüfhinweise für Menschen: Fakten, Stil, Aufbau, Quellen); Aufträge `job_get_status`, `job_get_result`, `job_cancel`. Schreibende Werkzeuge sind zunächst aus und brauchen das Recht `drafts:write` (Rolle BlogSite.Author oder BlogSite.Editor). Veröffentlicht wird nie über MCP.
 
+Ergebnisse (auch Überarbeitung und Review) erscheinen unter **Arbeitsbereich → Agenten-Ergebnisse**. „Ansehen“ zeigt Art, Artikel, Schwerpunkt bzw. Anweisung und den Auftrag; das Chiffrat selbst liest du lokal. Ein Review markierst du nach dem Abarbeiten als „Review abgearbeitet“, eine Überarbeitung übernimmst du als Entwurf.
+
 ## Agent-Installation: neue Optionen
 - Windows (MSI): Properties `UI_PORT`, `AGENT_NAME`, `AGENT_PROFILE`, z. B. `msiexec /i agent.msi UI_PORT=8790 AGENT_NAME=Redaktion`.
 - Debian: Fragen per debconf, vorbelegbar mit Preseed; Werte stehen in `/etc/blogsite-agent/agent.env`.

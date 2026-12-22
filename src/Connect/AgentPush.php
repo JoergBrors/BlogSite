@@ -274,7 +274,7 @@ final class AgentPush
             }
             $this->pdo->prepare('INSERT INTO agent_results (job_id, agent_id, ciphertext, cipher_sha256, created_at) VALUES (?,?,?,?,?)')->execute([$job['id'], $agentId, $raw, $hash, $this->ts()]);
             $rid = (int) $this->pdo->lastInsertId();
-            $this->pdo->prepare('INSERT INTO review_tasks (result_id, agent_id, created_at) VALUES (?,?,?)')->execute([$rid, $agentId, $this->ts()]);
+            $this->pdo->prepare('INSERT INTO review_tasks (result_id, agent_id, mcp_job_id, created_at) VALUES (?,?,?,?)')->execute([$rid, $agentId, preg_match('/^job-([0-9A-Z]{26})$/', $tid, $jm) === 1 ? $jm[1] : null, $this->ts()]);
             $this->pdo->prepare("UPDATE agent_jobs SET state = 'succeeded', finished_at = ?, provider_run_id = ?, cost_cents = ?, error_code = NULL WHERE id = ?")->execute([$fin, $run, $cost, $job['id']]);
             $this->pdo->commit();
             return [201, ['stored' => true, 'duplicate' => false, 'receipt' => 'res-' . $rid]];

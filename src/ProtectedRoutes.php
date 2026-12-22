@@ -101,6 +101,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/admin/agenten/mcp/(\d{1,9})/(aktiv|loeschen)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('mcp' . $m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/(uebernehmen|verwerfen|zuweisen|freigeben)$#', $path, $m) && $method === 'POST' => $this->taskPost((int) $m[1], $m[2]),
             $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
+            (bool) preg_match('#^/workspace/agenten/(\d{1,18})$#', $path, $m) && $method === 'GET' => $this->agentResultView((int) $m[1]),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             $path === '/admin' && $method === 'GET' => $this->adminHome(),
             $path === '/admin/system' && $method === 'GET' => $this->systemPage(),
@@ -1411,6 +1412,28 @@ final class ProtectedRoutes
         return $st->fetchColumn() !== false;
     }
 
+    /** Ansicht eines Ergebnisses mit Auftragskontext (Entwurf, Überarbeitung, Review); nur Metadaten, das Chiffrat bleibt verschlüsselt. */
+    private function agentResultView(int $taskId): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agent.results.read')) {
+            $this->audit()->log('access.agent_results', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $task = (new \BlogSite\Agents\ReviewTasks(Db::pdo(), new DraftRepository(Db::pdo()), $this->clock()))->find($id, $taskId);
+        if ($task === null) {
+            $this->notFound();
+            return;
+        }
+        $this->render('agenten-ergebnis', 'Ergebnis ansehen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'task' => $task]);
+    }
+
     private function taskPost(int $taskId, string $action): void
     {
         $this->session();
@@ -1445,7 +1468,7 @@ final class ProtectedRoutes
             } else {
                 $tasks->dismiss($id, $taskId, (string) ($_POST['code'] ?? ''));
                 $this->audit()->log('review_task.dismiss', 'success', $id->oid, (string) $taskId, (string) $_POST['code']);
-                $_SESSION['flash'] = ['message' => 'Ergebnis verworfen.', 'ok' => true];
+                $_SESSION['flash'] = ['message' => ($_POST['code'] ?? '') === 'geprueft' ? 'Review als abgearbeitet markiert.' : 'Ergebnis verworfen.', 'ok' => true];
             }
         } catch (WorkflowDenied | DraftRejected $e) {
             $this->audit()->log('review_task.' . $action, 'denied', $id->oid, (string) $taskId, 'rule');

@@ -148,6 +148,19 @@ final class AgentPushTest extends TestCase
         $this->assertSame(hash('sha256', $this->age('a')), $stored->fetchColumn(), 'ursprüngliches Ergebnis unverändert');
     }
 
+    public function testResultOfMcpJobIsLinkedToItsReviewTask(): void
+    {
+        $c = $this->connection();
+        $m = $this->payload('recherche', '2026-12-20T10:00:00.000Z', 'j');
+        unset($m['window_utc']);
+        $m['trigger'] = 'command';
+        $m['trigger_id'] = 'job-01HZZZZZZZZZZZZZZZZZZZZZZZ';
+        $this->assertSame(201, $this->call($c, 'results', $m)[0]);
+        $st = $this->pdo->prepare('SELECT t.mcp_job_id FROM review_tasks t JOIN agents a ON a.id = t.agent_id WHERE a.connection_id = ?');
+        $st->execute([$c['id']]);
+        $this->assertSame('01HZZZZZZZZZZZZZZZZZZZZZZZ', $st->fetchColumn(), 'Ergebnis zeigt auf den MCP-Auftrag');
+    }
+
     public function testNewWindowOrManualTriggerCreatesNewTask(): void
     {
         $c = $this->connection();

@@ -16,7 +16,7 @@ final class ReviewTasks
 {
     /** Eine Zuweisung gilt so lange exklusiv; danach darf jeder Redakteur die Aufgabe übernehmen (verhindert liegengebliebene Aufgaben). */
     public const ASSIGNMENT_HOURS = 48;
-    public const DISMISS_CODES = ['unbrauchbar', 'duplikat', 'ungenau', 'sonstiges'];
+    public const DISMISS_CODES = ['unbrauchbar', 'duplikat', 'ungenau', 'sonstiges', 'geprueft'];
 
     public function __construct(private readonly PDO $pdo, private readonly DraftRepository $drafts, private readonly \Closure $now)
     {
@@ -73,8 +73,21 @@ final class ReviewTasks
     public function list(Identity $actor, int $limit = 50): array
     {
         $this->guard($actor);
-        return $this->pdo->query('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256
-            FROM review_tasks t JOIN agent_results r ON r.id = t.result_id JOIN agents a ON a.id = t.agent_id ORDER BY t.state = \'open\' DESC, t.id DESC LIMIT ' . (int) $limit)->fetchAll();
+        return $this->pdo->query('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256,
+            j.operation AS job_op, j.payload AS job_payload
+            FROM review_tasks t JOIN agent_results r ON r.id = t.result_id JOIN agents a ON a.id = t.agent_id LEFT JOIN mcp_jobs j ON j.id = t.mcp_job_id ORDER BY t.state = \'open\' DESC, t.id DESC LIMIT ' . (int) $limit)->fetchAll();
+    }
+
+    /** Eine Aufgabe mit Auftragskontext (nur Metadaten; das Ergebnis selbst bleibt verschlüsselt). @return array<string,mixed>|null */
+    public function find(Identity $actor, int $taskId): ?array
+    {
+        $this->guard($actor);
+        $st = $this->pdo->prepare('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256,
+            j.operation AS job_op, j.payload AS job_payload
+            FROM review_tasks t JOIN agent_results r ON r.id = t.result_id JOIN agents a ON a.id = t.agent_id LEFT JOIN mcp_jobs j ON j.id = t.mcp_job_id WHERE t.id = ?');
+        $st->execute([$taskId]);
+        $row = $st->fetch();
+        return $row === false ? null : $row;
     }
 
     /** Übernimmt das Chiffrat als Entwurf des Redakteurs. @return string Entwurfs-ID @throws WorkflowDenied|DraftRejected */
