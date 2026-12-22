@@ -669,7 +669,7 @@ final class ProtectedRoutes
         }
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
-        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'providers' => $cfg->providers(), 'mcpChoices' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'knownSources' => $cfg->knownSources((new \BlogSite\Connect\Probes($pdo, $now))->knownTargets()['feeds']), 'mcpReported' => (new \BlogSite\Connect\Probes($pdo, $now))->reportedTools(), 'modelChecks' => $cfg->modelChecks(), 'recipientList' => $cfg->recipients()];
+        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'providers' => $cfg->providers(), 'mcpChoices' => (new \BlogSite\Agents\McpServers(Db::pdo(), $this->clock()))->all(), 'knownSources' => $cfg->knownSources((new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->knownTargets()['feeds']), 'mcpReported' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->reportedTools(), 'modelChecks' => $cfg->modelChecks(), 'recipientList' => $cfg->recipients()];
         if ($verb === 'assistent') {
             $this->render('komponente-neu', 'Neue Komponente', $common);
             return;
