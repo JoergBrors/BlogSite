@@ -15,7 +15,7 @@ $q = static fn(string $m, string $t = ''): string => '/admin/komponenten/neu?mod
 <?= V::render('_admin-nav', ['active' => 'komponenten']) ?>
 <p><a href="/admin/komponenten">← Alle Komponenten</a></p>
 <p class="lead">Eine Komponente wird nur angelegt, wenn sie auch laufen kann: Empfänger, Providerprofil und Werkzeuge werden vorher geprüft. Zugewiesen wird sie danach an einer Runtime; bis dahin entstehen keine Kosten.</p>
-<nav class="mc-tabs" aria-label="Modus">
+<nav class="wiz-modes" aria-label="Modus">
   <a class="btn<?= $modus === 'assistent' ? ' btn-primary' : '' ?>" href="<?= V::e($q('assistent', $typ)) ?>"<?= $modus === 'assistent' ? ' aria-current="page"' : '' ?>>Assistent</a>
   <a class="btn<?= $modus === 'experte' ? ' btn-primary' : '' ?>" href="<?= V::e($q('experte', $typ)) ?>"<?= $modus === 'experte' ? ' aria-current="page"' : '' ?>>Expertenmodus</a>
 </nav>
@@ -25,11 +25,11 @@ $q = static fn(string $m, string $t = ''): string => '/admin/komponenten/neu?mod
 
 <?php if ($typ === ''): ?>
 <h2>Was soll die Komponente tun?</h2>
-<ul class="mc-cards">
+<div class="wiz-grid">
   <?php foreach ($presets as $ck => $pr): ?>
-  <li><a class="mc-card" href="<?= V::e($q($modus, $ck)) ?>"><strong><?= V::e(CS::COMPONENTS[$ck] ?? $ck) ?></strong><br><span class="meta"><?= V::e($pr['text']) ?></span></a></li>
+  <a class="wiz-card" href="<?= V::e($q($modus, $ck)) ?>"><strong><?= V::e(CS::COMPONENTS[$ck] ?? $ck) ?></strong><span><?= V::e($pr['text']) ?></span></a>
   <?php endforeach; ?>
-</ul>
+</div>
 <?php elseif ($modus === 'assistent'): ?>
 <?= V::render('_komponente-assistent', ['typ' => $typ, 'pre' => $pre, 'old' => $old, 'csrf' => $csrf, 'providers' => $providers, 'recipientList' => $recipientList, 'mcpChoices' => $mcpChoices ?? [], 'mcpReported' => $mcpReported ?? [], 'knownSources' => $knownSources ?? [], 'modelChecks' => $modelChecks ?? [], 'feeds' => $knownFeeds ?? []]) ?>
 <?php else:
