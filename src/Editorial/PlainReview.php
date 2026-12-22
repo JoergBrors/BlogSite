@@ -23,7 +23,7 @@ final class PlainReview
         return str_contains($text, self::MOCK_MARKER);
     }
 
-    public function __construct(private readonly PDO $pdo, private readonly Publishing $publishing, private readonly ReviewTasks $tasks)
+    public function __construct(private readonly PDO $pdo, private readonly Publishing $publishing, private readonly ReviewTasks $tasks, private readonly ?\BlogSite\Mcp\McpMedia $mcpMedia = null)
     {
     }
 
@@ -158,10 +158,22 @@ final class PlainReview
             throw new DraftRejected('Der zu überarbeitende Artikel ist nicht (mehr) veröffentlicht. Bitte zurückweisen und einen neuen Entwurf anfordern.');
         }
         $edited = str_replace(["\r\n", "\r"], "\n", (string) ($in['body'] ?? ''));
-        $markdown = self::compose($meta, trim($edited) !== '' ? $edited : $d['body']); // Text darf im Editor überarbeitet werden
+        $body = trim($edited) !== '' ? $edited : $d['body']; // Text darf im Editor überarbeitet werden
+        $media = [];
+        $picked = array_values(array_filter(array_map('intval', (array) ($in['media'] ?? [])), static fn(int $i) => $i > 0));
+        if ($picked !== [] && $this->mcpMedia !== null) {
+            $b = $this->mcpMedia->bundleFor((string) $d['slug'], $picked);
+            $media = $b['media'];
+            $body = $b['front'] . rtrim($body) . "\n" . $b['back'];
+        }
+        $markdown = self::compose($meta, $body);
         $this->tasks->claimForPublishing($actor, $taskId);
         try {
-            return $this->publishing->publishPlain($actor, $markdown, $d['revise'] ? $d['existing'] : null);
+            $r = $this->publishing->publishPlain($actor, $markdown, $d['revise'] ? $d['existing'] : null, $media);
+            if ($picked !== [] && $this->mcpMedia !== null) {
+                $this->mcpMedia->consume($picked);
+            }
+            return $r;
         } catch (\Throwable $e) {
             $this->tasks->reopen($taskId);
             throw $e;

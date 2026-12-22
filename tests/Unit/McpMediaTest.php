@@ -1,0 +1,88 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests;
+
+use BlogSite\Agents\ReviewTasks;
+use BlogSite\Auth\Authorization as A;
+use BlogSite\Db;
+use BlogSite\Editorial\DraftRepository;
+use BlogSite\Editorial\PlainReview;
+use BlogSite\Editorial\Publishing;
+use BlogSite\Editorial\Workflow;
+use BlogSite\Env;
+use BlogSite\Mcp\McpMedia;
+use PHPUnit\Framework\TestCase;
+
+final class McpMediaTest extends TestCase
+{
+    private \PDO $pdo;
+    private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+    protected function setUp(): void
+    {
+        Env::load(dirname(__DIR__, 2) . '/config');
+        try {
+            $this->pdo = Db::pdo();
+            $this->pdo->query('SELECT 1 FROM mcp_media LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Datenbank mit Migration 035.');
+        }
+        $this->pdo->exec("DELETE FROM mcp_media WHERE alt LIKE 'test-mm-%'");
+        $this->pdo->exec("DELETE FROM articles WHERE slug LIKE 'test-mm-%'");
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->pdo)) {
+            $this->pdo->exec("DELETE FROM mcp_media WHERE alt LIKE 'test-mm-%'");
+            $this->pdo->exec("DELETE FROM articles WHERE slug LIKE 'test-mm-%'");
+        }
+    }
+
+    public function testUploadValidatesAndIsOwnerScoped(): void
+    {
+        $m = new McpMedia($this->pdo);
+        $r = $m->upload('tst-a', ['dataBase64' => self::PNG, 'alt' => 'test-mm-Bild', 'creator' => 'Ich', 'license' => 'CC0']);
+        $this->assertSame(1, $r['width']);
+        $this->assertSame($r['mediaId'], $m->upload('tst-a', ['dataBase64' => self::PNG, 'alt' => 'test-mm-Bild', 'creator' => 'Ich', 'license' => 'CC0'])['mediaId'], 'gleiches Bild wird nicht doppelt abgelegt');
+        $this->assertCount(1, array_filter($m->list('tst-a'), fn($x) => str_starts_with((string) $x['alt'], 'test-mm-')));
+        $this->assertSame([], $m->list('tst-b'), 'fremde Bilder sind unsichtbar');
+        foreach ([['dataBase64' => 'keinbild!!'], ['dataBase64' => base64_encode(str_repeat('x', 100))], ['dataBase64' => self::PNG, 'alt' => 'test-mm-x', 'creator' => '', 'license' => 'CC0']] as $bad) {
+            try {
+                $m->upload('tst-a', $bad + ['alt' => 'test-mm-x', 'creator' => 'c', 'license' => 'l']);
+                $this->fail('ungültig');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        try {
+            $m->assign('tst-b', $r['mediaId'], 'test-mm-slug', 'cover');
+            $this->fail('fremd');
+        } catch (\InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    public function testPublishingTakesApprovedMcpImagesAsCoverAndInline(): void
+    {
+        $m = new McpMedia($this->pdo);
+        $r = $m->upload('tst-a', ['dataBase64' => self::PNG, 'alt' => 'test-mm-Titel', 'creator' => 'Ich', 'license' => 'CC0']);
+        $m->assign('tst-a', $r['mediaId'], 'test-mm-artikel', 'cover');
+        $b = $m->bundleFor('test-mm-artikel', [$r['mediaId']]);
+        $this->assertCount(1, $b['media']);
+        $this->assertStringStartsWith('![test-mm-Titel](media/', $b['front']);
+        $pub = new Publishing($this->pdo, new Workflow());
+        $md = "---\ntitle: \"T\"\nslug: test-mm-artikel\nlang: de\nkind: blog\nsummary: \"s\"\ntopics: []\nai_generated: true\n---\n" . $b['front'] . "Ein ausreichend langer Text für den Test.\n";
+        $res = $pub->publishPlain(new \BlogSite\Auth\Identity('t', 'test-mm-pub', 'P', [A::PUBLISHER]), $md, null, $b['media']);
+        $this->assertSame('test-mm-artikel', $res['slug']);
+        $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM media m JOIN articles a ON a.id = m.article_id WHERE a.slug = 'test-mm-artikel'")->fetchColumn());
+        $this->assertStringContainsString('<img', (string) $this->pdo->query("SELECT body_html FROM articles WHERE slug = 'test-mm-artikel'")->fetchColumn());
+        try { // Bild im Text ohne freigegebenen Upload bleibt verboten
+            $pub->publishPlain(new \BlogSite\Auth\Identity('t', 'test-mm-pub', 'P', [A::PUBLISHER]), str_replace('test-mm-artikel', 'test-mm-zwei', $md), null, []);
+            $this->fail('Bild ohne Upload');
+        } catch (\BlogSite\Editorial\DraftRejected) {
+            $this->addToAssertionCount(1);
+        }
+    }
+}

@@ -14,7 +14,7 @@ use PDO;
 final class McpServer
 {
     public const VERSIONS = ['2025-06-18', '2025-03-26'];
-    public const MAX_BODY = 65536;
+    public const MAX_BODY = 3_200_000; // Bild-Uploads (Base64, bis 2 MB) brauchen mehr als die frühere Grenze von 64 KiB; Anfragen sind authentifiziert und ratenbegrenzt
 
     /** Verbindliches Format des Felds „markdown“ (steht in den Werkzeugbeschreibungen und den Server-Anweisungen; BlogSite prüft es beim Veröffentlichen streng). */
     public const MD_FORMAT = 'GENAUES FORMAT von „markdown“: (1) Optional zuerst ein Kopfbereich zwischen zwei Zeilen „---“ mit diesen Zeilen: title: "Titel" (1–200 Zeichen, in Anführungszeichen) · slug: kleinbuchstaben-mit-bindestrichen (nur a–z, 0–9, Bindestrich; bei Überarbeitungen wird der Slug des Artikels verwendet) · lang: de oder en · summary: "Kurzfassung, höchstens 500 Zeichen" · topics: gefolgt von Zeilen der Form „  - "Thema"“ (höchstens 10) · sources: gefolgt von Zeilen der Form „  - "Quellentitel | https://adresse"“ (nur https, höchstens 30). (2) Danach der Text in Markdown: ohne Kopfbereich beginnt er mit genau einer Überschrift der Ebene 1 „# Titel“, dann Absätze und Zwischenüberschriften ab „##“. Erlaubt: Absätze, Listen, Tabellen, Zitate, Code, Links. VERBOTEN: Bilder („![…](…)“), rohes HTML, Platzhalter wie „TODO“ oder „[…]“, Gliederung statt Fließtext. (3) Sprache passend zu lang (Standard de); Gesamtlänge 20 bis 50000 Zeichen; nur Text, keine Erklärungen davor oder danach.';
@@ -30,6 +30,10 @@ final class McpServer
         'article_list_categories' => ['Listet Kategorien mit Anzahl veröffentlichter Artikel.', ['type' => 'object', 'properties' => ['language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'additionalProperties' => false], 'articles:read', true],
         'article_request_revision' => ['Beauftragt die Überarbeitung eines veröffentlichten Artikels (z. B. kürzen, klarer formulieren, ergänzen). ACHTUNG: Die Anweisung ist öffentlich freigegeben. Die Überarbeitung wird von einem Menschen in BlogSite geprüft; der veröffentlichte Artikel bleibt unverändert. WICHTIG – IMMER AUSFÜHREN: Schreibe die vollständige überarbeitete Fassung selbst und übergib sie im Feld „markdown“ (BlogSite ruft keine weitere KI auf; ohne „markdown“ scheitert der Auftrag mit no_text). ' . self::MD_FORMAT, ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'instruction' => ['type' => 'string', 'minLength' => 5, 'maxLength' => 1500], 'markdown' => ['type' => 'string', 'minLength' => 20, 'maxLength' => 50000, 'description' => 'Die vollständige überarbeitete Fassung des Artikels in Markdown, beginnend mit „# Titel“. Wird unverändert übernommen.'], 'idempotencyKey' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 64]], 'required' => ['slug', 'instruction'], 'additionalProperties' => false], 'drafts:write', false],
         'article_request_review' => ['Beauftragt eine inhaltliche Prüfung eines veröffentlichten Artikels (Fakten, Stil, Aufbau, Quellen). Das Ergebnis sind Hinweise zur Prüfung durch einen Menschen in BlogSite; am Artikel wird nichts geändert. Die Eingaben sind öffentlich.', ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'focus' => ['type' => 'string', 'enum' => ['all', 'facts', 'style', 'structure', 'sources']], 'idempotencyKey' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 64]], 'required' => ['slug'], 'additionalProperties' => false], 'drafts:write', false],
+        'media_upload' => ['Lädt ein Bild hoch (JPEG, PNG oder WebP, max. 2 MB, Base64). ACHTUNG: Das Bild gilt als öffentlich freigegeben. Es wird nie automatisch veröffentlicht; ein Mensch übernimmt es bei der Freigabe des Textes in BlogSite. Alternativtext, Urheber und Lizenz sind Pflicht. Danach mit article_set_cover_image oder article_attach_media einem Artikel (Slug) zuordnen.', ['type' => 'object', 'properties' => ['dataBase64' => ['type' => 'string', 'minLength' => 24, 'maxLength' => 2900000], 'alt' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 200], 'caption' => ['type' => 'string', 'maxLength' => 300], 'creator' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'license' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'source' => ['type' => 'string', 'maxLength' => 300]], 'required' => ['dataBase64', 'alt', 'creator', 'license'], 'additionalProperties' => false], 'drafts:write', false],
+        'media_list' => ['Listet die eigenen hochgeladenen, noch nicht übernommenen Bilder (ohne Bilddaten).', ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]], 'additionalProperties' => false], 'drafts:write', false],
+        'article_set_cover_image' => ['Schlägt ein hochgeladenes Bild als Titelbild für einen Artikel vor (Slug des Entwurfs bzw. Artikels). Es steht am Anfang des Textes, sobald ein Mensch es bei der Freigabe übernimmt.', ['type' => 'object', 'properties' => ['mediaId' => ['type' => 'integer', 'minimum' => 1], 'slug' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 120, 'pattern' => '^[a-z0-9]+(-[a-z0-9]+)*$']], 'required' => ['mediaId', 'slug'], 'additionalProperties' => false], 'drafts:write', false],
+        'article_attach_media' => ['Schlägt ein hochgeladenes Bild zur Platzierung im Text eines Artikels vor (steht am Ende des Textes; ein Mensch kann es bei der Freigabe verschieben). Optional eine Bildunterschrift.', ['type' => 'object', 'properties' => ['mediaId' => ['type' => 'integer', 'minimum' => 1], 'slug' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 120, 'pattern' => '^[a-z0-9]+(-[a-z0-9]+)*$'], 'caption' => ['type' => 'string', 'maxLength' => 300]], 'required' => ['mediaId', 'slug'], 'additionalProperties' => false], 'drafts:write', false],
         'job_cancel' => ['Bricht einen eigenen, noch nicht abgeschlossenen Auftrag ab.', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'drafts:write', true],
     ];
 
@@ -37,7 +41,7 @@ final class McpServer
      * @param \Closure(string):bool $granted Werkzeug durch Administrator freigegeben?
      * @param \Closure():?array{id:int,queue:?\BlogSite\Azure\QueueClient,name:?string,component:?string} $group Gruppe für MCP-Aufträge
      */
-    public function __construct(private readonly ArticleRepository $articles, private readonly Jobs $jobs, private readonly \Closure $granted, private readonly \Closure $group)
+    public function __construct(private readonly ArticleRepository $articles, private readonly Jobs $jobs, private readonly \Closure $granted, private readonly \Closure $group, private readonly ?McpMedia $media = null)
     {
     }
 
@@ -196,6 +200,20 @@ final class McpServer
                 $j = $this->own((string) $a['jobId'], $auth);
                 $this->jobs->cancel($j['id']);
                 return ['jobId' => $j['id'], 'state' => $this->jobs->get($j['id'])['state']];
+            case 'media_upload':
+            case 'media_list':
+            case 'article_set_cover_image':
+            case 'article_attach_media':
+                if ($this->media === null) {
+                    throw new \InvalidArgumentException('Bilder sind derzeit nicht eingerichtet.');
+                }
+                $oid = (string) $auth['oid'];
+                return match ($name) {
+                    'media_upload' => $this->media->upload($oid, $a),
+                    'media_list' => ['media' => $this->media->list($oid)],
+                    'article_set_cover_image' => $this->media->assign($oid, (int) $a['mediaId'], (string) $a['slug'], 'cover'),
+                    default => $this->media->assign($oid, (int) $a['mediaId'], (string) $a['slug'], 'inline', isset($a['caption']) ? (string) $a['caption'] : null),
+                };
             case 'article_create_draft':
                 $g = ($this->group)();
                 if (!$g) {

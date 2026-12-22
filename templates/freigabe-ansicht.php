@@ -67,6 +67,9 @@ $text = (string) ($task['plain_text'] ?? '');
     <p><label for="rv-nt">Neues Thema (optional)</label><input class="field" id="rv-nt" name="new_topic" maxlength="80"></p>
     <p><label for="rv-src">Quellen (optional, je Zeile „Titel | https://…“)</label><textarea class="field" id="rv-src" name="sources" rows="3"><?= V::e(implode("\n", $d['sources'])) ?></textarea></p>
   </details>
+  <?php if (!empty($mcpMedia)): ?><fieldset><legend>Bilder aus MCP (zur Übernahme vorgeschlagen)</legend>
+    <?php foreach ($mcpMedia as $m): ?><label class="mc-check"><input type="checkbox" name="media[]" value="<?= (int) $m['id'] ?>" checked> <?= $m['role'] === 'cover' ? 'Titelbild' : 'Bild' ?>: <?= V::e($m['alt']) ?> <span class="meta">(<?= (int) $m['width'] ?>×<?= (int) $m['height'] ?>, <?= V::e($m['creator']) ?>, <?= V::e($m['license']) ?>)</span></label><?php endforeach; ?>
+    <p class="meta">Öffentlich freigegebene Eingaben. Das Titelbild steht am Anfang, weitere Bilder am Ende des Textes. Abwählen verwirft sie nicht; sie verfallen nach 14 Tagen.</p></fieldset><?php endif; ?>
   <?php if ($editable): ?><h2 id="rv-text">Text bearbeiten</h2><p class="rv-flag">KI-gestützt – wird mit dieser Kennzeichnung veröffentlicht</p><?= V::render('_editor', ['markdown' => $d['body'], 'csrf' => $csrf]) ?><?php endif; ?>
   <?php if ($canPublish && !$d['mock']): ?>
   <div class="rv-bar">

@@ -1503,7 +1503,8 @@ final class ProtectedRoutes
             return;
         }
         $review = new \BlogSite\Editorial\PlainReview($pdo, $this->publishing(), $tasks);
-        $this->render('freigabe-ansicht', 'Freigabe', $common + ['task' => $task, 'd' => $review->defaults($task), 'topics' => $review->topics(), 'canPublish' => $id->can('publish'), 'draftOk' => $id->can('draft.create') && $this->encPolicy()->isPlain('result_import')]);
+        $dd = $review->defaults($task);
+        $this->render('freigabe-ansicht', 'Freigabe', $common + ['task' => $task, 'd' => $dd, 'mcpMedia' => (new \BlogSite\Mcp\McpMedia($pdo))->forSlug((string) $dd['slug']), 'topics' => $review->topics(), 'canPublish' => $id->can('publish'), 'draftOk' => $id->can('draft.create') && $this->encPolicy()->isPlain('result_import')]);
     }
 
     private function freigabePost(int $taskId, string $verb): void
@@ -1535,7 +1536,7 @@ final class ProtectedRoutes
                 if (($_POST['confirm'] ?? '') !== '1') {
                     throw new DraftRejected('Bitte bestätige, dass du den Text gelesen hast und freigibst.');
                 }
-                $r = (new \BlogSite\Editorial\PlainReview($pdo, $this->publishing(), $tasks))->publish($id, $taskId, $_POST);
+                $r = (new \BlogSite\Editorial\PlainReview($pdo, $this->publishing(), $tasks, new \BlogSite\Mcp\McpMedia($pdo)))->publish($id, $taskId, $_POST);
                 $this->audit()->log('freigabe.publish', 'success', $id->oid, (string) $taskId, $r['slug'] . ' v' . $r['version']);
                 $_SESSION['flash'] = ['message' => 'Veröffentlicht: „' . $r['slug'] . '“ (Version ' . $r['version'] . ', als KI-gestützt gekennzeichnet).', 'ok' => true];
                 $to = '/workspace/freigabe';

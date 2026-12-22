@@ -177,18 +177,19 @@ final class Publishing
      * @param ?int $existingArticleId bei einer Überarbeitung der veröffentlichte Artikel, sonst null (neuer Artikel)
      * @return array{slug:string,article_id:int,version:int}
      */
-    public function publishPlain(Identity $actor, string $markdown, ?int $existingArticleId): array
+    /** @param list<array<string,mixed>> $media geprüfte Bilder im Paketformat (Bundle::parse), z. B. aus MCP-Uploads */
+    public function publishPlain(Identity $actor, string $markdown, ?int $existingArticleId, array $media = []): array
     {
         if (!$actor->can('publish') || in_array(\BlogSite\Auth\Authorization::AGENT, $actor->roles, true)) {
             throw new WorkflowDenied('Veröffentlichen darf nur die Rolle Publisher.');
         }
-        if (strlen($markdown) > self::MAX_PACKAGE || $markdown === '' || !mb_check_encoding($markdown, 'UTF-8') || Bundle::imagePaths($markdown) !== []) {
-            throw new DraftRejected('Text ungültig (UTF-8, ohne Bilder, höchstens 12 MB).');
+        if (strlen($markdown) > self::MAX_PACKAGE || $markdown === '' || !mb_check_encoding($markdown, 'UTF-8') || array_diff(Bundle::imagePaths($markdown), array_column($media, 'path')) !== [] || array_diff(array_column($media, 'path'), Bundle::imagePaths($markdown)) !== []) {
+            throw new DraftRejected('Text ungültig (UTF-8, Bilder nur aus freigegebenen Uploads, höchstens 12 MB).');
         }
         $parsed = Frontmatter::parse($markdown);
         $pub = Frontmatter::validatePublic($parsed['meta']);
         $pub['ai'] = true; // KI-Texte sind immer gekennzeichnet
-        $hash = Manifest::hashWithMedia($markdown, []);
+        $hash = Manifest::hashWithMedia($markdown, $media);
         $this->pdo->beginTransaction();
         try {
             if ($existingArticleId !== null) {
@@ -198,7 +199,8 @@ final class Publishing
                     throw new DraftRejected('Der zu überarbeitende Artikel ist nicht (mehr) veröffentlicht.');
                 }
             }
-            $articleId = $this->upsertArticle(['published_article_id' => $existingArticleId, 'author_oid' => $actor->oid], $pub, $parsed['body'], []);
+            $articleId = $this->upsertArticle(['published_article_id' => $existingArticleId, 'author_oid' => $actor->oid], $pub, $parsed['body'], $media);
+            $this->storeMedia($articleId, $media);
             $n = $this->pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM article_versions WHERE article_id = ?');
             $n->execute([$articleId]);
             $version = (int) $n->fetchColumn();

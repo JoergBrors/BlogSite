@@ -109,7 +109,7 @@ trait McpRoutes
         }
         $body = (string) file_get_contents('php://input', false, null, 0, McpServer::MAX_BODY + 1);
         $pdo = Db::pdo();
-        $srv = new McpServer(new ArticleRepository($pdo), new Jobs($pdo, $this->clock()), $this->mcpGranted(), fn() => $this->mcpGroup());
+        $srv = new McpServer(new ArticleRepository($pdo), new Jobs($pdo, $this->clock()), $this->mcpGranted(), fn() => $this->mcpGroup(), new McpMedia($pdo));
         [$status, $out] = $srv->handle($body, $auth);
         $req = json_decode($body, true);
         $tool = is_array($req) && ($req['method'] ?? '') === 'tools/call' && is_string($req['params']['name'] ?? null) ? $req['params']['name'] : (is_array($req) && is_string($req['method'] ?? null) ? $req['method'] : '?');
