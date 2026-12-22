@@ -165,7 +165,7 @@ final class Publishing
             $this->storeMedia($articleId, $media);
             $this->pdo->prepare('UPDATE article_versions SET is_current = 0 WHERE article_id = ?')->execute([$articleId]);
             $this->pdo->prepare('INSERT INTO article_versions (article_id, version_no, manifest_hash, body_md, approved_hash, approved_by, published_by, published_at, is_current) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(),1)')
-                ->execute([$articleId, $row['version_no'], $row['approved_hash'], Manifest::canonical($markdown), $row['approved_hash'], $row['approved_by'], $actor->oid]);
+                ->execute([$articleId, $this->nextVersionNo($articleId), $row['approved_hash'], Manifest::canonical($markdown), $row['approved_hash'], $row['approved_by'], $actor->oid]);
             return ['status' => 'PUBLISHED', 'published_article_id' => $articleId, 'published_by' => $actor->oid];
         }, 'APPROVED', 'draft.publish', $actor);
         return $result;
@@ -228,6 +228,14 @@ final class Publishing
      * Stellt eine frühere, bereits geprüfte und veröffentlichte Fassung wieder her (USG-007, SEC-T16). Der Inhalt ist exakt der damals freigegebene
      * (gleicher Manifest-Hash), deshalb braucht es keine neue Freigabe – aber die Publisher-Rolle. Archivierte Artikel bleiben archiviert.
      */
+    /** Nächste Versionsnummer des Artikels (Verlauf wächst auch durch Wiederherstellungen; die Entwurfsnummer kann kollidieren). */
+    private function nextVersionNo(int $articleId): int
+    {
+        $n = $this->pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM article_versions WHERE article_id = ?');
+        $n->execute([$articleId]);
+        return (int) $n->fetchColumn();
+    }
+
     /** @return int Nummer der neu angelegten Version (die Wiederherstellung ersetzt nichts, sie ergänzt den Verlauf) */
     public function restoreVersion(Identity $actor, int $articleId, int $versionNo): int
     {

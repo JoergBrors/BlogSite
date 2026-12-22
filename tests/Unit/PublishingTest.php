@@ -240,6 +240,15 @@ final class PublishingTest extends TestCase
         foreach ([$this->author, $this->reviewer, new Identity('t', 'test-ag', 'Ag', [A::AGENT])] as $who) {
             try { $this->pub->restoreVersion($who, $aid, (int) $vers[1]); $this->fail('Rolle'); } catch (WorkflowDenied) { $this->addToAssertionCount(1); }
         }
+        // Nach einer Wiederherstellung darf die nächste Veröffentlichung nicht an der Versionsnummer des Entwurfs kollidieren
+        $this->pub->newVersion($this->author, $id);
+        $this->repo->save($this->author->oid, $id, "age-encryption.org/v1\n" . str_repeat('C', 50));
+        $pkgV4 = $this->package("Vierte Fassung\n");
+        $h4 = Manifest::hash($pkgV4);
+        $this->pub->submit($this->author, $id, $h4);
+        $this->pub->approve($this->reviewer, $id, $h4);
+        $this->pub->publish($this->publisher, $id, $pkgV4);
+        $this->assertSame(4, (int) $this->pdo->query("SELECT MAX(version_no) FROM article_versions WHERE article_id = {$aid}")->fetchColumn());
         $this->pub->archive($this->publisher, $id);
         try { $this->pub->restoreVersion($this->publisher, $aid, (int) $vers[1]); $this->fail('archiviert'); } catch (DraftRejected) { $this->addToAssertionCount(1); }
     }
