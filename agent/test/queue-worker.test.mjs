@@ -48,13 +48,18 @@ test('Queue-Worker: probe.ping end-to-end, Nachricht erst nach Server-Quittung g
 test('Queue-Worker: unbekannte Operation, abgelaufen, Poison, fremder/gelöschter Auftrag', async () => {
   const { mock, q, send } = await env();
   try {
-    const { w, calls } = worker({ q, jobs: {} });
+    const { w, calls, db } = worker({ q, jobs: {} });
     const exp = Math.floor(Date.now() / 1000) + 600;
     send({ v: 1, jobId: ID(2), op: 'rm.rf', exp }); // nicht erlaubt → verworfen
     send({ v: 1, jobId: ID(3), op: 'probe.ping', exp: 5 }); // abgelaufen
     await w.tick();
     assert.equal(mock.queues.get('jobs-a').length, 0);
     assert.deepEqual(calls.map((c) => `${c.state}:${c.code}`), ['failed:expired']);
+    const ev = db.all('SELECT kind, detail FROM queue_events ORDER BY id').map((e) => e.kind + ':' + e.detail);
+    assert.ok(ev.includes('poll_ok:Anmeldung bei Azure und Abfrage erfolgreich') && ev.includes('received:2 Nachricht(en)'));
+    assert.ok(ev.includes('discarded:Operation nicht erlaubt'), 'verworfene Nachricht wird protokolliert');
+    assert.ok(ev.includes('job_failed:expired'));
+    assert.ok(!JSON.stringify(ev).includes('rm.rf'), 'kein Nachrichteninhalt im Protokoll');
     send({ v: 1, jobId: ID(4), op: 'probe.ping', exp }); w.nextPollMs = 0; await w.tick(); // Server kennt ihn nicht (404) → verworfen
     assert.equal(mock.queues.get('jobs-a').length, 0);
     // Poison: Zustellungen über dem Limit

@@ -11,6 +11,11 @@ export class QueueWorker {
     Object.assign(this, { db, central, sched, repo, api, queueFor, now, log, maxDequeue, visibilitySec, random });
     this.active = new Map(); this.nextPollMs = 0; this.idleMs = 2000; this.errorCount = 0; this.state = 'idle'; this.lastError = null; this.lastPollMs = null; this.lastAuthOk = null;
   }
+  /** Ereignis festhalten (lokal, begrenzt auf die letzten 200; nie Nachrichteninhalt) und ins Log schreiben. */
+  #ev(kind, detail = '', jobId = null) {
+    this.log(`queue: ${kind}${detail ? ' ' + detail : ''}${jobId ? ' ' + jobId.slice(0, 10) : ''}`);
+    try { this.db.run('INSERT INTO queue_events (at_ms, kind, detail, job_id) VALUES (?,?,?,?)', this.now(), kind, String(detail).slice(0, 120), jobId); this.db.run('DELETE FROM queue_events WHERE id <= (SELECT MAX(id) FROM queue_events) - 200'); } catch { /* Protokoll ist nachrangig */ }
+  }
   status() { return { state: this.state, lastError: this.lastError, lastPollMs: this.lastPollMs, lastAuthOk: this.lastAuthOk, active: this.active.size }; }
 
   async tick() {
@@ -23,16 +28,16 @@ export class QueueWorker {
     if (this.now() < this.nextPollMs || this.active.size >= MAX_ACTIVE) return 0;
     let msgs;
     const before = this.state;
-    try { msgs = await q.receive(MAX_ACTIVE - this.active.size, this.visibilitySec); this.lastAuthOk = this.now(); this.errorCount = 0; this.state = 'polling'; this.lastError = null; if (before !== 'polling') this.log('queue: Abfrage läuft (Anmeldung bei Azure erfolgreich)'); }
+    try { msgs = await q.receive(MAX_ACTIVE - this.active.size, this.visibilitySec); this.lastAuthOk = this.now(); this.errorCount = 0; this.state = 'polling'; this.lastError = null; if (before !== 'polling') this.#ev('poll_ok', 'Anmeldung bei Azure und Abfrage erfolgreich'); }
     catch (e) {
-      this.errorCount++; this.lastError = e.code ?? 'error'; this.state = 'error'; if (this.errorCount <= 1 || this.errorCount % 10 === 0) this.log(`queue: Abfrage fehlgeschlagen (${this.lastError}${e.status ? ', HTTP ' + e.status : ''}), Wiederholung mit Wartezeit`);
+      this.errorCount++; this.lastError = e.code ?? 'error'; this.state = 'error'; if (this.errorCount <= 1 || this.errorCount % 10 === 0) this.#ev('poll_error', `${this.lastError}${e.status ? ', HTTP ' + e.status : ''}`);
       this.nextPollMs = this.now() + Math.min(300_000, 2000 * 2 ** Math.min(this.errorCount, 8)) * (0.75 + this.random() * 0.5); // Backoff mit Jitter
       return 0;
     }
     this.lastPollMs = this.now();
     if (!msgs.length) { this.idleMs = Math.min(60_000, Math.round(this.idleMs * 1.7)); this.nextPollMs = this.now() + this.idleMs; return 0; } // adaptives Polling im Leerlauf
     this.idleMs = 2000; this.nextPollMs = 0;
-    this.log(`queue: ${msgs.length} Nachricht(en) empfangen`);
+    this.#ev('received', `${msgs.length} Nachricht(en)`);
     for (const m of msgs) await this.#handle(q, m);
     return msgs.length;
   }
@@ -40,12 +45,12 @@ export class QueueWorker {
   async #report(jobId, state, code) {
     try { const r = await this.api('/api/connect/agent/jobs', { op: 'report', jobId, state, ...(code ? { code } : {}) }); return r.status === 200; } catch { return false; }
   }
-  #setInbox(jobId, state, code = null) { this.db.run('UPDATE job_inbox SET state = ?, code = ?, updated_ms = ? WHERE job_id = ?', state, code, this.now(), jobId); }
+  #setInbox(jobId, state, code = null) { if (['done', 'failed', 'poison'].includes(state)) this.#ev('job_' + state, code ?? '', jobId); this.db.run('UPDATE job_inbox SET state = ?, code = ?, updated_ms = ? WHERE job_id = ?', state, code, this.now(), jobId); }
 
   async #handle(q, m) {
     let j; try { j = JSON.parse(m.text); } catch { j = null; }
-    if (!j || j.v !== 1 || !JOB.test(j.jobId ?? '') || !OPS.has(j.op)) { await q.remove(m.id, m.receipt); this.log('queue: ungültige Nachricht verworfen'); return; }
-    this.log(`queue: Auftrag ${j.jobId.slice(0, 10)} (${j.op})`);
+    if (!j || j.v !== 1 || !JOB.test(j.jobId ?? '') || !OPS.has(j.op)) { await q.remove(m.id, m.receipt); this.#ev('discarded', !j ? 'kein gültiges Format' : j.v !== 1 ? 'unbekannte Version' : !JOB.test(j.jobId ?? '') ? 'ungültige Auftrags-ID' : 'Operation nicht erlaubt'); return; }
+    this.#ev('job', j.op, j.jobId);
     const known = this.db.get('SELECT * FROM job_inbox WHERE job_id = ?', j.jobId);
     if (known && ['done', 'failed', 'poison'].includes(known.state)) { await q.remove(m.id, m.receipt); return; } // At-least-once: Duplikat
     if (this.active.has(j.jobId)) { this.active.get(j.jobId).msg = m; return; }

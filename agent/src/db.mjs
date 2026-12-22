@@ -44,6 +44,8 @@ const MIGRATIONS = [
   // v6: Azure-Queue-Konfiguration (nur Bezeichner) und lokaler Eingang für Aufträge (Idempotenz, ADR-CONNECT-012)
   `ALTER TABLE central_state ADD COLUMN azure TEXT NOT NULL DEFAULT 'null';
    CREATE TABLE job_inbox (job_id TEXT PRIMARY KEY, op TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('received','running','done','failed','poison')), code TEXT, input TEXT NOT NULL DEFAULT '{}', received_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);`,
+  // v7: Ereignisprotokoll der Queue-Abfrage (nur Art, kurze Angabe, Auftrags-ID; nie Nachrichteninhalt)
+  `CREATE TABLE queue_events (id INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', job_id TEXT);`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
