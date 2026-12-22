@@ -112,7 +112,7 @@ export class Central {
       return { ok: true, state: 'synced' };
     } catch (e) { // Rollback ist schon erfolgt (tx); die zuletzt gültige Konfiguration bleibt aktiv
       const code = /^[a-z0-9_.:-]{1,40}$/.test(e.code ?? '') ? e.code : 'apply_failed';
-      this.#set({ state: 'error', error: code, detail: String(e.message).slice(0, 300) }); this.log(`zentrale Konfiguration abgelehnt: ${code}`);
+      this.#set({ state: 'error', error: code, detail: String(e.message).slice(0, 300) }); const why = `${code}: ${String(e.message).slice(0, 200)}`; if (this.lastRejected !== why) { this.lastRejected = why; this.log(`zentrale Konfiguration abgelehnt (${why}) – die letzte gültige Version bleibt aktiv; Ursache in BlogSite korrigieren`); } // Grund nur einmal je Änderung loggen, nicht bei jedem Sync
       return { ok: false, state: 'error', error: code };
     }
   }
