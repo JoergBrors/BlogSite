@@ -195,4 +195,18 @@ final class PlainReviewTest extends TestCase
         self::assertStringContainsString('Platzhaltertext vom Testadapter', $html);
         self::assertStringNotContainsString('>Veröffentlichen</button>', $html);
     }
+
+    public function testDocumentedMarkdownFormatIsAcceptedAndPublishable(): void
+    {
+        $md = "---\ntitle: \"Beispiel: Format\"\nslug: test-pr-format\nlang: en\nsummary: \"Kurzfassung des Beispiels.\"\ntopics:\n  - \"Format\"\n  - \"KI\"\nsources:\n  - \"Quelle eins | https://example.org/eins\"\n---\n# Beispiel: Format\n\nEin Absatz mit **Fett**, einem [Link](https://example.org) und mehr Text.\n\n## Abschnitt\n\n- Punkt\n- Punkt\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
+        $t = $this->tasks->find($this->publisher, $this->task('article.draft.request', ['topic' => 'Format'], $md));
+        $d = $this->review->defaults($t);
+        self::assertSame(['Beispiel: Format', 'test-pr-format', 'en', 'Kurzfassung des Beispiels.', ['Format', 'KI'], ['Quelle eins | https://example.org/eins']], [$d['title'], $d['slug'], $d['lang'], $d['summary'], $d['topics'], $d['sources']]);
+        $r = $this->review->publish($this->publisher, (int) $t['id'], ['title' => $d['title'], 'slug' => $d['slug'], 'lang' => $d['lang'], 'summary' => $d['summary'], 'topics' => $d['topics'], 'sources' => implode("\n", $d['sources'])]);
+        self::assertSame('test-pr-format', $r['slug']);
+        self::assertStringContainsString('GENAUES FORMAT', \BlogSite\Mcp\McpServer::MD_FORMAT);
+        foreach (['article_create_draft', 'article_request_revision'] as $tool) {
+            self::assertStringContainsString('GENAUES FORMAT', \BlogSite\Mcp\McpServer::catalog()[$tool][0], $tool);
+        }
+    }
 }
