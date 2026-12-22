@@ -16,7 +16,7 @@ use BlogSite\View as V;
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <?= V::render('_article-meta', ['f' => $f, 'topics' => $topics]) ?>
   <section class="rd-text" aria-labelledby="af-text"><h2 id="af-text">Text</h2>
-  <?= V::render('_editor', ['markdown' => $f['body'], 'csrf' => $csrf]) ?></section>
+  <?= V::render('_editor', ['markdown' => $f['body'], 'csrf' => $csrf, 'draftId' => $draftId]) ?></section>
   <div class="rd-actions">
     <button class="btn btn-primary" type="submit" name="act" value="save">Speichern</button>
     <?php if ($isOwner || $identity->can('editorial.all')): ?><button class="btn" type="submit" name="act" value="submit">Speichern und zur Prüfung einreichen</button><?php endif; ?>

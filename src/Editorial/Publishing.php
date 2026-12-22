@@ -127,7 +127,7 @@ final class Publishing
         $s = $this->pdo->prepare("SELECT id, version_no, manifest_hash, body_plain FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND is_plain = 1 AND (author_oid <> ? OR 1 = ?)");
         $s->execute([$id, $actor->oid, $this->workflow->singlePerson() ? 1 : 0]);
         $r = $s->fetch();
-        return $r ? ['id' => (string) $r['id'], 'version_no' => (int) $r['version_no'], 'manifest_hash' => (string) $r['manifest_hash'], 'text' => (string) $r['body_plain']] : null;
+        return $r ? ['id' => (string) $r['id'], 'version_no' => (int) $r['version_no'], 'manifest_hash' => (string) $r['manifest_hash'], 'text' => DraftMedia::split((string) $r['body_plain'])['markdown'], 'images' => array_keys(DraftMedia::split((string) $r['body_plain'])['media'])] : null;
     }
 
     /**

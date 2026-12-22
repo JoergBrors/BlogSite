@@ -6,7 +6,7 @@
     if (node.nodeType === 3) return { t: '#text', v: node.nodeValue };
     if (node.nodeType !== 1) return null;
     var a = {};
-    ['href', 'class', 'align', 'start'].forEach(function (k) { if (node.hasAttribute(k)) a[k] = node.getAttribute(k); });
+    ['href', 'class', 'align', 'start', 'data-md', 'alt'].forEach(function (k) { if (node.hasAttribute(k)) a[k] = node.getAttribute(k); });
     var c = [];
     node.childNodes.forEach(function (k) { var t = tree(k); if (t) c.push(t); });
     return { t: node.tagName.toLowerCase(), a: a, c: c };
@@ -30,10 +30,43 @@
       var b = e.target.closest('button[data-cmd]'); if (!b) return;
       var c = b.getAttribute('data-cmd'), v = b.getAttribute('data-val');
       if (c === 'link') return openLink();
+      if (c === 'image') return openImages();
       if (c === 'formatBlock') return exec(c, v && v.charAt(0) !== '<' ? '<' + v + '>' : v);
       exec(c, v);
     });
-    var range = null;
+    var range = null, imgBox = box.querySelector('.wy-img');
+    function insertImage(it) {
+      var d = box.getAttribute('data-draft'), p = document.createElement('p'), im = document.createElement('img');
+      im.setAttribute('data-md', it.path); im.setAttribute('alt', it.alt || ''); im.setAttribute('src', '/workspace/bild/' + it.sha + (d ? '?entwurf=' + encodeURIComponent(d) : ''));
+      p.appendChild(im); area.focus();
+      var s = window.getSelection(), r = range || (s.rangeCount ? s.getRangeAt(0) : null);
+      if (r && area.contains(r.commonAncestorContainer)) { var blk = r.startContainer; while (blk && blk.parentNode !== area) blk = blk.parentNode; if (blk) { blk.parentNode.insertBefore(p, blk.nextSibling); } else area.appendChild(p); } else area.appendChild(p);
+      dirty = true; imgBox.hidden = true; say('Bild eingefügt.');
+    }
+    function openImages() {
+      var s = window.getSelection(); range = s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
+      imgBox.hidden = false; var ul = imgBox.querySelector('.wy-img-list'); ul.textContent = 'Lädt …';
+      fetch('/workspace/bilder', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+        ul.textContent = '';
+        if (!j.images.length) { ul.textContent = 'Noch keine Bilder im Pool.'; return; }
+        j.images.forEach(function (it) {
+          var li = document.createElement('li'), im = document.createElement('img'), b = document.createElement('button');
+          im.src = '/workspace/bild/' + it.sha; im.alt = ''; im.width = 64; im.className = 'wy-thumb';
+          b.type = 'button'; b.className = 'btn'; b.textContent = 'Einfügen: ' + (it.alt || it.path) + (it.mcp ? ' (MCP' + (it.slug ? ', ' + it.slug : '') + ')' : '');
+          b.addEventListener('click', function () { insertImage(it); });
+          li.appendChild(im); li.appendChild(b); ul.appendChild(li);
+        });
+      }).catch(function () { ul.textContent = 'Bildpool nicht erreichbar.'; });
+    }
+    imgBox.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-act]'); if (!b) return;
+      if (b.getAttribute('data-act') === 'close') { imgBox.hidden = true; area.focus(); return; }
+      var fd = new FormData(); fd.append('csrf', box.getAttribute('data-csrf'));
+      ['image', 'alt', 'creator', 'license', 'caption'].forEach(function (n) { var el = imgBox.querySelector('[name=' + n + ']'); if (el.type === 'file') { if (el.files[0]) fd.append('image', el.files[0]); } else fd.append(n, el.value); });
+      say('Bild wird hochgeladen …'); b.disabled = true;
+      fetch('/workspace/bilder', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Upload fehlgeschlagen.'); return j; }); })
+        .then(function (j) { insertImage(j); }).catch(function (err) { say(err.message); }).then(function () { b.disabled = false; });
+    });
     function openLink() {
       var s = window.getSelection(); range = s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
       linkRow.hidden = false; linkRow.querySelector('input').focus();
@@ -60,7 +93,7 @@
         src.value = md(); mode = 'markdown'; area.hidden = true; bar.hidden = true; src.hidden = false; src.focus();
         toggle.textContent = 'Zur Textansicht'; toggle.setAttribute('aria-pressed', 'true');
       } else {
-        var fd = new FormData(); fd.append('csrf', box.getAttribute('data-csrf')); fd.append('body', src.value);
+        var fd = new FormData(); fd.append('csrf', box.getAttribute('data-csrf')); fd.append('body', src.value); if (box.getAttribute('data-draft')) fd.append('entwurf', box.getAttribute('data-draft'));
         say('Vorschau wird geladen …'); toggle.disabled = true;
         fetch(box.getAttribute('data-preview'), { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (h) {
           area.innerHTML = h; mode = 'wysiwyg'; area.hidden = false; bar.hidden = false; src.hidden = true; toggle.textContent = 'Markdown anzeigen'; toggle.setAttribute('aria-pressed', 'false'); say(''); area.focus();

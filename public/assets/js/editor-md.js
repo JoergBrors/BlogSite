@@ -16,7 +16,8 @@
         case 'del': case 's': case 'strike': return wrap('~~', inner());
         case 'code': { var c = text(n); var f = c.indexOf('`') >= 0 ? '``' : '`'; return f + c + f; }
         case 'br': return '  \n';
-        case 'img': case 'script': case 'style': return '';
+        case 'img': { var p = n.a && n.a['data-md']; return p && /^media\/[0-9a-f]{64}\.(jpg|png|webp)$/.test(p) ? '\n\n![' + ((n.a.alt || '').replace(/[\[\]\n]/g, ' ').trim()) + '](' + p + ')\n\n' : ''; }
+        case 'script': case 'style': return '';
         case 'a': {
           var h = (n.a && n.a.href) || '', t = inner();
           if (!/^(https?:\/\/|mailto:|\/|#)/i.test(h) || t.trim() === '') return t;
@@ -26,7 +27,7 @@
       }
     }).join('');
   }
-  function para(nodes) { return inline(nodes).replace(/[ \t]+\n/g, function (m) { return /^ {2,}\n$/.test(m) ? m : '\n'; }).replace(/\u00a0/g, ' ').trim(); }
+  function para(nodes) { return inline(nodes).replace(/[ \t]*\n\n[ \t]*/g, '\n\n').replace(/[ \t]+\n/g, function (m) { return /^ {2,}\n$/.test(m) ? m : '\n'; }).replace(/\u00a0/g, ' ').trim(); }
   function listItem(li, marker) {
     var inl = [], nested = [], parts = [], loose = false;
     (li.c || []).forEach(function (n) {

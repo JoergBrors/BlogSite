@@ -30,7 +30,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -58,6 +58,8 @@ final class ProtectedRoutes
             $path === '/workspace/entwuerfe/neu' && in_array($method, ['GET', 'POST'], true) => $this->draftEdit(null, $method),
             (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/bearbeiten$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->draftEdit($m[1], $method),
             $path === '/workspace/vorschau' && $method === 'POST' => $this->mdPreview(),
+            $path === '/workspace/bilder' && in_array($method, ['GET', 'POST'], true) => $this->imagePool($method),
+            (bool) preg_match('#^/workspace/bild/([0-9a-f]{64})$#', $path, $m) && $method === 'GET' => $this->imageServe($m[1]),
             $path === '/workspace/artikel' && $method === 'GET' => $this->articleList(),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/ansicht$#', $path, $m) && $method === 'GET' => $this->articleView((int) $m[1]),
             $path === '/workspace/archiv' && $method === 'GET' => $this->archivePage(),
@@ -1880,7 +1882,7 @@ final class ProtectedRoutes
                 $this->redirect('/workspace/entwuerfe');
                 return;
             }
-            $form = \BlogSite\Editorial\ArticleForm::fromMarkdown((string) $d['body_plain']);
+            $form = \BlogSite\Editorial\ArticleForm::fromMarkdown(\BlogSite\Editorial\DraftMedia::split((string) $d['body_plain'])['markdown']);
         }
         if ($method === 'POST' && $plainOk) {
             if (!Session::csrfValid($_POST['csrf'] ?? null)) {
@@ -1894,6 +1896,7 @@ final class ProtectedRoutes
             $form = \BlogSite\Editorial\ArticleForm::fromPost($_POST);
             try {
                 $md = \BlogSite\Editorial\ArticleForm::compose($form);
+                $md = (new \BlogSite\Editorial\DraftMedia($pdo))->compose($md, $d ? \BlogSite\Editorial\DraftMedia::split((string) $d['body_plain'])['media'] : []);
                 if ($draftId !== null && !$isOwner) {
                     $r = $repo->editPlainAs($draftId, $id->oid, $md) + ['created' => false];
                 } else {
@@ -1952,7 +1955,77 @@ final class ProtectedRoutes
         }
         header('Content-Type: text/html; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
-        echo \BlogSite\Markdown::toHtml($body);
+        $did = (string) ($_POST['entwurf'] ?? '');
+        echo \BlogSite\Editorial\DraftMedia::rewriteHtml(\BlogSite\Markdown::toHtml($body), DraftRepository::validId($did) ? $did : null);
+    }
+
+    /** Bildpool für den Editor: GET = Liste (JSON), POST = Bild hochladen (JSON). */
+    private function imagePool(string $method): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id || !$id->can('draft.create')) {
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $media = new \BlogSite\Mcp\McpMedia(Db::pdo());
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        if ($method === 'GET') {
+            echo json_encode(['images' => array_map(static fn(array $r): array => ['sha' => $r['sha256'], 'path' => 'media/' . $r['sha256'] . '.' . $r['ext'], 'alt' => $r['alt'], 'w' => (int) $r['width'], 'h' => (int) $r['height'], 'slug' => $r['slug'], 'mcp' => str_starts_with((string) $r['owner'], 'mcp:')], $media->pool($id->oid))], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null) || !$this->limiter()->allow('image-upload', $id->oid, 20, 60)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Ungültige Anfrage oder zu viele Uploads.']);
+            return;
+        }
+        $f = $_FILES['image'] ?? null;
+        try {
+            if (!is_array($f) || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $f['tmp_name']) || (int) $f['size'] > \BlogSite\Mcp\McpMedia::MAX_BYTES) {
+                throw new \InvalidArgumentException('Bitte ein Bild (JPEG, PNG oder WebP, höchstens 2 MB) wählen.');
+            }
+            $r = $media->uploadUser($id->oid, ['dataBase64' => base64_encode((string) file_get_contents((string) $f['tmp_name'])), 'alt' => $_POST['alt'] ?? '', 'caption' => $_POST['caption'] ?? '', 'creator' => $_POST['creator'] ?? '', 'license' => $_POST['license'] ?? '', 'source' => $_POST['source'] ?? '']);
+            $this->audit()->log('image.upload', 'success', $id->oid, substr((string) $r['sha256'], 0, 12));
+            $row = Db::pdo()->prepare('SELECT ext, alt FROM mcp_media WHERE id = ?');
+            $row->execute([$r['mediaId']]);
+            $x = $row->fetch();
+            echo json_encode(['sha' => $r['sha256'], 'path' => 'media/' . $r['sha256'] . '.' . $x['ext'], 'alt' => $x['alt']], JSON_UNESCAPED_UNICODE);
+        } catch (\InvalidArgumentException $e) {
+            http_response_code(422);
+            echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        }
+    }
+
+    /** Bild für die Anzeige im Editor (Entwurf, Pool oder veröffentlicht). */
+    private function imageServe(string $sha): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id || !($id->can('draft.create') || $id->can('publish'))) {
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $pdo = Db::pdo();
+        $body = null;
+        $did = (string) ($_GET['entwurf'] ?? '');
+        if (DraftRepository::validId($did)) {
+            $d = (new DraftRepository($pdo))->findAny($did);
+            $acc = new \BlogSite\Editorial\Access($pdo);
+            if ($d && (int) $d['is_plain'] === 1 && ($acc->canEditDraft($id, $d) || $acc->canReviewDraft($id, $did))) {
+                $body = (string) $d['body_plain'];
+            }
+        }
+        $img = (new \BlogSite\Editorial\DraftMedia($pdo))->serve($sha, $body);
+        if (!$img) {
+            $this->notFound();
+            return;
+        }
+        header('Content-Type: ' . $img['mime']);
+        header('X-Content-Type-Options: nosniff');
+        header("Content-Security-Policy: default-src 'none'; sandbox");
+        header('Cache-Control: private, max-age=3600');
+        echo $img['bytes'];
     }
 
     /** Zugriff verwalten: Besitzer (oder Administrator/Reviewer) weist Benutzern „Bearbeiten“ und „Prüfen“ zu (ADR-IAM-015). */
@@ -2146,7 +2219,7 @@ final class ProtectedRoutes
             $open->execute([$id->oid, $articleId]);
             $draft = $open->fetchColumn();
             if ($draft === false) {
-                $r = (new DraftRepository($pdo))->savePlain($id->oid, null, \BlogSite\Editorial\ArticleForm::compose($f));
+                $r = (new DraftRepository($pdo))->savePlain($id->oid, null, (new \BlogSite\Editorial\DraftMedia($pdo))->compose(\BlogSite\Editorial\ArticleForm::compose($f)));
                 $v = $pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM article_versions WHERE article_id = ?');
                 $v->execute([$articleId]);
                 $pdo->prepare('UPDATE drafts SET published_article_id = ?, version_no = ? WHERE id = ? AND author_oid = ?')->execute([$articleId, (int) $v->fetchColumn(), $r['id'], $id->oid]);

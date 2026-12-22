@@ -85,4 +85,36 @@ final class McpMediaTest extends TestCase
             $this->addToAssertionCount(1);
         }
     }
+
+    public function testManualDraftWithPoolImageBecomesApprovablePackage(): void
+    {
+        $m = new McpMedia($this->pdo);
+        $r = $m->uploadUser('tst-ed', ['dataBase64' => self::PNG, 'alt' => 'test-mm-Editor', 'creator' => 'Ich', 'license' => 'CC0']);
+        $path = 'media/' . $r['sha256'] . '.png';
+        $dm = new \BlogSite\Editorial\DraftMedia($this->pdo);
+        $md = "---\ntitle: \"T\"\nslug: test-mm-manuell\nlang: de\nkind: blog\nsummary: \"s\"\ntopics: []\n---\n![test-mm-Editor]({$path})\n\nEin ausreichend langer Text.\n";
+        $stored = $dm->compose($md);
+        $this->assertTrue(\BlogSite\Editorial\Bundle::isBundle($stored), 'mit Bild wird ein Paket gespeichert');
+        $hash = Publishing::packageHash($stored);
+        $again = \BlogSite\Editorial\DraftMedia::split($stored);
+        $this->assertSame($md, $again['markdown']);
+        $this->assertArrayHasKey($path, $again['media']);
+        $this->assertSame($stored, $dm->compose($again['markdown'], $again['media']), 'erneutes Speichern ändert das Paket nicht');
+        $this->assertSame($hash, Publishing::packageHash($dm->compose($again['markdown'], $again['media'])));
+        $this->assertSame('image/png', $dm->serve($r['sha256'], $stored)['mime']);
+        $this->assertStringContainsString('data-md="' . $path . '"', \BlogSite\Editorial\DraftMedia::rewriteHtml('<p><img src="' . $path . '" alt="x" /></p>', 'ABC'));
+        try {
+            $dm->compose("![x](media/" . str_repeat('0', 64) . ".png)\n");
+            $this->fail('unbekanntes Bild');
+        } catch (\BlogSite\Editorial\DraftRejected) {
+            $this->addToAssertionCount(1);
+        }
+        try {
+            $dm->compose("![x](https://example.org/a.png)\n");
+            $this->fail('externes Bild');
+        } catch (\BlogSite\Editorial\DraftRejected) {
+            $this->addToAssertionCount(1);
+        }
+        $this->pdo->exec("DELETE FROM mcp_media WHERE owner LIKE 'user:%' AND alt LIKE 'test-mm-%'");
+    }
 }

@@ -28,7 +28,26 @@ final class McpMedia
     /** @param array<string,mixed> $a @return array<string,mixed> @throws \InvalidArgumentException */
     public function upload(string $oid, array $a): array
     {
-        $owner = self::owner($oid);
+        return $this->uploadAs(self::owner($oid), $a);
+    }
+
+    /** Upload für einen Redakteur im Browser (Besitzer „user:…“). @param array<string,mixed> $a @return array<string,mixed> */
+    public function uploadUser(string $oid, array $a): array
+    {
+        return $this->uploadAs('user:' . substr(hash('sha256', $oid), 0, 12), $a);
+    }
+
+    /** Bilder im Pool für den Editor: eigene Uploads und MCP-Bilder. @return list<array<string,mixed>> */
+    public function pool(string $oid): array
+    {
+        $s = $this->pdo->prepare('SELECT id, sha256, ext, width, height, alt, article_slug AS slug, role, owner FROM mcp_media WHERE (owner = ? OR owner LIKE \'mcp:%\') AND expires_at >= UTC_TIMESTAMP() ORDER BY id DESC LIMIT 60');
+        $s->execute(['user:' . substr(hash('sha256', $oid), 0, 12)]);
+        return $s->fetchAll();
+    }
+
+    /** @param array<string,mixed> $a @return array<string,mixed> */
+    private function uploadAs(string $owner, array $a): array
+    {
         $this->pdo->prepare('DELETE FROM mcp_media WHERE expires_at < UTC_TIMESTAMP()')->execute();
         $bytes = base64_decode((string) ($a['dataBase64'] ?? ''), true);
         if ($bytes === false || $bytes === '' || strlen($bytes) > self::MAX_BYTES) {

@@ -9,7 +9,7 @@ Status: angenommen (auf Nutzerwunsch)
 - `McpServer::MAX_BODY` steigt von 64 KiB auf 3,2 MB (authentifiziert, ratenbegrenzt) für Base64-Uploads.
 
 ## Grenzen
-Bilder werden bei der Freigabe eines KI-Textes (Aufgabe mit passendem Slug) übernommen; für den WYSIWYG-Editor/manuelle Entwürfe gibt es noch keine Bildübernahme.
+Bilder werden bei der Freigabe eines KI-Textes (Aufgabe mit passendem Slug) übernommen; im Editor und in manuellen Entwürfen sind sie über den Bildpool nutzbar (ADR-UX-011).
 
 ## Tests
 `McpMediaTest`.
