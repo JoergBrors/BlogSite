@@ -12,8 +12,9 @@ $tabs = [
     ['freigabe', '/workspace/freigabe', 'KI-Texte', $c['ki']],
     ['veroeffentlichen', '/workspace/veroeffentlichen', 'Veröffentlichen', $c['publish']],
     ['artikel', '/workspace/artikel', 'Artikel', null],
+    ['archiv', '/workspace/archiv', 'Archiv', null],
 ];
-$visible = ['entwuerfe' => $c['drafts'], 'pruefungen' => $c['review'], 'freigabe' => $c['ki'], 'veroeffentlichen' => $c['publish'], 'artikel' => $c['articles']];
+$visible = ['entwuerfe' => $c['drafts'], 'pruefungen' => $c['review'], 'freigabe' => $c['ki'], 'veroeffentlichen' => $c['publish'], 'artikel' => $c['articles'], 'archiv' => $c['articles']];
 ?>
 <nav class="rd-tabs" aria-label="Redaktion">
   <ul>

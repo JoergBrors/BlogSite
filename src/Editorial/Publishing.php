@@ -303,10 +303,19 @@ final class Publishing
         if (!$actor->can('publish') || in_array(\BlogSite\Auth\Authorization::AGENT, $actor->roles, true)) {
             throw new WorkflowDenied('Berechtigung fehlt.');
         }
-        $u = $this->pdo->prepare('UPDATE articles SET status = ? WHERE id = ? AND status = ?');
-        $u->execute([$archived ? 'archived' : 'published', $articleId, $archived ? 'published' : 'archived']);
-        if ($u->rowCount() !== 1) {
-            throw new DraftRejected($archived ? 'Nur veröffentlichte Artikel können archiviert werden.' : 'Der Artikel ist nicht archiviert.');
+        $this->pdo->beginTransaction();
+        try {
+            $u = $this->pdo->prepare('UPDATE articles SET status = ? WHERE id = ? AND status = ?');
+            $u->execute([$archived ? 'archived' : 'published', $articleId, $archived ? 'published' : 'archived']);
+            if ($u->rowCount() !== 1) {
+                throw new DraftRejected($archived ? 'Nur veröffentlichte Artikel können archiviert werden.' : 'Der Artikel ist nicht archiviert.');
+            }
+            $arch = new Archive($this->pdo);
+            $archived ? $arch->archiveArticle($articleId, $actor->oid) : $arch->restoreArticle($articleId);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
         }
     }
 
@@ -314,8 +323,16 @@ final class Publishing
     {
         $this->transition($id, function (array $row) use ($actor) {
             $this->workflow->archive($this->version($row), $actor);
-            $this->pdo->prepare("UPDATE articles SET status = 'archived' WHERE id = ?")->execute([$row['published_article_id']]);
-            return ['status' => 'ARCHIVED'];
+            $arch = new Archive($this->pdo);
+            if ($row['published_article_id'] !== null) {
+                $this->pdo->prepare("UPDATE articles SET status = 'archived' WHERE id = ? AND status = 'published'")->execute([$row['published_article_id']]);
+                $arch->archiveArticle((int) $row['published_article_id'], $actor->oid);
+            }
+            $d = $this->pdo->prepare('SELECT body_plain, ciphertext FROM drafts WHERE id = ?');
+            $d->execute([$row['id']]);
+            $dr = $d->fetch();
+            $arch->archiveDraft((string) $row['id'], $actor->oid, $dr['body_plain'] ?? null, (string) ($dr['ciphertext'] ?? ''));
+            return ['status' => 'ARCHIVED', 'body_plain' => null, 'ciphertext' => ''];
         }, 'PUBLISHED', 'draft.archive', $actor);
     }
 

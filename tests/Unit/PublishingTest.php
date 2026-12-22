@@ -261,8 +261,14 @@ final class PublishingTest extends TestCase
         try { $this->pub->setArticleArchived($this->reviewer, $aid, true); $this->fail('Rolle'); } catch (WorkflowDenied) { $this->addToAssertionCount(1); }
         $this->pub->setArticleArchived($this->publisher, $aid, true);
         $this->assertSame('archived', $this->pdo->query("SELECT status FROM articles WHERE id = {$aid}")->fetchColumn());
+        $row = $this->pdo->query("SELECT raw_bytes, gz_bytes FROM archive_items WHERE kind = 'article' AND ref = '{$aid}'")->fetch();
+        $this->assertNotFalse($row, 'gzip-Archivpaket angelegt');
+        $this->assertSame('', $this->pdo->query("SELECT body_md FROM article_versions WHERE article_id = {$aid} AND is_current = 1")->fetchColumn(), 'Text liegt nur noch im Archiv');
+        $this->assertStringContainsString('fett', (string) (new \BlogSite\Editorial\Versions($this->pdo))->get($aid, 1)['body_md'], 'Versionsansicht liest aus dem Archiv');
         try { $this->pub->setArticleArchived($this->publisher, $aid, true); $this->fail('doppelt'); } catch (DraftRejected) { $this->addToAssertionCount(1); }
         $this->pub->setArticleArchived($this->publisher, $aid, false);
+        $this->assertStringContainsString('fett', (string) $this->pdo->query("SELECT body_md FROM article_versions WHERE article_id = {$aid} AND is_current = 1")->fetchColumn(), 'Text wiederhergestellt');
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM archive_items WHERE ref = '{$aid}'")->fetchColumn());
         $this->assertSame('published', $this->pdo->query("SELECT status FROM articles WHERE id = {$aid}")->fetchColumn());
     }
 

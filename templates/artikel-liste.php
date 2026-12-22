@@ -7,7 +7,7 @@ use BlogSite\View as V;
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'artikel']) ?>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <p class="lead">Veröffentlichte Artikel. „Bearbeiten“ öffnet den Editor mit einer Kopie; erst nach Prüfung und Freigabe ersetzt sie den Artikel als neue Version. Bearbeiten dürfen Administratoren, Reviewer, der Besitzer des Artikels und Benutzer, denen der Besitzer den Artikel zugewiesen hat.</p>
-<p class="back-bar"><a class="btn<?= $archive ? '' : ' btn-primary' ?>" href="/workspace/artikel">Veröffentlicht</a><a class="btn<?= $archive ? ' btn-primary' : '' ?>" href="/workspace/artikel?ansicht=archiv">Archiv (<?= (int) $archivedCount ?>)</a></p>
+<p class="back-bar"><a class="btn<?= $archive ? '' : ' btn-primary' ?>" href="/workspace/artikel">Veröffentlicht</a><a class="btn<?= $archive ? ' btn-primary' : '' ?>" href="/workspace/archiv">Archiv (<?= (int) $archivedCount ?>)</a></p>
 <?php if ($archive): ?><p class="meta">Archivierte Artikel sind öffentlich nicht mehr sichtbar. Ihre Versionen bleiben erhalten; „Zurückholen“ veröffentlicht sie wieder.</p><?php endif; ?>
 <?php if (!$plainOk): ?><p class="notice" role="status">Bearbeiten im Editor braucht Klartext-Entwürfe (Einstellung „Verschlüsselung“).<?= $identity->can('admin') ? ' <a href="/admin/verschluesselung">Jetzt einstellen</a>.' : '' ?></p><?php endif; ?>
 <?php if (!$rows): ?><p class="meta"><?= $archive ? 'Das Archiv ist leer.' : 'Noch keine veröffentlichten Artikel.' ?></p><?php else: ?>

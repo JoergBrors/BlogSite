@@ -33,7 +33,13 @@ final class Versions
     {
         $s = $this->pdo->prepare('SELECT version_no, manifest_hash, body_md, approved_by, published_by, published_at, is_current, restored_from FROM article_versions WHERE article_id = ? AND version_no = ?');
         $s->execute([$articleId, $no]);
-        return $s->fetch() ?: null;
+        $v = $s->fetch() ?: null;
+        if ($v && (string) $v['body_md'] === '') { // archivierter Artikel: Text liegt im gzip-Archivpaket
+            $r = $this->pdo->prepare('SELECT id FROM article_versions WHERE article_id = ? AND version_no = ?');
+            $r->execute([$articleId, $no]);
+            $v['body_md'] = (new Archive($this->pdo))->versionBody($articleId, (int) $r->fetchColumn()) ?? '';
+        }
+        return $v;
     }
 
     /** Beschriftung: „v3“ oder „v3 · Wiederherstellung von v1“. @param array<string,mixed> $v */

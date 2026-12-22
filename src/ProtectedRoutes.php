@@ -59,6 +59,8 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/bearbeiten$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->draftEdit($m[1], $method),
             $path === '/workspace/vorschau' && $method === 'POST' => $this->mdPreview(),
             $path === '/workspace/artikel' && $method === 'GET' => $this->articleList(),
+            $path === '/workspace/archiv' && $method === 'GET' => $this->archivePage(),
+            (bool) preg_match('#^/workspace/archiv/(\d{1,9})/download$#', $path, $m) && $method === 'GET' => $this->archiveDownload((int) $m[1]),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/(archivieren|reaktivieren)$#', $path, $m) && $method === 'POST' => $this->articleArchivePost((int) $m[1], $m[2] === 'archivieren'),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/(versionen|vergleich)$#', $path, $m) && $method === 'GET' => $this->articleVersions((int) $m[1], $m[2]),
             (bool) preg_match('#^/workspace/zugriff/(entwurf|artikel)/([0-9A-Z]{1,26})$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->accessPage($m[1], $m[2], $method),
@@ -2010,7 +2012,11 @@ final class ProtectedRoutes
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         $pdo = Db::pdo();
-        $archive = ($_GET['ansicht'] ?? '') === 'archiv';
+        if (($_GET['ansicht'] ?? '') === 'archiv') {
+            $this->redirect('/workspace/archiv');
+            return;
+        }
+        $archive = false;
         $q = $pdo->prepare('SELECT id, slug, lang, kind, title, is_test_data, owner_oid, published_at FROM articles WHERE status = ? ORDER BY is_test_data, published_at DESC LIMIT 500');
         $q->execute([$archive ? 'archived' : 'published']);
         $rows = $q->fetchAll();
@@ -2029,6 +2035,35 @@ final class ProtectedRoutes
         }
         unset($r);
         $this->render('artikel-liste', 'Artikel', ['identity' => $id, 'csrf' => Session::csrfToken(), 'rows' => $rows, 'archive' => $archive, 'archivedCount' => $archivedCount, 'canArchive' => $id->can('publish'), 'plainOk' => $this->encPolicy()->isPlain('draft_upload'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
+    }
+
+    private function archivePage(): void
+    {
+        $id = $this->authorOrDeny('archive');
+        if (!$id) {
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $this->render('archiv', 'Archiv', ['identity' => $id, 'csrf' => Session::csrfToken(), 'items' => (new \BlogSite\Editorial\Archive(Db::pdo()))->list(), 'canRestore' => $id->can('publish'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
+    }
+
+    private function archiveDownload(int $itemId): void
+    {
+        $id = $this->authorOrDeny('archive-download');
+        if (!$id) {
+            return;
+        }
+        $f = (new \BlogSite\Editorial\Archive(Db::pdo()))->download($itemId);
+        if (!$f) {
+            $this->plain(404, 'Nicht gefunden.');
+            return;
+        }
+        $this->audit()->log('archive.download', 'success', $id->oid, (string) $itemId);
+        header('Content-Type: application/gzip');
+        header('Content-Disposition: attachment; filename="' . $f[0] . '"');
+        header('Content-Length: ' . strlen($f[1]));
+        echo $f[1];
     }
 
     private function articleArchivePost(int $articleId, bool $archive): void
@@ -2055,7 +2090,7 @@ final class ProtectedRoutes
             $this->audit()->log($archive ? 'article.archive' : 'article.unarchive', 'denied', $id->oid, (string) $articleId, 'rule');
             $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
         }
-        $this->redirect('/workspace/artikel' . ($archive ? '' : '?ansicht=archiv'));
+        $this->redirect($archive ? '/workspace/artikel' : '/workspace/archiv');
     }
 
     private function articleEdit(int $articleId): void

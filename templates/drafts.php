@@ -66,7 +66,7 @@ foreach ([['Mir zugewiesen', $assigned ?? [], 'Entwürfe anderer, bei denen du B
 <?php endforeach; ?></tbody></table></div>
 <?php endforeach; ?>
 <?php if ($archived): ?>
-<h2>Archiv (<?= count($archived) ?>)</h2>
+<h2>Archiv (<?= count($archived) ?>) <a class="meta" href="/workspace/archiv">Zum Archiv</a></h2>
 <details><summary>Archivierte Entwürfe anzeigen</summary>
 <div class="table-scroll"><table class="checks"><thead><tr><th>ID</th><th>Herkunft</th><th>Version</th><th>Geändert (UTC)</th><th>Aktionen</th></tr></thead><tbody>
 <?php foreach ($archived as $d): ?>
