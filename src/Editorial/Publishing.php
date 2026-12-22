@@ -122,6 +122,50 @@ final class Publishing
         return $result;
     }
 
+    /**
+     * Veröffentlicht den Klartext eines öffentlichen MCP-Ergebnisses nach ausdrücklicher menschlicher Freigabe (ADR-CONNECT-014).
+     * Nur die Rolle Publisher; der Text wurde nie als privater Entwurf geführt. Der Artikel wird als KI-gestützt gekennzeichnet.
+     * @param ?int $existingArticleId bei einer Überarbeitung der veröffentlichte Artikel, sonst null (neuer Artikel)
+     * @return array{slug:string,article_id:int,version:int}
+     */
+    public function publishPlain(Identity $actor, string $markdown, ?int $existingArticleId): array
+    {
+        if (!$actor->can('publish') || in_array(\BlogSite\Auth\Authorization::AGENT, $actor->roles, true)) {
+            throw new WorkflowDenied('Veröffentlichen darf nur die Rolle Publisher.');
+        }
+        if (strlen($markdown) > self::MAX_PACKAGE || $markdown === '' || !mb_check_encoding($markdown, 'UTF-8') || Bundle::imagePaths($markdown) !== []) {
+            throw new DraftRejected('Text ungültig (UTF-8, ohne Bilder, höchstens 12 MB).');
+        }
+        $parsed = Frontmatter::parse($markdown);
+        $pub = Frontmatter::validatePublic($parsed['meta']);
+        $pub['ai'] = true; // KI-Texte sind immer gekennzeichnet
+        $hash = Manifest::hashWithMedia($markdown, []);
+        $this->pdo->beginTransaction();
+        try {
+            if ($existingArticleId !== null) {
+                $a = $this->pdo->prepare('SELECT status FROM articles WHERE id = ? FOR UPDATE');
+                $a->execute([$existingArticleId]);
+                if ($a->fetchColumn() !== 'published') {
+                    throw new DraftRejected('Der zu überarbeitende Artikel ist nicht (mehr) veröffentlicht.');
+                }
+            }
+            $articleId = $this->upsertArticle(['published_article_id' => $existingArticleId], $pub, $parsed['body'], []);
+            $n = $this->pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM article_versions WHERE article_id = ?');
+            $n->execute([$articleId]);
+            $version = (int) $n->fetchColumn();
+            $this->pdo->prepare('UPDATE article_versions SET is_current = 0 WHERE article_id = ?')->execute([$articleId]);
+            $this->pdo->prepare('INSERT INTO article_versions (article_id, version_no, manifest_hash, body_md, approved_hash, approved_by, published_by, published_at, is_current) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(),1)')
+                ->execute([$articleId, $version, $hash, Manifest::canonical($markdown), $hash, $actor->oid, $actor->oid]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+        return ['slug' => $pub['slug'], 'article_id' => $articleId, 'version' => $version];
+    }
+
     /** @return list<array<string,mixed>> veröffentlichte Artikel mit ihren Versionen (neueste zuerst) */
     public function articleVersions(Identity $actor): array
     {

@@ -22,6 +22,7 @@ $groups = [
     'Redaktion' => [
         ['workspace', '/workspace', 'Artikel', '▤', 'personal.area'],
         ['entwuerfe', '/workspace/entwuerfe', 'Entwürfe', '✎', 'draft.create'],
+        ['freigabe', '/workspace/freigabe', 'KI-Texte freigeben', '✔', 'agent.results.read'],
         ['pruefungen', '/workspace/pruefungen', 'Prüfaufgaben', '✓', 'review.perform'],
     ],
     'Sicherheit' => [

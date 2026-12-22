@@ -30,7 +30,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung))?|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -100,6 +100,9 @@ final class ProtectedRoutes
             $path === '/admin/agenten/mcp' && $method === 'POST' => $this->agentsAdmin('mcp:save', $method),
             (bool) preg_match('#^/admin/agenten/mcp/(\d{1,9})/(aktiv|loeschen)$#', $path, $m) && $method === 'POST' => $this->agentsAdmin('mcp' . $m[2] . ':' . $m[1], $method),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/(uebernehmen|verwerfen|zuweisen|freigeben)$#', $path, $m) && $method === 'POST' => $this->taskPost((int) $m[1], $m[2]),
+            $path === '/workspace/freigabe' && $method === 'GET' => $this->freigabeView(null),
+            (bool) preg_match('#^/workspace/freigabe/(\d{1,18})$#', $path, $m) && $method === 'GET' => $this->freigabeView((int) $m[1]),
+            (bool) preg_match('#^/workspace/freigabe/(\d{1,18})/(veroeffentlichen|zurueckweisen|abgearbeitet)$#', $path, $m) && $method === 'POST' => $this->freigabePost((int) $m[1], $m[2]),
             $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})$#', $path, $m) && $method === 'GET' => $this->agentResultView((int) $m[1]),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
@@ -1458,6 +1461,85 @@ final class ProtectedRoutes
     }
 
     /** Ansicht eines Ergebnisses mit Auftragskontext (Entwurf, Überarbeitung, Review); nur Metadaten, das Chiffrat bleibt verschlüsselt. */
+    /** Review und Freigabe von KI-Texten aus öffentlichen MCP-Aufträgen (Liste und Einzelansicht; ADR-CONNECT-014). */
+    private function freigabeView(?int $taskId): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agent.results.read')) {
+            $this->audit()->log('access.freigabe', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $pdo = Db::pdo();
+        $tasks = new \BlogSite\Agents\ReviewTasks($pdo, new DraftRepository($pdo), $this->clock());
+        $flash = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true];
+        if ($taskId === null) {
+            $this->render('freigabe-liste', 'Freigabe', $common + ['items' => $tasks->list($id, 60)]);
+            return;
+        }
+        $task = $tasks->find($id, $taskId);
+        if ($task === null || (int) ($task['is_plain'] ?? 0) !== 1) {
+            $this->notFound();
+            return;
+        }
+        $review = new \BlogSite\Editorial\PlainReview($pdo, $this->publishing(), $tasks);
+        $this->render('freigabe-ansicht', 'Freigabe', $common + ['task' => $task, 'd' => $review->defaults($task), 'topics' => $review->topics(), 'canPublish' => $id->can('publish')]);
+    }
+
+    private function freigabePost(int $taskId, string $verb): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('agent.results.read')) {
+            $this->audit()->log('freigabe.' . $verb, 'denied', $id->oid, (string) $taskId, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if (!$this->limiter()->allow('agent-task', $id->oid, 30, 60)) {
+            $this->plain(429, 'Zu viele Aktionen.');
+            return;
+        }
+        $pdo = Db::pdo();
+        $tasks = new \BlogSite\Agents\ReviewTasks($pdo, new DraftRepository($pdo), $this->clock());
+        $to = '/workspace/freigabe/' . $taskId;
+        try {
+            if ($verb === 'veroeffentlichen') {
+                if (($_POST['confirm'] ?? '') !== '1') {
+                    throw new DraftRejected('Bitte bestätige, dass du den Text gelesen hast und freigibst.');
+                }
+                $r = (new \BlogSite\Editorial\PlainReview($pdo, $this->publishing(), $tasks))->publish($id, $taskId, $_POST);
+                $this->audit()->log('freigabe.publish', 'success', $id->oid, (string) $taskId, $r['slug'] . ' v' . $r['version']);
+                $_SESSION['flash'] = ['message' => 'Veröffentlicht: „' . $r['slug'] . '“ (Version ' . $r['version'] . ', als KI-gestützt gekennzeichnet).', 'ok' => true];
+                $to = '/workspace/freigabe';
+            } else {
+                $code = $verb === 'abgearbeitet' ? 'geprueft' : (string) ($_POST['code'] ?? '');
+                $tasks->dismiss($id, $taskId, $code);
+                $this->audit()->log('freigabe.' . $verb, 'success', $id->oid, (string) $taskId, $code);
+                $_SESSION['flash'] = ['message' => $verb === 'abgearbeitet' ? 'Review als abgearbeitet markiert.' : 'Text zurückgewiesen.', 'ok' => true];
+                $to = '/workspace/freigabe';
+            }
+        } catch (WorkflowDenied | DraftRejected $e) {
+            $this->audit()->log('freigabe.' . $verb, 'denied', $id->oid, (string) $taskId, 'rule');
+            $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+        }
+        $this->redirect($to);
+    }
+
     private function agentResultView(int $taskId): void
     {
         $this->session();

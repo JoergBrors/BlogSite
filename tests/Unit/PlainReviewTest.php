@@ -1,0 +1,159 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests;
+
+use BlogSite\Agents\ReviewTasks;
+use BlogSite\Auth\{Authorization as A, Identity};
+use BlogSite\Azure\AzureConnections;
+use BlogSite\Editorial\{DraftRejected, DraftRepository, PlainReview, Publishing, Workflow, WorkflowDenied};
+use BlogSite\Mcp\Jobs;
+use BlogSite\{Db, Env, View};
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/AgentSeed.php';
+
+/** Review und Freigabe von KI-Texten (ADR-CONNECT-014): Vorschlagswerte, Rechte, Veröffentlichung, Überarbeitung, Rollback. */
+final class PlainReviewTest extends TestCase
+{
+    private \PDO $pdo;
+    private \Closure $now;
+    private Jobs $jobs;
+    private ReviewTasks $tasks;
+    private PlainReview $review;
+    private int $group;
+    private Identity $editor;
+    private Identity $publisher;
+
+    protected function setUp(): void
+    {
+        Env::load(dirname(__DIR__, 2) . '/config');
+        try {
+            $this->pdo = Db::pdo();
+            $this->pdo->query('SELECT is_plain FROM agent_results LIMIT 1');
+            $this->pdo->query('SELECT 1 FROM mcp_jobs LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Datenbank mit Migration 030.');
+        }
+        $this->now = fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->jobs = new Jobs($this->pdo, $this->now);
+        $this->tasks = new ReviewTasks($this->pdo, new DraftRepository($this->pdo), $this->now);
+        $this->review = new PlainReview($this->pdo, new Publishing($this->pdo, new Workflow()), $this->tasks);
+        $this->editor = new Identity('t', 'test-pr-ed', 'E', [A::EDITOR]);
+        $this->publisher = new Identity('t', 'test-pr-pub', 'P', [A::EDITOR, A::PUBLISHER]);
+        $this->clean();
+        $az = new AzureConnections($this->pdo, $this->now);
+        $a = $az->save('tst-pr-az', 'd085818d-dc3f-4c0c-8b3d-970ad5477bf6', '', '', 'blogqueue01', '');
+        $this->group = $az->saveGroup('tst-pr-grp', '', $a, 'pr-a');
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->pdo)) {
+            $this->clean();
+        }
+    }
+
+    private function clean(): void
+    {
+        $this->pdo->exec("DELETE FROM articles WHERE slug LIKE 'test-pr-%'");
+        $this->pdo->exec("DELETE FROM agents WHERE agent_key LIKE 'test-pr-%'");
+        $this->pdo->exec("DELETE FROM processing_groups WHERE name LIKE 'tst-pr-%'");
+        $this->pdo->exec("DELETE FROM azure_connections WHERE name LIKE 'tst-pr-%'");
+    }
+
+    /** @return int Aufgaben-ID eines offenen Klartext-Ergebnisses */
+    private function task(string $op, array $payload, string $text): int
+    {
+        $job = $this->jobs->register($this->group, $op, $payload, 'komp', null, 'admin');
+        $seed = AgentSeed::result($this->pdo, 'test-pr-agent', $text);
+        $this->pdo->prepare('UPDATE agent_results SET is_plain = 1 WHERE id = ?')->execute([$seed['result']]);
+        $this->pdo->prepare('UPDATE review_tasks SET mcp_job_id = ? WHERE id = ?')->execute([$job['id'], $seed['task']]);
+        return $seed['task'];
+    }
+
+    private const TEXT = "# Ein Titel aus der KI\n\nDies ist der erste, ausreichend lange Absatz des Artikels über etwas Wichtiges.\n\n## Abschnitt\n\nMehr Text.\n";
+
+    public function testDefaultsAreDerivedFromTextAndJob(): void
+    {
+        $t = $this->tasks->find($this->editor, $this->task('article.draft.request', ['topic' => 'X'], self::TEXT));
+        $d = $this->review->defaults($t);
+        self::assertSame('Ein Titel aus der KI', $d['title']);
+        self::assertSame('ein-titel-aus-der-ki', $d['slug']);
+        self::assertSame('de', $d['lang']);
+        self::assertStringStartsWith('Dies ist der erste', $d['summary']);
+        self::assertStringNotContainsString('# Ein Titel', $d['body']);
+        self::assertFalse($d['revise']);
+    }
+
+    public function testOnlyPublisherPublishesAndTaskStaysOpenOtherwise(): void
+    {
+        $id = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+        try {
+            $this->review->publish($this->editor, $id, ['title' => 'T', 'slug' => 'test-pr-a', 'lang' => 'de', 'summary' => 's']);
+            self::fail('Editor darf nicht veröffentlichen');
+        } catch (WorkflowDenied) {
+            self::assertSame('open', $this->pdo->query("SELECT state FROM review_tasks WHERE id = $id")->fetchColumn());
+        }
+        $r = $this->review->publish($this->publisher, $id, ['title' => 'Mein Titel', 'slug' => 'test-pr-a', 'lang' => 'de', 'summary' => 'Kurz', 'new_topic' => 'KI-Test', 'sources' => 'Quelle | https://example.org/q']);
+        self::assertSame(['test-pr-a', 1], [$r['slug'], $r['version']]);
+        $a = $this->pdo->query("SELECT status, ai_assisted, title FROM articles WHERE slug = 'test-pr-a'")->fetch();
+        self::assertSame(['published', 1, 'Mein Titel'], [$a['status'], (int) $a['ai_assisted'], $a['title']]);
+        self::assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM article_sources s JOIN articles a ON a.id = s.article_id WHERE a.slug = 'test-pr-a'")->fetchColumn());
+        $row = $this->pdo->query("SELECT state, dismiss_code FROM review_tasks WHERE id = $id")->fetch();
+        self::assertSame(['dismissed', 'veroeffentlicht'], [$row['state'], $row['dismiss_code']]);
+        $this->expectException(DraftRejected::class); // zweites Mal: nicht mehr offen
+        $this->review->publish($this->publisher, $id, ['title' => 'T', 'slug' => 'test-pr-a2', 'lang' => 'de']);
+    }
+
+    public function testSlugClashKeepsTaskOpenAndReviseCreatesNewVersion(): void
+    {
+        $first = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+        $this->review->publish($this->publisher, $first, ['title' => 'Erster', 'slug' => 'test-pr-b', 'lang' => 'de', 'summary' => 's']);
+        $dup = $this->task('article.draft.request', ['topic' => 'Y'], self::TEXT);
+        try {
+            $this->review->publish($this->publisher, $dup, ['title' => 'Zweiter', 'slug' => 'test-pr-b', 'lang' => 'de', 'summary' => 's']);
+            self::fail('Slug-Kollision erwartet');
+        } catch (DraftRejected) {
+            self::assertSame('open', $this->pdo->query("SELECT state FROM review_tasks WHERE id = $dup")->fetchColumn(), 'bei Fehler wieder offen');
+        }
+        $rev = $this->task('article.revise.request', ['slug' => 'test-pr-b', 'language' => 'de', 'instruction' => 'kürzer'], "Dies ist die überarbeitete Fassung des Artikels, deutlich länger als vierzig Zeichen.\n");
+        $d = $this->review->defaults($this->tasks->find($this->editor, $rev));
+        self::assertTrue($d['revise']);
+        self::assertNotNull($d['existing']);
+        $r = $this->review->publish($this->publisher, $rev, ['title' => 'Erster (neu)', 'slug' => 'ignoriert', 'lang' => 'en', 'summary' => 'neu']);
+        self::assertSame(['test-pr-b', 2], [$r['slug'], $r['version']], 'Slug und Sprache bleiben, neue Version');
+        self::assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM article_versions v JOIN articles a ON a.id = v.article_id WHERE a.slug = 'test-pr-b' AND v.is_current = 1 AND v.version_no = 2")->fetchColumn());
+        self::assertSame('Erster (neu)', $this->pdo->query("SELECT title FROM articles WHERE slug = 'test-pr-b'")->fetchColumn());
+    }
+
+    public function testReviewTaskIsNotPublishableAndPagesRender(): void
+    {
+        $id = $this->task('article.review.request', ['slug' => 'x', 'focus' => 'all'], "1. Stelle A: Problem.\n");
+        try {
+            $this->review->publish($this->publisher, $id, ['title' => 'T', 'slug' => 'test-pr-c', 'lang' => 'de']);
+            self::fail('Review-Texte sind nie veröffentlichbar');
+        } catch (DraftRejected) {
+            self::assertTrue(true);
+        }
+        set_error_handler(static function (int $no, string $msg): bool {
+            throw new \ErrorException($msg, 0, $no);
+        });
+        try {
+            $draft = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+            foreach ([$draft, $id] as $tid) {
+                $t = $this->tasks->find($this->publisher, $tid);
+                $html = View::render('freigabe-ansicht', ['identity' => $this->publisher, 'csrf' => 'x', 'message' => null, 'ok' => true, 'task' => $t, 'd' => $this->review->defaults($t), 'topics' => ['A'], 'canPublish' => true]);
+                self::assertStringContainsString('KI-Text prüfen', $html);
+            }
+            self::assertStringContainsString('Veröffentlichen', View::render('freigabe-ansicht', ['identity' => $this->publisher, 'csrf' => 'x', 'message' => null, 'ok' => true, 'task' => $this->tasks->find($this->publisher, $draft), 'd' => $this->review->defaults($this->tasks->find($this->publisher, $draft)), 'topics' => [], 'canPublish' => true]));
+            $list = View::render('freigabe-liste', ['identity' => $this->publisher, 'csrf' => 'x', 'message' => null, 'ok' => true, 'items' => $this->tasks->list($this->publisher, 60)]);
+            self::assertStringContainsString('Zu prüfen', $list);
+        } finally {
+            restore_error_handler();
+        }
+        foreach (['veroeffentlichen', 'zurueckweisen', 'abgearbeitet'] as $v) {
+            self::assertTrue(\BlogSite\ProtectedRoutes::allowsPost('/workspace/freigabe/12/' . $v), $v);
+        }
+    }
+}

@@ -8,7 +8,7 @@ $kind = $ops[$op] ?? 'Ergebnis eines Zeitplans oder manuellen Laufs';
 $isReview = $op === 'article.review.request';
 $p = is_string($task['job_payload'] ?? null) ? (json_decode($task['job_payload'], true) ?: []) : [];
 $focus = ['all' => 'alles (Fakten, Stil, Aufbau, Quellen)', 'facts' => 'Fakten', 'style' => 'Stil', 'structure' => 'Aufbau', 'sources' => 'Quellen'];
-$label = ['open' => 'offen', 'adopted' => 'als Entwurf übernommen', 'dismissed' => $task['dismiss_code'] === 'geprueft' ? 'Review abgearbeitet' : 'verworfen'];
+$label = ['open' => 'offen', 'adopted' => 'als Entwurf übernommen', 'dismissed' => match ((string) $task['dismiss_code']) { 'geprueft' => 'Review abgearbeitet', 'veroeffentlicht' => 'veröffentlicht', default => 'verworfen' }];
 $limit = gmdate('Y-m-d H:i:s', time() - ReviewTasks::ASSIGNMENT_HOURS * 3600);
 $mine = $task['assigned_to'] === $identity->oid;
 $active = $task['assigned_to'] && $task['assigned_at'] >= $limit;
@@ -44,7 +44,7 @@ $tid = (int) $task['id'];
 <?php if ($plain && (string) ($task['plain_text'] ?? '') !== ''): ?>
 <h3>Ergebnistext</h3>
 <pre class="result-text" tabindex="0"><?= V::e((string) $task['plain_text']) ?></pre>
-<p><a class="btn btn-primary" href="/workspace/agenten/<?= (int) $task['result_id'] ?>/chiffrat">Als .md laden</a></p>
+<p><a class="btn btn-primary" href="/workspace/freigabe/<?= $tid ?>">Prüfen und freigeben</a> <a class="btn" href="/workspace/agenten/<?= (int) $task['result_id'] ?>/chiffrat">Als .md laden</a></p>
 <?php else: ?>
 <p><a class="btn btn-primary" href="/workspace/agenten/<?= (int) $task['result_id'] ?>/chiffrat">Chiffrat laden</a></p>
 <?php endif; ?>

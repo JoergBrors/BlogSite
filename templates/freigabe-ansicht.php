@@ -1,0 +1,68 @@
+<?php
+use BlogSite\Editorial\PlainReview;
+use BlogSite\I18n;
+use BlogSite\Markdown;
+use BlogSite\View as V;
+
+/** @var array<string,mixed> $task @var array<string,mixed> $d @var list<string> $topics @var bool $canPublish */
+$op = (string) $task['job_op'];
+$isReview = $op === 'article.review.request';
+$kind = PlainReview::OPS[$op] ?? 'Review';
+$open = $task['state'] === 'open';
+$tid = (int) $task['id'];
+$topicSet = array_values(array_unique(array_merge($topics, $d['topics'])));
+$p = is_string($task['job_payload'] ?? null) ? (json_decode($task['job_payload'], true) ?: []) : [];
+$text = (string) ($task['plain_text'] ?? '');
+?>
+<h1>KI-Text prüfen</h1>
+<p><a href="/workspace/freigabe">← Alle zu prüfenden Texte</a></p>
+<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<p class="meta"><span class="rv-badge rv-<?= $isReview ? 'review' : 'text' ?>"><?= V::e($kind) ?></span>
+  <?= isset($p['slug']) ? ' Artikel <code>' . V::e((string) $p['slug']) . '</code>' : '' ?>
+  <?= $task['mcp_job_id'] ? ' · Auftrag <code>' . V::e(substr((string) $task['mcp_job_id'], 0, 10)) . '</code>' : '' ?> · <?= V::e(V::dateTime($task['created_at'])) ?></p>
+<?php if (!$open): ?><p class="notice" role="status">Diese Aufgabe ist erledigt (<?= V::e(match ((string) $task['dismiss_code']) { 'veroeffentlicht' => 'veröffentlicht', 'geprueft' => 'abgearbeitet', default => $task['state'] === 'adopted' ? 'übernommen' : 'zurückgewiesen' }) ?>).</p><?php endif; ?>
+
+<?php if ($isReview): ?>
+<section class="rv-preview" aria-labelledby="rv-h"><h2 id="rv-h">Prüfhinweise der KI</h2><pre class="result-text rv-notes" tabindex="0"><?= V::e($text) ?></pre></section>
+<?php if ($open): ?>
+<form method="post" action="/workspace/freigabe/<?= $tid ?>/abgearbeitet" class="rv-bar"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <button class="btn btn-primary rv-main" type="submit">Als abgearbeitet markieren</button></form>
+<?php endif; ?>
+
+<?php else: ?>
+<section class="rv-preview" aria-labelledby="rv-h">
+  <h2 id="rv-h"><?= V::e($d['title'] !== '' ? $d['title'] : 'Vorschau') ?></h2>
+  <p class="rv-flag">KI-gestützt – wird mit dieser Kennzeichnung veröffentlicht</p>
+  <div class="prose"><?= Markdown::toHtml($d['body']) ?></div>
+</section>
+
+<?php if ($open): ?>
+<form method="post" action="/workspace/freigabe/<?= $tid ?>/veroeffentlichen" class="rv-form">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <details class="rv-meta" open><summary>Angaben zum Artikel</summary>
+    <p><label for="rv-title">Titel</label><input class="field" id="rv-title" name="title" maxlength="200" required value="<?= V::e($d['title']) ?>"></p>
+    <?php if ($d['revise'] && $d['existing'] !== null): ?>
+    <p class="meta">Ersetzt den veröffentlichten Artikel <code><?= V::e((string) $d['existing_slug']) ?></code> (<?= V::e(strtoupper($d['lang'])) ?>) durch eine neue Version.</p>
+    <?php else: ?>
+    <p><label for="rv-slug">Adresse (Slug)</label><input class="field" id="rv-slug" name="slug" maxlength="120" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value="<?= V::e($d['slug']) ?>"></p>
+    <p><label for="rv-lang">Sprache</label><select class="field" id="rv-lang" name="lang"><?php foreach (I18n::ALL as $l): ?><option value="<?= V::e($l) ?>"<?= $l === $d['lang'] ? ' selected' : '' ?>><?= V::e(strtoupper($l)) ?></option><?php endforeach; ?></select></p>
+    <?php endif; ?>
+    <p><label for="rv-sum">Zusammenfassung</label><textarea class="field" id="rv-sum" name="summary" rows="3" maxlength="500"><?= V::e($d['summary']) ?></textarea></p>
+    <?php if ($topicSet): ?><fieldset><legend>Themen</legend><div class="rv-topics">
+      <?php foreach ($topicSet as $t): ?><label class="mc-check"><input type="checkbox" name="topics[]" value="<?= V::e($t) ?>"<?= in_array($t, $d['topics'], true) ? ' checked' : '' ?>> <?= V::e($t) ?></label><?php endforeach; ?></div></fieldset><?php endif; ?>
+    <p><label for="rv-nt">Neues Thema (optional)</label><input class="field" id="rv-nt" name="new_topic" maxlength="80"></p>
+    <p><label for="rv-src">Quellen (optional, je Zeile „Titel | https://…“)</label><textarea class="field" id="rv-src" name="sources" rows="3"><?= V::e(implode("\n", $d['sources'])) ?></textarea></p>
+  </details>
+  <?php if ($canPublish): ?>
+  <div class="rv-bar">
+    <label class="mc-check"><input type="checkbox" name="confirm" value="1" required> Ich habe den Text gelesen und gebe ihn zur Veröffentlichung frei.</label>
+    <button class="btn btn-primary rv-main" type="submit">Veröffentlichen</button>
+  </div>
+  <?php else: ?><p class="notice" role="status">Veröffentlichen darf nur die Rolle <strong>Publisher</strong>. Du kannst den Text prüfen und zurückweisen.</p><?php endif; ?>
+</form>
+<form method="post" action="/workspace/freigabe/<?= $tid ?>/zurueckweisen" class="rv-reject"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <details><summary>Zurückweisen</summary>
+    <p><label for="rv-code">Grund</label><select class="field" id="rv-code" name="code"><option value="unbrauchbar">Unbrauchbar</option><option value="ungenau">Fachlich ungenau</option><option value="duplikat">Duplikat</option><option value="sonstiges">Sonstiges</option></select></p>
+    <button class="btn" type="submit">Zurückweisen</button></details></form>
+<?php endif; ?>
+<?php endif; ?>

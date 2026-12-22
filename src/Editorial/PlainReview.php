@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BlogSite\Editorial;
+
+use BlogSite\Agents\ReviewTasks;
+use BlogSite\Auth\Identity;
+use PDO;
+
+/**
+ * Review und Freigabe von KI-Texten aus öffentlichen MCP-Aufträgen (ADR-CONNECT-014).
+ * Ein Mensch liest die Vorschau, ergänzt die Angaben und gibt frei. Nur Publisher veröffentlichen; Agenten und MCP nie.
+ */
+final class PlainReview
+{
+    public const OPS = ['article.draft.request' => 'Entwurf', 'article.revise.request' => 'Überarbeitung'];
+
+    public function __construct(private readonly PDO $pdo, private readonly Publishing $publishing, private readonly ReviewTasks $tasks)
+    {
+    }
+
+    public static function slugify(string $s): string
+    {
+        $s = strtolower(strtr(trim($s), ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss', 'Ä' => 'ae', 'Ö' => 'oe', 'Ü' => 'ue']));
+        return substr(trim((string) preg_replace('/[^a-z0-9]+/', '-', $s), '-'), 0, 120);
+    }
+
+    /**
+     * Vorschlagswerte für die Angaben zum Artikel aus Ergebnistext und Auftrag.
+     * @param array<string,mixed> $task Aufgabe mit plain_text, job_op, job_payload
+     * @return array{title:string,slug:string,lang:string,summary:string,topics:list<string>,sources:list<string>,body:string,existing:?int,existing_slug:?string,revise:bool}
+     */
+    public function defaults(array $task): array
+    {
+        $text = Manifest::canonical((string) ($task['plain_text'] ?? ''));
+        $p = is_string($task['job_payload'] ?? null) ? (json_decode($task['job_payload'], true) ?: []) : [];
+        $meta = ['title' => '', 'summary' => '', 'topics' => [], 'sources' => [], 'lang' => '', 'slug' => ''];
+        $body = $text;
+        if (str_starts_with($text, "---\n")) {
+            try {
+                $f = Frontmatter::parse($text);
+                $meta = array_intersect_key($f['meta'], $meta) + $meta;
+                $body = $f['body'];
+            } catch (DraftRejected) { // ungültiges Frontmatter: Text unverändert lassen
+            }
+        }
+        $body = ltrim($body, "\n");
+        if ($meta['title'] === '' && preg_match('/^#\s+(.+?)\s*\n/', $body, $m) === 1) {
+            $meta['title'] = trim($m[1], " #\t");
+            $body = ltrim((string) substr($body, strlen($m[0])), "\n");
+        }
+        if ($meta['summary'] === '') {
+            foreach (preg_split('/\n{2,}/', $body) ?: [] as $para) {
+                $plain = trim((string) preg_replace('/[#>*_`\[\]\(\)!-]+/', ' ', $para));
+                if (mb_strlen($plain) > 40) {
+                    $meta['summary'] = mb_substr((string) preg_replace('/\s+/', ' ', $plain), 0, 280);
+                    break;
+                }
+            }
+        }
+        $revise = ($task['job_op'] ?? '') === 'article.revise.request';
+        $lang = strtolower((string) ($p['language'] ?? $meta['lang'] ?: 'de'));
+        $lang = in_array($lang, \BlogSite\I18n::ALL, true) ? $lang : 'de';
+        $slug = (string) ($p['slug'] ?? '');
+        $existing = null;
+        if ($revise && $slug !== '') {
+            $e = $this->pdo->prepare("SELECT id FROM articles WHERE slug = ? AND lang = ? AND status = 'published'");
+            $e->execute([$slug, $lang]);
+            $existing = ($id = $e->fetchColumn()) === false ? null : (int) $id;
+        }
+        if ($slug === '' || !$revise) {
+            $slug = $meta['slug'] !== '' ? (string) $meta['slug'] : self::slugify($meta['title'] !== '' ? $meta['title'] : (string) ($p['topic'] ?? ''));
+        }
+        return ['title' => (string) $meta['title'], 'slug' => $slug, 'lang' => $lang, 'summary' => (string) $meta['summary'], 'topics' => array_values((array) $meta['topics']),
+            'sources' => array_values((array) $meta['sources']), 'body' => $body, 'existing' => $existing, 'existing_slug' => $existing !== null ? $slug : null, 'revise' => $revise];
+    }
+
+    /** @return list<string> vorhandene Themen */
+    public function topics(): array
+    {
+        return array_map('strval', $this->pdo->query('SELECT name FROM topics ORDER BY name')->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** Baut den Veröffentlichungstext (Frontmatter + Text) aus den bestätigten Angaben. @param array<string,mixed> $m */
+    public static function compose(array $m, string $body): string
+    {
+        $q = static fn(string $s): string => (string) json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $lines = ['---', 'title: ' . $q((string) $m['title']), 'slug: ' . $m['slug'], 'lang: ' . $m['lang'], 'area: blog', 'summary: ' . $q((string) $m['summary'])];
+        $lines[] = 'topics:';
+        foreach ((array) $m['topics'] as $t) {
+            $lines[] = '  - ' . $q((string) $t);
+        }
+        $lines[] = 'sources:';
+        foreach ((array) $m['sources'] as $s) {
+            $lines[] = '  - ' . $q((string) $s);
+        }
+        $lines[] = 'ai_generated: true';
+        $lines[] = '---';
+        return implode("\n", $lines) . "\n" . $body . (str_ends_with($body, "\n") ? '' : "\n");
+    }
+
+    /**
+     * Veröffentlicht den Text einer offenen Aufgabe nach Freigabe. Bei einem Fehler bleibt die Aufgabe offen.
+     * @param array<string,mixed> $in title, slug, lang, summary, topics[], new_topic, sources (Zeilen „Titel | https://…“)
+     * @return array{slug:string,article_id:int,version:int}
+     */
+    public function publish(Identity $actor, int $taskId, array $in): array
+    {
+        $task = $this->tasks->find($actor, $taskId);
+        if ($task === null || (int) ($task['is_plain'] ?? 0) !== 1 || !isset(self::OPS[(string) ($task['job_op'] ?? '')]) || $task['state'] !== 'open') {
+            throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen oder kein veröffentlichungsfähiger KI-Text.');
+        }
+        if (!$actor->can('publish')) {
+            throw new WorkflowDenied('Veröffentlichen darf nur die Rolle Publisher.');
+        }
+        $d = $this->defaults($task);
+        $topics = array_values(array_unique(array_filter(array_map('trim', array_merge((array) ($in['topics'] ?? []), [(string) ($in['new_topic'] ?? '')])), static fn($t) => $t !== '')));
+        $sources = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) ($in['sources'] ?? '')) ?: []), static fn($l) => $l !== ''));
+        $meta = ['title' => trim((string) ($in['title'] ?? '')), 'slug' => $d['revise'] && $d['existing'] !== null ? $d['slug'] : trim((string) ($in['slug'] ?? '')),
+            'lang' => $d['revise'] && $d['existing'] !== null ? $d['lang'] : strtolower(trim((string) ($in['lang'] ?? 'de'))), 'summary' => trim((string) ($in['summary'] ?? '')), 'topics' => $topics, 'sources' => $sources];
+        if ($d['revise'] && $d['existing'] === null) {
+            throw new DraftRejected('Der zu überarbeitende Artikel ist nicht (mehr) veröffentlicht. Bitte zurückweisen und einen neuen Entwurf anfordern.');
+        }
+        $markdown = self::compose($meta, $d['body']);
+        $this->tasks->claimForPublishing($actor, $taskId);
+        try {
+            return $this->publishing->publishPlain($actor, $markdown, $d['revise'] ? $d['existing'] : null);
+        } catch (\Throwable $e) {
+            $this->tasks->reopen($taskId);
+            throw $e;
+        }
+    }
+}

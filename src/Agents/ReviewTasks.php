@@ -117,6 +117,23 @@ final class ReviewTasks
         return $saved['id'];
     }
 
+    /** Reserviert die Aufgabe für die Veröffentlichung (atomar); bei einem Fehler wieder öffnen mit reopen(). @throws WorkflowDenied|DraftRejected */
+    public function claimForPublishing(Identity $actor, int $taskId): void
+    {
+        $this->guard($actor);
+        [$cond, $args] = $this->free($actor);
+        $u = $this->pdo->prepare("UPDATE review_tasks SET state = 'dismissed', resolved_by = ?, resolved_at = ?, dismiss_code = 'veroeffentlicht' WHERE id = ? AND state = 'open' AND {$cond}");
+        $u->execute([$actor->oid, $this->ts(), $taskId, ...$args]);
+        if ($u->rowCount() !== 1) {
+            throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen oder jemand anderem zugewiesen.');
+        }
+    }
+
+    public function reopen(int $taskId): void
+    {
+        $this->pdo->prepare("UPDATE review_tasks SET state = 'open', resolved_by = NULL, resolved_at = NULL, dismiss_code = NULL WHERE id = ? AND state = 'dismissed' AND dismiss_code = 'veroeffentlicht'")->execute([$taskId]);
+    }
+
     /** @throws WorkflowDenied|DraftRejected */
     public function dismiss(Identity $actor, int $taskId, string $code): void
     {
