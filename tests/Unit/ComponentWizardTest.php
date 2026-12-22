@@ -33,7 +33,7 @@ final class ComponentWizardTest extends TestCase
                     self::assertStringContainsString('Komponente anlegen', $html, "$modus/$typ");
                 }
             }
-            $html = View::render('komponente-neu', $this->vars('assistent', 'mcp-worker'));
+            $html = View::render('komponente-neu', $this->vars('assistent', 'mcp-workflow'));
             self::assertStringContainsString('name="tools_pick[]" value="blog/article_search"', $html);
             self::assertStringContainsString('von Runtime rt1', $html);
         } finally {

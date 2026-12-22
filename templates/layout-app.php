@@ -12,11 +12,11 @@ use BlogSite\View as V;
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title><?= V::e($title ?? 'BlogSite') ?> · BlogSite</title>
-<link rel="stylesheet" href="/assets/css/tokens.css">
-<link rel="stylesheet" href="/assets/css/base.css">
-<link rel="stylesheet" href="/assets/css/layout.css">
-<link rel="stylesheet" href="/assets/css/components.css">
-<?php if (V::$shell !== null || V::$bare): ?><link rel="stylesheet" href="/assets/css/admin.css"><?php endif; ?>
+<link rel="stylesheet" href="/assets/css/tokens.css?v=<?= (int) @filemtime(__DIR__ . '/../public/assets/css/tokens.css') ?>">
+<link rel="stylesheet" href="/assets/css/base.css?v=<?= (int) @filemtime(__DIR__ . '/../public/assets/css/base.css') ?>">
+<link rel="stylesheet" href="/assets/css/layout.css?v=<?= (int) @filemtime(__DIR__ . '/../public/assets/css/layout.css') ?>">
+<link rel="stylesheet" href="/assets/css/components.css?v=<?= (int) @filemtime(__DIR__ . '/../public/assets/css/components.css') ?>">
+<?php if (V::$shell !== null || V::$bare): ?><link rel="stylesheet" href="/assets/css/admin.css?v=<?= (int) @filemtime(__DIR__ . '/../public/assets/css/admin.css') ?>"><?php endif; ?>
 <script src="/assets/js/theme.js"></script>
 <?php if (V::$bare): ?><script src="/assets/js/monitor.js" defer></script><?php elseif (V::$shell !== null): ?><script src="/assets/js/admin.js" defer></script><script src="/assets/js/admin-forms.js" defer></script><script src="/assets/js/dialog.js" defer></script><?php endif; ?>
 </head>

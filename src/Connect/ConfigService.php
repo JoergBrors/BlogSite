@@ -124,8 +124,8 @@ final class ConfigService
                     $e[] = "monitor.{$f} ungültig";
                 }
             }
-        } elseif (in_array($comp, ['mcp-worker', 'mcp-workflow'], true) && empty($d['tools'])) {
-            $e[] = 'MCP-Komponenten brauchen mindestens ein Werkzeug (Server/Werkzeug)';
+        } elseif ($comp === 'mcp-workflow' && empty($d['tools'])) {
+            $e[] = 'Ein MCP-Workflow braucht mindestens ein Werkzeug (Server/Werkzeug)';
         }
         if (($d['review'] ?? null) !== true) {
             $e[] = 'review muss true sein (Agenten veröffentlichen nie)';

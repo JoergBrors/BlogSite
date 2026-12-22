@@ -318,7 +318,7 @@ final class ConfigServiceTest extends TestCase
         $base = $this->def();
         $mon = ConfigService::validateDefinition($base + ['component' => 'rss', 'monitor' => ['url' => 'https://example.org/feed', 'include' => ['KI'], 'exclude' => []]]);
         $this->assertSame('rss', $mon['component']);
-        foreach ([['component' => 'rss'], ['component' => 'rss', 'monitor' => ['url' => 'http://example.org/f']], ['component' => 'web-monitor', 'monitor' => ['url' => 'https://u:p@example.org/']], ['component' => 'mcp-worker', 'tools' => []], ['component' => 'nope']] as $bad) {
+        foreach ([['component' => 'rss'], ['component' => 'rss', 'monitor' => ['url' => 'http://example.org/f']], ['component' => 'web-monitor', 'monitor' => ['url' => 'https://u:p@example.org/']], ['component' => 'mcp-workflow', 'tools' => []], ['component' => 'nope']] as $bad) {
             try {
                 ConfigService::validateDefinition($bad + $base);
                 $this->fail('erwartet: Ablehnung ' . json_encode($bad));
