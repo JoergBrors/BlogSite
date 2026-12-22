@@ -41,11 +41,11 @@ trait McpRoutes
     /** @return ?array{id:int,queue:?\BlogSite\Azure\QueueClient,name:?string,component:?string} */
     private function mcpGroup(): ?array
     {
-        $r = Db::pdo()->query("SELECT g.id, g.mcp_component, a.*, q.queue_name FROM processing_groups g JOIN azure_connections a ON a.id = g.azure_id LEFT JOIN queues q ON q.group_id = g.id AND q.purpose = 'jobs' WHERE g.mcp_enabled = 1 ORDER BY g.id LIMIT 1")->fetch();
+        $r = Db::pdo()->query("SELECT a.*, g.id AS group_id, g.mcp_component, q.queue_name FROM processing_groups g JOIN azure_connections a ON a.id = g.azure_id LEFT JOIN queues q ON q.group_id = g.id AND q.purpose = 'jobs' WHERE g.mcp_enabled = 1 ORDER BY g.id LIMIT 1")->fetch();
         if (!$r || !$r['queue_name']) {
             return null;
         }
-        return ['id' => (int) $r['id'], 'queue' => \BlogSite\Azure\QueueFactory::sender($r), 'name' => (string) $r['queue_name'], 'component' => $r['mcp_component']];
+        return ['id' => (int) $r['group_id'], 'queue' => \BlogSite\Azure\QueueFactory::sender($r), 'name' => (string) $r['queue_name'], 'component' => $r['mcp_component']];
     }
 
     /** Opportunistisches Wiederholen fälliger Sendungen (kein Cron). */
