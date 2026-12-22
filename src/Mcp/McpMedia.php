@@ -16,8 +16,71 @@ final class McpMedia
     public const MAX_PENDING = 20;
     public const MAX_BYTES = 2 * 1024 * 1024;
 
-    public function __construct(private readonly PDO $pdo)
+    /** @param ?\Closure(string,array<string>):string $fetch Test-Einhängepunkt: lädt die URL (https, Bytes) */
+    public function __construct(private readonly PDO $pdo, private readonly ?\Closure $fetch = null)
     {
+    }
+
+    /** Erlaubte Hosts (Endungen) für Dateiübergaben von ChatGPT; über MCP_FILE_HOSTS (kommagetrennt) änderbar. */
+    public static function allowedHosts(): array
+    {
+        $cfg = trim((string) \BlogSite\Env::get('MCP_FILE_HOSTS', ''));
+        $list = $cfg !== '' ? explode(',', $cfg) : ['oaiusercontent.com', 'openai.com', 'chatgpt.com', 'openaiusercontent.com'];
+        return array_values(array_filter(array_map(static fn($h) => strtolower(trim($h)), $list)));
+    }
+
+    /**
+     * ChatGPT-Dateiübergabe (openai/fileParams): lädt das Original von der übergebenen Adresse. Nur https, nur erlaubte Hosts,
+     * keine privaten/lokalen Adressen (Auflösung wird festgenagelt), keine Weiterleitungen, höchstens 2 MB.
+     * @param array<string,mixed> $a @return array<string,mixed> @throws \InvalidArgumentException
+     */
+    public function uploadFromUrl(string $oid, array $a): array
+    {
+        $url = (string) ($a['file']['download_url'] ?? '');
+        $p = parse_url($url);
+        $host = strtolower((string) ($p['host'] ?? ''));
+        if (($p['scheme'] ?? '') !== 'https' || $host === '' || isset($p['user']) || isset($p['port']) && (int) $p['port'] !== 443) {
+            throw new \InvalidArgumentException('Dateiadresse ungültig (nur https).');
+        }
+        $ok = false;
+        foreach (self::allowedHosts() as $h) {
+            if ($host === $h || str_ends_with($host, '.' . $h)) {
+                $ok = true;
+            }
+        }
+        if (!$ok) {
+            throw new \InvalidArgumentException('Dateiadresse nicht erlaubt (Host ' . $host . ' ist nicht freigegeben, siehe MCP_FILE_HOSTS).');
+        }
+        $bytes = $this->fetch !== null ? ($this->fetch)($url, []) : $this->download($url, $host);
+        if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
+            throw new \InvalidArgumentException('Datei leer oder größer als 2 MB.');
+        }
+        unset($a['file']);
+        return $this->upload($oid, $a + ['dataBase64' => base64_encode($bytes)]);
+    }
+
+    private function download(string $url, string $host): string
+    {
+        $ips = array_merge((array) @gethostbynamel($host), []);
+        $safe = array_values(array_filter($ips, static fn(string $ip): bool => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false));
+        if (!$ips || count($safe) !== count($ips)) {
+            throw new \InvalidArgumentException('Dateiadresse nicht erreichbar oder verweist auf ein privates Netz.');
+        }
+        $buf = '';
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RESOLVE => [$host . ':443:' . $safe[0]], CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_HTTPHEADER => ['Accept: image/jpeg,image/png,image/webp'], CURLOPT_USERAGENT => 'BlogSite-MCP',
+            CURLOPT_WRITEFUNCTION => static function ($c, string $d) use (&$buf): int {
+                $buf .= $d;
+                return strlen($buf) > self::MAX_BYTES ? 0 : strlen($d); // Abbruch bei Überschreitung
+            }]);
+        $okc = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        if ($okc === false || $code !== 200) {
+            throw new \InvalidArgumentException('Datei konnte nicht geladen werden (HTTP ' . $code . ', oder größer als 2 MB).');
+        }
+        return $buf;
     }
 
     public static function owner(string $oid): string

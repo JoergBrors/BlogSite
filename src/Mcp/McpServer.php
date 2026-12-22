@@ -31,6 +31,7 @@ final class McpServer
         'article_request_revision' => ['Beauftragt die Überarbeitung eines veröffentlichten Artikels (z. B. kürzen, klarer formulieren, ergänzen). ACHTUNG: Die Anweisung ist öffentlich freigegeben. Die Überarbeitung wird von einem Menschen in BlogSite geprüft; der veröffentlichte Artikel bleibt unverändert. WICHTIG – IMMER AUSFÜHREN: Schreibe die vollständige überarbeitete Fassung selbst und übergib sie im Feld „markdown“ (BlogSite ruft keine weitere KI auf; ohne „markdown“ scheitert der Auftrag mit no_text). ' . self::MD_FORMAT, ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'instruction' => ['type' => 'string', 'minLength' => 5, 'maxLength' => 1500], 'markdown' => ['type' => 'string', 'minLength' => 20, 'maxLength' => 50000, 'description' => 'Die vollständige überarbeitete Fassung des Artikels in Markdown, beginnend mit „# Titel“. Wird unverändert übernommen.'], 'idempotencyKey' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 64]], 'required' => ['slug', 'instruction'], 'additionalProperties' => false], 'drafts:write', false],
         'article_request_review' => ['Beauftragt eine inhaltliche Prüfung eines veröffentlichten Artikels (Fakten, Stil, Aufbau, Quellen). Das Ergebnis sind Hinweise zur Prüfung durch einen Menschen in BlogSite; am Artikel wird nichts geändert. Die Eingaben sind öffentlich.', ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'focus' => ['type' => 'string', 'enum' => ['all', 'facts', 'style', 'structure', 'sources']], 'idempotencyKey' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 64]], 'required' => ['slug'], 'additionalProperties' => false], 'drafts:write', false],
         'media_upload' => ['Lädt ein Bild hoch (JPEG, PNG oder WebP, max. 2 MB, Base64). ACHTUNG: Das Bild gilt als öffentlich freigegeben. Es wird nie automatisch veröffentlicht; ein Mensch übernimmt es bei der Freigabe des Textes in BlogSite. Alternativtext, Urheber und Lizenz sind Pflicht. Danach mit article_set_cover_image oder article_attach_media einem Artikel (Slug) zuordnen.', ['type' => 'object', 'properties' => ['dataBase64' => ['type' => 'string', 'minLength' => 24, 'maxLength' => 2900000], 'alt' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 200], 'caption' => ['type' => 'string', 'maxLength' => 300], 'creator' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'license' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'source' => ['type' => 'string', 'maxLength' => 300]], 'required' => ['dataBase64', 'alt', 'creator', 'license'], 'additionalProperties' => false], 'drafts:write', false],
+        'media_upload_file' => ['Übernimmt ein vom Benutzer im Chat hochgeladenes Bild direkt als Originaldatei (ChatGPT-Dateiübergabe, kein Base64 nötig). ACHTUNG: Das Bild gilt als öffentlich freigegeben und wird nie automatisch veröffentlicht; ein Mensch übernimmt es bei der Freigabe oder im Editor. JPEG, PNG oder WebP, max. 2 MB. Alternativtext, Urheber und Lizenz sind Pflicht. Danach mit article_set_cover_image oder article_attach_media einem Artikel (Slug) zuordnen.', ['type' => 'object', 'properties' => ['file' => ['type' => 'object', 'properties' => ['download_url' => ['type' => 'string', 'maxLength' => 2000], 'file_id' => ['type' => 'string', 'maxLength' => 200], 'mime_type' => ['type' => 'string', 'maxLength' => 100], 'file_name' => ['type' => 'string', 'maxLength' => 255]], 'required' => ['download_url', 'file_id'], 'additionalProperties' => false], 'alt' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 200], 'caption' => ['type' => 'string', 'maxLength' => 300], 'creator' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'license' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'source' => ['type' => 'string', 'maxLength' => 300]], 'required' => ['file', 'alt', 'creator', 'license'], 'additionalProperties' => false], 'drafts:write', false],
         'media_list' => ['Listet die eigenen hochgeladenen, noch nicht übernommenen Bilder (ohne Bilddaten).', ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]], 'additionalProperties' => false], 'drafts:write', false],
         'article_set_cover_image' => ['Schlägt ein hochgeladenes Bild als Titelbild für einen Artikel vor (Slug des Entwurfs bzw. Artikels). Es steht am Anfang des Textes, sobald ein Mensch es bei der Freigabe übernimmt.', ['type' => 'object', 'properties' => ['mediaId' => ['type' => 'integer', 'minimum' => 1], 'slug' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 120, 'pattern' => '^[a-z0-9]+(-[a-z0-9]+)*$']], 'required' => ['mediaId', 'slug'], 'additionalProperties' => false], 'drafts:write', false],
         'article_attach_media' => ['Schlägt ein hochgeladenes Bild zur Platzierung im Text eines Artikels vor (steht am Ende des Textes; ein Mensch kann es bei der Freigabe verschieben). Optional eine Bildunterschrift.', ['type' => 'object', 'properties' => ['mediaId' => ['type' => 'integer', 'minimum' => 1], 'slug' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 120, 'pattern' => '^[a-z0-9]+(-[a-z0-9]+)*$'], 'caption' => ['type' => 'string', 'maxLength' => 300]], 'required' => ['mediaId', 'slug'], 'additionalProperties' => false], 'drafts:write', false],
@@ -101,7 +102,7 @@ final class McpServer
         $tools = [];
         foreach (self::TOOLS as $name => [$desc, $schema, $scope]) {
             if (in_array($scope, $auth['scopes'], true) && ($this->granted)($name)) {
-                $tools[] = ['name' => $name, 'description' => $desc, 'inputSchema' => $schema, 'annotations' => ['readOnlyHint' => $scope === 'articles:read', 'destructiveHint' => false, 'openWorldHint' => false]];
+                $tools[] = ['name' => $name, 'description' => $desc, 'inputSchema' => $schema, 'annotations' => ['readOnlyHint' => $scope === 'articles:read', 'destructiveHint' => false, 'openWorldHint' => $name === 'media_upload_file']] + ($name === 'media_upload_file' ? ['_meta' => ['openai/fileParams' => ['file']]] : []);
             }
         }
         return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['tools' => $tools]];
@@ -142,6 +143,14 @@ final class McpServer
             if ($d['type'] === 'string') {
                 if (!is_string($v) || mb_strlen($v) > ($d['maxLength'] ?? 10000) || mb_strlen($v) < ($d['minLength'] ?? 0) || (isset($d['enum']) && !in_array($v, $d['enum'], true)) || (isset($d['pattern']) && preg_match('/' . $d['pattern'] . '/', $v) !== 1)) {
                     return "{$k} ungültig";
+                }
+            } elseif ($d['type'] === 'object') {
+                if (!is_array($v) || ($v !== [] && array_is_list($v))) {
+                    return "{$k} ungültig";
+                }
+                $sub = $this->validate($d, $v);
+                if ($sub !== null) {
+                    return "{$k}." . $sub;
                 }
             } elseif ($d['type'] === 'integer' && (!is_int($v) || $v < ($d['minimum'] ?? PHP_INT_MIN) || $v > ($d['maximum'] ?? PHP_INT_MAX))) {
                 return "{$k} ungültig";
@@ -201,6 +210,7 @@ final class McpServer
                 $this->jobs->cancel($j['id']);
                 return ['jobId' => $j['id'], 'state' => $this->jobs->get($j['id'])['state']];
             case 'media_upload':
+            case 'media_upload_file':
             case 'media_list':
             case 'article_set_cover_image':
             case 'article_attach_media':
@@ -210,6 +220,7 @@ final class McpServer
                 $oid = (string) $auth['oid'];
                 return match ($name) {
                     'media_upload' => $this->media->upload($oid, $a),
+                    'media_upload_file' => $this->media->uploadFromUrl($oid, $a),
                     'media_list' => ['media' => $this->media->list($oid)],
                     'article_set_cover_image' => $this->media->assign($oid, (int) $a['mediaId'], (string) $a['slug'], 'cover'),
                     default => $this->media->assign($oid, (int) $a['mediaId'], (string) $a['slug'], 'inline', isset($a['caption']) ? (string) $a['caption'] : null),

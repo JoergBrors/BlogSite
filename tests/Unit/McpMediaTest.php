@@ -117,4 +117,22 @@ final class McpMediaTest extends TestCase
         }
         $this->pdo->exec("DELETE FROM mcp_media WHERE owner LIKE 'user:%' AND alt LIKE 'test-mm-%'");
     }
+
+    public function testChatGptFileHandoffIsAnnouncedValidatedAndSsrfSafe(): void
+    {
+        $srv = new \BlogSite\Mcp\McpServer(new \BlogSite\ArticleRepository($this->pdo), new \BlogSite\Mcp\Jobs($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))), fn() => true, fn() => null, new McpMedia($this->pdo, fn(string $u) => base64_decode(self::PNG)));
+        $auth = ['oid' => 'tst-fh', 'scopes' => ['articles:read', 'drafts:write'], 'id' => 1];
+        $call = fn(array $m) => $srv->handle(json_encode(['jsonrpc' => '2.0', 'id' => 1] + $m), $auth)[1];
+        $tool = array_values(array_filter($call(['method' => 'tools/list'])['result']['tools'], fn($t) => $t['name'] === 'media_upload_file'))[0];
+        $this->assertSame(['file'], $tool['_meta']['openai/fileParams']);
+        $args = fn(array $f) => ['method' => 'tools/call', 'params' => ['name' => 'media_upload_file', 'arguments' => ['file' => $f, 'alt' => 'test-mm-fh', 'creator' => 'Ich', 'license' => 'CC0']]];
+        $ok = $call($args(['download_url' => 'https://files.oaiusercontent.com/x/abc', 'file_id' => 'file_1']));
+        $this->assertFalse($ok['result']['isError'] ?? false, json_encode($ok));
+        $this->assertSame(1, $ok['result']['structuredContent']['width']);
+        foreach (['http://files.oaiusercontent.com/a', 'https://evil.example/a', 'https://127.0.0.1/a', 'https://oaiusercontent.com.evil.example/a', 'https://user@files.oaiusercontent.com/a', 'ftp://files.oaiusercontent.com/a'] as $bad) {
+            $r = $call($args(['download_url' => $bad, 'file_id' => 'f']));
+            $this->assertTrue($r['result']['isError'] ?? false, $bad);
+        }
+        $this->assertArrayHasKey('error', $call($args(['download_url' => 'https://files.oaiusercontent.com/a'])), 'file_id fehlt');
+    }
 }

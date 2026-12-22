@@ -13,3 +13,8 @@ Bilder werden bei der Freigabe eines KI-Textes (Aufgabe mit passendem Slug) übe
 
 ## Tests
 `McpMediaTest`.
+
+## Ergänzung: ChatGPT-Dateiübergabe `media_upload_file`
+- Das Werkzeug trägt `_meta: {"openai/fileParams": ["file"]}`; ChatGPT übergibt `file.download_url`, `file_id`, `mime_type`, `file_name` statt Base64. Base64 (`media_upload`) bleibt als Rückfall für andere MCP-Clients.
+- **SSRF-Schutz (Server lädt eine fremd gelieferte Adresse):** nur https auf Port 443, keine Zugangsdaten in der URL, Host muss auf einer Allowlist stehen (Standard: oaiusercontent.com, openai.com, chatgpt.com, openaiusercontent.com und Unterdomänen; änderbar über `MCP_FILE_HOSTS`), Auflösung auf private/reservierte Adressen wird abgelehnt und die geprüfte IP per `CURLOPT_RESOLVE` festgenagelt (kein DNS-Rebinding), keine Weiterleitungen, Timeout 15 s, Abbruch über 2 MB. Danach gilt die gleiche Prüfung wie bei `media_upload` (Format nach Dateiinhalt, Pflichtangaben).
+- Nicht belegt: Die tatsächlichen Download-Hosts von ChatGPT sind hier nicht verifiziert; schlägt der Abruf mit „Host nicht freigegeben“ fehl, den gemeldeten Host in `MCP_FILE_HOSTS` ergänzen. Ein echter Upload aus ChatGPT steht aus.
