@@ -18,3 +18,13 @@ test('Laufansicht: Anhalten nur für offene Läufe, Analyse als Überlagerung nu
   assert.doesNotMatch(hist, /Anhalten/);
   assert.match(hist, /<dialog[^>]*open/); assert.match(hist, /Lauf 2 analysieren/); assert.match(hist, /Laufzeitlimit/);
 });
+
+test('Aktivität: Steuerbefehle aus BlogSite sind lokal sichtbar, ohne Inhalte', () => {
+  const db = new Db(':memory:');
+  db.run("INSERT INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES ('c1',NULL,'request_diagnostics','{}',9,'applied','ok',1000,1001)");
+  db.run("INSERT INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES ('c2',NULL,'probe','{\"geheim\":1}',9,'rejected','no_certificate',2000,2001)");
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const html = renderArea('aktivitaet', { esc, row: () => '', runtime: { db, sched: { db } }, sess: { role: 'runtime_admin' }, f: () => '', when: (x) => x, i: {}, env: {}, notice: '' });
+  assert.match(html, /Diagnose angefordert/); assert.match(html, /Test \(probe\)/); assert.match(html, /no_certificate/); assert.match(html, /abgelehnt/);
+  assert.doesNotMatch(html, /geheim/);
+});

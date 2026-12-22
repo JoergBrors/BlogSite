@@ -5,7 +5,7 @@ import { agentsSection, describeSchedule } from './agents-ui.mjs';
 import { mcpSection } from './gateway/mcp-ui.mjs';
 
 export const AREAS = [
-  ['uebersicht', 'Übersicht'], ['verbindungen', 'Verbindungen'], ['agenten', 'Komponenten'], ['zeitplaene', 'Zeitpläne'], ['laufend', 'Laufende Jobs'], ['historie', 'Laufhistorie'],
+  ['uebersicht', 'Übersicht'], ['verbindungen', 'Verbindungen'], ['agenten', 'Komponenten'], ['zeitplaene', 'Zeitpläne'], ['laufend', 'Laufende Jobs'], ['historie', 'Laufhistorie'], ['aktivitaet', 'Aktivität und Befehle'],
   ['provider', 'Provider'], ['mcp-server', 'MCP-Server'], ['mcp-tools', 'MCP-Tools'], ['azure', 'Azure-Queue'], ['uebertragungen', 'Ausstehende Übertragungen'], ['zertifikate', 'Zertifikate'], ['benutzer', 'Benutzer und Berechtigungen'], ['diagnose', 'Diagnose'],
 ];
 export const isArea = (a) => AREAS.some(([k]) => k === a);
@@ -114,6 +114,19 @@ ${i.paired ? `<p>${f('/renew', 'Zertifikat erneuern')}</p><p>Der private Schlüs
     }
     case 'laufend': return `<h2>Laufende Jobs</h2>${runTable(runs("WHERE state IN ('scheduled','running','retry_wait')", 100))}<p><small>„Anhalten“ bricht den Lauf ab (laufende Läufe werden unterbrochen, wartende sofort beendet). „Analysieren“ zeigt die Einzelheiten.</small></p>`;
     case 'historie': return `<h2>Laufhistorie</h2>${runTable(runs("WHERE state IN ('succeeded','failed','cancelled','skipped')", 50))}<p><small>Die letzten 50 abgeschlossenen Läufe. Ergebnisse selbst liegen nur als Chiffrat in BlogSite zur Prüfung.</small></p>`;
+    case 'aktivitaet': {
+      if (!runtime) return '<h2>Aktivität und Befehle</h2>' + none('Nicht verfügbar.');
+      const CMD = { run_now: 'Jetzt ausführen', pause: 'Pausieren', resume: 'Fortsetzen', cancel_run: 'Lauf abbrechen', refresh_status: 'Status aktualisieren', request_diagnostics: 'Diagnose angefordert', publish_definition: 'Definition senden', 'provider.models': 'Modelle abrufen', 'azure.cert': 'Azure-Zertifikat erzeugen', probe: 'Test (probe)' };
+      const ST = { applied: 'ausgeführt', rejected: 'abgelehnt', expired: 'abgelaufen' };
+      const cmds = runtime.db.all('SELECT kind, agent_key, status, result_code, received_ms, applied_ms FROM commands ORDER BY received_ms DESC LIMIT 50');
+      const cr = cmds.map((x) => `<tr><td>${esc(CMD[x.kind] ?? x.kind)}</td><td>${esc(x.agent_key ?? 'alle')}</td><td>${esc(ST[x.status] ?? x.status)}</td><td>${esc(x.result_code ?? '–')}</td><td>${esc(ts(x.received_ms))}</td><td>${esc(ts(x.applied_ms))}</td></tr>`).join('');
+      const qe = runtime.db.all('SELECT at_ms, kind, detail FROM queue_events ORDER BY id DESC LIMIT 10').map((e) => `<tr><td>${esc(ts(e.at_ms))}</td><td>${esc(e.kind)}</td><td>${esc(e.detail)}</td></tr>`).join('');
+      const au = auth?.audit && mayAudit(sess.role) ? `<h3>Lokale Aktionen (Anmeldungen, Änderungen)</h3><table><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Ergebnis</th></tr>${auth.audit.recent(25).map((a2) => `<tr><td>${esc(ts(a2.ts_ms))}</td><td>${esc(String(a2.actor ?? '–'))}</td><td>${esc(String(a2.action ?? ''))}</td><td>${esc(String(a2.outcome ?? ''))}</td></tr>`).join('')}</table>` : '';
+      return `<h2>Aktivität und Befehle</h2><p>Hier siehst du, was BlogSite dieser Runtime aufgetragen hat und was lokal passiert ist. Es werden nur Art, Zustand und Zeit gespeichert, keine Inhalte.</p>
+<h3>Steuerbefehle aus BlogSite (letzte 50)</h3>${cr ? `<div class="scroll"><table><tr><th>Befehl</th><th>Komponente</th><th>Zustand</th><th>Ergebnis</th><th>Empfangen</th><th>Ausgeführt</th></tr>${cr}</table></div>` : none('Noch keine Befehle empfangen.')}
+<h3>Queue-Ereignisse (letzte 10)</h3>${qe ? `<table><tr><th>Zeit</th><th>Ereignis</th><th>Angabe</th></tr>${qe}</table><p><small>Mehr unter „Azure-Queue“.</small></p>` : none('Noch keine Queue-Ereignisse.')}${au}
+<p><small>Läufe der Komponenten: „Laufende Jobs“ und „Laufhistorie“. Übertragungen an BlogSite: „Ausstehende Übertragungen“.</small></p>`;
+    }
     case 'provider': {
       const profs = runtime?.central.state().providers ?? [], caps = runtime?.central.capabilities().secrets ?? {};
       const trusted = new Set((runtime?.central.trusted() ?? []).filter((t) => t.kind === 'endpoint').map((t) => t.value));
