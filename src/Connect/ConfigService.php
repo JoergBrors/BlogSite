@@ -696,12 +696,32 @@ final class ConfigService
         $this->pdo->prepare('UPDATE provider_profiles SET enabled = ? WHERE name = ?')->execute([$on ? 1 : 0, $name]);
     }
 
+    /**
+     * Quellen, die schon irgendwo verwendet oder erkannt wurden (für die Auswahl).
+     * @param list<string> $discovered
+     * @return list<string>
+     */
+    public function knownSources(array $discovered = []): array
+    {
+        $out = $discovered;
+        foreach ($this->listWorkloads() as $w) {
+            foreach ((array) ((json_decode((string) ($w['definition'] ?? ''), true) ?: [])['sources'] ?? []) as $u) {
+                if (is_string($u)) {
+                    $out[] = $u;
+                }
+            }
+        }
+        $out = array_values(array_unique($out));
+        sort($out);
+        return $out;
+    }
+
     /** Baut eine Definition aus Formularfeldern (kein JSON für Administratoren). @param array<string,mixed> $p @return array<string,mixed> */
     public static function definitionFromForm(array $p): array
     {
         $lines = static fn(mixed $v): array => array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $v) ?: []), static fn($x) => $x !== ''));
         $d = ['name' => trim((string) ($p['dname'] ?? '')), 'task' => trim((string) ($p['task'] ?? '')), 'instructions' => trim((string) ($p['instructions'] ?? '')), 'provider' => (string) ($p['provider'] ?? 'mock'),
-            'review' => true, 'sources' => $lines($p['sources'] ?? ''), 'tools' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['tools_pick'] ?? []), 'is_string')), $lines($p['tools'] ?? '')))), 'recipients' => $lines($p['recipients'] ?? '')];
+            'review' => true, 'sources' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['sources_pick'] ?? []), 'is_string')), $lines($p['sources'] ?? '')))), 'tools' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['tools_pick'] ?? []), 'is_string')), $lines($p['tools'] ?? '')))), 'recipients' => $lines($p['recipients'] ?? '')];
         if (isset($p['recipient_keys']) && is_array($p['recipient_keys'])) { // aus der Empfängerverwaltung gewählte öffentliche Schlüssel (vom Aufrufer aufgelöst)
             $d['recipients'] = array_values(array_unique(array_merge($p['recipient_keys'], $d['recipients'])));
         }

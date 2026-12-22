@@ -396,4 +396,10 @@ final class ConfigServiceTest extends TestCase
         $this->expectExceptionMessage('falsche Format');
         ConfigService::validateDefinition($d);
     }
+
+    public function testSourcesPickedAndTypedAreMerged(): void
+    {
+        $d = ConfigService::definitionFromForm(['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'sources_pick' => ['https://a.example/feed'], 'sources' => "https://b.example/rss\nhttps://a.example/feed"]);
+        self::assertSame(['https://a.example/feed', 'https://b.example/rss'], $d['sources']);
+    }
 }

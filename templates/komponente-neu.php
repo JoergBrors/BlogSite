@@ -17,6 +17,6 @@ $kinds = ['openai' => 'OpenAI', 'anthropic' => 'Anthropic', 'google' => 'Google'
     <p><label>Name <input class="field" name="name" maxlength="80" required></label></p>
     <p><label>Typ <select class="field" name="kind"><?php foreach (CS::KINDS as $k): ?><option value="<?= V::e($k) ?>"><?= V::e($kinds[$k] ?? $k) ?></option><?php endforeach; ?></select></label></p>
   </section>
-  <?= V::render('_workload-fields', ['def' => ['provider' => 'mock'], 'providers' => $providers, 'recipientList' => $recipientList, 'mcpChoices' => $mcpChoices ?? [], 'mcpReported' => $mcpReported ?? [], 'modelChecks' => $modelChecks ?? []]) ?>
+  <?= V::render('_workload-fields', ['def' => ['provider' => 'mock'], 'providers' => $providers, 'recipientList' => $recipientList, 'mcpChoices' => $mcpChoices ?? [], 'mcpReported' => $mcpReported ?? [], 'knownSources' => $knownSources ?? [], 'modelChecks' => $modelChecks ?? []]) ?>
   <p class="mc-sticky"><button class="btn btn-primary" type="submit">Komponente anlegen</button> <a class="btn" href="/admin/komponenten">Abbrechen</a></p>
 </form>

@@ -17,7 +17,14 @@ use BlogSite\View as V;
 <form method="post" action="/admin/pruefungen" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="type" value="<?= V::e($type) ?>">
   <h2><?= V::e($types[$type]) ?></h2>
-  <?php foreach ($fields as [$n, $l, $a]): ?><p><label><?= V::e($l) ?><br><input class="field" name="<?= V::e($n) ?>" <?= $a ?>></label></p><?php endforeach; ?>
+  <?php $opts = ['ref' => $targets['refs'] ?? [], 'url' => $targets['feeds'] ?? [], 'server' => $targets['servers'] ?? []]; ?>
+  <?php foreach ($fields as [$n, $l, $a]): ?>
+    <?php if ($type === 'schedule' && $n === 'kind'): ?><p><label>Art<br><select class="field" name="kind"><option value="interval">Intervall</option><option value="daily">Täglich</option><option value="weekly">Wöchentlich</option><option value="cron">Cron</option></select></label></p>
+    <?php else: ?>
+    <?php if (!empty($opts[$n])): ?><p><label>Bekannte Auswahl<br><select class="field" name="<?= V::e($n) ?>_pick"><option value="">– <?= $n === 'server' ? 'alle lokalen Server' : 'bitte wählen oder unten eintragen' ?> –</option><?php foreach ($opts[$n] as $o): ?><option value="<?= V::e($o) ?>"><?= V::e($o) ?></option><?php endforeach; ?></select></label></p><?php endif; ?>
+    <p><label><?= V::e(!empty($opts[$n]) ? 'Oder neu eintragen: ' . $l : $l) ?><br><input class="field" name="<?= V::e($n) ?>" <?= $a ?>></label></p>
+    <?php endif; ?>
+  <?php endforeach; ?>
   <p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $r): ?><option value="<?= (int) $r['id'] ?>"><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label>
      <button class="btn" type="submit">Prüfen</button></p>
 </form>

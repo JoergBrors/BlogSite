@@ -22,6 +22,11 @@ final class Probes
     public function request(int $conn, string $type, array $in, string $by): string
     {
         $p = ['type' => $type];
+        foreach (['ref', 'url', 'server'] as $k) { // Auswahl (…_pick) gilt, wenn nichts eingetippt wurde
+            if (trim((string) ($in[$k] ?? '')) === '' && is_string($in[$k . '_pick'] ?? null)) {
+                $in[$k] = $in[$k . '_pick'];
+            }
+        }
         switch ($type) {
             case 'secret':
                 $ref = trim((string) ($in['ref'] ?? ''));
@@ -76,6 +81,32 @@ final class Probes
             throw new \InvalidArgumentException('Runtime unbekannt oder nicht aktiv.');
         }
         return (new AgentPush($this->pdo, $this->now))->enqueueCommand($conn, null, 'probe', $by, $p);
+    }
+
+    /**
+     * Bekannte Ziele für Auswahllisten (keine Geheimnisse: nur Referenznamen, Server-Kennungen, öffentliche Feed-Adressen).
+     * @return array{refs:list<string>,servers:list<string>,feeds:list<string>}
+     */
+    public function knownTargets(): array
+    {
+        $refs = array_values(array_filter(array_map('strval', $this->pdo->query("SELECT DISTINCT secret_ref FROM provider_profiles WHERE secret_ref IS NOT NULL AND secret_ref <> '' ORDER BY secret_ref")->fetchAll(PDO::FETCH_COLUMN))));
+        $servers = array_map('strval', $this->pdo->query('SELECT name FROM mcp_servers ORDER BY name')->fetchAll(PDO::FETCH_COLUMN));
+        foreach (array_keys($this->reportedTools()) as $k) {
+            $servers[] = explode('/', $k)[0];
+        }
+        $feeds = [];
+        foreach ($this->pdo->query("SELECT params, result_data FROM connect_commands WHERE kind = 'probe' AND result_code = 'ok' ORDER BY created_at DESC LIMIT 60")->fetchAll() as $r) {
+            $p = json_decode((string) $r['params'], true) ?: [];
+            if (($p['type'] ?? '') !== 'feed') {
+                continue;
+            }
+            foreach ((array) ((json_decode((string) $r['result_data'], true) ?: [])['feeds'] ?? []) as $u) {
+                if (is_string($u) && preg_match('#^https://[^\s]{4,300}$#', $u) === 1) {
+                    $feeds[] = $u;
+                }
+            }
+        }
+        return ['refs' => array_values(array_unique($refs)), 'servers' => array_values(array_unique($servers)), 'feeds' => array_values(array_unique($feeds))];
     }
 
     /**

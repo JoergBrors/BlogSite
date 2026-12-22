@@ -44,7 +44,7 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/speichern" class="stack" data-dirty id="konfiguration">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <p><label>Name <input class="field" name="name" maxlength="80" required value="<?= V::e($w['name']) ?>"></label></p>
-  <?= V::render('_workload-fields', ['def' => $def, 'providers' => $providers, 'recipientList' => $recipientList ?? [], 'mcpChoices' => $mcpChoices ?? [], 'mcpReported' => $mcpReported ?? [], 'modelChecks' => $modelChecks ?? []]) ?>
+  <?= V::render('_workload-fields', ['def' => $def, 'providers' => $providers, 'recipientList' => $recipientList ?? [], 'mcpChoices' => $mcpChoices ?? [], 'mcpReported' => $mcpReported ?? [], 'knownSources' => $knownSources ?? [], 'modelChecks' => $modelChecks ?? []]) ?>
   <p class="mc-sticky"><button class="btn btn-primary" type="submit">Neue Version speichern</button> <a class="btn" href="/admin/komponenten/<?= V::e($key) ?>">Abbrechen</a></p>
 </form>
 

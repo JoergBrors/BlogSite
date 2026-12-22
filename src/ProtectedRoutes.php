@@ -669,7 +669,7 @@ final class ProtectedRoutes
         }
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
-        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'providers' => $cfg->providers(), 'mcpChoices' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'mcpReported' => (new \BlogSite\Connect\Probes($pdo, $now))->reportedTools(), 'modelChecks' => $cfg->modelChecks(), 'recipientList' => $cfg->recipients()];
+        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'providers' => $cfg->providers(), 'mcpChoices' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'knownSources' => $cfg->knownSources((new \BlogSite\Connect\Probes($pdo, $now))->knownTargets()['feeds']), 'mcpReported' => (new \BlogSite\Connect\Probes($pdo, $now))->reportedTools(), 'modelChecks' => $cfg->modelChecks(), 'recipientList' => $cfg->recipients()];
         if ($verb === 'assistent') {
             $this->render('komponente-neu', 'Neue Komponente', $common);
             return;
@@ -806,7 +806,7 @@ final class ProtectedRoutes
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         $cfg = new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock());
-        $this->render('pruefungen', 'Prüfungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'rows' => $probes->recent(), 'types' => \BlogSite\Connect\Probes::TYPES]);
+        $this->render('pruefungen', 'Prüfungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'targets' => $probes->knownTargets(), 'rows' => $probes->recent(), 'types' => \BlogSite\Connect\Probes::TYPES]);
     }
 
     /** Azure-Verbindungen und Verarbeitungsgruppen (ADR-INFRA-008/009): nur Bezeichner und Zertifikat-Fingerabdrücke, keine Azure-Ressourcen werden angelegt. */

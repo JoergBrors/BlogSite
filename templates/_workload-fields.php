@@ -10,6 +10,8 @@ $haveTools = (array) ($def['tools'] ?? []);
 $offered = [];
 $mcpReported = $mcpReported ?? [];
 $modelChecks = $modelChecks ?? [];
+$knownSources = $knownSources ?? [];
+$haveSources = (array) ($def['sources'] ?? []);
 $s = $def['schedule'] ?? ['kind' => 'manual'];
 $val = static fn(string $k): string => V::e((string) ($def[$k] ?? ''));
 $list = static fn(string $k): string => V::e(implode("\n", (array) ($def[$k] ?? [])));
@@ -71,7 +73,14 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
 
 <section class="mc-panel" data-panel="quellen" data-title="Quellen" aria-labelledby="pn-quellen">
   <h3 id="pn-quellen">Erlaubte Recherchequellen</h3>
-  <p><label>Quellen (eine je Zeile, z. B. https://beispiel.org/feed)<br><textarea class="field" name="sources" rows="6"><?= $list('sources') ?></textarea></label></p>
+  <?php if ($knownSources): ?>
+  <fieldset><legend>Bekannte Quellen auswählen</legend>
+    <?php foreach (array_values(array_unique(array_merge($knownSources, $haveSources))) as $su): ?>
+      <label class="mc-check"><input type="checkbox" name="sources_pick[]" value="<?= V::e($su) ?>"<?= in_array($su, $haveSources, true) ? ' checked' : '' ?>> <code><?= V::e($su) ?></code></label>
+    <?php endforeach; ?></fieldset>
+  <?php else: ?><p class="mc-alert" role="status"><span class="t">Noch keine Quellen bekannt.</span> Unter <a href="/admin/pruefungen">Prüfungen</a> „Feed erkennen und Vorschau“ ausführen: Gefundene Feeds erscheinen hier zur Auswahl.</p><?php endif; ?>
+  <details class="help"><summary>Neue Quelle hinzufügen</summary>
+    <p><label>Weitere Quellen (eine Adresse je Zeile, https://…)<br><textarea class="field" name="sources" rows="3"></textarea></label></p></details>
   <p class="mc-help">Neue Quellen-Hosts muss die Runtime lokal freigeben, bevor sie verwendet werden.</p>
 </section>
 
