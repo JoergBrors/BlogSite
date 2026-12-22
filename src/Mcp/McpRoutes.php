@@ -283,9 +283,13 @@ trait McpRoutes
                     }
                     $_SESSION['flash'] = ['message' => 'Gruppe für MCP-Aufträge gesetzt.', 'ok' => true];
                 } elseif ($manage && $verb === 'job') {
-                    $p('act') === 'cancel' ? $jobs->cancel($p('job')) : $jobs->resend($p('job'));
+                    if ($p('act') === 'retry') {
+                        $jobs->retryAsNew($p('job'), $id->oid);
+                    } else {
+                        $p('act') === 'cancel' ? $jobs->cancel($p('job')) : $jobs->resend($p('job'));
+                    }
                     $this->mcpRetry();
-                    $_SESSION['flash'] = ['message' => 'Auftrag aktualisiert.', 'ok' => true];
+                    $_SESSION['flash'] = ['message' => $p('act') === 'retry' ? 'Neuer Auftrag mit derselben Eingabe angelegt und gesendet.' : 'Auftrag aktualisiert.', 'ok' => true];
                 }
             } catch (\InvalidArgumentException $e) {
                 $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];

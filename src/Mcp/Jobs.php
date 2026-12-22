@@ -213,6 +213,26 @@ final class Jobs
         $this->finish($id, 'failed', 'cancelled');
     }
 
+    /**
+     * Wiederholt einen abgeschlossen fehlgeschlagenen Auftrag als NEUEN Auftrag (gleiche Eingabe, aktuelle Komponente der Gruppe).
+     * Ein neuer Auftrag ist nötig, weil die Runtime die alte Auftrags-ID als erledigt kennt und eine Wiederholung sonst als Duplikat verwirft.
+     * @return string ID des neuen Auftrags @throws \InvalidArgumentException
+     */
+    public function retryAsNew(string $id, string $by): string
+    {
+        $st = $this->pdo->prepare('SELECT j.operation, j.payload, j.group_id, j.state, g.mcp_component FROM mcp_jobs j JOIN processing_groups g ON g.id = j.group_id WHERE j.id = ?');
+        $st->execute([$id]);
+        $j = $st->fetch();
+        if (!$j || !in_array($j['state'], ['failed', 'poison'], true)) {
+            throw new \InvalidArgumentException('Nur fehlgeschlagene Aufträge lassen sich wiederholen.');
+        }
+        $comp = (string) ($j['mcp_component'] ?? '');
+        if ($comp === '') {
+            throw new \InvalidArgumentException('Der Gruppe ist keine Komponente zugeordnet. Erst unter „Verarbeitungsgruppe festlegen“ eine Komponente eintragen.');
+        }
+        return $this->register((int) $j['group_id'], (string) $j['operation'], json_decode((string) $j['payload'], true) ?: [], $comp, null, $by)['id'];
+    }
+
     /** Erneutes Senden eines fehlgeschlagenen Sendens. */
     public function resend(string $id): void
     {

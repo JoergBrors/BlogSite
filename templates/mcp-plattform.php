@@ -68,6 +68,7 @@ $dlgHead = static function (string $id, string $title): string {
 <?php foreach ($jobs as $j): ?><tr><td><code><?= V::e(substr($j['id'], 0, 10)) ?></code> <?= V::e($j['operation']) ?><br><span class="meta"><?= V::e($j['grp']) ?></span></td><td><?= V::e($j['state']) ?><?= $j['code'] ? ' (' . V::e($j['code']) . ')' : '' ?></td><td><?= (int) $j['send_attempts'] ?></td><td><?= V::e($j['created_at']) ?></td>
   <td><form method="post" action="/admin/mcp-plattform/job" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="job" value="<?= V::e($j['id']) ?>">
     <?php if (in_array($j['code'], ['send_failed', 'send_pending'], true)): ?><button class="btn" name="act" value="resend" type="submit">Erneut senden</button><?php endif; ?>
+    <?php if (in_array($j['state'], ['failed', 'poison'], true) && !in_array($j['code'], ['send_failed', 'send_pending'], true)): ?><button class="btn" name="act" value="retry" type="submit">Erneut senden</button><?php endif; ?>
     <?php if (!in_array($j['state'], ['done', 'failed', 'poison'], true)): ?><button class="btn" name="act" value="cancel" type="submit">Abbrechen</button><?php endif; ?></form></td></tr><?php endforeach; ?>
 </tbody></table></div><?php endif; ?>
 </section>

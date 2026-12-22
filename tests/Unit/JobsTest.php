@@ -139,4 +139,28 @@ final class JobsTest extends TestCase
         $this->assertEquals(['account' => 'blogqueue01', 'queue' => 'jobs-a', 'tenant' => 'd085818d-dc3f-4c0c-8b3d-970ad5477bf6', 'client_id' => null], $pkg['azure']);
         $this->assertArrayNotHasKey('azure', json_decode($cfg->packageFor($this->conn()), true));
     }
+
+    public function testFailedJobCanBeRetriedAsNewJobWithCurrentComponent(): void
+    {
+        $r = $this->jobs->register($this->group, 'article.draft.request', ['topic' => 'x'], 'alt-komp', null, 'admin');
+        $this->jobs->finish($r['id'], 'failed', 'unknown_component');
+        try {
+            $this->jobs->retryAsNew($r['id'], 'admin');
+            $this->fail('ohne Komponente der Gruppe darf nichts angelegt werden');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('keine Komponente', $e->getMessage());
+        }
+        $this->pdo->prepare('UPDATE processing_groups SET mcp_component = ? WHERE id = ?')->execute(['schufter', $this->group]);
+        $new = $this->jobs->retryAsNew($r['id'], 'admin');
+        $this->assertNotSame($r['id'], $new);
+        $j = $this->jobs->get($new);
+        $this->assertSame('registered', $j['state']);
+        $this->assertSame('schufter', $j['component']);
+        $this->assertSame('article.draft.request', $j['operation']);
+        $this->assertSame(['topic' => 'x'], json_decode((string) $j['payload'], true));
+        $this->assertSame('failed', $this->jobs->get($r['id'])['state'], 'der alte Auftrag bleibt als Historie');
+        $ok = $this->jobs->register($this->group, 'article.draft.request', [], 'schufter', null, 'admin');
+        $this->expectException(\InvalidArgumentException::class);
+        $this->jobs->retryAsNew($ok['id'], 'admin'); // nicht fehlgeschlagen
+    }
 }
