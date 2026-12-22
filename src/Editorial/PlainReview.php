@@ -115,12 +115,21 @@ final class PlainReview
             throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen oder kein bearbeitbarer KI-Text.');
         }
         $d = $this->defaults($task);
-        if ($d['mock']) {
-            throw new DraftRejected('Platzhaltertext des Testadapters kann nicht übernommen werden.');
-        }
         $md = ArticleForm::compose(['title' => $d['title'] !== '' ? $d['title'] : 'Ohne Titel', 'slug' => $d['slug'] !== '' ? $d['slug'] : 'ohne-titel-' . substr(bin2hex(random_bytes(3)), 0, 6), 'lang' => $d['lang'],
             'summary' => $d['summary'], 'topics' => $d['topics'], 'sources' => $d['sources'], 'area' => 'blog', 'ai' => true, 'body' => $d['body']]);
-        return $this->tasks->adopt($actor, $taskId, $md);
+        $draft = $this->tasks->adopt($actor, $taskId, $md);
+        $this->lastMarkdown = $md;
+        return $draft;
+    }
+
+    private string $lastMarkdown = '';
+
+    /** Übernimmt den KI-Text als Entwurf und reicht ihn sofort zur Prüfung ein (Prüfmodus). @return string Entwurfs-ID */
+    public function toReview(Identity $actor, int $taskId): string
+    {
+        $draft = $this->toDraft($actor, $taskId);
+        $this->publishing->submit($actor, $draft, Publishing::packageHash($this->lastMarkdown));
+        return $draft;
     }
 
     /**

@@ -30,7 +30,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -115,7 +115,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/(uebernehmen|verwerfen|zuweisen|freigeben)$#', $path, $m) && $method === 'POST' => $this->taskPost((int) $m[1], $m[2]),
             $path === '/workspace/freigabe' && $method === 'GET' => $this->freigabeView(null),
             (bool) preg_match('#^/workspace/freigabe/(\d{1,18})$#', $path, $m) && $method === 'GET' => $this->freigabeView((int) $m[1]),
-            (bool) preg_match('#^/workspace/freigabe/(\d{1,18})/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf)$#', $path, $m) && $method === 'POST' => $this->freigabePost((int) $m[1], $m[2]),
+            (bool) preg_match('#^/workspace/freigabe/(\d{1,18})/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)$#', $path, $m) && $method === 'POST' => $this->freigabePost((int) $m[1], $m[2]),
             $path === '/workspace/agenten' && $method === 'GET' => $this->agentResults(null),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})$#', $path, $m) && $method === 'GET' => $this->agentResultView((int) $m[1]),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
@@ -1544,11 +1544,16 @@ final class ProtectedRoutes
                 $this->audit()->log('freigabe.draft', 'success', $id->oid, (string) $taskId, $draft);
                 $_SESSION['flash'] = ['message' => 'Als Entwurf übernommen. Du kannst ihn jetzt bearbeiten.', 'ok' => true];
                 $to = '/workspace/entwuerfe/' . $draft . '/bearbeiten';
+            } elseif ($verb === 'pruefung') {
+                $draft = (new \BlogSite\Editorial\PlainReview($pdo, $this->publishing(), $tasks))->toReview($id, $taskId);
+                $this->audit()->log('freigabe.review', 'success', $id->oid, (string) $taskId, $draft);
+                $_SESSION['flash'] = ['message' => 'Als Entwurf übernommen und zur Prüfung eingereicht. Ein Reviewer sieht ihn unter „Prüfen“.', 'ok' => true];
+                $to = '/workspace/entwuerfe';
             } else {
-                $code = $verb === 'abgearbeitet' ? 'geprueft' : (string) ($_POST['code'] ?? '');
+                $code = $verb === 'abgearbeitet' ? 'geprueft' : ($verb === 'archivieren' ? 'archiviert' : (string) ($_POST['code'] ?? ''));
                 $tasks->dismiss($id, $taskId, $code);
                 $this->audit()->log('freigabe.' . $verb, 'success', $id->oid, (string) $taskId, $code);
-                $_SESSION['flash'] = ['message' => $verb === 'abgearbeitet' ? 'Review als abgearbeitet markiert.' : 'Text zurückgewiesen.', 'ok' => true];
+                $_SESSION['flash'] = ['message' => $verb === 'abgearbeitet' ? 'Review als abgearbeitet markiert.' : ($verb === 'archivieren' ? 'Text archiviert.' : 'Text zurückgewiesen.'), 'ok' => true];
                 $to = '/workspace/freigabe';
             }
         } catch (WorkflowDenied | DraftRejected $e) {

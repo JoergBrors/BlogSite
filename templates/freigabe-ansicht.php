@@ -21,7 +21,7 @@ $text = (string) ($task['plain_text'] ?? '');
 <p class="meta"><span class="rv-badge rv-<?= $isReview ? 'review' : 'text' ?>"><?= V::e($kind) ?></span>
   <?= isset($p['slug']) ? ' Artikel <code>' . V::e((string) $p['slug']) . '</code>' : '' ?>
   <?= $task['mcp_job_id'] ? ' · Auftrag <code>' . V::e(substr((string) $task['mcp_job_id'], 0, 10)) . '</code>' : '' ?> · <?= V::e(V::dateTime($task['created_at'])) ?></p>
-<?php if (!$open): ?><p class="notice" role="status">Diese Aufgabe ist erledigt (<?= V::e(match ((string) $task['dismiss_code']) { 'veroeffentlicht' => 'veröffentlicht', 'geprueft' => 'abgearbeitet', default => $task['state'] === 'adopted' ? 'übernommen' : 'zurückgewiesen' }) ?>).</p><?php endif; ?>
+<?php if (!$open): ?><p class="notice" role="status">Diese Aufgabe ist erledigt (<?= V::e(match ((string) $task['dismiss_code']) { 'veroeffentlicht' => 'veröffentlicht', 'geprueft' => 'abgearbeitet', 'archiviert' => 'archiviert', default => $task['state'] === 'adopted' ? 'übernommen' : 'zurückgewiesen' }) ?>).</p><?php endif; ?>
 
 <?php if ($isReview): ?>
 <section class="rv-preview" aria-labelledby="rv-h"><h2 id="rv-h">Prüfhinweise der KI</h2><pre class="result-text rv-notes" tabindex="0"><?= V::e($text) ?></pre></section>
@@ -39,9 +39,14 @@ $text = (string) ($task['plain_text'] ?? '');
   <div class="prose"><?= Markdown::toHtml($d['body']) ?></div>
 </section>
 <?php endif; ?>
-<?php if ($open && !$d['mock'] && !empty($draftOk)): ?>
-<form method="post" action="/workspace/freigabe/<?= $tid ?>/entwurf" class="rv-bar"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <button class="btn" type="submit">Als Entwurf übernehmen und bearbeiten</button></form>
+<?php if ($open): ?>
+<div class="rv-bar rv-actions" role="group" aria-label="Aktionen">
+<?php foreach ([['entwurf', 'Als Entwurf übernehmen und bearbeiten', ''], ['pruefung', 'In Prüfung geben', ' btn-primary']] as [$verbA, $labelA, $clsA]): if (empty($draftOk)) { break; } ?>
+  <form method="post" action="/workspace/freigabe/<?= $tid ?>/<?= $verbA ?>" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn<?= $clsA ?>" type="submit"><?= V::e($labelA) ?></button></form>
+<?php endforeach; ?>
+  <form method="post" action="/workspace/freigabe/<?= $tid ?>/zurueckweisen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="code" value="unbrauchbar"><button class="btn" type="submit">Ablehnen</button></form>
+  <form method="post" action="/workspace/freigabe/<?= $tid ?>/archivieren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Archivieren</button></form>
+</div>
 <?php endif; ?>
 
 <?php if ($d['mock']): ?><p class="notice" role="alert"><strong>Platzhaltertext vom Testadapter.</strong> Die Komponente läuft im Testbetrieb (Anbieter „mock“) und liefert keinen echten Inhalt. Dieser Text wird nicht veröffentlicht. Wähle bei der Komponente ein echtes Providerprofil und fordere den Text neu an.</p><?php endif; ?>

@@ -229,6 +229,25 @@ final class PlainReviewTest extends TestCase
         self::assertStringNotContainsString('>Veröffentlichen</button>', $html);
     }
 
+    public function testMockTextCanBePutIntoReviewRejectedOrArchived(): void
+    {
+        $mock = "---\ntitle: \"Entwurf: local md\"\narea: blog\nai_generated: true\n---\n# local md\n\nSynthetischer Entwurf (Testadapter, Versuch 1). Er enthält keine echten Recherchen.\n";
+        $id = $this->task('article.draft.request', ['topic' => 'local md'], $mock);
+        (new \BlogSite\Editorial\EncryptionPolicy($this->pdo))->save(['global' => 'on', 'm' => ['result_import' => 'plain']], 'test-pr-ed');
+        $draft = $this->review->toReview($this->editor, $id);
+        self::assertSame('IN_REVIEW', $this->pdo->query("SELECT status FROM drafts WHERE id = '$draft'")->fetchColumn());
+        $b = $this->task('article.draft.request', ['topic' => 'b'], self::TEXT);
+        $this->tasks->dismiss($this->publisher, $b, 'archiviert');
+        self::assertSame('archiviert', $this->pdo->query("SELECT dismiss_code FROM review_tasks WHERE id = $b")->fetchColumn());
+        $c = $this->task('article.draft.request', ['topic' => 'c'], self::TEXT);
+        $this->tasks->dismiss($this->publisher, $c, 'unbrauchbar');
+        $t = $this->tasks->find($this->publisher, $this->task('article.draft.request', ['topic' => 'd'], $mock));
+        $html = View::render('freigabe-ansicht', ['identity' => $this->publisher, 'csrf' => 'x', 'message' => null, 'ok' => true, 'task' => $t, 'd' => $this->review->defaults($t), 'topics' => [], 'canPublish' => true, 'draftOk' => true]);
+        foreach (['In Prüfung geben', 'Ablehnen', 'Archivieren'] as $label) {
+            self::assertStringContainsString($label, $html);
+        }
+    }
+
     public function testDocumentedMarkdownFormatIsAcceptedAndPublishable(): void
     {
         $md = "---\ntitle: \"Beispiel: Format\"\nslug: test-pr-format\nlang: en\nsummary: \"Kurzfassung des Beispiels.\"\ntopics:\n  - \"Format\"\n  - \"KI\"\nsources:\n  - \"Quelle eins | https://example.org/eins\"\n---\n# Beispiel: Format\n\nEin Absatz mit **Fett**, einem [Link](https://example.org) und mehr Text.\n\n## Abschnitt\n\n- Punkt\n- Punkt\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";

@@ -16,7 +16,7 @@ final class ReviewTasks
 {
     /** Eine Zuweisung gilt so lange exklusiv; danach darf jeder Redakteur die Aufgabe übernehmen (verhindert liegengebliebene Aufgaben). */
     public const ASSIGNMENT_HOURS = 48;
-    public const DISMISS_CODES = ['unbrauchbar', 'duplikat', 'ungenau', 'sonstiges', 'geprueft'];
+    public const DISMISS_CODES = ['unbrauchbar', 'duplikat', 'ungenau', 'sonstiges', 'geprueft', 'archiviert'];
 
     public function __construct(private readonly PDO $pdo, private readonly DraftRepository $drafts, private readonly \Closure $now)
     {
