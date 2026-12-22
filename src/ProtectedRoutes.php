@@ -606,11 +606,45 @@ final class ProtectedRoutes
             $to = '/admin/komponenten';
             try {
                 if ($verb === 'neu' || $verb === 'speichern') {
-                    $key = $verb === 'neu' ? (string) ($_POST['key'] ?? '') : $key;
-                    $kind = $verb === 'neu' ? (string) ($_POST['kind'] ?? '') : (string) ($cfg->workload($key)['w']['kind'] ?? '');
                     $post = $_POST;
+                    $post['dname'] = trim((string) ($post['dname'] ?? '')) !== '' ? $post['dname'] : (string) ($post['name'] ?? '');
+                    $post['name'] = trim((string) ($post['name'] ?? '')) !== '' ? $post['name'] : (string) $post['dname'];
+                    foreach (['monitor_url' => 'monitor_url_pick'] as $f => $pk) {
+                        if (trim((string) ($post[$f] ?? '')) === '' && is_string($post[$pk] ?? null)) {
+                            $post[$f] = $post[$pk];
+                        }
+                    }
+                    if (is_string($post['schedule_preset'] ?? null)) { // Assistent: einfache Zeitplan-Auswahl
+                        $post = \BlogSite\Connect\ComponentPresets::schedulePreset($post['schedule_preset']) + $post;
+                    }
+                    $prof = (string) ($post['provider_profile'] ?? '');
+                    if ($prof === 'mock') {
+                        $post['provider'] = 'mock';
+                        $post['provider_profile'] = '';
+                    } elseif ($prof !== '' && trim((string) ($post['provider'] ?? '')) === '') {
+                        foreach ($cfg->providers() as $pr) {
+                            if ($pr['name'] === $prof) {
+                                $post['provider'] = (string) $pr['provider'];
+                            }
+                        }
+                    }
+                    $key = $verb === 'neu' ? (trim((string) ($_POST['key'] ?? '')) !== '' ? (string) $_POST['key'] : \BlogSite\Connect\ComponentPresets::keyFrom((string) $post['name'])) : $key;
+                    $kind = $verb === 'neu' ? ((string) ($_POST['kind'] ?? '') !== '' ? (string) $_POST['kind'] : (\BlogSite\Connect\ComponentPresets::KIND[(string) ($post['component'] ?? '')] ?? 'custom')) : (string) ($cfg->workload($key)['w']['kind'] ?? '');
                     $post['recipient_keys'] = $cfg->recipientKeys(array_map('intval', (array) ($_POST['recipient_ids'] ?? [])));
                     $def = \BlogSite\Connect\ConfigService::definitionFromForm($post);
+                    $known = [];
+                    foreach ((new \BlogSite\Agents\McpServers(Db::pdo(), $this->clock()))->all() as $srv) {
+                        foreach ($srv['enabled'] ? (array) $srv['tools'] : [] as $tn) {
+                            $known[] = $srv['name'] . '/' . $tn;
+                        }
+                    }
+                    $known = array_merge($known, array_keys((new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->reportedTools()));
+                    $def = \BlogSite\Connect\ConfigService::validateDefinition($def);
+                    $problems = \BlogSite\Connect\ComponentPresets::problems($def, $cfg->providers(), $known);
+                    if ($problems) {
+                        $_SESSION['old_form'] = array_intersect_key($_POST, array_flip(['name', 'task', 'instructions', 'component', 'monitor_url']));
+                        throw new \InvalidArgumentException('Die Komponente wurde nicht angelegt, weil sie so nicht laufen würde: ' . implode(' ', $problems));
+                    }
                     $r = $cfg->saveWorkload($key, $kind, (string) ($_POST['name'] ?? $def['name']), $def, $id->oid);
                     $this->audit()->log('workload.save', 'success', $id->oid, $key, 'v' . $r['version']);
                     $_SESSION['flash'] = ['message' => $r['created'] ? 'Komponente angelegt. Sie läuft erst nach der Zuweisung an eine Runtime.' : 'Gespeichert (Version ' . $r['version'] . '). Die Runtime übernimmt sie bei der nächsten Synchronisation.', 'ok' => true];
@@ -662,16 +696,19 @@ final class ProtectedRoutes
                 }
             } catch (\InvalidArgumentException $e) {
                 $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
-                $to = $verb === 'neu' ? '/admin/komponenten' : $to;
+                $to = $verb === 'neu' ? '/admin/komponenten/neu?modus=' . (($_POST['modus'] ?? '') === 'experte' ? 'experte' : 'assistent') . '&typ=' . rawurlencode((string) ($_POST['component'] ?? '')) : $to;
             }
             $this->redirect($to);
             return;
         }
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
-        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'providers' => $cfg->providers(), 'mcpChoices' => (new \BlogSite\Agents\McpServers(Db::pdo(), $this->clock()))->all(), 'knownSources' => $cfg->knownSources((new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->knownTargets()['feeds']), 'mcpReported' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->reportedTools(), 'modelChecks' => $cfg->modelChecks(), 'recipientList' => $cfg->recipients()];
+        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'providers' => $cfg->providers(), 'mcpChoices' => (new \BlogSite\Agents\McpServers(Db::pdo(), $this->clock()))->all(), 'knownFeeds' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->knownTargets()['feeds'], 'knownSources' => $cfg->knownSources((new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->knownTargets()['feeds']), 'mcpReported' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->reportedTools(), 'modelChecks' => $cfg->modelChecks(), 'recipientList' => $cfg->recipients()];
         if ($verb === 'assistent') {
-            $this->render('komponente-neu', 'Neue Komponente', $common);
+            $old = $_SESSION['old_form'] ?? [];
+            unset($_SESSION['old_form']);
+            $typ = (string) ($_GET['typ'] ?? '');
+            $this->render('komponente-neu', 'Neue Komponente', $common + ['modus' => ($_GET['modus'] ?? '') === 'experte' ? 'experte' : 'assistent', 'typ' => isset(\BlogSite\Connect\ComponentPresets::all()[$typ]) ? $typ : '', 'old' => $old]);
             return;
         }
         if ($key !== '') {

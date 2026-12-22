@@ -78,7 +78,7 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
     <?php foreach (array_values(array_unique(array_merge($knownSources, $haveSources))) as $su): ?>
       <label class="mc-check"><input type="checkbox" name="sources_pick[]" value="<?= V::e($su) ?>"<?= in_array($su, $haveSources, true) ? ' checked' : '' ?>> <code><?= V::e($su) ?></code></label>
     <?php endforeach; ?></fieldset>
-  <?php else: ?><p class="mc-alert" role="status"><span class="t">Noch keine Quellen bekannt.</span> Unter <a href="/admin/pruefungen">Prüfungen</a> „Feed erkennen und Vorschau“ ausführen: Gefundene Feeds erscheinen hier zur Auswahl.</p><?php endif; ?>
+  <?php else: ?><p class="notice" role="status"><strong>Noch keine Quellen bekannt.</strong> Unter <a href="/admin/pruefungen">Prüfungen</a> „Feed erkennen und Vorschau“ ausführen: Gefundene Feeds erscheinen hier zur Auswahl.</p><?php endif; ?>
   <details class="help"><summary>Neue Quelle hinzufügen</summary>
     <p><label>Weitere Quellen (eine Adresse je Zeile, https://…)<br><textarea class="field" name="sources" rows="3"></textarea></label></p></details>
   <p class="mc-help">Neue Quellen-Hosts muss die Runtime lokal freigeben, bevor sie verwendet werden.</p>
@@ -94,7 +94,7 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
     <?php foreach ($mcpReported as $key => $rts): if (in_array($key, $offered, true)) { continue; } $offered[] = $key; ?>
       <label class="mc-check"><input type="checkbox" name="tools_pick[]" value="<?= V::e($key) ?>"<?= in_array($key, $haveTools, true) ? ' checked' : '' ?>> <code><?= V::e($key) ?></code> <span class="mc-help">von Runtime <?= V::e(implode(', ', $rts)) ?></span></label>
     <?php endforeach; ?></fieldset>
-  <?php else: ?><p class="mc-alert" role="status"><span class="t">Noch keine Werkzeuge bekannt.</span> Unter <a href="/admin/pruefungen">Prüfungen</a> „MCP-Server und Werkzeuge erkennen“ ohne Kennung ausführen: Die Runtime meldet ihre Werkzeuge, dann erscheinen sie hier zur Auswahl. Alternativ eine <a href="/admin/agenten/mcp-quellen">MCP-Quelle</a> anlegen.</p><?php endif; ?>
+  <?php else: ?><p class="notice" role="status"><strong>Noch keine Werkzeuge bekannt.</strong> Unter <a href="/admin/pruefungen">Prüfungen</a> „MCP-Server und Werkzeuge erkennen“ ohne Kennung ausführen: Die Runtime meldet ihre Werkzeuge, dann erscheinen sie hier zur Auswahl. Alternativ eine <a href="/admin/agenten/mcp-quellen">MCP-Quelle</a> anlegen.</p><?php endif; ?>
   <?php $extra = array_values(array_diff($haveTools, $offered)); ?>
   <details class="help"<?= $extra ? ' open' : '' ?>><summary>Werkzeug, das nur auf dem Agenten existiert</summary>
     <p><label>Werkzeuge (Server/Werkzeug, eine je Zeile)<br><textarea class="field" name="tools" rows="3"><?= V::e(implode("\n", $extra)) ?></textarea></label></p></details>
