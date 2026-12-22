@@ -14,6 +14,7 @@ use BlogSite\View as V;
   <tr><td><?= V::e($r['title']) ?><?= (int) $r['is_test_data'] === 1 ? ' <span class="meta">(Testdaten)</span>' : '' ?><br><span class="meta"><?= V::e($r['kind'] === 'research' ? 'Recherche' : 'Blog') ?> · <?= V::e($r['slug']) ?></span></td><td><?= V::e(strtoupper($r['lang'])) ?></td><td><?= V::e(V::dateTime($r['published_at'])) ?></td>
     <td><a href="/<?= $r['kind'] === 'research' ? 'recherche' : 'blog' ?>/<?= V::e($r['slug']) ?>">Ansehen</a>
       <?php if ($plainOk && $r['can_edit']): ?><form method="post" action="/workspace/artikel/<?= (int) $r['id'] ?>/bearbeiten" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Bearbeiten</button></form><?php endif; ?>
+      <a href="/workspace/artikel/<?= (int) $r['id'] ?>/versionen">Versionen</a>
       <?php if ($r['can_manage']): ?><a href="/workspace/zugriff/artikel/<?= (int) $r['id'] ?>">Zugriff</a><?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>

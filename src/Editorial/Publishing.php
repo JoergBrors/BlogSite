@@ -221,14 +221,15 @@ final class Publishing
         if (!$actor->can('publish')) {
             throw new WorkflowDenied('Berechtigung fehlt.');
         }
-        return $this->pdo->query("SELECT a.id AS article_id, a.slug, a.title, a.status, v.version_no, v.published_at, v.is_current FROM articles a JOIN article_versions v ON v.article_id = a.id WHERE a.status = 'published' ORDER BY a.id, v.id DESC")->fetchAll();
+        return $this->pdo->query("SELECT a.id AS article_id, a.slug, a.title, a.status, v.version_no, v.restored_from, v.published_at, v.is_current FROM articles a JOIN article_versions v ON v.article_id = a.id WHERE a.status = 'published' ORDER BY a.id, v.id DESC")->fetchAll();
     }
 
     /**
      * Stellt eine frühere, bereits geprüfte und veröffentlichte Fassung wieder her (USG-007, SEC-T16). Der Inhalt ist exakt der damals freigegebene
      * (gleicher Manifest-Hash), deshalb braucht es keine neue Freigabe – aber die Publisher-Rolle. Archivierte Artikel bleiben archiviert.
      */
-    public function restoreVersion(Identity $actor, int $articleId, int $versionNo): void
+    /** @return int Nummer der neu angelegten Version (die Wiederherstellung ersetzt nichts, sie ergänzt den Verlauf) */
+    public function restoreVersion(Identity $actor, int $articleId, int $versionNo): int
     {
         if (!$actor->can('publish') || in_array(\BlogSite\Auth\Authorization::AGENT, $actor->roles, true)) {
             throw new WorkflowDenied('Berechtigung fehlt.');
@@ -241,14 +242,16 @@ final class Publishing
             if (!$art || $art['status'] !== 'published') {
                 throw new DraftRejected('Nur veröffentlichte Artikel können wiederhergestellt werden.');
             }
-            $v = $this->pdo->prepare('SELECT id, body_md, manifest_hash, is_current FROM article_versions WHERE article_id = ? AND version_no = ?');
+            $v = $this->pdo->prepare('SELECT id, body_md, manifest_hash, approved_hash, approved_by, is_current FROM article_versions WHERE article_id = ? AND version_no = ?');
             $v->execute([$articleId, $versionNo]);
             $ver = $v->fetch();
             if (!$ver) {
                 throw new DraftRejected('Version nicht gefunden.');
             }
-            if ((int) $ver['is_current'] === 1) {
-                throw new DraftRejected('Diese Version ist bereits die aktuelle.');
+            $cur = $this->pdo->prepare('SELECT manifest_hash FROM article_versions WHERE article_id = ? AND is_current = 1');
+            $cur->execute([$articleId]);
+            if ((int) $ver['is_current'] === 1 || hash_equals((string) $cur->fetchColumn(), (string) $ver['manifest_hash'])) {
+                throw new DraftRejected('Der aktuelle Stand entspricht bereits dieser Version.');
             }
             $parsed = Frontmatter::parse($ver['body_md']);
             $pub = Frontmatter::validatePublic($parsed['meta']);
@@ -269,9 +272,15 @@ final class Publishing
             foreach ($media as $m) {
                 $this->pdo->prepare('UPDATE media SET is_current = 1 WHERE article_id = ? AND sha256 = ?')->execute([$articleId, $m['sha256']]);
             }
+            $n = $this->pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM article_versions WHERE article_id = ?');
+            $n->execute([$articleId]);
+            $new = (int) $n->fetchColumn();
             $this->pdo->prepare('UPDATE article_versions SET is_current = 0 WHERE article_id = ?')->execute([$articleId]);
-            $this->pdo->prepare('UPDATE article_versions SET is_current = 1 WHERE id = ?')->execute([$ver['id']]);
+            // Neue Version mit dem damals freigegebenen Inhalt (gleiche Prüfsumme); restored_from macht die Wiederherstellung kenntlich
+            $this->pdo->prepare('INSERT INTO article_versions (article_id, version_no, manifest_hash, body_md, approved_hash, approved_by, published_by, published_at, is_current, restored_from) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(),1,?)')
+                ->execute([$articleId, $new, $ver['manifest_hash'], $ver['body_md'], $ver['approved_hash'], $ver['approved_by'], $actor->oid, $versionNo]);
             $this->pdo->commit();
+            return $new;
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

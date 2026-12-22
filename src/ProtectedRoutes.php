@@ -59,6 +59,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/bearbeiten$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->draftEdit($m[1], $method),
             $path === '/workspace/vorschau' && $method === 'POST' => $this->mdPreview(),
             $path === '/workspace/artikel' && $method === 'GET' => $this->articleList(),
+            (bool) preg_match('#^/workspace/artikel/(\d{1,9})/(versionen|vergleich)$#', $path, $m) && $method === 'GET' => $this->articleVersions((int) $m[1], $m[2]),
             (bool) preg_match('#^/workspace/zugriff/(entwurf|artikel)/([0-9A-Z]{1,26})$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->accessPage($m[1], $m[2], $method),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/bearbeiten$#', $path, $m) && $method === 'POST' => $this->articleEdit((int) $m[1]),
             (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/(chiffrat|loeschen)$#', $path, $m) => $this->draftItem($m[1], $m[2], $method),
@@ -2248,14 +2249,51 @@ final class ProtectedRoutes
             return;
         }
         try {
-            $this->publishing()->restoreVersion($id, $articleId, $versionNo);
-            $this->audit()->log('article.restore', 'success', $id->oid, $articleId . ':v' . $versionNo);
-            $_SESSION['flash'] = ['message' => 'Version ' . $versionNo . ' wiederhergestellt und veröffentlicht.', 'ok' => true];
+            $new = $this->publishing()->restoreVersion($id, $articleId, $versionNo);
+            $this->audit()->log('article.restore', 'success', $id->oid, $articleId . ':v' . $versionNo . '->v' . $new);
+            $_SESSION['flash'] = ['message' => 'Neue Version ' . $new . ' angelegt: Wiederherstellung von Version ' . $versionNo . ' (die bisherigen Versionen bleiben erhalten).', 'ok' => true];
         } catch (WorkflowDenied | DraftRejected $e) {
             $this->audit()->log('article.restore', 'denied', $id->oid, (string) $articleId, 'rule');
             $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
         }
-        $this->redirect('/workspace/veroeffentlichen');
+        $this->redirect(($_POST['back'] ?? '') === 'versionen' ? '/workspace/artikel/' . $articleId . '/versionen' : '/workspace/veroeffentlichen');
+    }
+
+    /** Versionsverlauf, Einzelansicht (?v=) und Vergleich (?von=&nach=) eines veröffentlichten Artikels. */
+    private function articleVersions(int $articleId, string $mode): void
+    {
+        $id = $this->authorOrDeny('article-versions');
+        if (!$id) {
+            return;
+        }
+        $vs = new \BlogSite\Editorial\Versions(Db::pdo());
+        $article = $vs->article($articleId);
+        if (!$article) {
+            $this->plain(404, 'Artikel nicht gefunden.');
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $list = $vs->list($articleId);
+        $nums = array_map(static fn(array $r): int => (int) $r['version_no'], $list);
+        $view = null;
+        $diff = null;
+        $from = (int) ($_GET['von'] ?? 0);
+        $to = (int) ($_GET['nach'] ?? 0);
+        if ($mode === 'vergleich') {
+            if (!in_array($from, $nums, true) || !in_array($to, $nums, true)) {
+                $this->plain(404, 'Version nicht gefunden.');
+                return;
+            }
+            $diff = $vs->diff($articleId, $from, $to, ($_GET['voll'] ?? '') === '1');
+        } elseif (isset($_GET['v'])) {
+            $view = $vs->get($articleId, (int) $_GET['v']);
+            if (!$view) {
+                $this->plain(404, 'Version nicht gefunden.');
+                return;
+            }
+        }
+        $this->render('artikel-versionen', 'Versionen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'article' => $article, 'list' => $list, 'view' => $view, 'diff' => $diff, 'from' => $from, 'to' => $to, 'canRestore' => $id->can('publish'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
     }
 
     private function doPublish(Publishing $pub, \BlogSite\Auth\Identity $id, string $draftId): void

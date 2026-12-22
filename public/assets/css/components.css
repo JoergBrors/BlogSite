@@ -341,3 +341,9 @@ form.inline { display: inline; }
 .rd-assign{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:end;margin:0 0 var(--space-3)}
 .rd-assign label{display:block;font-weight:600;width:100%}
 .rd-assign .field{flex:1 1 16rem;max-width:28rem}
+
+/* Versionsvergleich (ADR-UX-009) */
+.diff td { padding: var(--space-1) var(--space-2); vertical-align: top; }
+.diff-line { margin: 0; white-space: pre-wrap; font-family: var(--font-mono); }
+.diff-add { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.diff-del { background: color-mix(in srgb, var(--line) 60%, var(--surface)); text-decoration: line-through; }

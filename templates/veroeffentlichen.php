@@ -41,8 +41,9 @@ use BlogSite\View as V;
   <thead><tr><th>Artikel</th><th>Version</th><th>Veröffentlicht</th><th>Aktion</th></tr></thead>
   <tbody>
   <?php foreach ($versions as $v): ?>
-    <tr><td><?= V::e($v['title']) ?> <span class="meta">(<?= V::e($v['slug']) ?>)</span></td><td><?= (int) $v['version_no'] ?></td><td><?= V::e(V::dateTime($v['published_at'])) ?></td>
-      <td><?php if ((int) $v['is_current'] === 1): ?><span class="meta">aktuell</span><?php else: ?>
+    <tr><td><?= V::e($v['title']) ?> <span class="meta">(<?= V::e($v['slug']) ?>)</span></td><td><?= V::e(\BlogSite\Editorial\Versions::label($v)) ?></td><td><?= V::e(V::dateTime($v['published_at'])) ?></td>
+      <td><a href="/workspace/artikel/<?= (int) $v['article_id'] ?>/versionen?v=<?= (int) $v['version_no'] ?>">Ansehen</a> · <a href="/workspace/artikel/<?= (int) $v['article_id'] ?>/versionen">Verlauf</a> ·
+      <?php if ((int) $v['is_current'] === 1): ?><span class="meta">aktuell</span><?php else: ?>
         <form method="post" action="/workspace/veroeffentlichen/artikel/<?= (int) $v['article_id'] ?>/version/<?= (int) $v['version_no'] ?>/wiederherstellen" class="inline">
           <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Wiederherstellen</button>
         </form><?php endif; ?></td></tr>

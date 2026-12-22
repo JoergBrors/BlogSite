@@ -226,7 +226,10 @@ final class PublishingTest extends TestCase
         $aid = (int) $this->pdo->query('SELECT id FROM articles WHERE slug = ' . $this->pdo->quote($this->slug))->fetchColumn();
         $this->assertStringContainsString('Zweite Fassung', $this->pdo->query("SELECT body_html FROM articles WHERE id = {$aid}")->fetchColumn());
         $vers = $this->pdo->query("SELECT version_no FROM article_versions WHERE article_id = {$aid} ORDER BY id")->fetchAll(\PDO::FETCH_COLUMN);
-        $this->pub->restoreVersion($this->publisher, $aid, (int) $vers[0]);
+        $newNo = $this->pub->restoreVersion($this->publisher, $aid, (int) $vers[0]);
+        $this->assertSame(3, $newNo, 'Wiederherstellung legt eine neue Version an');
+        $this->assertSame(1, (int) $this->pdo->query("SELECT restored_from FROM article_versions WHERE article_id = {$aid} AND version_no = {$newNo}")->fetchColumn());
+        $this->assertSame(3, (int) $this->pdo->query("SELECT COUNT(*) FROM article_versions WHERE article_id = {$aid}")->fetchColumn(), 'frühere Versionen bleiben unverändert erhalten');
         $body = $this->pdo->query("SELECT body_html FROM articles WHERE id = {$aid}")->fetchColumn();
         $this->assertStringContainsString('<strong>fett</strong>', $body);
         $this->assertStringNotContainsString('Zweite Fassung', $body);

@@ -74,6 +74,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-UX-006 – Dialoge als Überlagerung (Overlay)](ADR-UX-006-dialogs-as-overlays.md)
 - [ADR-UX-007 – Hilfe im Admin-Bereich ist einklappbar](ADR-UX-007-collapsible-help.md)
 - [ADR-UX-008 – Redaktionsbereich mit Reitern und WYSIWYG-Editor](ADR-UX-008-editorial-workspace.md)
+- [ADR-UX-009 – Versionsverlauf, Vergleich und Wiederherstellung als neue Version](ADR-UX-009-version-history.md)
 - [ADR-IAM-011 – Eigenständige Agent-Benutzeridentität](ADR-IAM-011-agent-user-identity.md)
 - [ADR-IAM-012 – Passwort und E-Mail-Sicherheitscode](ADR-IAM-012-password-and-email-code.md)
 - [ADR-IAM-013 – Runtime-Sitzungen und Recovery](ADR-IAM-013-runtime-sessions-and-recovery.md)
