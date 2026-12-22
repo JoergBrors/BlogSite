@@ -274,6 +274,9 @@ trait McpRoutes
                     if ($comp !== '' && preg_match('/^[a-z0-9][a-z0-9-]{1,27}$/', $comp) !== 1) {
                         throw new \InvalidArgumentException('Komponentenkennung ungültig.');
                     }
+                    if ($p('group') !== '' && $comp === '') {
+                        throw new \InvalidArgumentException('Bitte eine Komponente (Kennung) eintragen. Ohne Komponente würde die Runtime jeden Auftrag mit „unknown_component“ abbrechen. Es wurde nichts geändert.');
+                    }
                     $pdo->exec('UPDATE processing_groups SET mcp_enabled = 0');
                     if ($p('group') !== '') {
                         $pdo->prepare('UPDATE processing_groups SET mcp_enabled = 1, mcp_component = ?, mcp_plain = ? WHERE id = ?')->execute([$comp !== '' ? $comp : null, $p('encrypt') === '1' ? 0 : 1, (int) $p('group')]);

@@ -29,6 +29,10 @@ final class McpPageRenderTest extends TestCase
             self::assertStringContainsString($t, $html);
         }
         self::assertSame(3, substr_count($html, '<dialog '), 'Token, Client und Gruppe als Dialog');
+        self::assertStringNotContainsString('Keine Komponente eingetragen', $html);
+        foreach ([[['id' => 1, 'name' => 'test', 'mcp_enabled' => 1, 'mcp_component' => null, 'queue_name' => 'test'], 'Keine Komponente eingetragen'], [['id' => 1, 'name' => 'test', 'mcp_enabled' => 0, 'mcp_component' => null, 'queue_name' => 'test'], 'Aufträge sind ausgeschaltet']] as [$grp, $msg]) {
+            self::assertStringContainsString($msg, View::render('mcp-plattform', ['groups' => [$grp]] + $vars), 'Hinweis bei Fehlkonfiguration');
+        }
         self::assertStringContainsString('class="help"', $html);
         preg_match_all('/<(input|select|textarea)\b([^>]*)>/', $html, $m, PREG_SET_ORDER);
         foreach ($m as $f) {

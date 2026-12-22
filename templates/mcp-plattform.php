@@ -58,6 +58,10 @@ $dlgHead = static function (string $id, string $title): string {
 
 <section aria-labelledby="auftraege">
 <h2 id="auftraege">4. Aufträge und Verarbeitungsgruppe</h2>
+<?php $mcpGroup = array_values(array_filter($groups, static fn($g) => (int) $g['mcp_enabled']))[0] ?? null; ?>
+<?php if (!$mcpGroup): ?><p class="notice" role="status">Aufträge sind ausgeschaltet: Die schreibenden Werkzeuge liefern „nicht eingerichtet“. Zum Einschalten eine Gruppe und eine Komponente festlegen.</p>
+<?php elseif (trim((string) ($mcpGroup['mcp_component'] ?? '')) === ''): ?><p class="notice" role="alert"><strong>Keine Komponente eingetragen.</strong> Die Gruppe „<?= V::e($mcpGroup['name']) ?>“ nimmt Aufträge an, aber die Runtime bricht jeden mit „unknown_component“ ab. Trage über „Verarbeitungsgruppe festlegen“ die Kennung der Komponente ein.</p>
+<?php endif; ?>
 <p class="action-bar"><a class="btn" href="#dlg-gruppe" data-dialog-open="dlg-gruppe">Verarbeitungsgruppe festlegen …</a></p>
 <p class="meta">Zustände: <?= V::e(implode(', ', array_map(static fn($k, $v) => "$k $v", array_keys($counts), $counts)) ?: 'noch keine Aufträge') ?></p>
 <?php if ($jobs): ?><div class="table-scroll"><table class="checks"><thead><tr><th>Auftrag</th><th>Zustand</th><th>Versuche</th><th>Angelegt</th><th></th></tr></thead><tbody>
@@ -104,7 +108,8 @@ $dlgHead = static function (string $id, string $title): string {
       <div class="fld"><label for="dlg-gruppe-g">Verarbeitungsgruppe</label><select class="field" id="dlg-gruppe-g" name="group"><option value="">– keine (Aufträge aus) –</option><?php foreach ($groups as $g): ?><option value="<?= (int) $g['id'] ?>"<?= (int) $g['mcp_enabled'] ? ' selected' : '' ?>><?= V::e($g['name']) ?><?= $g['queue_name'] ? '' : ' (ohne Queue)' ?></option><?php endforeach; ?></select></div>
       <div class="fld"><label class="mc-check"><input type="checkbox" name="encrypt" value="1"<?= (int) ((array_values(array_filter($groups, static fn($g) => (int) $g['mcp_enabled']))[0]['mcp_plain'] ?? 1)) === 1 ? '' : ' checked' ?>> Ergebnisse mit age verschlüsseln</label>
         <small class="hint">Aus (derzeit Standard): Ergebnisse öffentlicher MCP-Aufträge liegen als Klartext in BlogSite und sind dort direkt lesbar. Ein: wie bisher nur als Chiffrat, lokal zu entschlüsseln. Gilt nie für private Inhalte (ADR-CONNECT-013).</small></div>
-      <div class="fld"><label for="dlg-gruppe-c">Komponente (Kennung)</label><input class="field" id="dlg-gruppe-c" name="component" maxlength="28" value="<?= V::e((string) (array_values(array_filter($groups, static fn($g) => (int) $g['mcp_enabled']))[0]['mcp_component'] ?? '')) ?>"></div>
+      <div class="fld"><label for="dlg-gruppe-c">Komponente (Kennung, Pflicht, sobald eine Gruppe gewählt ist)</label><input class="field" id="dlg-gruppe-c" name="component" maxlength="28" aria-describedby="dlg-gruppe-c-h" value="<?= V::e((string) (array_values(array_filter($groups, static fn($g) => (int) $g['mcp_enabled']))[0]['mcp_component'] ?? '')) ?>">
+        <small id="dlg-gruppe-c-h" class="hint">Kennung einer Komponente, die der Runtime in der Gruppe zugewiesen ist. Ohne Komponente werden Aufträge nicht ausgeführt; BlogSite speichert die Gruppe dann nicht.</small></div>
     </div>
     <div class="dlg-foot"><a class="btn" href="#" data-dialog-close>Abbrechen</a><button class="btn btn-primary" type="submit">Speichern</button></div>
   </form>
