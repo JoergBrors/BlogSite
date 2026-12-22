@@ -11,8 +11,8 @@ use BlogSite\View as V;
 <?php if (!$rows): ?><p class="meta">Noch keine veröffentlichten Artikel.</p><?php else: ?>
 <div class="table-scroll"><table class="checks"><thead><tr><th>Titel</th><th>Sprache</th><th>Veröffentlicht</th><th>Aktionen</th></tr></thead><tbody>
 <?php foreach ($rows as $r): ?>
-  <tr><td><?= V::e($r['title']) ?><br><span class="meta"><?= V::e($r['slug']) ?></span></td><td><?= V::e(strtoupper($r['lang'])) ?></td><td><?= V::e(V::dateTime($r['published_at'])) ?></td>
-    <td><a href="/<?= V::e($r['lang']) ?>/<?= V::e($r['slug']) ?>">Ansehen</a>
+  <tr><td><?= V::e($r['title']) ?><?= (int) $r['is_test_data'] === 1 ? ' <span class="meta">(Testdaten)</span>' : '' ?><br><span class="meta"><?= V::e($r['kind'] === 'research' ? 'Recherche' : 'Blog') ?> · <?= V::e($r['slug']) ?></span></td><td><?= V::e(strtoupper($r['lang'])) ?></td><td><?= V::e(V::dateTime($r['published_at'])) ?></td>
+    <td><a href="/<?= $r['kind'] === 'research' ? 'recherche' : 'blog' ?>/<?= V::e($r['slug']) ?>">Ansehen</a>
       <?php if ($plainOk): ?><form method="post" action="/workspace/artikel/<?= (int) $r['id'] ?>/bearbeiten" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Bearbeiten</button></form><?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>

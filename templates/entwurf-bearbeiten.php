@@ -18,8 +18,9 @@ use BlogSite\View as V;
   <div class="rv-bar">
     <button class="btn btn-primary" type="submit" name="act" value="save">Speichern</button>
     <button class="btn" type="submit" name="act" value="submit">Speichern und zur Prüfung einreichen</button>
+    <?php if (!empty($canQuickPublish)): ?><button class="btn" type="submit" name="act" value="publish">Speichern und veröffentlichen</button><?php endif; ?>
     <a class="btn" href="/workspace/entwuerfe">Abbrechen</a>
   </div>
-  <p class="meta">Der Entwurf liegt im Klartext auf dem Server. Veröffentlicht wird erst nach Prüfung durch eine zweite Person (Vier-Augen-Prinzip) und Freigabe durch einen Publisher.</p>
+  <p class="meta">Der Entwurf liegt im Klartext auf dem Server. Veröffentlicht wird erst nach Prüfung durch eine zweite Person (Vier-Augen-Prinzip) und Freigabe durch einen Publisher.<?= !empty($canQuickPublish) ? ' „Speichern und veröffentlichen“ steht nur im Ein-Personen-Betrieb (Ausnahme in den Einstellungen) zur Verfügung.' : '' ?></p>
 </form>
 <?php endif; ?>

@@ -1876,6 +1876,19 @@ final class ProtectedRoutes
             try {
                 $r = $repo->savePlain($id->oid, $draftId, \BlogSite\Editorial\ArticleForm::compose($form));
                 $this->audit()->log($r['created'] ? 'draft.create' : 'draft.update', 'success', $id->oid, $r['id']);
+                if (($_POST['act'] ?? '') === 'publish' && Env::get('SINGLE_PERSON_EXCEPTION') === '1' && $id->can('publish') && $id->can('review.perform')) {
+                    // Ein-Personen-Betrieb (dokumentierte Ausnahme): dieselben drei Schritte mit denselben Regeln und Audit-Einträgen
+                    $pub = $this->publishing();
+                    $pub->submit($id, $r['id'], '');
+                    $h = $pdo->prepare('SELECT manifest_hash FROM drafts WHERE id = ?');
+                    $h->execute([$r['id']]);
+                    $pub->approve($id, $r['id'], (string) $h->fetchColumn());
+                    $res = $pub->publishStored($id, $r['id']);
+                    $this->audit()->log('workflow.publizieren', 'success', $id->oid, $r['id']);
+                    $_SESSION['flash'] = ['message' => 'Veröffentlicht: „' . $res['slug'] . '“.', 'ok' => true];
+                    $this->redirect('/workspace/artikel');
+                    return;
+                }
                 if (($_POST['act'] ?? '') === 'submit') {
                     $this->publishing()->submit($id, $r['id'], '');
                     $this->audit()->log('workflow.einreichen', 'success', $id->oid, $r['id']);
@@ -1891,7 +1904,8 @@ final class ProtectedRoutes
             }
         }
         $this->render('entwurf-bearbeiten', $draftId === null ? 'Neuer Text' : 'Entwurf bearbeiten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'f' => $form, 'draftId' => $draftId, 'plainOk' => $plainOk,
-            'topics' => $this->topicNames(), 'message' => $flash['message'], 'ok' => $flash['ok']]);
+            'topics' => $this->topicNames(), 'message' => $flash['message'], 'ok' => $flash['ok'],
+            'canQuickPublish' => Env::get('SINGLE_PERSON_EXCEPTION') === '1' && $id->can('publish') && $id->can('review.perform')]);
     }
 
     /** Markdown-Vorschau für den Editor (Umschalten von der Markdown- zur Textansicht). */
@@ -1926,7 +1940,7 @@ final class ProtectedRoutes
         }
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
-        $rows = Db::pdo()->query("SELECT id, slug, lang, title, published_at FROM articles WHERE status = 'published' AND is_test_data = 0 ORDER BY published_at DESC LIMIT 200")->fetchAll();
+        $rows = Db::pdo()->query("SELECT id, slug, lang, kind, title, is_test_data, published_at FROM articles WHERE status = 'published' ORDER BY is_test_data, published_at DESC LIMIT 500")->fetchAll();
         $this->render('artikel-liste', 'Artikel', ['identity' => $id, 'csrf' => Session::csrfToken(), 'rows' => $rows, 'plainOk' => $this->encPolicy()->isPlain('draft_upload'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
     }
 

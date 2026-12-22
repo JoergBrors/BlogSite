@@ -11,6 +11,7 @@ const PUBLIC_PAGE = /^\/(?:|blog|recherche|impressum|datenschutz|disclaimer|supp
 const NEVER = /^\/(?:setup|auth|workspace|admin|audit|api|suche)(?:\/|$)/;
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting(); // neue Oberfläche sofort aktiv (sonst liefert der alte Worker veraltete CSS/JS, bis alle Tabs geschlossen sind)
   event.waitUntil(caches.open(SHELL_CACHE).then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })))));
 });
 
