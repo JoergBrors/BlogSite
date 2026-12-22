@@ -36,9 +36,10 @@ final class Workflow
         return $v->with(Status::InReview);
     }
 
-    public function approve(Version $v, Identity $actor): Version
+    /** @param bool $assigned dem Entwurf ausdrücklich als Prüfer zugewiesen (ersetzt das globale Prüfrecht, nie die übrigen Regeln) */
+    public function approve(Version $v, Identity $actor, bool $assigned = false): Version
     {
-        $this->require($actor, 'review.perform');
+        $assigned ? $this->requireHuman($actor) : $this->require($actor, 'review.perform');
         $this->expect($v, Status::InReview);
         if (!$this->singlePersonException && in_array($actor->oid, $v->contributors, true)) {
             throw new WorkflowDenied('Eigene Änderungen dürfen nicht selbst geprüft werden (Vier-Augen-Prinzip).');
@@ -46,9 +47,9 @@ final class Workflow
         return $v->with(Status::Approved, null, null, $v->contentHash, $actor->oid);
     }
 
-    public function reject(Version $v, Identity $actor): Version
+    public function reject(Version $v, Identity $actor, bool $assigned = false): Version
     {
-        $this->require($actor, 'review.perform');
+        $assigned ? $this->requireHuman($actor) : $this->require($actor, 'review.perform');
         $this->expect($v, Status::InReview);
         return $v->with(Status::Draft);
     }
@@ -68,6 +69,13 @@ final class Workflow
         $this->require($actor, 'publish');
         $this->expect($v, Status::Published);
         return $v->with(Status::Archived, null, null, $v->approvedHash, $v->approvedBy);
+    }
+
+    private function requireHuman(Identity $actor): void
+    {
+        if (in_array(Authorization::AGENT, $actor->roles, true)) {
+            throw new WorkflowDenied('KI-Agenten dürfen nicht prüfen oder veröffentlichen.');
+        }
     }
 
     private function require(Identity $actor, string $permission): void

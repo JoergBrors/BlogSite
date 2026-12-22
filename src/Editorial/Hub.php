@@ -9,6 +9,17 @@ use PDO;
 /** Zahlen für die Reiter der Redaktion (nur Anzahl, keine Inhalte). */
 final class Hub
 {
+    public static function hasReviewAssignments(Identity $id, PDO $pdo): bool
+    {
+        try {
+            $s = $pdo->prepare("SELECT 1 FROM editorial_assignments WHERE kind = 'draft' AND user_oid = ? AND role = 'review' LIMIT 1");
+            $s->execute([$id->oid]);
+            return $s->fetchColumn() !== false;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     /** @return array{drafts:?int,review:?int,ki:?int,publish:?int,articles:?int} null = Reiter für diese Rolle nicht sichtbar */
     public static function counts(?Identity $id, PDO $pdo): array
     {
@@ -27,6 +38,8 @@ final class Hub
             }
             if ($id->can('review.perform')) {
                 $out['review'] = $n("SELECT COUNT(*) FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ?", [$id->oid]);
+            } elseif (self::hasReviewAssignments($id, $pdo)) {
+                $out['review'] = $n("SELECT COUNT(*) FROM drafts d JOIN editorial_assignments x ON x.kind = 'draft' AND x.ref = d.id AND x.user_oid = ? AND x.role = 'review' WHERE d.status = 'IN_REVIEW' AND d.author_oid <> ?", [$id->oid, $id->oid]);
             }
             if ($id->can('freigabe.view')) {
                 $out['ki'] = $n("SELECT COUNT(*) FROM review_tasks t JOIN agent_results r ON r.id = t.result_id WHERE t.state = 'open' AND r.is_plain = 1");

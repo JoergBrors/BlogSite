@@ -44,7 +44,7 @@ final class Publishing
         $claimed = strtolower(trim($claimedHash));
         $this->transition($id, function (array $row) use ($actor, $claimed) {
             $v = $this->version($row);
-            $next = $this->workflow->approve($v, $actor); // Rolle, Zustand, Vier-Augen-Prinzip
+            $next = $this->workflow->approve($v, $actor, $this->scopedReviewer($actor, $row)); // Rolle oder Zuweisung, Zustand, Vier-Augen-Prinzip (auch frühere Bearbeiter)
             if (!Manifest::validHash($claimed) || !hash_equals((string) $row['manifest_hash'], $claimed)) {
                 throw new WorkflowDenied('Die Prüfsumme stimmt nicht mit der eingereichten Fassung überein.');
             }
@@ -55,7 +55,7 @@ final class Publishing
     public function reject(Identity $actor, string $id): void
     {
         $this->transition($id, function (array $row) use ($actor) {
-            $this->workflow->reject($this->version($row), $actor);
+            $this->workflow->reject($this->version($row), $actor, $this->scopedReviewer($actor, $row));
             return ['status' => 'DRAFT', 'manifest_hash' => null, 'approved_hash' => null, 'approved_by' => null, 'approved_version' => null];
         }, 'IN_REVIEW', 'draft.reject', $actor);
     }
@@ -121,7 +121,7 @@ final class Publishing
     /** Klartext zur Prüfung im Browser (nur Reviewer, nur eingereichte Klartext-Entwürfe anderer Autoren). @return array{id:string,version_no:int,manifest_hash:string,text:string}|null */
     public function reviewPlain(Identity $actor, string $id): ?array
     {
-        if (!$actor->can('review.perform') || !DraftRepository::validId($id)) {
+        if (!DraftRepository::validId($id) || !(new Access($this->pdo))->canReviewDraft($actor, $id)) {
             return null;
         }
         $s = $this->pdo->prepare("SELECT id, version_no, manifest_hash, body_plain FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND is_plain = 1 AND author_oid <> ?");
@@ -198,7 +198,7 @@ final class Publishing
                     throw new DraftRejected('Der zu überarbeitende Artikel ist nicht (mehr) veröffentlicht.');
                 }
             }
-            $articleId = $this->upsertArticle(['published_article_id' => $existingArticleId], $pub, $parsed['body'], []);
+            $articleId = $this->upsertArticle(['published_article_id' => $existingArticleId, 'author_oid' => $actor->oid], $pub, $parsed['body'], []);
             $n = $this->pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM article_versions WHERE article_id = ?');
             $n->execute([$articleId]);
             $version = (int) $n->fetchColumn();
@@ -292,11 +292,17 @@ final class Publishing
     /** @return list<array<string,mixed>> eingereichte Entwürfe anderer Autoren (ohne Chiffrat) */
     public function reviewQueue(Identity $actor): array
     {
-        if (!$actor->can('review.perform')) {
+        if (in_array(\BlogSite\Auth\Authorization::AGENT, $actor->roles, true)) {
             throw new WorkflowDenied('Berechtigung fehlt.');
         }
-        $s = $this->pdo->prepare("SELECT id, version_no, manifest_hash, is_plain, LENGTH(COALESCE(body_plain, ciphertext)) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ? ORDER BY updated_at");
-        $s->execute([$actor->oid]);
+        // Mit Prüfrecht (Reviewer, Administrator): alle eingereichten Entwürfe anderer; sonst nur die, bei denen man als Prüfer zugewiesen ist.
+        if ($actor->can('review.perform')) {
+            $s = $this->pdo->prepare("SELECT id, author_oid, version_no, manifest_hash, is_plain, LENGTH(COALESCE(body_plain, ciphertext)) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ? ORDER BY updated_at");
+            $s->execute([$actor->oid]);
+        } else {
+            $s = $this->pdo->prepare("SELECT id, author_oid, version_no, manifest_hash, is_plain, LENGTH(COALESCE(body_plain, ciphertext)) AS size, updated_at FROM drafts WHERE status = 'IN_REVIEW' AND author_oid <> ? AND id IN (SELECT ref FROM editorial_assignments WHERE kind = 'draft' AND user_oid = ? AND role = 'review') ORDER BY updated_at");
+            $s->execute([$actor->oid, $actor->oid]);
+        }
         return $s->fetchAll();
     }
 
@@ -312,7 +318,7 @@ final class Publishing
     /** Chiffrat zur lokalen Prüfung: nur für Reviewer, nur eingereichte Entwürfe anderer Autoren. */
     public function reviewCiphertext(Identity $actor, string $id): ?string
     {
-        if (!$actor->can('review.perform') || !DraftRepository::validId($id)) {
+        if (!DraftRepository::validId($id) || !(new Access($this->pdo))->canReviewDraft($actor, $id)) {
             return null;
         }
         $s = $this->pdo->prepare("SELECT ciphertext FROM drafts WHERE id = ? AND status = 'IN_REVIEW' AND is_plain = 0 AND author_oid <> ?");
@@ -335,7 +341,7 @@ final class Publishing
         $from = (array) $from;
         $this->pdo->beginTransaction();
         try {
-            $s = $this->pdo->prepare('SELECT id, author_oid, status, version_no, is_plain, cipher_sha256, manifest_hash, approved_hash, approved_by, approved_version, published_article_id FROM drafts WHERE id = ? FOR UPDATE');
+            $s = $this->pdo->prepare('SELECT id, author_oid, status, version_no, is_plain, editor_oids, cipher_sha256, manifest_hash, approved_hash, approved_by, approved_version, published_article_id FROM drafts WHERE id = ? FOR UPDATE');
             $s->execute([$id]);
             $row = $s->fetch();
             if (!$row) {
@@ -363,15 +369,21 @@ final class Publishing
     /** @param array<string,mixed> $row */
     private function version(array $row): Version
     {
-        return new Version(Status::from((string) $row['status']), (string) ($row['manifest_hash'] ?? ''), [(string) $row['author_oid']], $row['approved_hash'] ?? null, $row['approved_by'] ?? null);
+        return new Version(Status::from((string) $row['status']), (string) ($row['manifest_hash'] ?? ''), array_values(array_filter(array_merge([(string) $row['author_oid']], explode(',', (string) ($row['editor_oids'] ?? ''))))), $row['approved_hash'] ?? null, $row['approved_by'] ?? null);
     }
 
     /** @param array<string,mixed> $row */
     private function ownerOnly(array $row, Identity $actor): void
     {
-        if (!hash_equals((string) $row['author_oid'], $actor->oid)) {
+        if (!hash_equals((string) $row['author_oid'], $actor->oid) && !Access::global($actor)) {
             throw new DraftRejected('Entwurf nicht gefunden.'); // keine Auskunft über fremde Entwürfe
         }
+    }
+
+    /** Prüft der Akteur nur dank Zuweisung (ohne globales Prüfrecht)? @param array<string,mixed> $row */
+    private function scopedReviewer(Identity $actor, array $row): bool
+    {
+        return !$actor->can('review.perform') && (new Access($this->pdo))->assigned('draft', (string) $row['id'], $actor->oid, 'review');
     }
 
     /** @param array<string,mixed> $row @param array<string,mixed> $pub */
@@ -403,7 +415,7 @@ final class Publishing
             $this->pdo->prepare("UPDATE articles SET slug=?, lang=?, translation_group=?, kind=?, title=?, summary=?, category=?, body_md=?, body_html=?, body_text=?, ai_assisted=?, checked_at=UTC_DATE(), published_at=UTC_TIMESTAMP(), status='published', is_test_data=0 WHERE id=?")->execute([...$args, $existing]);
             $id = $existing;
         } else {
-            $this->pdo->prepare("INSERT INTO articles (slug, lang, translation_group, kind, title, summary, category, body_md, body_html, body_text, ai_assisted, checked_at, published_at, status, is_test_data) VALUES (?,?,?,?,?,?,?,?,?,?,?,UTC_DATE(),UTC_TIMESTAMP(),'published',0)")->execute($args);
+            $this->pdo->prepare("INSERT INTO articles (slug, lang, translation_group, kind, title, summary, category, body_md, body_html, body_text, ai_assisted, checked_at, published_at, status, is_test_data, owner_oid) VALUES (?,?,?,?,?,?,?,?,?,?,?,UTC_DATE(),UTC_TIMESTAMP(),'published',0,?)")->execute([...$args, $row['author_oid'] ?? null]);
             $id = (int) $this->pdo->lastInsertId();
         }
         $this->pdo->prepare('DELETE FROM article_topics WHERE article_id = ?')->execute([$id]);

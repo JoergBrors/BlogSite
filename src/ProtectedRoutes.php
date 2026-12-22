@@ -30,7 +30,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/artikel/\d{1,9}/bearbeiten|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/bearbeiten|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -59,6 +59,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/bearbeiten$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->draftEdit($m[1], $method),
             $path === '/workspace/vorschau' && $method === 'POST' => $this->mdPreview(),
             $path === '/workspace/artikel' && $method === 'GET' => $this->articleList(),
+            (bool) preg_match('#^/workspace/zugriff/(entwurf|artikel)/([0-9A-Z]{1,26})$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->accessPage($m[1], $m[2], $method),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/bearbeiten$#', $path, $m) && $method === 'POST' => $this->articleEdit((int) $m[1]),
             (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/(chiffrat|loeschen)$#', $path, $m) => $this->draftItem($m[1], $m[2], $method),
             $path === '/workspace/pruefungen' && $method === 'GET' => $this->queuePage('pruefungen'),
@@ -1831,7 +1832,7 @@ final class ProtectedRoutes
             $this->redirect('/workspace/entwuerfe');
             return;
         }
-        $this->render('drafts', 'Entwürfe', ['identity' => $id, 'csrf' => Session::csrfToken(), 'drafts' => $repo->listFor($id->oid), 'plainUpload' => (new \BlogSite\Editorial\EncryptionPolicy(Db::pdo()))->isPlain('draft_upload'), 'uploadOff' => (new \BlogSite\Editorial\EncryptionPolicy(Db::pdo()))->isOff('draft_upload'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
+        $this->render('drafts', 'Entwürfe', ['identity' => $id, 'csrf' => Session::csrfToken(), 'drafts' => $repo->listFor($id->oid), 'assigned' => (new \BlogSite\Editorial\Access(Db::pdo()))->assignedDrafts($id->oid), 'others' => \BlogSite\Editorial\Access::global($id) ? (new \BlogSite\Editorial\Access(Db::pdo()))->allOthersDrafts($id->oid) : [], 'plainUpload' => (new \BlogSite\Editorial\EncryptionPolicy(Db::pdo()))->isPlain('draft_upload'), 'uploadOff' => (new \BlogSite\Editorial\EncryptionPolicy(Db::pdo()))->isOff('draft_upload'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
     }
 
     /** Thema-Vorschläge für das Artikelformular. @return list<string> */
@@ -1851,11 +1852,18 @@ final class ProtectedRoutes
         $repo = new DraftRepository($pdo);
         $plainOk = $this->encPolicy()->isPlain('draft_upload');
         $form = \BlogSite\Editorial\ArticleForm::empty();
+        $isOwner = true;
+        $d = null;
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         $flash = ['message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true];
         if ($draftId !== null) {
-            $d = $repo->find($draftId, $id->oid);
+            $d = $repo->findAny($draftId);
+            $acc = new \BlogSite\Editorial\Access($pdo);
+            if ($d && !$acc->canEditDraft($id, $d)) {
+                $d = null; // fremde Entwürfe ohne Recht: nicht unterscheidbar von „nicht vorhanden“
+            }
+            $isOwner = $d !== null && hash_equals((string) $d['author_oid'], $id->oid);
             if (!$d || (int) $d['is_plain'] !== 1 || $d['status'] !== 'DRAFT') {
                 $_SESSION['flash'] = ['message' => $d && (int) $d['is_plain'] !== 1 ? 'Dieser Entwurf ist verschlüsselt und nur in der Autoren-App bearbeitbar.' : 'Entwurf nicht gefunden oder nicht mehr bearbeitbar (nur Status Entwurf).', 'ok' => false];
                 $this->redirect('/workspace/entwuerfe');
@@ -1874,7 +1882,12 @@ final class ProtectedRoutes
             }
             $form = \BlogSite\Editorial\ArticleForm::fromPost($_POST);
             try {
-                $r = $repo->savePlain($id->oid, $draftId, \BlogSite\Editorial\ArticleForm::compose($form));
+                $md = \BlogSite\Editorial\ArticleForm::compose($form);
+                if ($draftId !== null && !$isOwner) {
+                    $r = $repo->editPlainAs($draftId, $id->oid, $md) + ['created' => false];
+                } else {
+                    $r = $repo->savePlain($id->oid, $draftId, $md);
+                }
                 $this->audit()->log($r['created'] ? 'draft.create' : 'draft.update', 'success', $id->oid, $r['id']);
                 if (($_POST['act'] ?? '') === 'publish' && Env::get('SINGLE_PERSON_EXCEPTION') === '1' && $id->can('publish') && $id->can('review.perform')) {
                     // Ein-Personen-Betrieb (dokumentierte Ausnahme): dieselben drei Schritte mit denselben Regeln und Audit-Einträgen
@@ -1903,7 +1916,7 @@ final class ProtectedRoutes
                 $flash = ['message' => $e->getMessage(), 'ok' => false]; // Eingaben bleiben erhalten
             }
         }
-        $this->render('entwurf-bearbeiten', $draftId === null ? 'Neuer Text' : 'Entwurf bearbeiten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'f' => $form, 'draftId' => $draftId, 'plainOk' => $plainOk,
+        $this->render('entwurf-bearbeiten', $draftId === null ? 'Neuer Text' : 'Entwurf bearbeiten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'f' => $form, 'draftId' => $draftId, 'plainOk' => $plainOk, 'isOwner' => $isOwner, 'canManage' => $draftId !== null && (new \BlogSite\Editorial\Access($pdo))->canManage($id, 'draft', $draftId), 'ownerOid' => $d['author_oid'] ?? null,
             'topics' => $this->topicNames(), 'message' => $flash['message'], 'ok' => $flash['ok'],
             'canQuickPublish' => Env::get('SINGLE_PERSON_EXCEPTION') === '1' && $id->can('publish') && $id->can('review.perform')]);
     }
@@ -1931,6 +1944,60 @@ final class ProtectedRoutes
         echo \BlogSite\Markdown::toHtml($body);
     }
 
+    /** Zugriff verwalten: Besitzer (oder Administrator/Reviewer) weist Benutzern „Bearbeiten“ und „Prüfen“ zu (ADR-IAM-015). */
+    private function accessPage(string $kind, string $ref, string $method): void
+    {
+        $id = $this->authorOrDeny('access');
+        if (!$id) {
+            return;
+        }
+        $k = $kind === 'entwurf' ? 'draft' : 'article';
+        $acc = new \BlogSite\Editorial\Access(Db::pdo());
+        if (!$acc->canManage($id, $k, $ref)) {
+            $this->audit()->log('access.assignment', 'denied', $id->oid, $k . ':' . $ref, 'no_owner');
+            $this->notFound();
+            return;
+        }
+        $back = $k === 'draft' ? '/workspace/entwuerfe' : '/workspace/artikel';
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('assignment', $id->oid, 60, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            try {
+                $user = (string) ($_POST['user'] ?? '');
+                $role = (string) ($_POST['role'] ?? '');
+                if (($_POST['op'] ?? '') === 'remove') {
+                    $acc->unassign($id, $k, $ref, $user, $role);
+                    $flash = 'Zuweisung entfernt.';
+                } else {
+                    $acc->assign($id, $k, $ref, $user, $role);
+                    $flash = 'Zugewiesen.';
+                }
+                $this->audit()->log('assignment.' . (($_POST['op'] ?? '') === 'remove' ? 'remove' : 'add'), 'success', $id->oid, $k . ':' . $ref, $role);
+                $_SESSION['flash'] = ['message' => $flash, 'ok' => true];
+            } catch (WorkflowDenied | DraftRejected $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            $this->redirect('/workspace/zugriff/' . $kind . '/' . $ref);
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $title = '';
+        if ($k === 'article') {
+            $t = Db::pdo()->prepare('SELECT title FROM articles WHERE id = ?');
+            $t->execute([$ref]);
+            $title = (string) $t->fetchColumn();
+        }
+        $this->render('zugriff', 'Zugriff', ['identity' => $id, 'csrf' => Session::csrfToken(), 'kind' => $kind, 'ref' => $ref, 'title' => $title, 'back' => $back, 'owner' => $acc->owner($k, $ref),
+            'list' => $acc->list($k, $ref), 'candidates' => ['edit' => $acc->candidates('edit'), 'review' => $acc->candidates('review')], 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
+    }
+
     /** Veröffentlichte Artikel; „Bearbeiten“ startet einen Klartext-Entwurf, der den Artikel als neue Version ersetzt. */
     private function articleList(): void
     {
@@ -1940,7 +2007,21 @@ final class ProtectedRoutes
         }
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
-        $rows = Db::pdo()->query("SELECT id, slug, lang, kind, title, is_test_data, published_at FROM articles WHERE status = 'published' ORDER BY is_test_data, published_at DESC LIMIT 500")->fetchAll();
+        $pdo = Db::pdo();
+        $rows = $pdo->query("SELECT id, slug, lang, kind, title, is_test_data, owner_oid, published_at FROM articles WHERE status = 'published' ORDER BY is_test_data, published_at DESC LIMIT 500")->fetchAll();
+        $global = \BlogSite\Editorial\Access::global($id);
+        $mine = [];
+        if (!$global) {
+            $m = $pdo->prepare("SELECT ref FROM editorial_assignments WHERE kind = 'article' AND user_oid = ? AND role = 'edit'");
+            $m->execute([$id->oid]);
+            $mine = array_flip(array_map('strval', $m->fetchAll(\PDO::FETCH_COLUMN)));
+        }
+        foreach ($rows as &$r) {
+            $own = $r['owner_oid'] !== null && hash_equals((string) $r['owner_oid'], $id->oid);
+            $r['can_edit'] = $global || $own || isset($mine[(string) $r['id']]);
+            $r['can_manage'] = $global || $own;
+        }
+        unset($r);
         $this->render('artikel-liste', 'Artikel', ['identity' => $id, 'csrf' => Session::csrfToken(), 'rows' => $rows, 'plainOk' => $this->encPolicy()->isPlain('draft_upload'), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true]);
     }
 
@@ -1960,8 +2041,8 @@ final class ProtectedRoutes
                 throw new DraftRejected('Bearbeiten im Editor speichert Klartext. Ein Administrator muss dafür „Entwürfe hochladen“ auf Klartext stellen (Verschlüsselung).');
             }
             $f = \BlogSite\Editorial\ArticleForm::fromArticle($pdo, $articleId);
-            if ($f === null) {
-                throw new DraftRejected('Artikel nicht gefunden.');
+            if ($f === null || !(new \BlogSite\Editorial\Access($pdo))->canEditArticle($id, $articleId)) {
+                throw new DraftRejected('Dieser Artikel ist dir nicht zum Bearbeiten zugewiesen. Bitte den Besitzer, einen Administrator oder Reviewer um die Zuweisung.');
             }
             $open = $pdo->prepare("SELECT id FROM drafts WHERE author_oid = ? AND published_article_id = ? AND status = 'DRAFT' AND is_plain = 1 LIMIT 1");
             $open->execute([$id->oid, $articleId]);
@@ -1996,7 +2077,8 @@ final class ProtectedRoutes
             return;
         }
         $perm = $area === 'pruefungen' ? 'review.perform' : 'publish';
-        if (!$id->can($perm) || in_array(Authorization::AGENT, $id->roles, true)) {
+        $assignedReviewer = $area === 'pruefungen' && \BlogSite\Editorial\Hub::hasReviewAssignments($id, Db::pdo());
+        if ((!$id->can($perm) && !$assignedReviewer) || in_array(Authorization::AGENT, $id->roles, true)) {
             $this->audit()->log('access.' . $area, 'denied', $id->oid, null, 'no_role');
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;

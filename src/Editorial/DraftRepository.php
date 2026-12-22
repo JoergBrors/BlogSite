@@ -106,6 +106,50 @@ final class DraftRepository
         }
     }
 
+    /**
+     * Bearbeitung eines fremden Klartext-Entwurfs (Administrator/Reviewer oder zugewiesen, Rechte prüft Access). Der Bearbeiter wird
+     * als Mitwirkender vermerkt und darf die Fassung danach nicht selbst freigeben (Vier-Augen-Prinzip).
+     * @return array{id:string,version:int} @throws DraftRejected
+     */
+    public function editPlainAs(string $id, string $editorOid, string $text): array
+    {
+        $text = Manifest::canonical($text);
+        $hash = Publishing::packageHash($text);
+        $this->pdo->beginTransaction();
+        try {
+            $s = $this->pdo->prepare('SELECT author_oid, status, version_no, is_plain, editor_oids FROM drafts WHERE id = ? FOR UPDATE');
+            $s->execute([$id]);
+            $row = $s->fetch();
+            if (!$row || (int) $row['is_plain'] !== 1 || $row['status'] !== 'DRAFT') {
+                throw new DraftRejected('Entwurf nicht gefunden oder nicht mehr bearbeitbar (nur Klartext im Status Entwurf).');
+            }
+            $eds = array_values(array_filter(explode(',', (string) $row['editor_oids'])));
+            if (!hash_equals((string) $row['author_oid'], $editorOid) && !in_array($editorOid, $eds, true)) {
+                $eds[] = $editorOid;
+            }
+            $v = (int) $row['version_no'] + 1;
+            $this->pdo->prepare('UPDATE drafts SET body_plain = ?, cipher_sha256 = ?, version_no = ?, editor_oids = ? WHERE id = ?')->execute([$text, $hash, $v, substr(implode(',', $eds), 0, 1000), $id]);
+            $this->pdo->commit();
+            return ['id' => $id, 'version' => $v];
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** @return array<string,mixed>|null ein Entwurf unabhängig vom Besitzer (nur nach Rechteprüfung verwenden) */
+    public function findAny(string $id): ?array
+    {
+        if (!self::validId($id)) {
+            return null;
+        }
+        $s = $this->pdo->prepare('SELECT id, author_oid, status, version_no, is_plain, cipher_sha256, body_plain FROM drafts WHERE id = ?');
+        $s->execute([$id]);
+        return $s->fetch() ?: null;
+    }
+
     /** @return list<array{id:string,status:string,version_no:int,size:int,updated_at:string}> */
     public function listFor(string $authorOid): array
     {

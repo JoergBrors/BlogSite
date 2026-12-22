@@ -24,6 +24,7 @@ Rollen werden explizit über Entra App Roles zugewiesen, sind kombinierbar und w
 Agent als separate Anwendungsidentität, keine menschliche Benutzeridentität.
 
 ## ADR-IAM-003 – Berechtigungsmatrix
+> Geändert durch ADR-IAM-015: Administrator und Reviewer haben redaktionelle Aufsicht (alles bearbeiten und prüfen); Veröffentlichen bleibt beim Publisher. Alle anderen nur Eigenes und Zugewiesenes.
 ✓ = erlaubt; – = nicht erlaubt. Rollen additiv, Funktionstrennung bleibt bindend. Öffentliche Inhalte sind auch für Agenten ohne Anmeldung erreichbar; die Matrix beschreibt geschützte Funktionen und menschliche Navigation.
 
 | Berechtigung | Public | User | Author | Editor | Reviewer | Publisher | Admin | Auditor | Agent |

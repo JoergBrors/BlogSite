@@ -15,9 +15,10 @@ final class AuthorizationTest extends TestCase
         $h = [A::USER, A::AUTHOR, A::EDITOR, A::REVIEWER, A::PUBLISHER, A::ADMIN, A::AUDITOR, A::RUNTIME_ADMIN, A::WORKLOAD_ADMIN, A::WORKLOAD_OPERATOR, A::MCP_ADMIN, A::SECURITY_ADMIN, A::VIEWER];
         foreach ([
             'personal.area' => $h,
-            'draft.create' => [A::AUTHOR, A::EDITOR],
-            'content.edit' => [A::AUTHOR, A::EDITOR],
-            'review.perform' => [A::REVIEWER],
+            'draft.create' => [A::AUTHOR, A::EDITOR, A::REVIEWER, A::ADMIN],
+            'content.edit' => [A::AUTHOR, A::EDITOR, A::REVIEWER, A::ADMIN],
+            'review.perform' => [A::REVIEWER, A::ADMIN],
+            'editorial.all' => [A::REVIEWER, A::ADMIN],
             'publish' => [A::PUBLISHER],
             'admin' => [A::ADMIN],
             'audit.read' => [A::AUDITOR, A::SECURITY_ADMIN],
@@ -49,10 +50,16 @@ final class AuthorizationTest extends TestCase
         $this->assertFalse(A::can(['Irgendwas'], 'admin'));
     }
 
-    public function testAdminHasNoEditorialRights(): void
+    public function testAdminAndReviewerHaveEditorialOversightButOnlyPublisherPublishes(): void
     {
-        foreach (['draft.create', 'content.edit', 'review.perform', 'publish'] as $p) {
-            $this->assertFalse(A::can([A::ADMIN], $p), $p);
+        foreach ([A::ADMIN, A::REVIEWER] as $r) {
+            foreach (['draft.create', 'content.edit', 'review.perform', 'editorial.all'] as $p) {
+                $this->assertTrue(A::can([$r], $p), "$r $p");
+            }
+            $this->assertFalse(A::can([$r], 'publish'), "$r publish");
+        }
+        foreach ([A::AUTHOR, A::EDITOR, A::PUBLISHER, A::USER] as $r) {
+            $this->assertFalse(A::can([$r], 'editorial.all'), $r);
         }
     }
 

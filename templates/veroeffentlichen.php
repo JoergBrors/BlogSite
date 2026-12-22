@@ -6,7 +6,7 @@ use BlogSite\View as V;
 <p class="lead">Erst mit dem Veröffentlichungspaket gelangt der Klartext auf den Server. Das Paket muss exakt der freigegebenen Fassung entsprechen (gleiche Prüfsumme), sonst wird es abgelehnt.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <?php if (!$items): ?><p class="meta">Keine freigegebenen oder veröffentlichten Entwürfe.</p><?php else: ?>
-<table class="checks">
+<div class="table-scroll"><table class="checks">
   <thead><tr><th>ID</th><th>Status</th><th>Version</th><th>Freigegebene Prüfsumme</th><th>Aktionen</th></tr></thead>
   <tbody>
   <?php foreach ($items as $d): ?>
@@ -33,7 +33,7 @@ use BlogSite\View as V;
     </tr>
   <?php endforeach; ?>
   </tbody>
-</table>
+</table></div>
 <?php endif; ?>
 <h2>Frühere Versionen wiederherstellen</h2>
 <?php if (empty($versions)): ?><p class="meta">Keine veröffentlichten Artikel.</p><?php else: ?>

@@ -6,7 +6,7 @@ use BlogSite\View as V;
 <p class="lead">Eingereichte Entwürfe anderer Autoren. Der Server kann sie nicht lesen: Lade das Chiffrat, importiere es in deiner Autoren-App (der Autor muss für dich verschlüsselt haben), prüfe den Text und bestätige die dort angezeigte Prüfsumme.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <?php if (!$items): ?><p class="meta">Keine Entwürfe zur Prüfung.</p><?php else: ?>
-<table class="checks">
+<div class="table-scroll"><table class="checks">
   <thead><tr><th>ID</th><th>Version</th><th>Eingereichte Prüfsumme</th><th>Aktionen</th></tr></thead>
   <tbody>
   <?php foreach ($items as $d): ?>
@@ -30,7 +30,7 @@ use BlogSite\View as V;
     </tr>
   <?php endforeach; ?>
   </tbody>
-</table>
+</table></div>
 <?php endif; ?>
 <p class="meta">Eigene Entwürfe kannst du nicht prüfen (Vier-Augen-Prinzip). Jede Änderung nach der Einreichung macht eine Freigabe ungültig.</p>
 <p><a href="/workspace">← Arbeitsbereich</a></p>

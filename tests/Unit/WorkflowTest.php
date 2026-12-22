@@ -78,10 +78,18 @@ final class WorkflowTest extends TestCase
         (new Workflow())->publish($approved, $this->who('bot', A::AGENT, A::PUBLISHER));
     }
 
-    public function testAdminCannotPublishOrReview(): void
+    public function testAdminMayReviewButNeverPublish(): void
     {
+        $this->assertSame(\BlogSite\Editorial\Status::Approved, (new Workflow())->approve($this->inReview(), $this->who('adm', A::ADMIN))->status);
         $this->expectException(WorkflowDenied::class);
-        (new Workflow())->approve($this->inReview(), $this->who('adm', A::ADMIN));
+        (new Workflow())->publish($this->inReview(), $this->who('adm', A::ADMIN));
+    }
+
+    public function testAssignedReviewerMayApproveWithoutGlobalRoleButAgentNever(): void
+    {
+        $this->assertSame(\BlogSite\Editorial\Status::Approved, (new Workflow())->approve($this->inReview(), $this->who('ed', A::EDITOR), true)->status);
+        $this->expectException(WorkflowDenied::class);
+        (new Workflow())->approve($this->inReview(), $this->who('ag', A::AGENT), true);
     }
 
     public function testPublishOnlyFromApproved(): void

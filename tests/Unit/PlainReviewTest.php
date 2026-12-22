@@ -193,11 +193,11 @@ final class PlainReviewTest extends TestCase
     public function testRightsAreEditorReviewerPublisherButNotAdminOrUser(): void
     {
         $id = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
-        foreach ([[A::PUBLISHER], [A::REVIEWER], [A::EDITOR]] as $roles) {
+        foreach ([[A::PUBLISHER], [A::REVIEWER], [A::EDITOR], [A::ADMIN]] as $roles) { // Administrator: redaktionelle Aufsicht (ADR-IAM-015)
             $who = new Identity('t', 'test-pr-x', 'X', $roles);
             self::assertNotNull($this->tasks->find($who, $id), implode(',', $roles));
         }
-        foreach ([[A::ADMIN], [A::USER], [A::AGENT, A::PUBLISHER]] as $roles) {
+        foreach ([[A::USER], [A::AGENT, A::PUBLISHER]] as $roles) {
             try {
                 $this->tasks->find(new Identity('t', 'test-pr-x', 'X', $roles), $id);
                 self::fail('Zugriff darf nicht möglich sein: ' . implode(',', $roles));

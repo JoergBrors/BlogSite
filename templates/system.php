@@ -4,7 +4,7 @@ use BlogSite\View as V;
 <?= V::render('_admin-nav', ['active' => 'system']) ?>
 <div class="mc-top"><div class="mc-crumbs"><a href="/admin">Management Center</a> / System / Systemzustand</div></div>
 <h1>Systemzustand</h1>
-<p class="lead">Betrieb und Konfiguration. Die Rolle Admin hat bewusst keine redaktionellen Rechte und kein Audit-Leserecht (Funktionstrennung).</p>
+<p class="lead">Betrieb und Konfiguration. Die Rolle Admin darf alles redaktionell bearbeiten und prüfen (ADR-IAM-015), veröffentlicht aber nie und hat kein Audit-Leserecht (Funktionstrennung).</p>
 
 <table class="checks">
   <tbody>

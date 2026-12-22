@@ -78,6 +78,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-IAM-012 – Passwort und E-Mail-Sicherheitscode](ADR-IAM-012-password-and-email-code.md)
 - [ADR-IAM-013 – Runtime-Sitzungen und Recovery](ADR-IAM-013-runtime-sessions-and-recovery.md)
 - [ADR-IAM-014 – Zentrale Agent-Benutzerverwaltung](ADR-IAM-014-central-agent-user-management.md)
+- [ADR-IAM-015 – Redaktionelle Aufsicht und Zuweisung je Entwurf/Artikel](ADR-IAM-015-editorial-access.md)
 - [ADR-INFRA-007 – Zentraler Sicherheitsmaildienst](ADR-INFRA-007-security-mail-service.md)
 - [ADR-SEC-002 – Runtime-Monitoring und Authentifizierungssicherheit](ADR-SEC-002-runtime-monitoring-and-auth-security.md)
 - [ADR-CONNECT-010 – Öffentlicher MCP-Endpunkt](ADR-CONNECT-010-mcp-endpoint.md)

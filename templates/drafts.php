@@ -21,7 +21,7 @@ use BlogSite\View as V;
 
 <h2>Deine Entwürfe</h2>
 <?php if (!$drafts): ?><p class="meta">Noch keine Entwürfe.</p><?php else: ?>
-<table class="checks">
+<div class="table-scroll"><table class="checks">
   <thead><tr><th>ID</th><th>Status</th><th>Version</th><th>Größe</th><th>Geändert (UTC)</th><th>Aktionen</th></tr></thead>
   <tbody>
   <?php foreach ($drafts as $d): ?>
@@ -31,6 +31,7 @@ use BlogSite\View as V;
       <td>
         <?php if ((int) ($d['is_plain'] ?? 0) === 1 && $d['status'] === 'DRAFT'): ?><a class="btn" href="/workspace/entwuerfe/<?= V::e($d['id']) ?>/bearbeiten">Bearbeiten</a><?php endif; ?>
         <?php if ((int) ($d['is_plain'] ?? 0) !== 1): ?><a href="/workspace/entwuerfe/<?= V::e($d['id']) ?>/chiffrat">Chiffrat laden</a><?php endif; ?>
+        <a href="/workspace/zugriff/entwurf/<?= V::e($d['id']) ?>">Zugriff</a>
         <?php $act = fn(string $a, string $label, bool $hash = false) => print('<form method="post" action="/workspace/entwuerfe/' . V::e($d['id']) . '/' . $a . '" class="inline"><input type="hidden" name="csrf" value="' . V::e($csrf) . '">' . (($hash && (int) ($d['is_plain'] ?? 0) !== 1) ? '<input class="field" name="hash" placeholder="Prüfsumme (64 Hex)" size="20" required pattern="[0-9a-fA-F]{64}" aria-label="Prüfsumme aus der Autoren-App">' : '') . '<button class="btn" type="submit">' . V::e($label) . '</button></form>'); ?>
         <?php if ($d['status'] === 'DRAFT'): $act('einreichen', 'Zur Prüfung einreichen', true); $act('loeschen', 'Löschen');
         elseif (in_array($d['status'], ['IN_REVIEW', 'APPROVED'], true)): $act('zurueckziehen', 'Zurückziehen');
@@ -39,6 +40,19 @@ use BlogSite\View as V;
     </tr>
   <?php endforeach; ?>
   </tbody>
-</table>
+</table></div>
 <?php endif; ?>
+<?php
+$short = static fn(string $oid): string => '…' . substr($oid, -6);
+foreach ([['Mir zugewiesen', $assigned ?? [], 'Entwürfe anderer, bei denen du Bearbeiten oder Prüfen darfst.'], ['Alle Entwürfe anderer', $others ?? [], 'Administratoren und Reviewer sehen und bearbeiten alle Entwürfe.']] as [$title, $list, $help]):
+    if (!$list) { continue; } ?>
+<h2><?= V::e($title) ?></h2><p class="meta"><?= V::e($help) ?></p>
+<div class="table-scroll"><table class="checks"><thead><tr><th>ID</th><th>Besitzer</th><th>Status</th><th>Version</th><th>Geändert (UTC)</th><th>Aktionen</th></tr></thead><tbody>
+<?php foreach ($list as $d): ?>
+  <tr><td><code><?= V::e($d['id']) ?></code></td><td><span class="meta" title="Pseudonyme Kennung"><?= V::e($short((string) $d['author_oid'])) ?></span></td><td><?= V::e($d['status']) ?><?= (int) $d['is_plain'] === 1 ? ' <span class="meta">(Klartext)</span>' : ' <span class="meta">(verschlüsselt)</span>' ?></td><td><?= (int) $d['version_no'] ?></td><td><?= V::e($d['updated_at']) ?></td>
+    <td><?php if ((int) $d['is_plain'] === 1 && $d['status'] === 'DRAFT'): ?><a class="btn" href="/workspace/entwuerfe/<?= V::e($d['id']) ?>/bearbeiten">Bearbeiten</a><?php endif; ?>
+      <?php if (!empty($d['roles']) && str_contains((string) $d['roles'], 'review') && $d['status'] === 'IN_REVIEW'): ?><a class="btn" href="/workspace/pruefungen">Prüfen</a><?php endif; ?>
+      <?php if ($identity->can('editorial.all')): ?><a href="/workspace/zugriff/entwurf/<?= V::e($d['id']) ?>">Zugriff</a><?php endif; ?></td></tr>
+<?php endforeach; ?></tbody></table></div>
+<?php endforeach; ?>
 <p><a href="/workspace">← Arbeitsbereich</a></p>

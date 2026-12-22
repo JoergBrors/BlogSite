@@ -31,18 +31,19 @@ final class Authorization
     private const HUMAN = [self::USER, self::AUTHOR, self::EDITOR, self::REVIEWER, self::PUBLISHER, self::ADMIN, self::AUDITOR,
         self::RUNTIME_ADMIN, self::WORKLOAD_ADMIN, self::WORKLOAD_OPERATOR, self::MCP_ADMIN, self::SECURITY_ADMIN, self::VIEWER];
 
-    /** Admin erhält bewusst keine redaktionellen Rechte (ADR-IAM-003). */
+    /** Redaktionelle Aufsicht (ADR-IAM-015, ersetzt für Admin die Trennung aus ADR-IAM-003): Administrator und Reviewer dürfen alles redaktionell bearbeiten und prüfen; Veröffentlichen bleibt dem Publisher vorbehalten. */
     private const MATRIX = [
         'personal.area' => self::HUMAN,
-        'draft.create' => [self::AUTHOR, self::EDITOR],
-        'content.edit' => [self::AUTHOR, self::EDITOR],
-        'review.perform' => [self::REVIEWER],
+        'draft.create' => [self::AUTHOR, self::EDITOR, self::REVIEWER, self::ADMIN],
+        'content.edit' => [self::AUTHOR, self::EDITOR, self::REVIEWER, self::ADMIN],
+        'review.perform' => [self::REVIEWER, self::ADMIN],
+        'editorial.all' => [self::REVIEWER, self::ADMIN],
         'publish' => [self::PUBLISHER],
         'admin' => [self::ADMIN],
         'audit.read' => [self::AUDITOR, self::SECURITY_ADMIN],
         'agent.submit' => [self::AGENT],
         'agent.results.read' => [self::EDITOR],
-        'freigabe.view' => [self::EDITOR, self::REVIEWER, self::PUBLISHER], // Review und Freigabe von KI-Texten (ADR-CONNECT-014); Veröffentlichen bleibt 'publish'
+        'freigabe.view' => [self::EDITOR, self::REVIEWER, self::PUBLISHER, self::ADMIN], // Review und Freigabe von KI-Texten (ADR-CONNECT-014); Veröffentlichen bleibt 'publish'
         'control.view' => self::CONTROL,
         'runtime.manage' => [self::ADMIN, self::RUNTIME_ADMIN],
         'workload.manage' => [self::ADMIN, self::WORKLOAD_ADMIN],
