@@ -1470,7 +1470,7 @@ final class ProtectedRoutes
             $this->redirect('/auth/login');
             return;
         }
-        if (!$id->can('agent.results.read')) {
+        if (!$id->can('freigabe.view')) {
             $this->audit()->log('access.freigabe', 'denied', $id->oid, null, 'no_role');
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;
@@ -1501,7 +1501,7 @@ final class ProtectedRoutes
             $this->redirect('/auth/login');
             return;
         }
-        if (!$id->can('agent.results.read')) {
+        if (!$id->can('freigabe.view')) {
             $this->audit()->log('freigabe.' . $verb, 'denied', $id->oid, (string) $taskId, 'no_role');
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;

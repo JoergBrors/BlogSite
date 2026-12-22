@@ -99,7 +99,8 @@ final class ReviewTasksTest extends TestCase
     {
         [$svc, $tid] = $this->task('dismiss');
         foreach ([new Identity('t', 'test-rt-a', 'A', [A::AUTHOR]), new Identity('t', 'test-rt-r', 'R', [A::REVIEWER]), new Identity('t', 'test-rt-p', 'P', [A::PUBLISHER]), new Identity('t', 'test-rt-m', 'M', [A::ADMIN]), new Identity('t', 'test-rt-g', 'G', [A::AGENT]), new Identity('t', 'test-rt-ge', 'G', [A::EDITOR, A::AGENT])] as $who) {
-            foreach ([fn() => $svc->adopt($who, $tid), fn() => $svc->dismiss($who, $tid, 'duplikat'), fn() => $svc->list($who)] as $call) {
+            $viewer = in_array(A::REVIEWER, $who->roles, true) || in_array(A::PUBLISHER, $who->roles, true); // Freigabe-Modul (ADR-CONNECT-014): Sicht und Zurückweisen, nie Übernehmen
+            foreach ($viewer ? [fn() => $svc->adopt($who, $tid)] : [fn() => $svc->adopt($who, $tid), fn() => $svc->dismiss($who, $tid, 'duplikat'), fn() => $svc->list($who)] as $call) {
                 try {
                     $call();
                     $this->fail('Rolle ' . implode(',', $who->roles));

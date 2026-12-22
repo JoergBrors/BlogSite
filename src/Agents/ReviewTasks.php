@@ -34,6 +34,14 @@ final class ReviewTasks
         }
     }
 
+    /** Sicht und Entscheidung im Freigabe-Modul (ADR-CONNECT-014): Redakteure, Reviewer und Publisher; nie Agenten. */
+    private function guardFreigabe(Identity $a): void
+    {
+        if (!$a->can('freigabe.view') || in_array(Authorization::AGENT, $a->roles, true)) {
+            throw new WorkflowDenied('Berechtigung fehlt.');
+        }
+    }
+
     /** SQL-Bedingung: Aufgabe ist frei oder dem Akteur zugewiesen oder die fremde Zuweisung ist abgelaufen. @return array{0:string,1:list<string>} */
     private function free(Identity $a): array
     {
@@ -72,7 +80,7 @@ final class ReviewTasks
     /** @return list<array<string,mixed>> */
     public function list(Identity $actor, int $limit = 50): array
     {
-        $this->guard($actor);
+        $this->guardFreigabe($actor);
         return $this->pdo->query('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256, r.is_plain,
             j.operation AS job_op, j.payload AS job_payload
             FROM review_tasks t JOIN agent_results r ON r.id = t.result_id JOIN agents a ON a.id = t.agent_id LEFT JOIN mcp_jobs j ON j.id = t.mcp_job_id ORDER BY t.state = \'open\' DESC, t.id DESC LIMIT ' . (int) $limit)->fetchAll();
@@ -81,7 +89,7 @@ final class ReviewTasks
     /** Eine Aufgabe mit Auftragskontext (nur Metadaten; das Ergebnis selbst bleibt verschlüsselt). @return array<string,mixed>|null */
     public function find(Identity $actor, int $taskId): ?array
     {
-        $this->guard($actor);
+        $this->guardFreigabe($actor);
         $st = $this->pdo->prepare('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256, r.is_plain, CASE WHEN r.is_plain = 1 THEN r.ciphertext END AS plain_text,
             j.operation AS job_op, j.payload AS job_payload
             FROM review_tasks t JOIN agent_results r ON r.id = t.result_id JOIN agents a ON a.id = t.agent_id LEFT JOIN mcp_jobs j ON j.id = t.mcp_job_id WHERE t.id = ?');
@@ -120,7 +128,7 @@ final class ReviewTasks
     /** Reserviert die Aufgabe für die Veröffentlichung (atomar); bei einem Fehler wieder öffnen mit reopen(). @throws WorkflowDenied|DraftRejected */
     public function claimForPublishing(Identity $actor, int $taskId): void
     {
-        $this->guard($actor);
+        $this->guardFreigabe($actor);
         [$cond, $args] = $this->free($actor);
         $u = $this->pdo->prepare("UPDATE review_tasks SET state = 'dismissed', resolved_by = ?, resolved_at = ?, dismiss_code = 'veroeffentlicht' WHERE id = ? AND state = 'open' AND {$cond}");
         $u->execute([$actor->oid, $this->ts(), $taskId, ...$args]);
@@ -137,7 +145,7 @@ final class ReviewTasks
     /** @throws WorkflowDenied|DraftRejected */
     public function dismiss(Identity $actor, int $taskId, string $code): void
     {
-        $this->guard($actor);
+        $this->guardFreigabe($actor);
         if (!in_array($code, self::DISMISS_CODES, true)) {
             throw new DraftRejected('Ungültiger Grund.');
         }

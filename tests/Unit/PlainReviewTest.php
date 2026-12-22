@@ -40,7 +40,7 @@ final class PlainReviewTest extends TestCase
         $this->tasks = new ReviewTasks($this->pdo, new DraftRepository($this->pdo), $this->now);
         $this->review = new PlainReview($this->pdo, new Publishing($this->pdo, new Workflow()), $this->tasks);
         $this->editor = new Identity('t', 'test-pr-ed', 'E', [A::EDITOR]);
-        $this->publisher = new Identity('t', 'test-pr-pub', 'P', [A::EDITOR, A::PUBLISHER]);
+        $this->publisher = new Identity('t', 'test-pr-pub', 'P', [A::PUBLISHER]);
         $this->clean();
         $az = new AzureConnections($this->pdo, $this->now);
         $a = $az->save('tst-pr-az', 'd085818d-dc3f-4c0c-8b3d-970ad5477bf6', '', '', 'blogqueue01', '');
@@ -155,5 +155,25 @@ final class PlainReviewTest extends TestCase
         foreach (['veroeffentlichen', 'zurueckweisen', 'abgearbeitet'] as $v) {
             self::assertTrue(\BlogSite\ProtectedRoutes::allowsPost('/workspace/freigabe/12/' . $v), $v);
         }
+    }
+
+    public function testRightsAreEditorReviewerPublisherButNotAdminOrUser(): void
+    {
+        $id = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+        foreach ([[A::PUBLISHER], [A::REVIEWER], [A::EDITOR]] as $roles) {
+            $who = new Identity('t', 'test-pr-x', 'X', $roles);
+            self::assertNotNull($this->tasks->find($who, $id), implode(',', $roles));
+        }
+        foreach ([[A::ADMIN], [A::USER], [A::AGENT, A::PUBLISHER]] as $roles) {
+            try {
+                $this->tasks->find(new Identity('t', 'test-pr-x', 'X', $roles), $id);
+                self::fail('Zugriff darf nicht möglich sein: ' . implode(',', $roles));
+            } catch (WorkflowDenied) {
+                self::assertTrue(true);
+            }
+        }
+        $reviewer = new Identity('t', 'test-pr-rv', 'R', [A::REVIEWER]);
+        $this->expectException(WorkflowDenied::class); // Reviewer sehen, veröffentlichen aber nicht
+        $this->review->publish($reviewer, $id, ['title' => 'T', 'slug' => 'test-pr-r', 'lang' => 'de']);
     }
 }

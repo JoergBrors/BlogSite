@@ -42,6 +42,7 @@ final class Authorization
         'audit.read' => [self::AUDITOR, self::SECURITY_ADMIN],
         'agent.submit' => [self::AGENT],
         'agent.results.read' => [self::EDITOR],
+        'freigabe.view' => [self::EDITOR, self::REVIEWER, self::PUBLISHER], // Review und Freigabe von KI-Texten (ADR-CONNECT-014); Veröffentlichen bleibt 'publish'
         'control.view' => self::CONTROL,
         'runtime.manage' => [self::ADMIN, self::RUNTIME_ADMIN],
         'workload.manage' => [self::ADMIN, self::WORKLOAD_ADMIN],
