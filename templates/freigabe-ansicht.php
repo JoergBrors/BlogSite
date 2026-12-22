@@ -36,6 +36,7 @@ $text = (string) ($task['plain_text'] ?? '');
   <div class="prose"><?= Markdown::toHtml($d['body']) ?></div>
 </section>
 
+<?php if ($d['mock']): ?><p class="notice" role="alert"><strong>Platzhaltertext vom Testadapter.</strong> Die Komponente läuft im Testbetrieb (Anbieter „mock“) und liefert keinen echten Inhalt. Dieser Text wird nicht veröffentlicht. Wähle bei der Komponente ein echtes Providerprofil und fordere den Text neu an.</p><?php endif; ?>
 <?php if ($open): ?>
 <form method="post" action="/workspace/freigabe/<?= $tid ?>/veroeffentlichen" class="rv-form">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
@@ -53,12 +54,12 @@ $text = (string) ($task['plain_text'] ?? '');
     <p><label for="rv-nt">Neues Thema (optional)</label><input class="field" id="rv-nt" name="new_topic" maxlength="80"></p>
     <p><label for="rv-src">Quellen (optional, je Zeile „Titel | https://…“)</label><textarea class="field" id="rv-src" name="sources" rows="3"><?= V::e(implode("\n", $d['sources'])) ?></textarea></p>
   </details>
-  <?php if ($canPublish): ?>
+  <?php if ($canPublish && !$d['mock']): ?>
   <div class="rv-bar">
     <label class="mc-check"><input type="checkbox" name="confirm" value="1" required> Ich habe den Text gelesen und gebe ihn zur Veröffentlichung frei.</label>
     <button class="btn btn-primary rv-main" type="submit">Veröffentlichen</button>
   </div>
-  <?php else: ?><p class="notice" role="status">Veröffentlichen darf nur die Rolle <strong>Publisher</strong>. Du kannst den Text prüfen und zurückweisen.</p><?php endif; ?>
+  <?php elseif (!$canPublish): ?><p class="notice" role="status">Veröffentlichen darf nur die Rolle <strong>Publisher</strong>. Du kannst den Text prüfen und zurückweisen.</p><?php endif; ?>
 </form>
 <form method="post" action="/workspace/freigabe/<?= $tid ?>/zurueckweisen" class="rv-reject"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <details><summary>Zurückweisen</summary>

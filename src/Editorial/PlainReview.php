@@ -15,6 +15,13 @@ use PDO;
 final class PlainReview
 {
     public const OPS = ['article.draft.request' => 'Entwurf', 'article.revise.request' => 'Überarbeitung'];
+    /** Kennzeichen des Testadapters (runner/src/adapters/mock.mjs): solcher Platzhaltertext wird nie veröffentlicht. */
+    public const MOCK_MARKER = 'Synthetischer Entwurf (Testadapter';
+
+    public static function isMockText(string $text): bool
+    {
+        return str_contains($text, self::MOCK_MARKER);
+    }
 
     public function __construct(private readonly PDO $pdo, private readonly Publishing $publishing, private readonly ReviewTasks $tasks)
     {
@@ -29,7 +36,7 @@ final class PlainReview
     /**
      * Vorschlagswerte für die Angaben zum Artikel aus Ergebnistext und Auftrag.
      * @param array<string,mixed> $task Aufgabe mit plain_text, job_op, job_payload
-     * @return array{title:string,slug:string,lang:string,summary:string,topics:list<string>,sources:list<string>,body:string,existing:?int,existing_slug:?string,revise:bool}
+     * @return array{title:string,slug:string,lang:string,summary:string,topics:list<string>,sources:list<string>,body:string,existing:?int,existing_slug:?string,revise:bool,mock:bool}
      */
     public function defaults(array $task): array
     {
@@ -73,7 +80,7 @@ final class PlainReview
             $slug = $meta['slug'] !== '' ? (string) $meta['slug'] : self::slugify($meta['title'] !== '' ? $meta['title'] : (string) ($p['topic'] ?? ''));
         }
         return ['title' => (string) $meta['title'], 'slug' => $slug, 'lang' => $lang, 'summary' => (string) $meta['summary'], 'topics' => array_values((array) $meta['topics']),
-            'sources' => array_values((array) $meta['sources']), 'body' => $body, 'existing' => $existing, 'existing_slug' => $existing !== null ? $slug : null, 'revise' => $revise];
+            'sources' => array_values((array) $meta['sources']), 'body' => $body, 'existing' => $existing, 'existing_slug' => $existing !== null ? $slug : null, 'revise' => $revise, 'mock' => self::isMockText($text)];
     }
 
     /** @return list<string> vorhandene Themen */
@@ -115,6 +122,9 @@ final class PlainReview
             throw new WorkflowDenied('Veröffentlichen darf nur die Rolle Publisher.');
         }
         $d = $this->defaults($task);
+        if ($d['mock']) {
+            throw new DraftRejected('Dieser Text stammt vom Testadapter (Platzhalter ohne echten Inhalt) und wird nicht veröffentlicht. Stelle die Komponente auf ein echtes Providerprofil um und fordere den Text neu an.');
+        }
         $topics = array_values(array_unique(array_filter(array_map('trim', array_merge((array) ($in['topics'] ?? []), [(string) ($in['new_topic'] ?? '')])), static fn($t) => $t !== '')));
         $sources = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) ($in['sources'] ?? '')) ?: []), static fn($l) => $l !== ''));
         $meta = ['title' => trim((string) ($in['title'] ?? '')), 'slug' => $d['revise'] && $d['existing'] !== null ? $d['slug'] : trim((string) ($in['slug'] ?? '')),

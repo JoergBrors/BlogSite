@@ -176,4 +176,23 @@ final class PlainReviewTest extends TestCase
         $this->expectException(WorkflowDenied::class); // Reviewer sehen, veröffentlichen aber nicht
         $this->review->publish($reviewer, $id, ['title' => 'T', 'slug' => 'test-pr-r', 'lang' => 'de']);
     }
+
+    public function testMockTextIsNeverPublished(): void
+    {
+        $mock = "---\ntitle: \"Entwurf: local md\"\narea: recherche\nai_generated: true\n---\n# local md\n\nSynthetischer Entwurf (Testadapter, Versuch 1). Er enthält keine echten Recherchen.\n";
+        $id = $this->task('article.draft.request', ['topic' => 'local md'], $mock);
+        self::assertTrue($this->review->defaults($this->tasks->find($this->publisher, $id))['mock']);
+        try {
+            $this->review->publish($this->publisher, $id, ['title' => 'T', 'slug' => 'test-pr-mock', 'lang' => 'de', 'summary' => 's']);
+            self::fail('Testadapter-Text darf nicht veröffentlicht werden');
+        } catch (DraftRejected $e) {
+            self::assertStringContainsString('Testadapter', $e->getMessage());
+        }
+        self::assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM articles WHERE slug = 'test-pr-mock'")->fetchColumn());
+        self::assertSame('open', $this->pdo->query("SELECT state FROM review_tasks WHERE id = $id")->fetchColumn());
+        $t = $this->tasks->find($this->publisher, $id);
+        $html = View::render('freigabe-ansicht', ['identity' => $this->publisher, 'csrf' => 'x', 'message' => null, 'ok' => true, 'task' => $t, 'd' => $this->review->defaults($t), 'topics' => [], 'canPublish' => true]);
+        self::assertStringContainsString('Platzhaltertext vom Testadapter', $html);
+        self::assertStringNotContainsString('>Veröffentlichen</button>', $html);
+    }
 }
