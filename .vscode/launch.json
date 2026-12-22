@@ -17,7 +17,7 @@
       "env": {
         "AGENT_DATA_DIR": "${workspaceFolder}/.dev/agent-data",
         "AGENT_UI_PORT": "8788",
-        "AGENT_PROFILE": "connect",
+        "AGENT_PROFILE": "worker",
         "AGENT_NAME": "Debug",
         "AGENT_DEBUG": "1"
       },

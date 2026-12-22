@@ -74,7 +74,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
   }
 
   return {
-    db, repo, outbox, sched, push, central, metrics, qworker,
+    db, repo, outbox, sched, push, central, metrics, qworker, worker: !!worker,
     azureCertPem() { try { return readFileSync(join(dir, 'azure.crt'), 'utf8'); } catch { return null; } },
     async azureCertCreate(force = false) { const { ensureAzureCertificate } = await import('./azure.mjs'); const r = await ensureAzureCertificate(dir, { force }); return { thumbprint: r.thumbprint, notAfter: r.notAfter, created: r.created }; },
     azureCert() { try { return thumbprint(readFileSync(join(dir, 'azure.crt'), 'utf8')); } catch { return null; } },
