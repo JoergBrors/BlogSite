@@ -42,4 +42,17 @@ final class McpPageRenderTest extends TestCase
             }
         }
     }
+
+    public function testGroupComponentIsASelectAndWarnsWhenItNoLongerExists(): void
+    {
+        $vars = ['csrf' => 'x', 'message' => null, 'ok' => true, 'newToken' => null, 'manage' => true, 'tokens' => [], 'tools' => [], 'clients' => [], 'jobs' => [], 'counts' => [], 'canWrite' => true, 'base' => 'https://blog.example',
+            'groups' => [['id' => 1, 'name' => 'test', 'mcp_enabled' => 1, 'mcp_component' => 'blor-review', 'queue_name' => 'test']], 'components' => [['workload_key' => 'schufter', 'name' => 'Schufter']]];
+        $html = View::render('mcp-plattform', $vars);
+        self::assertStringContainsString('gibt es nicht mehr', $html);
+        self::assertStringContainsString('<select class="field" id="dlg-gruppe-c"', $html);
+        self::assertStringContainsString('Schufter (schufter)', $html);
+        self::assertStringContainsString('blor-review (existiert nicht mehr)', $html);
+        $ok = View::render('mcp-plattform', ['groups' => [['mcp_component' => 'schufter'] + $vars['groups'][0]]] + $vars);
+        self::assertStringNotContainsString('gibt es nicht mehr', $ok);
+    }
 }

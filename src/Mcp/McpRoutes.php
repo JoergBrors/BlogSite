@@ -277,6 +277,13 @@ trait McpRoutes
                     if ($p('group') !== '' && $comp === '') {
                         throw new \InvalidArgumentException('Bitte eine Komponente (Kennung) eintragen. Ohne Komponente würde die Runtime jeden Auftrag mit „unknown_component“ abbrechen. Es wurde nichts geändert.');
                     }
+                    if ($comp !== '' && $p('group') !== '') {
+                        $ex = $pdo->prepare('SELECT 1 FROM workloads WHERE workload_key = ? AND archived_at IS NULL');
+                        $ex->execute([$comp]);
+                        if (!$ex->fetchColumn()) {
+                            throw new \InvalidArgumentException('Die Komponente „' . $comp . '“ gibt es nicht (oder sie ist archiviert). Es wurde nichts geändert.');
+                        }
+                    }
                     $pdo->exec('UPDATE processing_groups SET mcp_enabled = 0');
                     if ($p('group') !== '') {
                         $pdo->prepare('UPDATE processing_groups SET mcp_enabled = 1, mcp_component = ?, mcp_plain = ? WHERE id = ?')->execute([$comp !== '' ? $comp : null, $p('encrypt') === '1' ? 0 : 1, (int) $p('group')]);
@@ -300,7 +307,7 @@ trait McpRoutes
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         $grants = $this->mcpGranted();
-        $this->render('mcp-plattform', 'MCP-Plattform', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'newToken' => $flash['token'] ?? null,
+        $this->render('mcp-plattform', 'MCP-Plattform', ['components' => Db::pdo()->query('SELECT workload_key, name FROM workloads WHERE archived_at IS NULL ORDER BY name')->fetchAll(), 'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'newToken' => $flash['token'] ?? null,
             'manage' => $manage, 'tokens' => $tokens->list($manage ? null : $id->oid), 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
             'clients' => $manage ? $pdo->query('SELECT client_id, name, redirect_uris, source, enabled, created_at FROM mcp_clients ORDER BY created_at DESC LIMIT 50')->fetchAll() : [],
             'groups' => $manage ? $pdo->query('SELECT g.id, g.name, g.mcp_enabled, g.mcp_component, g.mcp_plain, q.queue_name FROM processing_groups g LEFT JOIN queues q ON q.group_id = g.id ORDER BY g.name')->fetchAll() : [],
