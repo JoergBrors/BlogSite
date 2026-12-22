@@ -507,8 +507,11 @@ final class ConfigService
      * Die Runtime entfernt zentrale Komponenten, die nicht mehr im Paket stehen, selbst nach dem laufenden Lauf.
      * @throws \InvalidArgumentException
      */
-    public function delete(int $workloadId): void
+    public function delete(int $workloadId, bool $force = false): void
     {
+        if ($force) { // Runtime gestört oder lehnt die Konfiguration ab: Zuweisung sofort lösen, die Runtime entfernt die Komponente beim nächsten Abgleich
+            $this->unassign($workloadId, true);
+        }
         $st = $this->pdo->prepare("SELECT COUNT(*) FROM workload_assignments WHERE workload_id = ? AND state <> 'released'");
         $st->execute([$workloadId]);
         if ((int) $st->fetchColumn() > 0) {

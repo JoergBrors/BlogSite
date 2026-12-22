@@ -32,10 +32,10 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/archivieren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Archivieren</button></form>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/duplizieren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><label class="mc-help">Neue Kennung <input class="field mc-short" name="new_key" maxlength="27" pattern="[a-z0-9][a-z0-9\-]{1,26}" required></label> <button class="btn" type="submit">Duplizieren</button></form>
 <?php endif; ?>
-<?php if (!$open): ?>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/loeschen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <label class="mc-check"><input type="checkbox" name="confirm" value="1" required> Endgültig löschen (nicht rückgängig zu machen)</label> <button class="btn" type="submit">Löschen</button></form>
-<?php endif; ?>
+  <label class="mc-check"><input type="checkbox" name="confirm" value="1" required> Endgültig löschen (nicht rückgängig zu machen)</label>
+  <?php if ($open): ?><label class="mc-check"><input type="checkbox" name="force" value="1" required> Runtime muss nicht mehr freigeben (sofort lösen; sinnvoll, wenn sie die Konfiguration ablehnt oder ausgefallen ist)</label><?php endif; ?>
+  <button class="btn" type="submit">Löschen</button></form>
 <?php if ($open): ?>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/abziehen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Von der Runtime entfernen</button></form>
 <?php endif; ?>

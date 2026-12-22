@@ -688,7 +688,7 @@ final class ProtectedRoutes
                         if (($_POST['confirm'] ?? '') !== '1') {
                             throw new \InvalidArgumentException('Bitte das Löschen bestätigen.');
                         }
-                        $cfg->delete($wid);
+                        $cfg->delete($wid, ($_POST['force'] ?? '') === '1');
                         $this->audit()->log('workload.delete', 'success', $id->oid, $key);
                         $_SESSION['flash'] = ['message' => 'Komponente „' . $key . '“ gelöscht. Eine Runtime, die sie noch lokal hält, entfernt sie beim nächsten Abgleich selbst.', 'ok' => true];
                         $to = '/admin/komponenten';

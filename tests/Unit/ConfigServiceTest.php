@@ -414,8 +414,7 @@ final class ConfigServiceTest extends TestCase
         } catch (\InvalidArgumentException $e) {
             $this->assertStringContainsString('noch einer Runtime zugewiesen', $e->getMessage());
         }
-        $this->cfg->unassign($w['id'], true);
-        $this->cfg->delete($w['id']);
+        $this->cfg->delete($w['id'], true); // erzwungen: löst die Zuweisung sofort
         $this->assertNull($this->cfg->workload('tst-del'));
         $this->assertSame([], $this->cfg->current($c)['workloads'] ?? [], 'nicht mehr im Paket der Runtime');
     }
