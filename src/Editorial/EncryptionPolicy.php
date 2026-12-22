@@ -12,7 +12,8 @@ use PDO;
  */
 final class EncryptionPolicy
 {
-    public const GLOBAL_KEY = 'encryption.global'; // on | off
+    /** Schlüsselpräfix in app_settings. Die Tests setzen ein eigenes Präfix, damit sie die echten Einstellungen nie überschreiben oder löschen. */
+    public static string $prefix = 'encryption.';
     /** Methode => Beschriftung, Hilfe. */
     public const METHODS = [
         'draft_upload' => ['Entwürfe hochladen', 'Autoren laden Entwürfe hoch. Klartext: Markdown oder Paket (.md/.json) wird angenommen und im Server gespeichert.'],
@@ -31,21 +32,29 @@ final class EncryptionPolicy
     private function all(): array
     {
         try {
-            return $this->pdo->query("SELECT k, v FROM app_settings WHERE k LIKE 'encryption.%'")->fetchAll(PDO::FETCH_KEY_PAIR) ?: [];
+            return $this->keyed("SELECT k, v FROM app_settings WHERE k LIKE ?") ?: [];
         } catch (\Throwable) {
             return []; // Migration 031 noch nicht eingespielt: Standard = verschlüsselt
         }
     }
 
+    /** @return array<string,string> */
+    private function keyed(string $sql): array
+    {
+        $s = $this->pdo->prepare($sql);
+        $s->execute([self::$prefix . '%']);
+        return $s->fetchAll(PDO::FETCH_KEY_PAIR) ?: [];
+    }
+
     public function globalOff(): bool
     {
-        return ($this->all()[self::GLOBAL_KEY] ?? 'on') === 'off';
+        return ($this->all()[self::$prefix . 'global'] ?? 'on') === 'off';
     }
 
     /** Eingestellter Wert (inherit|encrypted|plain|off). */
     public function setting(string $method): string
     {
-        $v = $this->all()['encryption.m.' . $method] ?? 'inherit';
+        $v = $this->all()[self::$prefix . 'm.' . $method] ?? 'inherit';
         return isset(self::MODES[$v]) ? $v : 'inherit';
     }
 
@@ -82,10 +91,10 @@ final class EncryptionPolicy
     /** @param array<string,mixed> $in @return list<string> Fehler */
     public function save(array $in, string $byOid): array
     {
-        $rows = [self::GLOBAL_KEY => (($in['global'] ?? 'on') === 'off') ? 'off' : 'on'];
+        $rows = [self::$prefix . 'global' => (($in['global'] ?? 'on') === 'off') ? 'off' : 'on'];
         foreach (array_keys(self::METHODS) as $m) {
             $v = is_string($in['m'][$m] ?? null) ? $in['m'][$m] : 'inherit';
-            $rows['encryption.m.' . $m] = isset(self::MODES[$v]) ? $v : 'inherit';
+            $rows[self::$prefix . 'm.' . $m] = isset(self::MODES[$v]) ? $v : 'inherit';
         }
         $st = $this->pdo->prepare('INSERT INTO app_settings (k, v, updated_by) VALUES (?,?,?) ON DUPLICATE KEY UPDATE v = VALUES(v), updated_by = VALUES(updated_by)');
         foreach ($rows as $k => $v) {

@@ -25,8 +25,8 @@ final class EncryptionPolicyTest extends TestCase
         } catch (\Throwable) {
             $this->markTestSkipped('Keine Datenbank mit Migration 031.');
         }
-        $this->backup = $this->pdo->query("SELECT k, v FROM app_settings WHERE k LIKE 'encryption.%'")->fetchAll(\PDO::FETCH_KEY_PAIR);
-        $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'encryption.%'");
+        $this->backup = $this->pdo->query("SELECT k, v FROM app_settings WHERE k LIKE 'enctest.%'")->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'enctest.%'");
         $this->policy = new EncryptionPolicy($this->pdo);
         $this->pdo->exec("DELETE FROM drafts WHERE author_oid LIKE 'test-ep-%'");
         $this->pdo->exec("DELETE FROM articles WHERE slug LIKE 'test-ep-%'");
@@ -37,7 +37,7 @@ final class EncryptionPolicyTest extends TestCase
         if (isset($this->pdo)) {
             $this->pdo->exec("DELETE FROM drafts WHERE author_oid LIKE 'test-ep-%'");
             $this->pdo->exec("DELETE FROM articles WHERE slug LIKE 'test-ep-%'");
-            $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'encryption.%'");
+            $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'enctest.%'");
             $st = $this->pdo->prepare('INSERT INTO app_settings (k, v) VALUES (?,?)');
             foreach ($this->backup as $k => $v) {
                 $st->execute([$k, $v]);

@@ -117,7 +117,7 @@ final class PlainReviewTest extends TestCase
     public function testAiTextBecomesEditablePlainDraftOnlyWithPolicy(): void
     {
         $id = $this->task('article.draft.request', ['topic' => 'Tinte'], self::TEXT);
-        $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'encryption.%'");
+        $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'enctest.%'");
         try {
             $this->review->toDraft($this->editor, $id);
             self::fail('Standard: Übernahme von Klartext-Ergebnissen gesperrt');
@@ -134,7 +134,7 @@ final class PlainReviewTest extends TestCase
             self::assertNotSame('', $f['title']);
             self::assertSame('adopted', $this->pdo->query("SELECT state FROM review_tasks WHERE id = $id")->fetchColumn());
         } finally {
-            $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'encryption.%'");
+            $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'enctest.%'");
             $this->pdo->exec("DELETE FROM drafts WHERE author_oid = 'test-pr-ed'");
         }
     }
