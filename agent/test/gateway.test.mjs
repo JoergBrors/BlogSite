@@ -178,7 +178,7 @@ test('Agenten-Editor: speichern nur mit Sitzung/CSRF, Review Pflicht, nur freige
     const sid = (await fetch(base + `/?t=${ui.startToken}`, { redirect: 'manual' })).headers.get('set-cookie').split(';')[0];
     let html = await (await fetch(base + '/?b=agenten', { headers: { cookie: sid } })).text();
     const csrf = /name="csrf" value="([0-9a-f]+)"/.exec(html)[1];
-    assert.match(html, /Neuer Agent/); assert.match(html, /value="s\/search"/, 'freigegebenes Tool wählbar');
+    assert.match(html, /Neue Komponente/); assert.match(html, /value="s\/search"/, 'freigegebenes Tool wählbar');
     const post = (path, f) => fetch(base + path, { method: 'POST', redirect: 'manual', headers: { cookie: sid, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() });
     const ok = { csrf, id: 'recherche-1', name: 'Recherche <b>1</b>', task: 'Wochenübersicht', instructions: 'Fasse zusammen.', provider: 'azure-foundry', model: 'dep1', sources: 'https://example.org/a', tools: 's/search', intervalMinutes: '60', maxCostEur: '0.5', maxRuntimeSeconds: '120', review: 'on' };
     assert.equal((await post('/agents/save', { ...ok, csrf: 'x' })).status, 403); assert.equal(defs.list().length, 0);
@@ -189,7 +189,7 @@ test('Agenten-Editor: speichern nur mit Sitzung/CSRF, Review Pflicht, nur freige
     assert.equal(defs.get('recherche-1').def.provider, 'azure-foundry'); assert.deepEqual(defs.get('recherche-1').def.tools, ['s/search']);
     if (process.platform !== 'win32') assert.equal(statSync(join(dir, 'agent.db')).mode & 0o777, 0o600);
     html = await (await fetch(base + '/?edit=recherche-1', { headers: { cookie: sid } })).text();
-    assert.ok(!html.includes('<b>1</b>'), 'Name maskiert'); assert.match(html, /Agent bearbeiten/);
+    assert.ok(!html.includes('<b>1</b>'), 'Name maskiert'); assert.match(html, /Komponente bearbeiten/);
     await post('/agents/delete', { csrf, id: 'recherche-1' }); assert.equal(defs.list().length, 0);
   } finally { await ui.close(); }
 });

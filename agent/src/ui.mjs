@@ -51,13 +51,13 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
 
   const diag = () => ({ version, profile, node: process.version, uptimeSeconds: Math.round(process.uptime()), ...conn.info(), providerKeysPresent: Object.fromEntries(PROVIDER_KEYS.map((k) => [k, !!env[k]])) });
 
-  function page(sess, flash, edit = null, area = 'uebersicht', theme = 'system') {
+  function page(sess, flash, edit = null, area = 'uebersicht', theme = 'system', runSel = null) {
     const i = conn.info();
     const row = (k, v) => `<tr><th scope="row">${esc(k)}</th><td>${v}</td></tr>`;
     const f = (action, label, cls = '', extra = '') => `<form method="post" action="${action}" class="inline"><input type="hidden" name="csrf" value="${esc(sess.csrf)}">${extra}<button class="${cls}" type="submit">${esc(label)}</button></form>`;
     const nav = `<nav class="side" aria-label="Bereiche"><ul>${AREAS.map(([k, l]) => `<li><a href="/?b=${k}"${k === area ? ' aria-current="page"' : ''}>${esc(l)}</a></li>`).join('')}</ul></nav>`;
     const notice = i.paired ? expiryNotice(i.certNotAfter) : null;
-    const body = renderArea(area, { auth, esc, row, i, runtime, definitions, gateway, sess, f, env, profile, version, edit, notice, diag, when, runtimeRows });
+    const body = renderArea(area, { auth, esc, row, i, runtime, definitions, gateway, sess, f, env, profile, version, edit, notice, diag, when, runtimeRows, runSel });
     const wrapped = body.replace(/<table>/g, '<div class="scroll"><table>').replace(/<\/table>/g, '</table></div>');
     const themes = `<span class="theme" role="group" aria-label="Darstellung">${THEMES.map((t) => f('/theme', { system: 'System', light: 'Hell', dark: 'Dunkel' }[t], t === theme ? '' : 'sec', `<input type="hidden" name="theme" value="${t}">`)).join('')}</span>`;
     const who = `<div class="who">${sess.role ? `<span>Angemeldet: <code>${esc(sess.actor)}</code> (${esc({ admin: 'Administrator', operator: 'Operator', viewer: 'Viewer' }[sess.role] ?? sess.role)})</span> ${f('/auth/logout', 'Abmelden', 'sec')}` : ''}${themes}</div>`;
@@ -106,7 +106,7 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
         return send(res, 401, html(`${login}${auth?.loginActive() ? '' : `<h2>Einrichtung</h2><p>Die Oberfläche öffnest du mit dem <strong>Einrichtungs-Link</strong> (enthält einen Zugriffstoken). Du findest ihn hier:</p><ul><li>Docker: <code>docker logs &lt;Containername&gt;</code>, Zeile „Einrichtung:“</li><li>Windows: Startmenü „BlogSite Agent – Oberfläche öffnen“</li><li>Debian/Ubuntu: <code>sudo blogsite-agent-url</code></li></ul>${auth?.configured() ? '' : '<p>Der <strong>Kopplungscode</strong> steht nicht im Log. Du erzeugst ihn in BlogSite unter <em>Administration → Verbindungen → Verbindung anlegen</em> und gibst ihn nach dem Öffnen des Einrichtungs-Links unter „Verbindung“ ein.</p>'}`}${rec}`, { theme }));
       }
       const sess = sessions.get(sid); sess.seen = now();
-      if (req.method === 'GET' && url.pathname === '/') { const fl = flashes.get(sid); flashes.delete(sid); const ed = url.searchParams.get('edit'); const b = url.searchParams.get('b'); const okEd = ed && /^[a-z0-9-]{2,40}$/.test(ed) ? ed : null; return send(res, 200, page(sess, fl, okEd, okEd ? 'agenten' : (isArea(b) ? b : 'uebersicht'), theme)); }
+      if (req.method === 'GET' && url.pathname === '/') { const fl = flashes.get(sid); flashes.delete(sid); const ed = url.searchParams.get('edit'); const b = url.searchParams.get('b'); const okEd = ed && /^[a-z0-9-]{2,40}$/.test(ed) ? ed : null; return send(res, 200, page(sess, fl, okEd, okEd ? 'agenten' : (isArea(b) ? b : 'uebersicht'), theme, /^\d{1,9}$/.test(url.searchParams.get('run') ?? '') ? url.searchParams.get('run') : null)); }
       if (req.method === 'GET' && url.pathname === '/azure/zertifikat.cer') {
         const pem = isAdmin(sess.role) ? runtime?.azureCertPem?.() : null; // nur das öffentliche Zertifikat, nie der Schlüssel
         if (!pem) return send(res, 404, 'Kein Azure-Zertifikat vorhanden oder keine Berechtigung.', 'text/plain');
@@ -149,13 +149,13 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
           else if (definitions && url.pathname === '/agents/delete') { definitions.remove(form.get('id') ?? ''); flash = { ok: true, msg: 'Agent gelöscht.' }; }
           else if (runtime && url.pathname === '/agents/run') { const r = runtime.sched.runNow(form.get('id') ?? '', 'ui-' + randomBytes(6).toString('hex')); if (r.ok) runtime.sched.pump(); flash = r.ok ? { ok: true, msg: 'Lauf gestartet.' } : { ok: false, msg: r.code === 'paused' ? 'Agent ist pausiert.' : 'Lauf nicht möglich.' }; }
           else if (runtime && (url.pathname === '/agents/pause' || url.pathname === '/agents/resume')) { const p = url.pathname === '/agents/pause'; flash = runtime.repo.setPaused(form.get('id') ?? '', p) ? { ok: true, msg: p ? 'Agent pausiert.' : 'Agent fortgesetzt.' } : { ok: false, msg: 'Agent unbekannt.' }; runtime.push.forceSync = true; }
-          else if (runtime && url.pathname === '/agents/cancel') { const n = runtime.sched.cancel(form.get('id') ?? ''); flash = { ok: true, msg: n ? `${n} Lauf/Läufe abgebrochen.` : 'Kein laufender Lauf.' }; }
+          else if (runtime && url.pathname === '/agents/cancel') { const runId = /^\d{1,9}$/.test(form.get('run') ?? '') ? Number(form.get('run')) : null; const n = runtime.sched.cancel(form.get('id') ?? '', runId); flash = { ok: true, msg: n ? `${n} Lauf/Läufe abgebrochen.` : 'Kein laufender Lauf.' }; }
           else if (runtime && url.pathname === '/outbox/retry') { const n = runtime.outbox.list('failed', 100).filter((x) => runtime.outbox.retry(x.id)).length; flash = { ok: true, msg: n ? `${n} Übertragung(en) werden erneut versucht.` : 'Nichts zu wiederholen.' }; }
           else return send(res, 404, 'Nicht gefunden', 'text/plain');
         } catch (e) { flash = { ok: false, msg: String(e.message ?? e).slice(0, 200) }; }
         audit(sess, url.pathname, null, flash.ok ? 'ok' : 'error');
         flashes.set(sid, flash);
-        return send(res, 303, '', 'text/plain', { location: '/?b=' + areaOfPath(url.pathname) });
+        return send(res, 303, '', 'text/plain', { location: '/?b=' + (isArea(form.get('back') ?? '') ? form.get('back') : areaOfPath(url.pathname)) });
       }
       return send(res, 404, 'Nicht gefunden', 'text/plain');
     } catch (e) { log('ui-fehler ' + e.name + ': ' + String(e.message ?? '').slice(0, 120) + ' @ ' + (String(e.stack ?? '').split('\n').find((l) => l.includes('/src/')) ?? '').trim().replace(/^at /, '')); return send(res, 500, 'Fehler', 'text/plain'); }

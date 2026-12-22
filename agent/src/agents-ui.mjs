@@ -35,10 +35,11 @@ ${sn?.running ? f('/agents/cancel', 'Abbrechen', 'sec', hidden('id', id)) : ''} 
   const opt = (arr, sel, label = (x) => x) => arr.map((p) => `<option value="${esc(p)}"${p === sel ? ' selected' : ''}>${esc(label(p))}</option>`).join('');
   const toolBoxes = approved.length ? approved.map((t) => `<label><input type="checkbox" name="tools" value="${esc(t.key)}"${cur?.tools?.includes(t.key) ? ' checked' : ''}> ${esc(t.key)}</label>`).join('<br>') : '<small>Keine freigegebenen Tools (zuerst unter „MCP-Tools“ freigeben).</small>';
   const dayBoxes = DAYS.map((d, i) => `<label class="day"><input type="checkbox" name="schedule_days" value="${i + 1}"${(sc.days ?? [1, 2, 3, 4, 5, 6, 7]).includes(i + 1) ? ' checked' : ''}> ${d}</label>`).join('');
-  return `<h2 id="editor">Agenten</h2>
+  return `<h2 id="editor">Komponenten</h2>
 <p>Agenten laufen in diesem Container nach eigenem Zeitplan. Sie liefern Ergebnisse als age-Chiffrat zur Prüfung und veröffentlichen nie. Private Inhalte gehen nicht an Anbieter. Zugangsdaten kommen nur aus der Umgebung des Containers.</p>
 <table>${rows || '<tr><td>Noch keine Agenten angelegt.</td></tr>'}</table>
-<h3>${cur ? 'Agent bearbeiten' : 'Neuer Agent'}</h3>
+<p class="actions"><a class="button" href="#dlg-komponente">Neue Komponente …</a></p>
+<dialog class="overlay overlay-dialog" id="dlg-komponente" aria-labelledby="dlg-komponente-t"${cur ? ' open' : ''}><div class="dlg-wrap"><div class="overlay-head"><h3 id="dlg-komponente-t">${cur ? 'Komponente bearbeiten' : 'Neue Komponente'}</h3><a class="close" href="/?b=agenten" aria-label="Dialog schließen">Schließen</a></div>
 <form method="post" action="/agents/save">${hidden('csrf', sess.csrf)}
 <label for="a-id">Kennung (a–z, 0–9, Bindestrich, höchstens 27 Zeichen)</label><input id="a-id" name="id" required pattern="[a-z0-9][a-z0-9-]{1,26}" value="${esc(edit ?? '')}"${cur ? ' readonly' : ''}>
 <label for="a-name">Name</label><input id="a-name" name="name" required maxlength="80" value="${v('name')}">
@@ -65,5 +66,5 @@ ${sn?.running ? f('/agents/cancel', 'Abbrechen', 'sec', hidden('id', id)) : ''} 
 <label for="a-att">Versuche (1–10)</label><input id="a-att" name="maxAttempts" type="number" min="1" max="10" value="${v('maxAttempts', 3)}">
 <label for="a-conc">Parallele Läufe (1–5, Standard 1)</label><input id="a-conc" name="concurrency" type="number" min="1" max="5" value="${v('concurrency', 1)}">
 <label><input type="checkbox" name="review" checked> Ergebnis geht zur menschlichen Prüfung (Pflicht, Agenten veröffentlichen nie)</label>
-<p><button type="submit">Speichern</button></p></form>`;
+<p class="dlg-foot"><a href="/?b=agenten">Abbrechen</a> <button type="submit">Speichern</button></p></form></div></dialog>`;
 }

@@ -5,7 +5,7 @@ import { agentsSection, describeSchedule } from './agents-ui.mjs';
 import { mcpSection } from './gateway/mcp-ui.mjs';
 
 export const AREAS = [
-  ['uebersicht', 'Übersicht'], ['verbindungen', 'Verbindungen'], ['agenten', 'Agenten'], ['zeitplaene', 'Zeitpläne'], ['laufend', 'Laufende Jobs'], ['historie', 'Laufhistorie'],
+  ['uebersicht', 'Übersicht'], ['verbindungen', 'Verbindungen'], ['agenten', 'Komponenten'], ['zeitplaene', 'Zeitpläne'], ['laufend', 'Laufende Jobs'], ['historie', 'Laufhistorie'],
   ['provider', 'Provider'], ['mcp-server', 'MCP-Server'], ['mcp-tools', 'MCP-Tools'], ['azure', 'Azure-Queue'], ['uebertragungen', 'Ausstehende Übertragungen'], ['zertifikate', 'Zertifikate'], ['benutzer', 'Benutzer und Berechtigungen'], ['diagnose', 'Diagnose'],
 ];
 export const isArea = (a) => AREAS.some(([k]) => k === a);
@@ -34,8 +34,24 @@ export function renderArea(area, c) {
   const none = (t) => `<p>${esc(t)}</p>`;
   const sched = runtime?.sched;
   const runs = (where, limit) => (sched ? sched.db.all(`SELECT id, agent_key, state, trigger, attempts, max_attempts, available_ms, started_ms, finished_ms, error_code, cost_cents, transfer FROM runs ${where} ORDER BY id DESC LIMIT ${limit}`) : []);
-  const runTable = (rows) => (rows.length ? `<table><tr><th>Agent</th><th>Zustand</th><th>Auslöser</th><th>Versuche</th><th>Start</th><th>Ende</th><th>Fehlercode</th><th>Kosten</th><th>Übertragung</th></tr>${rows.map((r) =>
-    `<tr><td><code>${esc(r.agent_key)}</code></td><td>${esc(STATE[r.state] ?? r.state)}${r.state === 'retry_wait' ? '<br><small>nächster Versuch ' + esc(ts(r.available_ms)) + '</small>' : ''}</td><td>${esc(TRIGGER[r.trigger] ?? r.trigger)}</td><td>${r.attempts}/${r.max_attempts}</td><td>${esc(ts(r.started_ms))}</td><td>${esc(ts(r.finished_ms))}</td><td>${esc(r.error_code ?? '–')}</td><td>${r.cost_cents == null ? 'unbekannt' : (r.cost_cents / 100).toFixed(2) + ' €'}</td><td>${esc(TRANSFER[r.transfer] ?? r.transfer)}</td></tr>`).join('')}</table>` : none('Keine Einträge.'));
+  const isAdminOrOp = (role) => isAdmin(role) || ['operator', 'workload_admin'].includes(role);
+  const ERRX = { cancelled: 'Der Lauf wurde angehalten.', agent_removed: 'Die Komponente wurde gelöscht, bevor der Lauf endete.', expired: 'Der Auftrag war abgelaufen.', timeout: 'Das Laufzeitlimit wurde überschritten.', provider_error: 'Der KI-Anbieter hat einen Fehler gemeldet.', budget: 'Das Kostenlimit wurde erreicht.' };
+  /** Lauf-Analyse als Überlagerung (ADR-UX-006); nur Metadaten, nie Inhalte. */
+  const runDialog = () => {
+    const id = Number(c.runSel); if (!Number.isInteger(id) || id < 1 || !sched) return '';
+    const r = sched.db.get('SELECT * FROM runs WHERE id = ?', id); if (!r) return '';
+    const ob = sched.db.all('SELECT kind, state, attempts, last_error, next_ms FROM outbox WHERE run_key = ? ORDER BY id', r.run_key);
+    const dur = r.started_ms && r.finished_ms ? Math.round((r.finished_ms - r.started_ms) / 1000) + ' s' : r.started_ms ? 'läuft noch' : '–';
+    const obr = ob.map((o) => `<tr><td>${esc(o.kind === 'result' ? 'Ergebnis' : 'Ereignis')}</td><td>${esc(TRANSFER[o.state === 'delivered' ? 'delivered' : o.state === 'failed' ? 'failed' : 'pending'])}</td><td>${o.attempts}</td><td>${esc(o.last_error ?? '–')}</td></tr>`).join('');
+    const hint = r.error_code ? (ERRX[r.error_code] ?? 'Der Code ist in der Dokumentation unter „Fehlerbehebung“ beschrieben.') : (r.state === 'succeeded' ? 'Kein Fehler.' : '–');
+    return `<dialog class="overlay overlay-dialog" open aria-labelledby="dlg-run-t"><div class="dlg-wrap"><div class="overlay-head"><h3 id="dlg-run-t">Lauf ${r.id} analysieren</h3><a class="close" href="/?b=${area}" aria-label="Dialog schließen">Schließen</a></div>
+<table>${row('Komponente', `<code>${esc(r.agent_key)}</code>`)}${row('Zustand', esc(STATE[r.state] ?? r.state))}${row('Auslöser', esc(TRIGGER[r.trigger] ?? r.trigger))}${row('Versuche', `${r.attempts} von ${r.max_attempts}`)}${row('Konfigurationsversion', String(r.config_version))}${row('Angelegt', esc(ts(r.created_ms)))}${row('Start', esc(ts(r.started_ms)))}${row('Ende', esc(ts(r.finished_ms)))}${row('Dauer', esc(dur))}${row('Fehlercode', esc(r.error_code ?? '–'))}${row('Bedeutung', esc(hint))}${row('Kosten', r.cost_cents == null ? 'unbekannt' : (r.cost_cents / 100).toFixed(2) + ' €')}${row('Übertragung', esc(TRANSFER[r.transfer] ?? r.transfer))}</table>
+<h4>Übertragungen dieses Laufs</h4>${obr ? `<table><tr><th>Art</th><th>Zustand</th><th>Versuche</th><th>Letzter Fehler</th></tr>${obr}</table>` : none('Keine Übertragung vorhanden.')}
+<p class="meta">Es werden nur Metadaten angezeigt, nie Ergebnisse oder Eingaben.</p>
+<p class="dlg-foot"><a href="/?b=${area}">Schließen</a></p></div></dialog>`;
+  };
+  const runTable = (rows) => (rows.length ? `<table><tr><th>Agent</th><th>Zustand</th><th>Auslöser</th><th>Versuche</th><th>Start</th><th>Ende</th><th>Fehlercode</th><th>Kosten</th><th>Übertragung</th><th>Aktionen</th></tr>${rows.map((r) =>
+    `<tr><td><code>${esc(r.agent_key)}</code></td><td>${esc(STATE[r.state] ?? r.state)}${r.state === 'retry_wait' ? '<br><small>nächster Versuch ' + esc(ts(r.available_ms)) + '</small>' : ''}</td><td>${esc(TRIGGER[r.trigger] ?? r.trigger)}</td><td>${r.attempts}/${r.max_attempts}</td><td>${esc(ts(r.started_ms))}</td><td>${esc(ts(r.finished_ms))}</td><td>${esc(r.error_code ?? '–')}</td><td>${r.cost_cents == null ? 'unbekannt' : (r.cost_cents / 100).toFixed(2) + ' €'}</td><td>${esc(TRANSFER[r.transfer] ?? r.transfer)}</td><td><a href="/?b=${area}&amp;run=${r.id}" aria-label="Lauf ${r.id} analysieren">Analysieren</a>${['scheduled', 'running', 'retry_wait'].includes(r.state) && runtime && isAdminOrOp(sess.role) ? ' ' + f('/agents/cancel', 'Anhalten', 'sec', `<input type="hidden" name="id" value="${esc(r.agent_key)}"><input type="hidden" name="run" value="${r.id}"><input type="hidden" name="back" value="${area}">`) : ''}</td></tr>`).join('')}</table>${runDialog()}` : none('Keine Einträge.'));
   const centralSection = () => {
     if (!runtime) return '';
     const c = runtime.central.state(), tr = runtime.central.trusted();
@@ -94,9 +110,9 @@ ${i.paired ? `<p>${f('/renew', 'Zertifikat erneuern')}</p><p>Der private Schlüs
     case 'zeitplaene': {
       const snaps = sched ? sched.snapshot() : [];
       const rows = snaps.map((s) => { const d = definitions?.getDef(s.key); return `<tr><td><strong>${esc(d?.name ?? s.key)}</strong><br><small><code>${esc(s.key)}</code></small></td><td>${esc(d ? describeSchedule(d.schedule) : '–')}</td><td>${s.paused ? '<strong>pausiert</strong>' : 'aktiv'}</td><td>${esc(s.next_run_utc ? when(s.next_run_utc) : '–')}</td><td>${esc(when(s.last_success_utc))}</td><td>${s.paused ? f('/agents/resume', 'Fortsetzen', 'sec', `<input type="hidden" name="id" value="${esc(s.key)}">`) : f('/agents/pause', 'Pausieren', 'sec', `<input type="hidden" name="id" value="${esc(s.key)}">`)}</td></tr>`; }).join('');
-      return `<h2>Zeitpläne</h2><p>Der Scheduler läuft in diesem Container. Bearbeiten unter „Agenten“.</p>${rows ? `<table><tr><th>Agent</th><th>Zeitplan</th><th>Zustand</th><th>Nächster Lauf</th><th>Letzter Erfolg</th><th>Aktion</th></tr>${rows}</table>` : none('Noch keine Agenten angelegt.')}`;
+      return `<h2>Zeitpläne</h2><p>Der Scheduler läuft in diesem Container. Bearbeiten unter „Komponenten“.</p>${rows ? `<table><tr><th>Agent</th><th>Zeitplan</th><th>Zustand</th><th>Nächster Lauf</th><th>Letzter Erfolg</th><th>Aktion</th></tr>${rows}</table>` : none('Noch keine Agenten angelegt.')}`;
     }
-    case 'laufend': return `<h2>Laufende Jobs</h2>${runTable(runs("WHERE state IN ('scheduled','running','retry_wait')", 100))}<p><small>Abbrechen einzelner Läufe: unter „Agenten“.</small></p>`;
+    case 'laufend': return `<h2>Laufende Jobs</h2>${runTable(runs("WHERE state IN ('scheduled','running','retry_wait')", 100))}<p><small>„Anhalten“ bricht den Lauf ab (laufende Läufe werden unterbrochen, wartende sofort beendet). „Analysieren“ zeigt die Einzelheiten.</small></p>`;
     case 'historie': return `<h2>Laufhistorie</h2>${runTable(runs("WHERE state IN ('succeeded','failed','cancelled','skipped')", 50))}<p><small>Die letzten 50 abgeschlossenen Läufe. Ergebnisse selbst liegen nur als Chiffrat in BlogSite zur Prüfung.</small></p>`;
     case 'provider': {
       const profs = runtime?.central.state().providers ?? [], caps = runtime?.central.capabilities().secrets ?? {};
