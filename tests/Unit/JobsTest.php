@@ -44,6 +44,7 @@ final class JobsTest extends TestCase
 
     private function clean(): void
     {
+        $this->pdo->exec("DELETE FROM articles WHERE slug LIKE 'tst-jobs-%'");
         $this->pdo->exec("DELETE FROM processing_groups WHERE name LIKE 'tst-jobs-%'");
         $this->pdo->exec("DELETE FROM azure_connections WHERE name LIKE 'tst-jobs-%'");
         $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'test-job-%'");
@@ -110,6 +111,21 @@ final class JobsTest extends TestCase
         $this->assertTrue($this->jobs->report($this->member, $id, 'done', null), 'idempotent');
         $this->assertNull($this->jobs->claim($this->member, $id), 'abgeschlossen');
         $this->assertSame(1, $this->jobs->counts()['done'] ?? 0);
+    }
+
+    public function testClaimOfReviewAndRevisionCarriesOnlyPublicArticleText(): void
+    {
+        $ins = $this->pdo->prepare("INSERT INTO articles (slug, lang, translation_group, kind, title, summary, category, body_md, body_html, body_text, ai_assisted, published_at, status, is_test_data) VALUES (?,?,?,'blog',?,'Kurz','','x','<p>x</p>',?,0,NOW(),?,1)");
+        $ins->execute(['tst-jobs-pub', 'de', 'tst-jobs-pub', 'Öffentlicher Titel', 'Öffentlicher Text', 'published']);
+        $ins->execute(['tst-jobs-draft', 'de', 'tst-jobs-draft', 'Entwurf', 'GEHEIMER ENTWURF', 'draft']);
+        $rev = $this->jobs->register($this->group, 'article.revise.request', ['slug' => 'tst-jobs-pub', 'kind' => 'blog', 'language' => 'de', 'instruction' => 'kürzer'], 'redaktion', null, 'tester')['id'];
+        $c = $this->jobs->claim($this->member, $rev);
+        $this->assertSame(['Öffentlicher Titel', 'Öffentlicher Text'], [$c['payload']['article']['title'], $c['payload']['article']['text']]);
+        $this->assertSame('kürzer', $c['payload']['instruction']);
+        $rv = $this->jobs->register($this->group, 'article.review.request', ['slug' => 'tst-jobs-draft', 'kind' => 'blog', 'language' => 'de', 'focus' => 'all'], 'redaktion', null, 'tester')['id'];
+        $d = $this->jobs->claim($this->member, $rv);
+        $this->assertSame(['missing' => true], $d['payload']['article'], 'unveröffentlichte Inhalte werden nie geliefert');
+        $this->assertStringNotContainsString('GEHEIM', json_encode($d));
     }
 
     public function testExpiredJobFailsAndPackageCarriesQueueForMembersOnly(): void

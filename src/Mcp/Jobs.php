@@ -162,7 +162,23 @@ final class Jobs
             return null;
         }
         $this->pdo->prepare("UPDATE mcp_jobs SET state = IF(state IN ('registered','enqueued'), 'claimed', state), claimed_by = COALESCE(claimed_by, ?), claimed_at = COALESCE(claimed_at, ?) WHERE id = ?")->execute([$conn, $this->ts(), $id]);
-        return ['op' => (string) $j['operation'], 'payload' => json_decode((string) $j['payload'], true) ?: [], 'component' => $j['component'], 'expires' => $exp];
+        $payload = json_decode((string) $j['payload'], true) ?: [];
+        if (in_array($j['operation'], ['article.revise.request', 'article.review.request'], true)) {
+            $payload['article'] = $this->publicArticle($payload); // nur veröffentlichter, öffentlicher Text
+        }
+        return ['op' => (string) $j['operation'], 'payload' => $payload, 'component' => $j['component'], 'expires' => $exp];
+    }
+
+    /** Öffentlicher Text eines veröffentlichten Artikels für Überarbeitung/Review (gekürzt). @param array<string,mixed> $p @return array<string,mixed> */
+    private function publicArticle(array $p): array
+    {
+        $st = $this->pdo->prepare("SELECT title, summary, body_text, lang, published_at FROM articles WHERE status = 'published' AND kind = ? AND slug = ? ORDER BY (lang = ?) DESC, id LIMIT 1");
+        $st->execute([(string) ($p['kind'] ?? 'article'), (string) ($p['slug'] ?? ''), (string) ($p['language'] ?? '')]);
+        $r = $st->fetch();
+        if (!$r) {
+            return ['missing' => true];
+        }
+        return ['title' => (string) $r['title'], 'summary' => (string) $r['summary'], 'text' => mb_substr((string) $r['body_text'], 0, 9000), 'truncated' => mb_strlen((string) $r['body_text']) > 9000, 'language' => (string) $r['lang'], 'publishedAt' => (string) $r['published_at']];
     }
 
     /** Statusmeldung der Runtime; unzulässige Übergänge werden ignoriert (idempotent). @return bool angewendet */
