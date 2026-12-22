@@ -95,7 +95,7 @@ export function createUi({ conn, gateway = null, definitions = null, fetchImpl: 
       if (url.pathname === '/' && url.searchParams.has('t') && eq(url.searchParams.get('t'), startToken)) {
         if (auth?.loginActive()) return send(res, 401, html('<p class="n e" role="alert">Der Start-Token ist abgeschaltet, weil die persönliche Anmeldung eingerichtet ist.</p>', { theme }));
         sid = newSession('admin', 'start-token'); audit(sessions.get(sid), 'login', null, 'ok');
-        return send(res, 303, '', 'text/plain', { location: '/', 'set-cookie': cookie(sid) });
+        return send(res, 303, '', 'text/plain', { location: isArea(url.searchParams.get('b') ?? '') ? '/?b=' + url.searchParams.get('b') : '/', 'set-cookie': cookie(sid) });
       }
       const live = sid ? sessions.get(sid) : null;
       if (live && (now() - live.born > SESSION_ABSOLUTE_MS || now() - live.seen > SESSION_IDLE_MS)) { sessions.delete(sid); audit(live, 'session', null, 'expired'); }

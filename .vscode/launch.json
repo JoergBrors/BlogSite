@@ -22,6 +22,7 @@
         "AGENT_DEBUG": "1"
       },
       "console": "integratedTerminal",
+      "serverReadyAction": { "pattern": "Einrichtung: (http://\\S+)", "uriFormat": "%s&b=laufend", "action": "openExternally" },
       "skipFiles": ["<node_internals>/**"]
     },
     {

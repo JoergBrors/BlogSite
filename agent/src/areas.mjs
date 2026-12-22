@@ -50,7 +50,7 @@ export function renderArea(area, c) {
 <p class="meta">Es werden nur Metadaten angezeigt, nie Ergebnisse oder Eingaben.</p>
 <p class="dlg-foot"><a href="/?b=${area}">Schließen</a></p></div></dialog>`;
   };
-  const runTable = (rows) => (rows.length ? `<table><tr><th>Agent</th><th>Zustand</th><th>Auslöser</th><th>Versuche</th><th>Start</th><th>Ende</th><th>Fehlercode</th><th>Kosten</th><th>Übertragung</th><th>Aktionen</th></tr>${rows.map((r) =>
+  const runTable = (rows) => (rows.length ? `<table><tr><th>Komponente</th><th>Zustand</th><th>Auslöser</th><th>Versuche</th><th>Start</th><th>Ende</th><th>Fehlercode</th><th>Kosten</th><th>Übertragung</th><th>Aktionen</th></tr>${rows.map((r) =>
     `<tr><td><code>${esc(r.agent_key)}</code></td><td>${esc(STATE[r.state] ?? r.state)}${r.state === 'retry_wait' ? '<br><small>nächster Versuch ' + esc(ts(r.available_ms)) + '</small>' : ''}</td><td>${esc(TRIGGER[r.trigger] ?? r.trigger)}</td><td>${r.attempts}/${r.max_attempts}</td><td>${esc(ts(r.started_ms))}</td><td>${esc(ts(r.finished_ms))}</td><td>${esc(r.error_code ?? '–')}</td><td>${r.cost_cents == null ? 'unbekannt' : (r.cost_cents / 100).toFixed(2) + ' €'}</td><td>${esc(TRANSFER[r.transfer] ?? r.transfer)}</td><td><a href="/?b=${area}&amp;run=${r.id}" aria-label="Lauf ${r.id} analysieren">Analysieren</a>${['scheduled', 'running', 'retry_wait'].includes(r.state) && runtime && isAdminOrOp(sess.role) ? ' ' + f('/agents/cancel', 'Anhalten', 'sec', `<input type="hidden" name="id" value="${esc(r.agent_key)}"><input type="hidden" name="run" value="${r.id}"><input type="hidden" name="back" value="${area}">`) : ''}</td></tr>`).join('')}</table>${runDialog()}` : none('Keine Einträge.'));
   const centralSection = () => {
     if (!runtime) return '';
@@ -89,7 +89,7 @@ ${tile(st.failed ? 'warn' : '', 'Übertragungen', String(st.pending), `wartend �
 ${tile(cs.state === 'synced' ? 'ok' : cs.state === 'none' ? '' : 'warn', 'Zentrale Konfiguration', cs.state === 'none' ? '–' : 'v' + cs.appliedVersion, cs.state === 'synced' ? 'synchron' : cs.state === 'pending_approval' ? 'wartet auf deine Freigabe' : cs.state === 'error' ? 'Fehler' : 'nicht vorhanden')}</div>
 <h3>Ressourcen</h3><div class="meters">${meter('CPU', m?.cpu_pct)}${meter('Arbeitsspeicher', m?.mem_pct)}${meter('Speicher', m?.disk_pct)}</div>
 <p class="meta">Betriebszeit ${m ? Math.floor(m.uptime_s / 3600) + ' h ' + Math.floor((m.uptime_s % 3600) / 60) + ' min' : 'nicht verfügbar'} · Diese Zahlen werden auch an BlogSite gemeldet (nur Technik, keine Inhalte).</p>
-<h3>Komponenten</h3>${comps ? `<div class="scroll"><table><tr><th>Name</th><th>Status</th><th>Zeitplan</th><th>Nächster Lauf</th><th>Letzter Erfolg</th></tr>${comps}</table></div>` : none('Noch keine Komponenten. Lege sie zentral in BlogSite an oder unter „Agenten“.')}
+<h3>Komponenten</h3>${comps ? `<div class="scroll"><table><tr><th>Name</th><th>Status</th><th>Zeitplan</th><th>Nächster Lauf</th><th>Letzter Erfolg</th></tr>${comps}</table></div>` : none('Noch keine Komponenten. Lege sie zentral in BlogSite an oder unter „Komponenten“.')}
 <h3>Details</h3>${base}`;
   };
 
@@ -106,11 +106,11 @@ ${i.paired ? `<p>${f('/test', 'Verbindung testen')} ${f('/unpair', 'Entkoppeln',
 ${pairForm(i.paired)}${i.paired ? centralSection() : ''}`;
     case 'zertifikate': return `<h2>Zertifikate</h2>${notes}<table>${row('Fingerabdruck', i.fingerprint ? `<code>${esc(i.fingerprint)}</code>` : '–')}${row('Gültig bis', esc(i.certNotAfter ?? '–'))}</table>
 ${i.paired ? `<p>${f('/renew', 'Zertifikat erneuern')}</p><p>Der private Schlüssel bleibt in diesem Container und wird nie angezeigt.</p>` : none('Erst nach der Kopplung gibt es ein Zertifikat.')}`;
-    case 'agenten': return definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, esc, edit, runtime ? Object.fromEntries(sched.snapshot().map((s) => [s.key, s])) : {}) : '<h2>Agenten</h2>' + none('Nicht verfügbar.');
+    case 'agenten': return definitions ? agentsSection(definitions, gateway?.registry ?? null, sess, f, esc, edit, runtime ? Object.fromEntries(sched.snapshot().map((s) => [s.key, s])) : {}) : '<h2>Komponenten</h2>' + none('Nicht verfügbar.');
     case 'zeitplaene': {
       const snaps = sched ? sched.snapshot() : [];
       const rows = snaps.map((s) => { const d = definitions?.getDef(s.key); return `<tr><td><strong>${esc(d?.name ?? s.key)}</strong><br><small><code>${esc(s.key)}</code></small></td><td>${esc(d ? describeSchedule(d.schedule) : '–')}</td><td>${s.paused ? '<strong>pausiert</strong>' : 'aktiv'}</td><td>${esc(s.next_run_utc ? when(s.next_run_utc) : '–')}</td><td>${esc(when(s.last_success_utc))}</td><td>${s.paused ? f('/agents/resume', 'Fortsetzen', 'sec', `<input type="hidden" name="id" value="${esc(s.key)}">`) : f('/agents/pause', 'Pausieren', 'sec', `<input type="hidden" name="id" value="${esc(s.key)}">`)}</td></tr>`; }).join('');
-      return `<h2>Zeitpläne</h2><p>Der Scheduler läuft in diesem Container. Bearbeiten unter „Komponenten“.</p>${rows ? `<table><tr><th>Agent</th><th>Zeitplan</th><th>Zustand</th><th>Nächster Lauf</th><th>Letzter Erfolg</th><th>Aktion</th></tr>${rows}</table>` : none('Noch keine Agenten angelegt.')}`;
+      return `<h2>Zeitpläne</h2><p>Der Scheduler läuft in diesem Container. Bearbeiten unter „Komponenten“.</p>${rows ? `<table><tr><th>Komponente</th><th>Zeitplan</th><th>Zustand</th><th>Nächster Lauf</th><th>Letzter Erfolg</th><th>Aktion</th></tr>${rows}</table>` : none('Noch keine Komponenten angelegt.')}`;
     }
     case 'laufend': return `<h2>Laufende Jobs</h2>${runTable(runs("WHERE state IN ('scheduled','running','retry_wait')", 100))}<p><small>„Anhalten“ bricht den Lauf ab (laufende Läufe werden unterbrochen, wartende sofort beendet). „Analysieren“ zeigt die Einzelheiten.</small></p>`;
     case 'historie': return `<h2>Laufhistorie</h2>${runTable(runs("WHERE state IN ('succeeded','failed','cancelled','skipped')", 50))}<p><small>Die letzten 50 abgeschlossenen Läufe. Ergebnisse selbst liegen nur als Chiffrat in BlogSite zur Prüfung.</small></p>`;
