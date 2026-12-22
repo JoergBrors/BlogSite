@@ -854,7 +854,7 @@ final class ProtectedRoutes
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         $cfg = new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock());
-        $this->render('pruefungen', 'Prüfungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'targets' => $probes->knownTargets(), 'rows' => $probes->recent(), 'types' => \BlogSite\Connect\Probes::TYPES]);
+        $this->render('probes', 'Prüfungen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'runtimes' => $cfg->runtimes(), 'targets' => $probes->knownTargets(), 'rows' => $probes->recent(), 'types' => \BlogSite\Connect\Probes::TYPES]);
     }
 
     /** Azure-Verbindungen und Verarbeitungsgruppen (ADR-INFRA-008/009): nur Bezeichner und Zertifikat-Fingerabdrücke, keine Azure-Ressourcen werden angelegt. */
