@@ -125,7 +125,7 @@
   function noFileApi() { say('FILE_API_UNAVAILABLE: Dieser Host stellt keine Dateifunktionen für das Widget bereit. Bitte das Bild direkt im Chat anhängen (media_upload_file) oder in BlogSite im Editor hochladen.', 'err'); }
 
   $('pick-lib').addEventListener('click', function () {
-    if (typeof oa.selectFiles !== 'function') { noFileApi(); return; }
+    if (typeof oa.selectFiles !== 'function') { say('Dieser Host hat keine Library-Auswahl. Bitte wähle das Bild direkt von diesem Gerät.'); $('file-input').click(); return; }
     say('Library wird geöffnet …');
     Promise.resolve(oa.selectFiles()).then(function (r) { var list = Array.isArray(r) ? r : (r && (r.files || r.selected)) || []; if (!list.length) { say('FILE_SELECTION_CANCELLED: Keine Datei gewählt.'); return; } chosen(list[0]); say('Bild gewählt. Bitte Angaben ergänzen, prüfen und übertragen.'); })
       .catch(function () { say('FILE_SELECTION_CANCELLED: Auswahl abgebrochen oder nicht möglich.', 'err'); });
