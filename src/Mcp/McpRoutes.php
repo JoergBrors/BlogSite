@@ -115,7 +115,7 @@ trait McpRoutes
         ob_end_clean();
         $req = json_decode($body, true);
         $tool = is_array($req) && ($req['method'] ?? '') === 'tools/call' && is_string($req['params']['name'] ?? null) ? $req['params']['name'] : (is_array($req) && is_string($req['method'] ?? null) ? $req['method'] : '?');
-        $this->audit()->log('mcp.call', $status < 400 && !isset($out['error']) && empty($out['result']['isError']) ? 'success' : 'denied', $auth['oid'], substr((string) preg_replace('/[^a-z0-9_\/.]/i', '', $tool), 0, 40)); // nie Inhalte
+        $this->audit()->log('mcp.call', $status < 400 && !isset($out['error']) && empty($out['result']['isError']) ? 'success' : 'denied', $auth['oid'], substr((string) preg_replace('/[^a-z0-9_\/.]/i', '', $tool), 0, 40), isset($out['error']['message']) ? substr((string) $out['error']['message'], 0, 160) : (!empty($out['result']['isError']) ? substr((string) ($out['result']['content'][0]['text'] ?? ''), 0, 160) : null)); // nie Inhalte; nur die Fehlermeldung des Servers
         $this->mcpJson($status, $out);
         $this->mcpRetry();
     }
