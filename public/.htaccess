@@ -1,6 +1,15 @@
 # STRATO/Apache: statische Dateien direkt, alles andere über index.php
 Options -Indexes
 RewriteEngine On
+# HTTPS erzwingen (ADR-SEC-003): normale HTTP-Aufrufe liefern nie Inhalt. Als HTTPS gilt %{HTTPS}=on oder der Proxy-Header X-Forwarded-Proto=https.
+# Bekannte Hosts behalten ihren Namen, jeder andere Host-Header wird auf den fest konfigurierten Host umgeleitet (kein offener Redirect über den Host-Header).
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteCond %{HTTP_HOST} ^((?:www\.)?brors\.org)(?::[0-9]+)?$ [NC]
+RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://brors.org%{REQUEST_URI} [R=301,L]
 # Nur index.php darf als Skript ausgeführt oder aufgerufen werden (keine weiteren PHP-/Phar-Dateien, auch nicht in assets/)
 RewriteRule ^(?!index\.php$).+\.(php[0-9]?|phtml|phar|inc)$ - [F,L]
 # Ausnahme: Download-Routen der App für öffentliche Zertifikate (.cer) laufen über index.php (Anmeldung/Rolle prüft die App); echte Dateien mit dieser Endung bleiben gesperrt
@@ -14,6 +23,8 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [L]
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
+  # HSTS nur über HTTPS und nur für diesen Host (ohne includeSubDomains/preload, bis alle Subdomains geprüft sind); auch auf Redirects und Fehlerseiten
+  Header always set Strict-Transport-Security "max-age=604800" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
 </IfModule>
 <FilesMatch "\.(webmanifest)$">
   ForceType application/manifest+json

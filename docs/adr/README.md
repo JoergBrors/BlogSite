@@ -84,6 +84,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-IAM-015 – Redaktionelle Aufsicht und Zuweisung je Entwurf/Artikel](ADR-IAM-015-editorial-access.md)
 - [ADR-INFRA-007 – Zentraler Sicherheitsmaildienst](ADR-INFRA-007-security-mail-service.md)
 - [ADR-SEC-002 – Runtime-Monitoring und Authentifizierungssicherheit](ADR-SEC-002-runtime-monitoring-and-auth-security.md)
+- [ADR-SEC-003 – HTTPS am Hosting-Eingang und HSTS](ADR-SEC-003-https-and-hsts-at-hosting-edge.md)
 - [ADR-CONNECT-010 – Öffentlicher MCP-Endpunkt](ADR-CONNECT-010-mcp-endpoint.md)
 - [ADR-CONNECT-011 – MCP-Authentifizierung](ADR-CONNECT-011-mcp-auth.md)
 - [ADR-CONNECT-012 – Auftragszuverlässigkeit](ADR-CONNECT-012-job-reliability.md)

@@ -3,11 +3,24 @@
 Options -Indexes
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # HTTPS erzwingen (ADR-SEC-003): normale HTTP-Aufrufe liefern nie Inhalt. Als HTTPS gilt %{HTTPS}=on oder der Proxy-Header X-Forwarded-Proto=https.
+  # Bekannte Hosts behalten ihren Namen, jeder andere Host-Header wird auf den fest konfigurierten Host umgeleitet (kein offener Redirect über den Host-Header).
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteCond %{HTTP_HOST} ^((?:www\.)?brors\.org)(?::[0-9]+)?$ [NC]
+  RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://brors.org%{REQUEST_URI} [R=301,L]
   RewriteRule ^(config|src|templates|migrations|tools|vendor|docker|tests|build|runner|author-app|agent-pool|docs|out)(/|$) - [F,L]
   RewriteRule (^|/)\.(?!well-known/) - [F,L]
   RewriteRule ^(composer\.(json|lock)|VERSION\.txt|THIRD_PARTY_NOTICES\.md|phpunit\.xml|AGENTS\.md)$ - [F,L]
   RewriteRule ^public/ - [L]
   RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<IfModule mod_headers.c>
+  # HSTS wie in public/.htaccess (nur über HTTPS), damit auch Sperrseiten im Auffangnetz-Betrieb den Header tragen
+  Header always set Strict-Transport-Security "max-age=604800" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
 </IfModule>
 <IfModule !mod_rewrite.c>
   Require all denied
