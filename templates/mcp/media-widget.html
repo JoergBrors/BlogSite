@@ -63,6 +63,7 @@
   <button type="button" id="send" class="primary" disabled>Bild übertragen</button>
 </div>
 <div id="status" role="status" aria-live="polite"></div>
+<details id="diag"><summary>Diagnose</summary><pre id="diag-out" style="white-space:pre-wrap;font-size:.8rem"></pre></details>
 
 <script>
 (function () {
@@ -117,7 +118,7 @@
 
   function chosen(f) {
     state.fileId = f.fileId || f.file_id || f.id || ''; state.fileName = f.fileName || f.file_name || f.name || ''; state.mimeType = f.mimeType || f.mime_type || f.type || '';
-    state.url = ''; state.probed = false; state.key = newKey();
+    state.url = ''; state.probed = false; state.local = null; state.key = newKey();
     $('chosen').textContent = state.fileId ? 'Gewählt: ' + (state.fileName || state.fileId) + (state.mimeType ? ' (' + state.mimeType + ')' : '') : 'Noch kein Bild gewählt.';
     $('info').textContent = ''; $('preview').hidden = true; refresh();
   }
@@ -130,10 +131,25 @@
       .catch(function () { say('FILE_SELECTION_CANCELLED: Auswahl abgebrochen oder nicht möglich.', 'err'); });
   });
   $('pick-new').addEventListener('click', function () { $('file-input').click(); });
+  // Rückfall ohne Host-Dateifunktionen: Die Datei wird im Widget gelesen und als media_upload an BlogSite übergeben (nicht durch das Sprachmodell).
+  function magic(b) { if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg'; if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'image/png'; if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp'; return ''; }
+  function b64(bytes) { var s = '', i, n = 0x8000; for (i = 0; i < bytes.length; i += n) s += String.fromCharCode.apply(null, bytes.subarray(i, i + n)); return btoa(s); }
+  function readLocal(f) {
+    var rd = new FileReader();
+    rd.onerror = function () { say('FILE_SELECTION_CANCELLED: Die Datei konnte nicht gelesen werden.', 'err'); };
+    rd.onload = function () {
+      var bytes = new Uint8Array(rd.result), mt = magic(bytes);
+      if (!mt) { say('UNSUPPORTED_MIME_TYPE: Nur JPEG, PNG oder WebP.', 'err'); return; }
+      chosen({ fileId: 'local', fileName: f.name, mimeType: mt }); state.local = { b64: b64(bytes), size: bytes.length, mime: mt };
+      var im = $('preview'); im.onload = function () { im.hidden = false; $('info').textContent = mt + ' · ' + im.naturalWidth + '×' + im.naturalHeight + ' px · ' + Math.round(bytes.length / 1024) + ' KB'; }; im.onerror = function () { im.hidden = true; }; im.src = 'data:' + mt + ';base64,' + state.local.b64;
+      say('Bild gewählt (Übertragung direkt aus dem Widget). Bitte Angaben ergänzen und übertragen.');
+    };
+    rd.readAsArrayBuffer(f);
+  }
   $('file-input').addEventListener('change', function () {
     var f = this.files && this.files[0]; if (!f) { say('FILE_SELECTION_CANCELLED: Keine Datei gewählt.'); return; }
     if (f.size > 2 * 1024 * 1024) { say('FILE_TOO_LARGE: Das Bild ist größer als 2 MB.', 'err'); return; }
-    if (typeof oa.uploadFile !== 'function') { noFileApi(); return; }
+    if (typeof oa.uploadFile !== 'function') { readLocal(f); return; }
     say('Bild wird zu ChatGPT hochgeladen …');
     Promise.resolve(oa.uploadFile(f)).then(function (r) { r = r || {}; chosen({ fileId: r.fileId || r.file_id || r.id, fileName: f.name, mimeType: f.type }); say('Bild gewählt. Bitte Angaben ergänzen, prüfen und übertragen.'); })
       .catch(function () { say('FILE_URL_UNAVAILABLE: Das Bild konnte nicht an ChatGPT übergeben werden.', 'err'); });
@@ -150,6 +166,7 @@
   function fail(e) { say((e.code || 'ERROR') + ': ' + (e.message || 'Fehler.'), 'err'); }
 
   $('probe').addEventListener('click', function () {
+    if (state.local) { $('info').textContent = state.local.mime + ' · ' + Math.round(state.local.size / 1024) + ' KB'; say('Prüfung erfolgreich (Dateityp und Größe). Du kannst das Bild jetzt übertragen.', 'ok'); return; }
     say('Bild wird geprüft …'); $('probe').disabled = true;
     resolveUrl().then(function (u) { return callTool('media_probe_widget', { fileId: state.fileId, downloadUrl: u, fileName: state.fileName, mimeType: state.mimeType }); }).then(function (r) {
       if (!r.ok) { if (r.code === 'FILE_URL_EXPIRED') state.url = ''; fail(r); return; }
@@ -163,7 +180,9 @@
     var f = fields(); if (!f.creator || !f.license || !f.alt) { say('MISSING_ATTRIBUTION: Urheber, Lizenz und Alternativtext sind Pflicht.', 'err'); return; }
     say('Bild wird übertragen …'); $('send').disabled = true; $('probe').disabled = true;
     var mediaId = null;
-    resolveUrl().then(function (u) { return callTool('media_upload_widget', { fileId: state.fileId, downloadUrl: u, fileName: state.fileName, mimeType: state.mimeType, creator: f.creator, license: f.license, alt: f.alt, caption: f.caption, idempotencyKey: state.key }); }).then(function (r) {
+    var up = state.local ? Promise.resolve(callTool('media_upload', { dataBase64: state.local.b64, creator: f.creator, license: f.license, alt: f.alt, caption: f.caption })).then(function (r) { return r.mediaId ? { ok: true, mediaId: r.mediaId, duplicate: !!r.duplicate } : { ok: false, code: 'MEDIA_STORAGE_FAILED', message: r.message || 'Speichern fehlgeschlagen.' }; })
+      : resolveUrl().then(function (u) { return callTool('media_upload_widget', { fileId: state.fileId, downloadUrl: u, fileName: state.fileName, mimeType: state.mimeType, creator: f.creator, license: f.license, alt: f.alt, caption: f.caption, idempotencyKey: state.key }); });
+    up.then(function (r) {
       if (!r.ok) { if (r.code === 'FILE_URL_EXPIRED') state.url = ''; throw r; }
       mediaId = r.mediaId; var slug = $('slug').value.trim();
       if (!slug) { say('Übertragen: mediaId ' + mediaId + (r.duplicate ? ' (bereits vorhanden)' : '') + '. Das Bild wartet auf die Übernahme durch einen Menschen in BlogSite.', 'ok'); return null; }
@@ -180,11 +199,16 @@
   function reportSize() { try { parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } }, '*'); } catch (x) {} }
   var hs = new Promise(function (res, rej) { var id = nid++; pending[id] = { res: res, rej: rej }; parent.postMessage({ jsonrpc: '2.0', id: id, method: 'ui/initialize', params: { protocolVersion: '2025-11-21', appInfo: { name: 'blogsite-media', version: '1.0.0' }, appCapabilities: {} } }, '*'); setTimeout(function () { if (pending[id]) { delete pending[id]; rej(new Error('timeout')); } }, 8000); });
   beacon('init-sent');
-  hs.then(function () { beacon('init-ok'); parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized' }, '*'); hostOk = true; $('conn').textContent = 'Mit ChatGPT verbunden.'; reportSize(); })
+  hs.then(function (hr) { try { $('diag-out').textContent += '\nHost: ' + JSON.stringify(hr).slice(0, 600); } catch (x) {} beacon('init-ok'); parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized' }, '*'); hostOk = true; $('conn').textContent = 'Mit ChatGPT verbunden.'; reportSize(); })
     .catch(function (e) { beacon('init-err:' + (e && e.message ? e.message : 'x').slice(0, 30)); $('conn').textContent = 'Kein Handshake mit dem Host (Zeitlimit). Dateifunktionen können trotzdem verfügbar sein.'; reportSize(); });
   if (window.ResizeObserver) new ResizeObserver(reportSize).observe(document.body);
   try { prefill((oa.toolOutput && (oa.toolOutput.structuredContent || oa.toolOutput)) || oa.toolInput || {}); } catch (x) {}
-  if (typeof oa.selectFiles !== 'function' && typeof oa.uploadFile !== 'function') { say('Hinweis: Dieser Host bietet keine Dateifunktionen für Widgets (FILE_API_UNAVAILABLE). Nutze die direkte Dateiübergabe im Chat.'); }
+  if (typeof oa.selectFiles !== 'function' && typeof oa.uploadFile !== 'function') { say('Hinweis: Dieser Host bietet keine Dateifunktionen für Widgets. Wähle „Neue Datei hochladen“: das Bild wird direkt aus dem Widget an BlogSite übertragen.'); }
+  (function () {
+    var k = []; try { Object.keys(oa).forEach(function (x) { k.push(x + ':' + typeof oa[x]); }); } catch (x) {}
+    $('diag-out').textContent = 'window.openai: ' + (k.length ? k.join(', ') : '(nicht vorhanden)') + '\nselectFiles=' + (typeof oa.selectFiles) + ' uploadFile=' + (typeof oa.uploadFile) + ' getFileDownloadUrl=' + (typeof oa.getFileDownloadUrl) + ' callTool=' + (typeof oa.callTool);
+    if (typeof oa.selectFiles !== 'function') { $('pick-lib').disabled = true; $('pick-lib').title = 'Dieser Host bietet keine Library-Auswahl.'; }
+  })();
   refresh();
 })();
 </script>
