@@ -68,6 +68,7 @@ final class App
                 (bool) preg_match('#^/support/([a-z0-9][a-z0-9-]{0,60})$#', $path, $m) => $this->support('page', $m[1]),
                 $path === '/offline' => $this->page('offline', ['title' => I18n::t('offline.title'), 'area' => '', 'type' => 'plain']),
                 $path === '/sw.js' => $this->serviceWorker(),
+                $path === '/mcp-widget-log' => $this->widgetLog(),
                 $path === '/api/public/search' => $this->apiSearch(),
                 $path === '/api/public/index.json' => $this->apiIndex(),
                 $path === '/api/public/ping' => $this->apiPing(),
@@ -301,6 +302,18 @@ final class App
 
     /** Kleine öffentliche Liste für die Offline-Anzeige (nur Titel und Pfade veröffentlichter Artikel). */
     /** Erreichbarkeitsprobe für den Offline-Hinweis: leer, nie gecacht (der Service Worker lässt /api unberührt). */
+    /** Temporäre Diagnose des Medien-Widgets (ADR-CONNECT-016): protokolliert nur feste, bereinigte Phasenkürzel, nie Inhalte. */
+    private function widgetLog(): void
+    {
+        $st = (string) ($_GET['s'] ?? '');
+        if (preg_match('/^[a-z0-9:_.-]{1,48}$/', $st) === 1) {
+            error_log('BlogSite widget stage=' . $st);
+        }
+        header('Content-Type: image/gif');
+        header('Cache-Control: no-store');
+        echo base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7');
+    }
+
     private function apiPing(): void
     {
         http_response_code(204);

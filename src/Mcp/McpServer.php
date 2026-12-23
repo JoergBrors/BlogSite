@@ -127,8 +127,10 @@ final class McpServer
         if (!$visible || ($p['uri'] ?? '') !== self::WIDGET_URI || !is_file($file)) {
             return $this->err($id, -32002, 'Ressource nicht gefunden.');
         }
-        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['contents' => [['uri' => self::WIDGET_URI, 'mimeType' => 'text/html;profile=mcp-app', 'text' => (string) file_get_contents($file),
-            '_meta' => ['ui' => ['prefersBorder' => true, 'csp' => ['connectDomains' => [], 'resourceDomains' => []]], 'openai/widgetDescription' => 'BlogSite Medienverwaltung: Bild auswählen, prüfen und an BlogSite übertragen.']]]]];
+        $base = rtrim((string) \BlogSite\Env::get('APP_URL', ''), '/');
+        $log = str_starts_with($base, 'https://') ? $base . '/mcp-widget-log' : ''; // temporäre Diagnose, nur bei https-Adresse
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['contents' => [['uri' => self::WIDGET_URI, 'mimeType' => 'text/html;profile=mcp-app', 'text' => str_replace('__LOG_URL__', $log, (string) file_get_contents($file)),
+            '_meta' => ['ui' => ['prefersBorder' => true, 'csp' => ['connectDomains' => [], 'resourceDomains' => $log !== '' ? [rtrim((string) \BlogSite\Env::get('APP_URL', ''), '/')] : []]], 'openai/widgetDescription' => 'BlogSite Medienverwaltung: Bild auswählen, prüfen und an BlogSite übertragen.']]]]];
     }
 
     /** @param array<string,mixed> $p @param array<string,mixed> $auth @return array<string,mixed> */
