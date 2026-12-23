@@ -5,7 +5,7 @@ set -u; export MSYS_NO_PATHCONV=1
 R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-${TEMP:-/tmp}}/htt-$$"; rm -rf "$T"
 mkdir -p "$T/public/assets/css" "$T/public/assets/x" "$T/config" "$T/src" "$T/vendor" "$T/tools" "$T/migrations" "$T/templates"
 cp "$R/.htaccess" "$T/.htaccess"; cp "$R/public/.htaccess" "$T/public/.htaccess"
-echo '<?php echo "INDEX";' > "$T/public/index.php"; echo 'body{}' > "$T/public/assets/css/a.css"
+echo '<?php echo "INDEX"; echo isset($_SERVER["HTTP_AUTHORIZATION"]) ? " AUTH:" . $_SERVER["HTTP_AUTHORIZATION"] : (isset($_SERVER["REDIRECT_HTTP_AUTHORIZATION"]) ? " AUTH:" . $_SERVER["REDIRECT_HTTP_AUTHORIZATION"] : " NOAUTH");' > "$T/public/index.php"; echo 'body{}' > "$T/public/assets/css/a.css"
 echo '<?php echo "EVIL";' > "$T/public/assets/x/evil.php"; for f in .env dump.sql backup.bak my.cer my.key; do echo SECRET > "$T/public/$f"; done
 for d in config src vendor tools migrations templates; do echo SECRET > "$T/$d/.env"; echo '<?php echo "SECRETPHP";' > "$T/$d/x.php"; echo S > "$T/$d/data.sql"; done
 echo S > "$T/composer.json"; echo S > "$T/VERSION.txt"
@@ -29,6 +29,8 @@ for port in 18081 18082; do
   for p in /assets/css/a.css /index.php /nichts-da /.env; do hdr=$(curl -s -i -H 'Host: brors.org' -H 'X-Forwarded-Proto: https' "http://127.0.0.1:$port$p"); echo "$hdr" | head -1 | grep -q " 301 " && { echo "FAIL $port https $p Redirect-Schleife"; fail=1; continue; }; echo "$hdr" | grep -qi "^strict-transport-security: max-age=[0-9]*$" && ! echo "$hdr" | grep -qi "includeSubDomains" && echo "PASS $port HSTS $p" || { echo "FAIL $port HSTS $p"; fail=1; }; done
   hdr=$(curl -s -i "http://127.0.0.1:$port/assets/css/a.css" -H 'Host: brors.org'); echo "$hdr" | grep -qi "^strict-transport-security" && { echo "FAIL $port HSTS über HTTP"; fail=1; } || echo "PASS $port kein HSTS über HTTP"
 done
+# Authorization-Header (Bearer) muss bei PHP ankommen (MCP-Endpunkt)
+for port in 18082; do b=$(curl -s -H 'X-Forwarded-Proto: https' -H 'Authorization: Bearer abcdefghijklmnopqrstu' "http://127.0.0.1:$port/mcp"); echo "$b" | grep -q "AUTH:Bearer abcdefghijklmnopqrstu" && echo "PASS $port Authorization-Header erreicht PHP" || { echo "FAIL $port Authorization-Header ($b)"; fail=1; }; done
 for p in /composer.json /VERSION.txt; do chk 18081 $p deny; done
 docker rm -f ht-root ht-pub >/dev/null 2>&1; rm -rf "$T"
 [ $fail = 0 ] && echo "Alle Prüfungen bestanden" || { echo "FEHLER"; exit 1; }

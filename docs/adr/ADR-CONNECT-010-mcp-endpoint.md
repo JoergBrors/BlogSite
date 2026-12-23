@@ -10,3 +10,6 @@ Status: vorgeschlagen (2026-12-21); ergänzt ADR-GENERAL-USAGE, ADR-CONNECT-005
 
 ## Tests
 Protokoll-/Werkzeugtests (PHPUnit), E2E `tests/e2e/mcp-endpoint.mjs`; reale Clients praktisch prüfen.
+
+## Nachtrag 2026-12-23: Authorization-Header auf Shared-Hosting
+Auf STRATO erreichte der `Authorization: Bearer …`-Header PHP nicht zuverlässig (Dev-Server `php -S` zeigt das Problem nicht). Abhilfe: `public/.htaccess` reicht den Header als `HTTP_AUTHORIZATION` durch, der Endpunkt liest zusätzlich `REDIRECT_HTTP_AUTHORIZATION` und `getallheaders()`, und das Audit unterscheidet `no_authorization_header`, `bad_scheme` und `invalid_token`. Test: `tests/e2e/htaccess.sh` (Wegwerf-Apache).

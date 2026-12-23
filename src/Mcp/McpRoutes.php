@@ -14,6 +14,24 @@ trait McpRoutes
         return rtrim((string) Env::get('APP_URL', ''), '/');
     }
 
+    /** Authorization-Header robust lesen: Auf Shared-Hosting (CGI/FPM) fehlt er oft in HTTP_AUTHORIZATION (ADR-CONNECT-010). */
+    private function authorizationHeader(): string
+    {
+        foreach (['HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION'] as $k) {
+            if (!empty($_SERVER[$k]) && is_string($_SERVER[$k])) {
+                return $_SERVER[$k];
+            }
+        }
+        if (function_exists('getallheaders')) {
+            foreach ((array) getallheaders() as $name => $v) {
+                if (strcasecmp((string) $name, 'Authorization') === 0 && is_string($v)) {
+                    return $v;
+                }
+            }
+        }
+        return '';
+    }
+
     private function mcpJson(int $status, ?array $body, array $headers = []): void
     {
         http_response_code($status);
@@ -91,10 +109,10 @@ trait McpRoutes
             $this->mcpJson(429, ['error' => 'rate_limited']);
             return;
         }
-        $h = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+        $h = $this->authorizationHeader();
         $auth = preg_match('/^Bearer (\S{20,200})$/', $h, $m) === 1 ? $this->mcpTokens()->authenticate($m[1]) : null;
         if ($auth === null) {
-            $this->audit()->log('mcp.auth', 'denied', null, null, 'invalid_token');
+            $this->audit()->log('mcp.auth', 'denied', null, null, $h === '' ? 'no_authorization_header' : (preg_match('/^Bearer /', $h) === 1 ? 'invalid_token' : 'bad_scheme'));
             $this->mcpJson(401, ['error' => 'unauthorized'], [$challenge]);
             return;
         }

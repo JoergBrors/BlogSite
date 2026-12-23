@@ -1,6 +1,9 @@
 # STRATO/Apache: statische Dateien direkt, alles andere über index.php
 Options -Indexes
 RewriteEngine On
+# Authorization-Header an PHP weiterreichen (Bearer-Token des MCP-Endpunkts); auf Shared-Hosting wird er sonst oft verworfen
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 # HTTPS erzwingen (ADR-SEC-003): normale HTTP-Aufrufe liefern nie Inhalt. Als HTTPS gilt %{HTTPS}=on oder der Proxy-Header X-Forwarded-Proto=https.
 # Bekannte Hosts behalten ihren Namen, jeder andere Host-Header wird auf den fest konfigurierten Host umgeleitet (kein offener Redirect über den Host-Header).
 RewriteCond %{HTTPS} !=on
