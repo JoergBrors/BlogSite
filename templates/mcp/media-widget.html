@@ -27,6 +27,7 @@
 </head>
 <body>
 <h1>BlogSite – Medienverwaltung</h1>
+<p id="conn" class="meta">Verbindung wird aufgebaut …</p>
 <p class="meta">JPEG, PNG oder WebP, höchstens 2 MB. Bilder gelten als öffentlich. Die Veröffentlichung erfolgt ausschließlich nach menschlicher Freigabe.</p>
 
 <fieldset><legend>1. Bild auswählen</legend>
@@ -78,6 +79,9 @@
   window.addEventListener('message', function (e) {
     var m = e.data;
     if (!m || m.jsonrpc !== '2.0') return;
+    if (m.method && m.id != null) { // Anfrage des Hosts (z. B. ping, ui/resource-teardown): immer beantworten, sonst läuft der Host in ein Zeitlimit
+      parent.postMessage({ jsonrpc: '2.0', id: m.id, result: {} }, '*'); return;
+    }
     if (m.id != null && pending[m.id]) { var p = pending[m.id]; delete pending[m.id]; m.error ? p.rej(new Error(m.error.message || 'Fehler')) : p.res(m.result); return; }
     if (m.method === 'ui/notifications/tool-input' || m.method === 'ui/notifications/tool-result') { prefill((m.params && (m.params.structuredContent || m.params.arguments)) || {}); }
   });
@@ -165,7 +169,12 @@
   });
 
   // Start: Handshake mit dem Host (MCP Apps) und Vorbelegung aus dem Werkzeugaufruf.
-  if (!oa.callTool) { rpc('ui/initialize', { protocolVersion: '2025-06-18', appInfo: { name: 'blogsite-media', version: '1.0' }, appCapabilities: {} }).then(function () { parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized' }, '*'); hostOk = true; }).catch(function () {}); }
+  // Der Handshake läuft IMMER, auch wenn window.openai vorhanden ist: Der Host wartet auf ui/initialize und ui/notifications/initialized.
+  function reportSize() { try { parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } }, '*'); } catch (x) {} }
+  var hs = new Promise(function (res, rej) { var id = nid++; pending[id] = { res: res, rej: rej }; parent.postMessage({ jsonrpc: '2.0', id: id, method: 'ui/initialize', params: { protocolVersion: '2025-11-21', appInfo: { name: 'blogsite-media', version: '1.0.0' }, appCapabilities: {} } }, '*'); setTimeout(function () { if (pending[id]) { delete pending[id]; rej(new Error('timeout')); } }, 8000); });
+  hs.then(function () { parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized' }, '*'); hostOk = true; $('conn').textContent = 'Mit ChatGPT verbunden.'; reportSize(); })
+    .catch(function () { $('conn').textContent = 'Kein Handshake mit dem Host (Zeitlimit). Dateifunktionen können trotzdem verfügbar sein.'; reportSize(); });
+  if (window.ResizeObserver) new ResizeObserver(reportSize).observe(document.body);
   try { prefill((oa.toolOutput && (oa.toolOutput.structuredContent || oa.toolOutput)) || oa.toolInput || {}); } catch (x) {}
   if (typeof oa.selectFiles !== 'function' && typeof oa.uploadFile !== 'function') { say('Hinweis: Dieser Host bietet keine Dateifunktionen für Widgets (FILE_API_UNAVAILABLE). Nutze die direkte Dateiübergabe im Chat.'); }
   refresh();

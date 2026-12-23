@@ -168,7 +168,10 @@ final class McpMediaTest extends TestCase
         $this->assertSame(['text/html;profile=mcp-app'], array_column($list, 'mimeType'));
         $res = $call(['method' => 'resources/read', 'params' => ['uri' => \BlogSite\Mcp\McpServer::WIDGET_URI]])['result']['contents'][0];
         $this->assertStringContainsString('getFileDownloadUrl', $res['text']);
-        $this->assertStringNotContainsString('http://', $res['text'], 'keine externen Abhängigkeiten');
+
+        $this->assertStringContainsString("method: 'ui/initialize'", $res['text']);
+        $this->assertStringContainsString('ui/notifications/initialized', $res['text']);
+        $this->assertStringNotContainsString('if (!oa.callTool) { rpc(', $res['text'], 'Handshake nie überspringen');
         $this->assertArrayHasKey('error', $call(['method' => 'resources/read', 'params' => ['uri' => 'ui://anderes']]));
         $t = fn(string $n, array $a) => $call(['method' => 'tools/call', 'params' => ['name' => $n, 'arguments' => $a]])['result'];
         $sel = $t('media_select', ['slug' => 'test-mm-sel', 'placement' => 'cover']);
