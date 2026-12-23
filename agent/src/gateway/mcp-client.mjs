@@ -22,7 +22,7 @@ export class StdioClient {
       }
       if (this.buf.length > 5_000_000) this.p.kill();
     });
-    await this.request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'blogsite-agent', version: '0.1.0' } });
+    await this.request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'blogsite-agent', version: '0.1.1' } });
     this.p.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   }
   #failAll(e) { for (const w of this.pending.values()) w.rej(e); this.pending.clear(); }
@@ -39,7 +39,7 @@ export class StdioClient {
 
 export class HttpClient {
   constructor({ url, allowHosts, resolve, fetchImpl, allowHttp, localAllow, bearer }) { this.cfg = { url, allowHosts, resolve, fetchImpl, allowHttp, localAllow }; this.bearer = bearer; this.n = 0; }
-  async start() { await this.request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'blogsite-agent', version: '0.1.0' } }); }
+  async start() { await this.request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'blogsite-agent', version: '0.1.1' } }); }
   async request(method, params, timeoutMs = 15000) {
     const tok = this.bearer ? await this.bearer() : null; // OAuth-/Bearer-Token nur lokal, nur im Header
     const r = await safeFetch(this.cfg.url, { ...this.cfg, timeoutMs, method: 'POST', headers: { ...(tok ? { authorization: `Bearer ${tok}` } : {}), 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(this.sid ? { 'mcp-session-id': this.sid } : {}) }, body: JSON.stringify(rpc(++this.n, method, params)) });
