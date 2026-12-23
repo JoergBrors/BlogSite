@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlogSite – Medienverwaltung</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; padding: 12px; font-size: 15px; line-height: 1.45; }
+  h1 { font-size: 1.15rem; margin: 0 0 4px; }
+  .meta { opacity: .75; font-size: .85rem; margin: 0 0 12px; }
+  fieldset { border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 10px; margin: 0 0 12px; padding: 10px 12px; }
+  legend { font-weight: 600; padding: 0 4px; }
+  label { display: block; margin: 8px 0 2px; font-weight: 600; font-size: .9rem; }
+  input, select, textarea, button { font: inherit; box-sizing: border-box; }
+  input[type=text], select, textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); background: transparent; color: inherit; }
+  button { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); background: transparent; color: inherit; cursor: pointer; margin: 4px 6px 4px 0; }
+  button.primary { background: #1a4fc4; color: #fff; border-color: #1a4fc4; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; }
+  #preview { max-width: 100%; max-height: 220px; border-radius: 8px; display: block; margin: 8px 0; }
+  #status { margin: 8px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); min-height: 1.2em; }
+  #status.err { border-color: #a3202e; }
+  #status.ok { border-color: #17663a; }
+  .radio label { display: inline-block; font-weight: 400; margin-right: 14px; }
+</style>
+</head>
+<body>
+<h1>BlogSite – Medienverwaltung</h1>
+<p class="meta">JPEG, PNG oder WebP, höchstens 2 MB. Bilder gelten als öffentlich. Die Veröffentlichung erfolgt ausschließlich nach menschlicher Freigabe.</p>
+
+<fieldset><legend>1. Bild auswählen</legend>
+  <div class="row">
+    <button type="button" id="pick-lib">Aus ChatGPT-Library wählen</button>
+    <button type="button" id="pick-new">Neue Datei hochladen</button>
+  </div>
+  <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" hidden>
+  <p id="chosen" class="meta">Noch kein Bild gewählt.</p>
+  <img id="preview" alt="Vorschau des gewählten Bildes" hidden>
+  <p id="info" class="meta"></p>
+</fieldset>
+
+<fieldset><legend>2. Angaben</legend>
+  <label for="creator">Urheber *</label><input type="text" id="creator" maxlength="120" autocomplete="off">
+  <label for="license">Lizenz *</label>
+  <select id="license-sel"><option value="">Bitte wählen …</option><option>Alle Rechte vorbehalten</option><option>Eigenes Foto, Nutzung für BlogSite erlaubt</option><option>CC BY 4.0</option><option>CC BY-SA 4.0</option><option>CC0</option><option value="__other">Andere …</option></select>
+  <input type="text" id="license-other" maxlength="120" placeholder="Lizenz eingeben" hidden>
+  <label for="alt">Alternativtext *</label><input type="text" id="alt" maxlength="200" autocomplete="off">
+  <label for="caption">Bildunterschrift (optional)</label><input type="text" id="caption" maxlength="300" autocomplete="off">
+</fieldset>
+
+<fieldset><legend>3. Zuordnung (optional)</legend>
+  <label for="slug">Artikel (Slug)</label><input type="text" id="slug" maxlength="120" placeholder="z. B. mein-artikel" autocomplete="off">
+  <div class="radio" role="radiogroup" aria-label="Platzierung">
+    <label><input type="radio" name="placement" value="cover" checked> Titelbild</label>
+    <label><input type="radio" name="placement" value="inline"> Artikelbild</label>
+  </div>
+</fieldset>
+
+<div class="row">
+  <button type="button" id="probe" disabled>Bild prüfen</button>
+  <button type="button" id="send" class="primary" disabled>Bild übertragen</button>
+</div>
+<div id="status" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { fileId: '', fileName: '', mimeType: '', url: '', probed: false, key: '' };
+  var pending = {}, nid = 1, hostOk = false;
+  var oa = window.openai || {};
+
+  function say(t, cls) { var s = $('status'); s.textContent = t; s.className = cls || ''; }
+  function newKey() { var a = new Uint8Array(12); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.random() * 256; }); return Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+
+  // MCP-Apps-Brücke (JSON-RPC per postMessage); window.openai.callTool wird bevorzugt, wenn vorhanden.
+  window.addEventListener('message', function (e) {
+    var m = e.data;
+    if (!m || m.jsonrpc !== '2.0') return;
+    if (m.id != null && pending[m.id]) { var p = pending[m.id]; delete pending[m.id]; m.error ? p.rej(new Error(m.error.message || 'Fehler')) : p.res(m.result); return; }
+    if (m.method === 'ui/notifications/tool-input' || m.method === 'ui/notifications/tool-result') { prefill((m.params && (m.params.structuredContent || m.params.arguments)) || {}); }
+  });
+  function rpc(method, params) { return new Promise(function (res, rej) { var id = nid++; pending[id] = { res: res, rej: rej }; parent.postMessage({ jsonrpc: '2.0', id: id, method: method, params: params }, '*'); setTimeout(function () { if (pending[id]) { delete pending[id]; rej(new Error('Keine Antwort vom Host.')); } }, 60000); }); }
+  function parseResult(r) {
+    if (!r) return {};
+    if (r.structuredContent) return r.structuredContent;
+    var t = r.content && r.content[0] && r.content[0].text;
+    try { return t ? JSON.parse(t) : r; } catch (x) { return { ok: false, code: 'TOOL_ERROR', message: t || 'Unerwartete Antwort.' }; }
+  }
+  function callTool(name, args) {
+    var p = typeof oa.callTool === 'function' ? oa.callTool(name, args) : rpc('tools/call', { name: name, arguments: args });
+    return Promise.resolve(p).then(parseResult);
+  }
+  function prefill(c) {
+    if (c.slug && !$('slug').value) $('slug').value = c.slug;
+    if (c.placement) { var r = document.querySelector('input[name=placement][value=' + (c.placement === 'inline' ? 'inline' : 'cover') + ']'); if (r) r.checked = true; }
+    ['creator', 'alt', 'caption'].forEach(function (k) { if (c[k] && !$(k).value) $(k).value = c[k]; });
+    if (c.license) { var sel = $('license-sel'), found = Array.prototype.some.call(sel.options, function (o) { return o.text === c.license && (sel.value = o.value || o.text, true); }); if (!found) { sel.value = '__other'; $('license-other').hidden = false; $('license-other').value = c.license; } }
+  }
+  function license() { var v = $('license-sel').value; return v === '__other' ? $('license-other').value.trim() : v; }
+  function fields() { return { creator: $('creator').value.trim(), license: license(), alt: $('alt').value.trim(), caption: $('caption').value.trim() }; }
+  function refresh() { var f = fields(), have = !!state.fileId; $('probe').disabled = !have; $('send').disabled = !(have && f.creator && f.license && f.alt); }
+  ['creator', 'alt', 'caption', 'license-other', 'slug'].forEach(function (id) { $(id).addEventListener('input', refresh); });
+  $('license-sel').addEventListener('change', function () { $('license-other').hidden = this.value !== '__other'; refresh(); });
+
+  function chosen(f) {
+    state.fileId = f.fileId || f.file_id || f.id || ''; state.fileName = f.fileName || f.file_name || f.name || ''; state.mimeType = f.mimeType || f.mime_type || f.type || '';
+    state.url = ''; state.probed = false; state.key = newKey();
+    $('chosen').textContent = state.fileId ? 'Gewählt: ' + (state.fileName || state.fileId) + (state.mimeType ? ' (' + state.mimeType + ')' : '') : 'Noch kein Bild gewählt.';
+    $('info').textContent = ''; $('preview').hidden = true; refresh();
+  }
+  function noFileApi() { say('FILE_API_UNAVAILABLE: Dieser Host stellt keine Dateifunktionen für das Widget bereit. Bitte das Bild direkt im Chat anhängen (media_upload_file) oder in BlogSite im Editor hochladen.', 'err'); }
+
+  $('pick-lib').addEventListener('click', function () {
+    if (typeof oa.selectFiles !== 'function') { noFileApi(); return; }
+    say('Library wird geöffnet …');
+    Promise.resolve(oa.selectFiles()).then(function (r) { var list = Array.isArray(r) ? r : (r && (r.files || r.selected)) || []; if (!list.length) { say('FILE_SELECTION_CANCELLED: Keine Datei gewählt.'); return; } chosen(list[0]); say('Bild gewählt. Bitte Angaben ergänzen, prüfen und übertragen.'); })
+      .catch(function () { say('FILE_SELECTION_CANCELLED: Auswahl abgebrochen oder nicht möglich.', 'err'); });
+  });
+  $('pick-new').addEventListener('click', function () { $('file-input').click(); });
+  $('file-input').addEventListener('change', function () {
+    var f = this.files && this.files[0]; if (!f) { say('FILE_SELECTION_CANCELLED: Keine Datei gewählt.'); return; }
+    if (f.size > 2 * 1024 * 1024) { say('FILE_TOO_LARGE: Das Bild ist größer als 2 MB.', 'err'); return; }
+    if (typeof oa.uploadFile !== 'function') { noFileApi(); return; }
+    say('Bild wird zu ChatGPT hochgeladen …');
+    Promise.resolve(oa.uploadFile(f)).then(function (r) { r = r || {}; chosen({ fileId: r.fileId || r.file_id || r.id, fileName: f.name, mimeType: f.type }); say('Bild gewählt. Bitte Angaben ergänzen, prüfen und übertragen.'); })
+      .catch(function () { say('FILE_URL_UNAVAILABLE: Das Bild konnte nicht an ChatGPT übergeben werden.', 'err'); });
+  });
+
+  function resolveUrl() {
+    if (state.url) return Promise.resolve(state.url);
+    if (typeof oa.getFileDownloadUrl !== 'function') return Promise.reject({ code: 'FILE_API_UNAVAILABLE', message: 'Der Host kann keine Download-Adresse bereitstellen.' });
+    return Promise.resolve(oa.getFileDownloadUrl({ fileId: state.fileId })).then(function (r) {
+      var u = r && (r.downloadUrl || r.download_url || r.url); if (!u) throw { code: 'FILE_URL_UNAVAILABLE', message: 'Keine temporäre Download-Adresse erhalten.' };
+      state.url = u; return u;
+    }, function () { throw { code: 'FILE_URL_UNAVAILABLE', message: 'Keine temporäre Download-Adresse erhalten.' }; });
+  }
+  function fail(e) { say((e.code || 'ERROR') + ': ' + (e.message || 'Fehler.'), 'err'); }
+
+  $('probe').addEventListener('click', function () {
+    say('Bild wird geprüft …'); $('probe').disabled = true;
+    resolveUrl().then(function (u) { return callTool('media_probe_widget', { fileId: state.fileId, downloadUrl: u, fileName: state.fileName, mimeType: state.mimeType }); }).then(function (r) {
+      if (!r.ok) { if (r.code === 'FILE_URL_EXPIRED') state.url = ''; fail(r); return; }
+      state.probed = true; $('info').textContent = r.mimeType + ' · ' + r.width + '×' + r.height + ' px · ' + Math.round(r.sizeBytes / 1024) + ' KB';
+      if (state.url) { var im = $('preview'); im.onload = function () { im.hidden = false; }; im.onerror = function () { im.hidden = true; }; im.src = state.url; }
+      say('Prüfung erfolgreich. Du kannst das Bild jetzt übertragen.', 'ok');
+    }).catch(fail).then(refresh);
+  });
+
+  $('send').addEventListener('click', function () {
+    var f = fields(); if (!f.creator || !f.license || !f.alt) { say('MISSING_ATTRIBUTION: Urheber, Lizenz und Alternativtext sind Pflicht.', 'err'); return; }
+    say('Bild wird übertragen …'); $('send').disabled = true; $('probe').disabled = true;
+    var mediaId = null;
+    resolveUrl().then(function (u) { return callTool('media_upload_widget', { fileId: state.fileId, downloadUrl: u, fileName: state.fileName, mimeType: state.mimeType, creator: f.creator, license: f.license, alt: f.alt, caption: f.caption, idempotencyKey: state.key }); }).then(function (r) {
+      if (!r.ok) { if (r.code === 'FILE_URL_EXPIRED') state.url = ''; throw r; }
+      mediaId = r.mediaId; var slug = $('slug').value.trim();
+      if (!slug) { say('Übertragen: mediaId ' + mediaId + (r.duplicate ? ' (bereits vorhanden)' : '') + '. Das Bild wartet auf die Übernahme durch einen Menschen in BlogSite.', 'ok'); return null; }
+      var place = document.querySelector('input[name=placement]:checked').value;
+      return callTool(place === 'cover' ? 'article_set_cover_image' : 'article_attach_media', place === 'cover' ? { mediaId: mediaId, slug: slug } : { mediaId: mediaId, slug: slug, caption: f.caption }).then(function (a) {
+        if (a && (a.isError || a.ok === false || a.code)) throw { code: 'MEDIA_ASSIGNMENT_FAILED', message: 'Das Bild ist gespeichert (mediaId ' + mediaId + '), die Zuordnung zum Artikel schlug fehl.' };
+        say('Übertragen (mediaId ' + mediaId + ') und als ' + (place === 'cover' ? 'Titelbild' : 'Artikelbild') + ' für „' + slug + '“ vorgeschlagen. Ein Mensch übernimmt es bei der Freigabe.', 'ok');
+      });
+    }).catch(fail).then(refresh);
+  });
+
+  // Start: Handshake mit dem Host (MCP Apps) und Vorbelegung aus dem Werkzeugaufruf.
+  if (!oa.callTool) { rpc('ui/initialize', { protocolVersion: '2025-06-18', appInfo: { name: 'blogsite-media', version: '1.0' }, appCapabilities: {} }).then(function () { parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized' }, '*'); hostOk = true; }).catch(function () {}); }
+  try { prefill((oa.toolOutput && (oa.toolOutput.structuredContent || oa.toolOutput)) || oa.toolInput || {}); } catch (x) {}
+  if (typeof oa.selectFiles !== 'function' && typeof oa.uploadFile !== 'function') { say('Hinweis: Dieser Host bietet keine Dateifunktionen für Widgets (FILE_API_UNAVAILABLE). Nutze die direkte Dateiübergabe im Chat.'); }
+  refresh();
+})();
+</script>
+</body>
+</html>

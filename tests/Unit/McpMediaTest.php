@@ -151,4 +151,46 @@ final class McpMediaTest extends TestCase
         $junk = (new McpMedia($this->pdo, fn() => str_repeat('x', 100)))->probeFile(['file' => ['download_url' => 'https://files.oaiusercontent.com/x', 'file_id' => 'f']]);
         $this->assertSame(['validation', true], [$junk['stage'], $junk['download_successful']]);
     }
+
+    public function testWidgetToolsResourceAndErrorCodes(): void
+    {
+        $srv = new \BlogSite\Mcp\McpServer(new \BlogSite\ArticleRepository($this->pdo), new \BlogSite\Mcp\Jobs($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))), fn() => true, fn() => null, new McpMedia($this->pdo, fn(string $u) => str_contains($u, 'expired') ? throw new \BlogSite\Mcp\MediaError('FILE_URL_EXPIRED', 'abgelaufen') : base64_decode(self::PNG)));
+        $auth = ['oid' => 'tst-wd', 'scopes' => ['articles:read', 'drafts:write'], 'id' => 1];
+        $call = fn(array $m) => $srv->handle(json_encode(['jsonrpc' => '2.0', 'id' => 1] + $m), $auth)[1];
+        $tools = array_column($call(['method' => 'tools/list'])['result']['tools'], null, 'name');
+        $this->assertSame(\BlogSite\Mcp\McpServer::WIDGET_URI, $tools['media_select']['_meta']['ui']['resourceUri']);
+        $this->assertTrue($tools['media_select']['annotations']['readOnlyHint']);
+        $this->assertSame(['app'], $tools['media_upload_widget']['_meta']['ui']['visibility']);
+        $this->assertSame(['app'], $tools['media_probe_widget']['_meta']['ui']['visibility']);
+        $this->assertArrayNotHasKey('_meta', $tools['media_list']);
+        $this->assertArrayHasKey('upload_file', array_flip(array_map(fn($n) => str_replace('media_', '', $n), array_keys($tools))), 'bestehende Werkzeuge bleiben');
+        $list = $call(['method' => 'resources/list'])['result']['resources'];
+        $this->assertSame(['text/html;profile=mcp-app'], array_column($list, 'mimeType'));
+        $res = $call(['method' => 'resources/read', 'params' => ['uri' => \BlogSite\Mcp\McpServer::WIDGET_URI]])['result']['contents'][0];
+        $this->assertStringContainsString('getFileDownloadUrl', $res['text']);
+        $this->assertStringNotContainsString('http://', $res['text'], 'keine externen Abhängigkeiten');
+        $this->assertArrayHasKey('error', $call(['method' => 'resources/read', 'params' => ['uri' => 'ui://anderes']]));
+        $t = fn(string $n, array $a) => $call(['method' => 'tools/call', 'params' => ['name' => $n, 'arguments' => $a]])['result'];
+        $sel = $t('media_select', ['slug' => 'test-mm-sel', 'placement' => 'cover']);
+        $this->assertSame('test-mm-sel', $sel['structuredContent']['slug']);
+        $base = ['fileId' => 'f1', 'downloadUrl' => 'https://files.oaiusercontent.com/ok?token=geheim', 'fileName' => 'a.png', 'mimeType' => 'image/png'];
+        $p = $t('media_probe_widget', $base)['structuredContent'];
+        $this->assertTrue($p['ok']);
+        $this->assertStringNotContainsString('geheim', json_encode($p));
+        $u = $base + ['creator' => 'Ich', 'license' => 'CC0', 'alt' => 'test-mm-widget', 'idempotencyKey' => 'k1'];
+        $one = $t('media_upload_widget', $u)['structuredContent'];
+        $two = $t('media_upload_widget', $u)['structuredContent'];
+        $this->assertTrue($one['ok']);
+        $this->assertSame($one['mediaId'], $two['mediaId'], 'Wiederholung erzeugt keinen zweiten Upload');
+        $this->assertTrue($two['duplicate']);
+        $this->assertSame('FILE_URL_EXPIRED', $t('media_upload_widget', ['downloadUrl' => 'https://files.oaiusercontent.com/expired'] + $u)['structuredContent']['code']);
+        $this->assertSame('FILE_URL_NOT_ALLOWED', $t('media_upload_widget', ['downloadUrl' => 'https://evil.example/x'] + $u)['structuredContent']['code']);
+        $this->assertSame('MISSING_ATTRIBUTION', $t('media_upload_widget', ['alt' => '  '] + $u)['structuredContent']['code'] ?? $t('media_upload_widget', ['alt' => 'x', 'creator' => ' '] + $u)['structuredContent']['code']);
+        $this->assertSame('UNSUPPORTED_MIME_TYPE', (new McpMedia($this->pdo, fn() => str_repeat('x', 100)))->uploadWidget('tst-wd', $u)['code']);
+        $this->assertStringNotContainsString('geheim', json_encode($t('media_upload_widget', ['downloadUrl' => 'https://evil.example/x?token=geheim'] + $u)));
+        // fehlende Freigabe: ohne media_select keine Ressource
+        $off = new \BlogSite\Mcp\McpServer(new \BlogSite\ArticleRepository($this->pdo), new \BlogSite\Mcp\Jobs($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))), fn($n) => $n !== 'media_select', fn() => null, new McpMedia($this->pdo));
+        $r = $off->handle(json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'resources/list']), $auth)[1];
+        $this->assertSame([], $r['result']['resources']);
+    }
 }

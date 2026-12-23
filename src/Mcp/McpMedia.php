@@ -40,7 +40,7 @@ final class McpMedia
         $p = parse_url($url);
         $host = strtolower((string) ($p['host'] ?? ''));
         if (($p['scheme'] ?? '') !== 'https' || $host === '' || isset($p['user']) || isset($p['port']) && (int) $p['port'] !== 443) {
-            throw new \InvalidArgumentException('Dateiadresse ungültig (nur https).');
+            throw new MediaError('FILE_URL_NOT_ALLOWED', 'Dateiadresse ungültig (nur https).');
         }
         $ok = false;
         foreach (self::allowedHosts() as $h) {
@@ -49,14 +49,60 @@ final class McpMedia
             }
         }
         if (!$ok) {
-            throw new \InvalidArgumentException('Dateiadresse nicht erlaubt (Host ' . $host . ' ist nicht freigegeben, siehe MCP_FILE_HOSTS).');
+            throw new MediaError('FILE_URL_NOT_ALLOWED', 'Dateiadresse nicht erlaubt (Host ' . $host . ' ist nicht freigegeben, siehe MCP_FILE_HOSTS).');
         }
         $bytes = $this->fetch !== null ? ($this->fetch)($url, []) : $this->download($url, $host);
         if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
-            throw new \InvalidArgumentException('Datei leer oder größer als 2 MB.');
+            throw new MediaError('FILE_TOO_LARGE', 'Datei leer oder größer als 2 MB.');
         }
         unset($a['file']);
         return $this->upload($oid, $a + ['dataBase64' => base64_encode($bytes)]);
+    }
+
+    /** @param array<string,mixed> $a Widget-Felder (downloadUrl, fileId, fileName, mimeType) in das Format der Dateiübergabe @return array<string,mixed> */
+    private static function widgetFile(array $a): array
+    {
+        return ['download_url' => (string) ($a['downloadUrl'] ?? ''), 'file_id' => (string) ($a['fileId'] ?? ''), 'file_name' => (string) ($a['fileName'] ?? ''), 'mime_type' => (string) ($a['mimeType'] ?? '')];
+    }
+
+    /**
+     * Widget: Prüfen ohne Speichern. Immer eine strukturierte Antwort mit ok/code/message, nie die Adresse.
+     * @param array<string,mixed> $a @return array<string,mixed>
+     */
+    public function probeWidget(array $a): array
+    {
+        $t0 = microtime(true);
+        $cid = bin2hex(random_bytes(6));
+        $r = $this->probeFile(['file' => self::widgetFile($a)]);
+        unset($r['download_host']);
+        $ok = ($r['status'] ?? '') === 'ok';
+        self::diag($cid, 'media_probe_widget', (string) $r['stage'], (int) ($r['size_bytes'] ?? 0), (string) ($r['detected_mime_type'] ?? ''), $ok ? 'ok' : (string) ($r['error_code'] ?? 'error'), $t0);
+        return ['ok' => $ok, 'correlationId' => $cid] + ($ok ? ['sizeBytes' => $r['size_bytes'], 'mimeType' => $r['detected_mime_type'], 'width' => $r['width'], 'height' => $r['height'], 'fileName' => $r['file_name']]
+            : ['code' => $r['error_code'] ?? 'FILE_DOWNLOAD_FAILED', 'message' => $r['error'] ?? 'Prüfung fehlgeschlagen.', 'stage' => $r['stage']]);
+    }
+
+    /**
+     * Widget: Import. Gleiche Prüfung und Speicherung wie media_upload_file; wiederholte Aufrufe (gleiches Bild, gleicher Idempotency-Key) liefern dieselbe mediaId.
+     * @param array<string,mixed> $a @return array<string,mixed>
+     */
+    public function uploadWidget(string $oid, array $a): array
+    {
+        $t0 = microtime(true);
+        $cid = bin2hex(random_bytes(6));
+        try {
+            $r = $this->uploadFromUrl($oid, ['file' => self::widgetFile($a), 'alt' => $a['alt'] ?? '', 'caption' => $a['caption'] ?? '', 'creator' => $a['creator'] ?? '', 'license' => $a['license'] ?? '']);
+            self::diag($cid, 'media_upload_widget', 'stored', 0, '', $r['duplicate'] ? 'duplicate' : 'ok', $t0);
+            return ['ok' => true, 'correlationId' => $cid] + $r;
+        } catch (MediaError $e) {
+            self::diag($cid, 'media_upload_widget', 'failed', 0, '', $e->errorCode, $t0);
+            return ['ok' => false, 'correlationId' => $cid, 'code' => $e->errorCode, 'message' => $e->getMessage()];
+        }
+    }
+
+    /** Nicht vertrauliche Diagnosezeile (keine Adresse, keine Tokens, keine Binärdaten). */
+    private static function diag(string $cid, string $tool, string $step, int $size, string $mime, string $result, float $t0): void
+    {
+        error_log(sprintf('BlogSite media cid=%s tool=%s step=%s size=%d mime=%s result=%s ms=%d', $cid, $tool, $step, $size, $mime, $result, (int) ((microtime(true) - $t0) * 1000)));
     }
 
     /**
@@ -82,10 +128,10 @@ final class McpMedia
                 $allowed = $allowed || $host === $h || str_ends_with($host, '.' . $h);
             }
             if (($p['scheme'] ?? '') !== 'https' || $host === '' || isset($p['user'])) {
-                throw new \InvalidArgumentException('Adresse ungültig (nur https).');
+                throw new MediaError('FILE_URL_NOT_ALLOWED', 'Adresse ungültig (nur https).');
             }
             if (!$allowed) {
-                throw new \InvalidArgumentException('Host nicht freigegeben (MCP_FILE_HOSTS).');
+                throw new MediaError('FILE_URL_NOT_ALLOWED', 'Host nicht freigegeben (MCP_FILE_HOSTS).');
             }
             $bytes = $this->fetch !== null ? ($this->fetch)($url, []) : $this->download($url, $host);
             $r['download_successful'] = true;
@@ -94,7 +140,7 @@ final class McpMedia
             $info = MediaValidator::inspect($bytes);
             return ['stage' => 'done', 'status' => 'ok', 'detected_mime_type' => $info['mime'], 'width' => $info['width'], 'height' => $info['height']] + $r + ['note' => 'Nichts gespeichert. Für die Übernahme media_upload_file aufrufen.'];
         } catch (\InvalidArgumentException | DraftRejected $e) {
-            return $r + ['error' => $e->getMessage()];
+            return $r + ['error' => $e->getMessage(), 'error_code' => $e instanceof MediaError ? $e->errorCode : ($r['stage'] === 'validation' ? 'INVALID_IMAGE' : 'FILE_DOWNLOAD_FAILED')];
         }
     }
 
@@ -103,7 +149,7 @@ final class McpMedia
         $ips = array_merge((array) @gethostbynamel($host), []);
         $safe = array_values(array_filter($ips, static fn(string $ip): bool => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false));
         if (!$ips || count($safe) !== count($ips)) {
-            throw new \InvalidArgumentException('Dateiadresse nicht erreichbar oder verweist auf ein privates Netz.');
+            throw new MediaError('FILE_URL_NOT_ALLOWED', 'Dateiadresse nicht erreichbar oder verweist auf ein privates Netz.');
         }
         $buf = '';
         $ch = curl_init($url);
@@ -118,7 +164,10 @@ final class McpMedia
         $err = curl_errno($ch);
         unset($ch); // curl_close() ist seit PHP 8.5 veraltet und ohne Wirkung; die Meldung zerstörte die JSON-Antwort
         if ($okc === false || $code !== 200) {
-            throw new \InvalidArgumentException('Datei konnte nicht geladen werden (' . ($code > 0 ? 'HTTP ' . $code : 'Verbindungsfehler ' . $err) . ', oder größer als 2 MB).');
+            if (in_array($code, [401, 403, 404, 410], true)) {
+                throw new MediaError('FILE_URL_EXPIRED', 'Die temporäre Download-Adresse ist abgelaufen oder nicht mehr gültig (HTTP ' . $code . '). Datei im Widget erneut auswählen.');
+            }
+            throw new MediaError('FILE_DOWNLOAD_FAILED', 'Datei konnte nicht geladen werden (' . ($code > 0 ? 'HTTP ' . $code : 'Verbindungsfehler ' . $err) . ', oder größer als 2 MB).');
         }
         return $buf;
     }
@@ -154,18 +203,18 @@ final class McpMedia
         $this->pdo->prepare('DELETE FROM mcp_media WHERE expires_at < UTC_TIMESTAMP()')->execute();
         $bytes = base64_decode((string) ($a['dataBase64'] ?? ''), true);
         if ($bytes === false || $bytes === '' || strlen($bytes) > self::MAX_BYTES) {
-            throw new \InvalidArgumentException('Bilddaten ungültig oder größer als 2 MB (Base64 von JPEG, PNG oder WebP).');
+            throw new MediaError($bytes !== false && $bytes !== '' ? 'FILE_TOO_LARGE' : 'INVALID_IMAGE', 'Bilddaten ungültig oder größer als 2 MB (Base64 von JPEG, PNG oder WebP).');
         }
         try {
             $info = MediaValidator::inspect($bytes);
         } catch (DraftRejected $e) {
-            throw new \InvalidArgumentException($e->getMessage());
+            throw new MediaError(str_contains($e->getMessage(), 'nicht erlaubt') ? 'UNSUPPORTED_MIME_TYPE' : 'INVALID_IMAGE', $e->getMessage());
         }
         $f = [];
         foreach (['alt' => [1, 200], 'caption' => [0, 300], 'creator' => [1, 120], 'license' => [1, 120], 'source' => [0, 300]] as $k => [$min, $max]) {
             $v = trim((string) ($a[$k] ?? ''));
             if (mb_strlen($v) < $min || mb_strlen($v) > $max || preg_match('/[\x00-\x1F\x7F]/u', $v)) {
-                throw new \InvalidArgumentException(match ($k) { 'alt' => 'Alternativtext (alt) ist Pflicht.', 'creator' => 'Urheber (creator) ist Pflicht.', 'license' => 'Lizenz (license) ist Pflicht.', default => "Angabe {$k} ungültig." });
+                throw new MediaError('MISSING_ATTRIBUTION', match ($k) { 'alt' => 'Alternativtext (alt) ist Pflicht.', 'creator' => 'Urheber (creator) ist Pflicht.', 'license' => 'Lizenz (license) ist Pflicht.', default => "Angabe {$k} ungültig." });
             }
             $f[$k] = $v;
         }
@@ -173,17 +222,18 @@ final class McpMedia
         $ex = $this->pdo->prepare('SELECT id FROM mcp_media WHERE owner = ? AND sha256 = ?');
         $ex->execute([$owner, $sha]);
         $id = $ex->fetchColumn();
+        $duplicate = $id !== false;
         if ($id === false) {
             $n = $this->pdo->prepare('SELECT COUNT(*) FROM mcp_media WHERE owner = ?');
             $n->execute([$owner]);
             if ((int) $n->fetchColumn() >= self::MAX_PENDING) {
-                throw new \InvalidArgumentException('Zu viele offene Bilder (höchstens ' . self::MAX_PENDING . '). Ein Mensch muss sie erst übernehmen; sie verfallen nach 14 Tagen.');
+                throw new MediaError('QUOTA_EXCEEDED', 'Zu viele offene Bilder (höchstens ' . self::MAX_PENDING . '). Ein Mensch muss sie erst übernehmen; sie verfallen nach 14 Tagen.');
             }
             $this->pdo->prepare('INSERT INTO mcp_media (owner, sha256, ext, mime, width, height, data, alt, caption, creator, license, source, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(),DATE_ADD(UTC_TIMESTAMP(), INTERVAL 14 DAY))')
                 ->execute([$owner, $sha, $info['ext'], $info['mime'], $info['width'], $info['height'], $bytes, $f['alt'], $f['caption'], $f['creator'], $f['license'], $f['source']]);
             $id = $this->pdo->lastInsertId();
         }
-        return ['mediaId' => (int) $id, 'sha256' => $sha, 'width' => $info['width'], 'height' => $info['height'], 'note' => 'Bild liegt zur menschlichen Übernahme bereit; es wird nie automatisch veröffentlicht. Mit article_set_cover_image oder article_attach_media einem Artikel zuordnen.'];
+        return ['mediaId' => (int) $id, 'duplicate' => $duplicate, 'sha256' => $sha, 'width' => $info['width'], 'height' => $info['height'], 'note' => 'Bild liegt zur menschlichen Übernahme bereit; es wird nie automatisch veröffentlicht. Mit article_set_cover_image oder article_attach_media einem Artikel zuordnen.'];
     }
 
     /** @return list<array<string,mixed>> */
@@ -209,7 +259,7 @@ final class McpMedia
             $e = $this->pdo->prepare('SELECT 1 FROM mcp_media WHERE id = ? AND owner = ?');
             $e->execute([$mediaId, self::owner($oid)]);
             if ($e->fetchColumn() === false) {
-                throw new \InvalidArgumentException('Bild nicht gefunden (eigene, nicht abgelaufene Bilder).');
+                throw new MediaError('ACCESS_DENIED', 'Bild nicht gefunden (eigene, nicht abgelaufene Bilder).');
             }
         }
         return ['mediaId' => $mediaId, 'articleSlug' => $slug, 'role' => $role, 'articleExists' => $known, 'note' => 'Zuordnung ist ein Vorschlag; bei der Freigabe des Textes entscheidet ein Mensch.'];

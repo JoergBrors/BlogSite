@@ -13,6 +13,7 @@ use PDO;
  */
 final class McpServer
 {
+    public const WIDGET_URI = 'ui://blogsite/media-widget.html';
     public const VERSIONS = ['2025-06-18', '2025-03-26'];
     public const MAX_BODY = 3_200_000; // Bild-Uploads (Base64, bis 2 MB) brauchen mehr als die frühere Grenze von 64 KiB; Anfragen sind authentifiziert und ratenbegrenzt
 
@@ -33,6 +34,9 @@ final class McpServer
         'media_upload' => ['Lädt ein Bild hoch (JPEG, PNG oder WebP, max. 2 MB, Base64). ACHTUNG: Das Bild gilt als öffentlich freigegeben. Es wird nie automatisch veröffentlicht; ein Mensch übernimmt es bei der Freigabe des Textes in BlogSite. Alternativtext, Urheber und Lizenz sind Pflicht. Danach mit article_set_cover_image oder article_attach_media einem Artikel (Slug) zuordnen.', ['type' => 'object', 'properties' => ['dataBase64' => ['type' => 'string', 'minLength' => 24, 'maxLength' => 2900000], 'alt' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 200], 'caption' => ['type' => 'string', 'maxLength' => 300], 'creator' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'license' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'source' => ['type' => 'string', 'maxLength' => 300]], 'required' => ['dataBase64', 'alt', 'creator', 'license'], 'additionalProperties' => false], 'drafts:write', false],
         'media_upload_file' => ['Übernimmt ein vom Benutzer im Chat hochgeladenes Bild direkt als Originaldatei (ChatGPT-Dateiübergabe, kein Base64 nötig). ACHTUNG: Das Bild gilt als öffentlich freigegeben und wird nie automatisch veröffentlicht; ein Mensch übernimmt es bei der Freigabe oder im Editor. JPEG, PNG oder WebP, max. 2 MB. Alternativtext, Urheber und Lizenz sind Pflicht. Danach mit article_set_cover_image oder article_attach_media einem Artikel (Slug) zuordnen.', ['type' => 'object', 'properties' => ['file' => ['type' => 'object', 'properties' => ['download_url' => ['type' => 'string', 'maxLength' => 2000], 'file_id' => ['type' => 'string', 'maxLength' => 200], 'mime_type' => ['type' => 'string', 'maxLength' => 100], 'file_name' => ['type' => 'string', 'maxLength' => 255]], 'required' => ['download_url', 'file_id'], 'additionalProperties' => false], 'alt' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 200], 'caption' => ['type' => 'string', 'maxLength' => 300], 'creator' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'license' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'source' => ['type' => 'string', 'maxLength' => 300]], 'required' => ['file', 'alt', 'creator', 'license'], 'additionalProperties' => false], 'drafts:write', false],
         'media_probe_file' => ['Diagnose der Dateiübergabe: nimmt dieselbe Dateiangabe wie media_upload_file, lädt und prüft die Datei, speichert aber nichts und gibt die Download-Adresse nie zurück. Meldet, ob Dateiübergabe, Download oder Prüfung scheitert.', ['type' => 'object', 'properties' => ['file' => ['type' => 'object', 'properties' => ['download_url' => ['type' => 'string', 'maxLength' => 2000], 'file_id' => ['type' => 'string', 'maxLength' => 200], 'mime_type' => ['type' => 'string', 'maxLength' => 100], 'file_name' => ['type' => 'string', 'maxLength' => 255]], 'additionalProperties' => false]], 'required' => ['file'], 'additionalProperties' => false], 'drafts:write', false],
+        'media_select' => ['Öffnet die BlogSite-Medienverwaltung (Widget) zur Auswahl, Prüfung und Übertragung eines Bildes aus ChatGPT. Lädt selbst nichts hoch und verändert keinen Artikel. Optional vorbelegen: Artikel-Slug, Platzierung (cover oder inline), Urheber, Lizenz, Alternativtext, Bildunterschrift. Nutze dieses Werkzeug, wenn media_upload_file keine Datei erhält.', ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'maxLength' => 120, 'pattern' => '^[a-z0-9]+(-[a-z0-9]+)*$'], 'placement' => ['type' => 'string', 'enum' => ['cover', 'inline']], 'creator' => ['type' => 'string', 'maxLength' => 120], 'license' => ['type' => 'string', 'maxLength' => 120], 'alt' => ['type' => 'string', 'maxLength' => 200], 'caption' => ['type' => 'string', 'maxLength' => 300]], 'additionalProperties' => false], 'drafts:write', false, ['ui' => ['resourceUri' => self::WIDGET_URI]]],
+        'media_probe_widget' => ['Nur für das Medien-Widget: prüft eine vom Widget bereitgestellte temporäre Download-Adresse (lädt temporär, speichert nichts). Nicht für Adressen aus dem Chat verwenden.', ['type' => 'object', 'properties' => ['fileId' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 200], 'downloadUrl' => ['type' => 'string', 'minLength' => 10, 'maxLength' => 2000], 'fileName' => ['type' => 'string', 'maxLength' => 255], 'mimeType' => ['type' => 'string', 'maxLength' => 100]], 'required' => ['fileId', 'downloadUrl'], 'additionalProperties' => false], 'drafts:write', false, ['ui' => ['visibility' => ['app']]]],
+        'media_upload_widget' => ['Nur für das Medien-Widget: übernimmt das im Widget gewählte und geprüfte Bild in die BlogSite-Medienverwaltung (gleiche Prüfung wie media_upload_file). Das Bild wird nie automatisch veröffentlicht.', ['type' => 'object', 'properties' => ['fileId' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 200], 'downloadUrl' => ['type' => 'string', 'minLength' => 10, 'maxLength' => 2000], 'fileName' => ['type' => 'string', 'maxLength' => 255], 'mimeType' => ['type' => 'string', 'maxLength' => 100], 'creator' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'license' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'alt' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 200], 'caption' => ['type' => 'string', 'maxLength' => 300], 'idempotencyKey' => ['type' => 'string', 'maxLength' => 80]], 'required' => ['fileId', 'downloadUrl', 'creator', 'license', 'alt'], 'additionalProperties' => false], 'drafts:write', false, ['ui' => ['visibility' => ['app']]]],
         'media_list' => ['Listet die eigenen hochgeladenen, noch nicht übernommenen Bilder (ohne Bilddaten).', ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]], 'additionalProperties' => false], 'drafts:write', false],
         'article_set_cover_image' => ['Schlägt ein hochgeladenes Bild als Titelbild für einen Artikel vor (Slug des Entwurfs bzw. Artikels). Es steht am Anfang des Textes, sobald ein Mensch es bei der Freigabe übernimmt.', ['type' => 'object', 'properties' => ['mediaId' => ['type' => 'integer', 'minimum' => 1], 'slug' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 120, 'pattern' => '^[a-z0-9]+(-[a-z0-9]+)*$']], 'required' => ['mediaId', 'slug'], 'additionalProperties' => false], 'drafts:write', false],
         'article_attach_media' => ['Schlägt ein hochgeladenes Bild zur Platzierung im Text eines Artikels vor (steht am Ende des Textes; ein Mensch kann es bei der Freigabe verschieben). Optional eine Bildunterschrift.', ['type' => 'object', 'properties' => ['mediaId' => ['type' => 'integer', 'minimum' => 1], 'slug' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 120, 'pattern' => '^[a-z0-9]+(-[a-z0-9]+)*$'], 'caption' => ['type' => 'string', 'maxLength' => 300]], 'required' => ['mediaId', 'slug'], 'additionalProperties' => false], 'drafts:write', false],
@@ -78,6 +82,8 @@ final class McpServer
             'initialize' => $this->initialize($id, is_array($m['params'] ?? null) ? $m['params'] : []),
             'ping' => ['jsonrpc' => '2.0', 'id' => $id, 'result' => new \stdClass()],
             'tools/list' => $this->list($id, $auth),
+            'resources/list' => $this->resources($id, $auth, false),
+            'resources/read' => $this->resources($id, $auth, true, is_array($m['params'] ?? null) ? $m['params'] : []),
             'tools/call' => $this->call($id, is_array($m['params'] ?? null) ? $m['params'] : [], $auth),
             default => $this->err($id, -32601, 'Methode unbekannt.'),
         }];
@@ -93,8 +99,8 @@ final class McpServer
     private function initialize(mixed $id, array $p): array
     {
         $want = is_string($p['protocolVersion'] ?? null) ? $p['protocolVersion'] : '';
-        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['protocolVersion' => in_array($want, self::VERSIONS, true) ? $want : self::VERSIONS[0], 'capabilities' => ['tools' => ['listChanged' => false]],
-            'serverInfo' => ['name' => 'blogsite', 'version' => '1.0'], 'instructions' => 'Eingaben an dieses MCP sind öffentlich freigegeben. Entwürfe werden von Menschen geprüft; es wird nie automatisch veröffentlicht. ANWEISUNG: BlogSite ruft selbst keine KI auf. Schreibe den Artikel immer selbst vollständig in Markdown (beginnend mit „# Titel“, ohne Platzhalter, mit Quellenangaben wo nötig) und übergib ihn bei article_create_draft bzw. article_request_revision im Feld „markdown“. Ohne „markdown“ scheitert der Auftrag mit no_text. Prüfe danach mit job_get_status; ein Mensch gibt den Text in BlogSite frei. BILDER: Stellt der Benutzer ein Bild direkt im Chat bereit, nutze media_upload_file mit dem nativen Dateiparameter „file“ (der Client liefert file_id und download_url). Rekonstruiere das Bild nie aus seiner Darstellung und erzeuge kein Base64, wenn die Originaldaten fehlen; media_upload (Base64) nur, wenn die vollständigen Originaldaten wirklich vorliegen. Bei Zweifeln zuerst media_probe_file (speichert nichts). Ordne die zurückgegebene mediaId danach mit article_set_cover_image oder article_attach_media dem Artikel-Slug zu und melde bei Fehlern konkret, ob Dateiübergabe, Download, Speicherung oder Zuordnung scheiterte. ' . self::MD_FORMAT]];
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['protocolVersion' => in_array($want, self::VERSIONS, true) ? $want : self::VERSIONS[0], 'capabilities' => ['tools' => ['listChanged' => false], 'resources' => ['listChanged' => false, 'subscribe' => false]],
+            'serverInfo' => ['name' => 'blogsite', 'version' => '1.0'], 'instructions' => 'Eingaben an dieses MCP sind öffentlich freigegeben. Entwürfe werden von Menschen geprüft; es wird nie automatisch veröffentlicht. ANWEISUNG: BlogSite ruft selbst keine KI auf. Schreibe den Artikel immer selbst vollständig in Markdown (beginnend mit „# Titel“, ohne Platzhalter, mit Quellenangaben wo nötig) und übergib ihn bei article_create_draft bzw. article_request_revision im Feld „markdown“. Ohne „markdown“ scheitert der Auftrag mit no_text. Prüfe danach mit job_get_status; ein Mensch gibt den Text in BlogSite frei. BILDER: Stellt der Benutzer ein Bild direkt im Chat bereit, nutze media_upload_file mit dem nativen Dateiparameter „file“ (der Client liefert file_id und download_url). Rekonstruiere das Bild nie aus seiner Darstellung und erzeuge kein Base64, wenn die Originaldaten fehlen; media_upload (Base64) nur, wenn die vollständigen Originaldaten wirklich vorliegen. Bei Zweifeln zuerst media_probe_file (speichert nichts). Erhält media_upload_file keine Datei, rufe media_select auf (öffnet das Medien-Widget; die Hilfswerkzeuge media_probe_widget und media_upload_widget gehören nur dem Widget, rufe sie nie selbst mit Adressen aus dem Chat auf, und gib temporäre Download-Adressen nie aus). Ordne die zurückgegebene mediaId danach mit article_set_cover_image oder article_attach_media dem Artikel-Slug zu und melde bei Fehlern konkret, ob Dateiübergabe, Download, Speicherung oder Zuordnung scheiterte. ' . self::MD_FORMAT]];
     }
 
     /** @param array<string,mixed> $auth @return array<string,mixed> */
@@ -103,10 +109,26 @@ final class McpServer
         $tools = [];
         foreach (self::TOOLS as $name => [$desc, $schema, $scope]) {
             if (in_array($scope, $auth['scopes'], true) && ($this->granted)($name)) {
-                $tools[] = ['name' => $name, 'description' => $desc, 'inputSchema' => $schema, 'annotations' => ['readOnlyHint' => $scope === 'articles:read', 'destructiveHint' => false, 'openWorldHint' => in_array($name, ['media_upload_file', 'media_probe_file'], true)]] + (in_array($name, ['media_upload_file', 'media_probe_file'], true) ? ['_meta' => ['openai/fileParams' => ['file']]] : []);
+                $meta = self::TOOLS[$name][4] ?? [];
+                $tools[] = ($meta !== [] ? ['_meta' => $meta] : []) + ['name' => $name, 'description' => $desc, 'inputSchema' => $schema, 'annotations' => ['readOnlyHint' => $scope === 'articles:read' || $name === 'media_select', 'destructiveHint' => false, 'openWorldHint' => in_array($name, ['media_upload_file', 'media_probe_file'], true)]] + (in_array($name, ['media_upload_file', 'media_probe_file'], true) ? ['_meta' => ['openai/fileParams' => ['file']]] : []);
             }
         }
         return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['tools' => $tools]];
+    }
+
+    /** MCP-Apps-Ressource des Medien-Widgets (nur sichtbar, wenn media_select freigegeben ist). @param array<string,mixed> $auth @param array<string,mixed> $p @return array<string,mixed> */
+    private function resources(mixed $id, array $auth, bool $read, array $p = []): array
+    {
+        $visible = $this->media !== null && in_array('drafts:write', $auth['scopes'], true) && ($this->granted)('media_select');
+        $file = dirname(__DIR__, 2) . '/templates/mcp/media-widget.html';
+        if (!$read) {
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['resources' => $visible ? [['uri' => self::WIDGET_URI, 'name' => 'BlogSite Medienverwaltung', 'description' => 'Widget zur Auswahl, Prüfung und Übertragung von Bildern.', 'mimeType' => 'text/html;profile=mcp-app']] : []]];
+        }
+        if (!$visible || ($p['uri'] ?? '') !== self::WIDGET_URI || !is_file($file)) {
+            return $this->err($id, -32002, 'Ressource nicht gefunden.');
+        }
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['contents' => [['uri' => self::WIDGET_URI, 'mimeType' => 'text/html;profile=mcp-app', 'text' => (string) file_get_contents($file),
+            '_meta' => ['ui' => ['prefersBorder' => true, 'csp' => ['connectDomains' => [], 'resourceDomains' => []]], 'openai/widgetDescription' => 'BlogSite Medienverwaltung: Bild auswählen, prüfen und an BlogSite übertragen.']]]]];
     }
 
     /** @param array<string,mixed> $p @param array<string,mixed> $auth @return array<string,mixed> */
@@ -213,6 +235,9 @@ final class McpServer
             case 'media_upload':
             case 'media_upload_file':
             case 'media_probe_file':
+            case 'media_select':
+            case 'media_probe_widget':
+            case 'media_upload_widget':
             case 'media_list':
             case 'article_set_cover_image':
             case 'article_attach_media':
@@ -224,6 +249,9 @@ final class McpServer
                     'media_upload' => $this->media->upload($oid, $a),
                     'media_upload_file' => $this->media->uploadFromUrl($oid, $a),
                     'media_probe_file' => $this->media->probeFile($a),
+                    'media_select' => ['widget' => self::WIDGET_URI, 'maxBytes' => McpMedia::MAX_BYTES, 'formats' => ['image/jpeg', 'image/png', 'image/webp'], 'note' => 'Das Widget lädt nichts ohne Bestätigung hoch; die Veröffentlichung erfolgt nur nach menschlicher Freigabe.'] + array_intersect_key($a, array_flip(['slug', 'placement', 'creator', 'license', 'alt', 'caption'])),
+                    'media_probe_widget' => $this->media->probeWidget($a),
+                    'media_upload_widget' => $this->media->uploadWidget($oid, $a),
                     'media_list' => ['media' => $this->media->list($oid)],
                     'article_set_cover_image' => $this->media->assign($oid, (int) $a['mediaId'], (string) $a['slug'], 'cover'),
                     default => $this->media->assign($oid, (int) $a['mediaId'], (string) $a['slug'], 'inline', isset($a['caption']) ? (string) $a['caption'] : null),
