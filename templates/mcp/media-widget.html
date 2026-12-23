@@ -96,6 +96,7 @@
   function rpc(method, params) { return new Promise(function (res, rej) { var id = nid++; pending[id] = { res: res, rej: rej }; parent.postMessage({ jsonrpc: '2.0', id: id, method: method, params: params }, '*'); setTimeout(function () { if (pending[id]) { delete pending[id]; rej(new Error('Keine Antwort vom Host.')); } }, 60000); }); }
   function parseResult(r) {
     if (!r) return {};
+    if (r.isError) { var et = r.content && r.content[0] && r.content[0].text; return { ok: false, code: 'TOOL_DENIED', message: (et || 'Werkzeug abgelehnt') + ' (Ist das Werkzeug in BlogSite unter Admin → MCP-Plattform eingeschaltet?)' }; }
     if (r.structuredContent) return r.structuredContent;
     var t = r.content && r.content[0] && r.content[0].text;
     try { return t ? JSON.parse(t) : r; } catch (x) { return { ok: false, code: 'TOOL_ERROR', message: t || 'Unerwartete Antwort.' }; }
@@ -180,7 +181,7 @@
     var f = fields(); if (!f.creator || !f.license || !f.alt) { say('MISSING_ATTRIBUTION: Urheber, Lizenz und Alternativtext sind Pflicht.', 'err'); return; }
     say('Bild wird übertragen …'); $('send').disabled = true; $('probe').disabled = true;
     var mediaId = null;
-    var up = state.local ? Promise.resolve(callTool('media_upload', { dataBase64: state.local.b64, creator: f.creator, license: f.license, alt: f.alt, caption: f.caption })).then(function (r) { return r.mediaId ? { ok: true, mediaId: r.mediaId, duplicate: !!r.duplicate } : { ok: false, code: 'MEDIA_STORAGE_FAILED', message: r.message || 'Speichern fehlgeschlagen.' }; })
+    var up = state.local ? Promise.resolve(callTool('media_upload', { dataBase64: state.local.b64, creator: f.creator, license: f.license, alt: f.alt, caption: f.caption })).then(function (r) { return r.mediaId ? { ok: true, mediaId: r.mediaId, duplicate: !!r.duplicate } : { ok: false, code: 'MEDIA_STORAGE_FAILED', message: r.message || ('Unerwartete Antwort: ' + JSON.stringify(r).slice(0, 200)) }; })
       : resolveUrl().then(function (u) { return callTool('media_upload_widget', { fileId: state.fileId, downloadUrl: u, fileName: state.fileName, mimeType: state.mimeType, creator: f.creator, license: f.license, alt: f.alt, caption: f.caption, idempotencyKey: state.key }); });
     up.then(function (r) {
       if (!r.ok) { if (r.code === 'FILE_URL_EXPIRED') state.url = ''; throw r; }
