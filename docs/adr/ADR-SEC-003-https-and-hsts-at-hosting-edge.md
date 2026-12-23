@@ -14,5 +14,5 @@ Vor der Maßnahme lieferten `http://brors.org/` und `http://www.brors.org/` Seit
 `tests/e2e/htaccess.sh` (Wegwerf-Apache in Docker, beide Dokumentenwurzel-Varianten): HTTP → 301 mit Pfad und Query für beide Hosts, fremder Host → fester Host, gesperrte Pfade liefern über HTTP nur den Redirect, mit `X-Forwarded-Proto: https` kein Redirect und HSTS auf Datei, `index.php`, 404 und 403, kein HSTS über HTTP, kein `includeSubDomains`.
 
 ## Noch offen / bewusst nicht Teil dieser Änderung
-- Dokumentenwurzel in STRATO auf `public/` zeigen lassen und Live-Dateiliste dokumentieren (Hosting-Einstellung, nicht aus dem Repo prüfbar); die Root-`.htaccess` bleibt nur Auffangnetz.
+- Dokumentenwurzel: Die Domain zeigt auf `public/` (von außen gemessen und in [docs/HOSTING-WEBROOT.md](../HOSTING-WEBROOT.md) dokumentiert, Prüfskript `tools/check-webroot.sh`); die Root-`.htaccess` bleibt nur Auffangnetz. Offen: Bestätigung der STRATO-Einstellung selbst im Kundenbereich.
 - `includeSubDomains`/Preload erst nach Prüfung aller Subdomains.

@@ -16,7 +16,7 @@ Die folgenden Anforderungen sind verbindlich (MUSS), sofern nicht ausdrücklich 
 
 - PHP 8.x in einer zum Deploymentzeitpunkt sicherheitsunterstützten und vom Tarif angebotenen Version; MariaDB in einer unterstützten Tarifversion; PDO mit vorbereiteten Anweisungen und InnoDB-Transaktionen.
 - Kein Python, Node.js, Docker, Root-Zugriff, Datenbank-Adminrecht oder dauerhaft laufender Worker als Voraussetzung auf STRATO.
-- Öffentliche PWA, REST-API und geschützter Redaktionsbereich werden logisch getrennt. HTTPS ist verpflichtend. Konfiguration, Secrets und nicht öffentliche Dateien liegen außerhalb des öffentlichen Webroots; keine Secrets im Git-Repository.
+- Öffentliche PWA, REST-API und geschützter Redaktionsbereich werden logisch getrennt. HTTPS ist verpflichtend. Webroot und Dateilayout: siehe [docs/HOSTING-WEBROOT.md](../HOSTING-WEBROOT.md). Konfiguration, Secrets und nicht öffentliche Dateien liegen außerhalb des öffentlichen Webroots; keine Secrets im Git-Repository.
 - Vor Deployment sind konkrete PHP- und MariaDB-Versionen, PDO-Treiber, cURL/TLS, ausgehende HTTPS-Verbindungen, Webroot, Speicher- und Laufzeitlimits, SSH/SFTP, Cron-Verfügbarkeit und Backup-/Restore-Verfahren zu dokumentieren.
 
 ### Scheduler und Agentenlaufzeit
