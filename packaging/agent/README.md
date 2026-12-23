@@ -13,7 +13,7 @@ Beide Pakete enthalten die offizielle Node.js-Laufzeit (Version in `build.mjs`, 
 ## Debian / Ubuntu
 
 ```
-sudo apt install ./blogsite-agent_0.1.1_amd64.deb
+sudo apt install ./blogsite-agent_0.1.2_amd64.deb
 sudo blogsite-agent-url          # Einrichtungs-Adresse mit Token (nur lokal, 127.0.0.1:8787)
 ```
 - Dienst `blogsite-agent` (systemd, gehärtet), Benutzer `blogsite-agent`, Daten `/var/lib/blogsite-agent` (0700), Konfiguration `/etc/blogsite-agent/agent.env` (0640).

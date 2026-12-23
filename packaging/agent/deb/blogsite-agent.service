@@ -9,7 +9,7 @@ Type=simple
 User=blogsite-agent
 Group=blogsite-agent
 EnvironmentFile=/etc/blogsite-agent/agent.env
-Environment=AGENT_DATA_DIR=/var/lib/blogsite-agent NODE_ENV=production
+Environment=AGENT_DATA_DIR=/var/lib/blogsite-agent NODE_ENV=production AGENT_UI_PORT_SEARCH=50
 ExecStart=/opt/blogsite-agent/bin/node /opt/blogsite-agent/agent/src/main.mjs
 Restart=on-failure
 RestartSec=5

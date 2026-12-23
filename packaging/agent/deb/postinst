@@ -18,15 +18,31 @@ if [ "$1" = "configure" ]; then
     case "$PROFILE" in worker|connect|research|all-in-one) ;; *) PROFILE=worker ;; esac
     sed -i -e "s/^AGENT_UI_PORT=.*/AGENT_UI_PORT=$PORT/" -e "s/^AGENT_PROFILE=.*/AGENT_PROFILE=$PROFILE/" /etc/blogsite-agent/agent.env
     sed -i "s/^AGENT_NAME=.*/AGENT_NAME=$NAME/" /etc/blogsite-agent/agent.env
-    if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | grep -q "[:.]$PORT[[:space:]]"; then
-      echo "WARNUNG: Port $PORT ist bereits belegt. Bitte AGENT_UI_PORT in /etc/blogsite-agent/agent.env ändern und den Dienst neu starten." >&2
+    # Port belegt: nächsten freien Port wählen (statt den Dienst mit einem Fehler zu hinterlassen)
+    busy(){ command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | grep -q "[:.]$1[[:space:]]"; }
+    if busy "$PORT"; then
+      WANTED="$PORT"; i=0
+      while busy "$PORT" && [ "$i" -lt 100 ] && [ "$PORT" -lt 65535 ]; do PORT=$((PORT + 1)); i=$((i + 1)); done
+      sed -i "s/^AGENT_UI_PORT=.*/AGENT_UI_PORT=$PORT/" /etc/blogsite-agent/agent.env
+      echo "Hinweis: Port $WANTED war belegt – automatisch Port $PORT gewählt." >&2
     fi
+    SUMMARY_PORT="$PORT"; SUMMARY_PROFILE="$PROFILE"; SUMMARY_NAME="$NAME"
   fi
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
     systemctl enable blogsite-agent.service >/dev/null 2>&1 || true
     systemctl restart blogsite-agent.service || true
     echo "BlogSite Agent gestartet. Einrichtungs-Adresse: sudo blogsite-agent-url   (Oberfläche nur lokal, Port siehe /etc/blogsite-agent/agent.env)"
+    P="${SUMMARY_PORT:-$(sed -n 's/^AGENT_UI_PORT=//p' /etc/blogsite-agent/agent.env | head -1)}"
+    echo "----------------------------------------------------------------"
+    echo "BlogSite Agent – Zusammenfassung"
+    echo "  Oberfläche:    http://127.0.0.1:${P:-8787} (nur lokal)"
+    echo "  Profil:        ${SUMMARY_PROFILE:-siehe agent.env}"
+    echo "  Konfiguration: /etc/blogsite-agent/agent.env"
+    echo "  Daten:         /var/lib/blogsite-agent"
+    echo "  Dienst:        systemctl status blogsite-agent   |   Protokoll: journalctl -u blogsite-agent"
+    echo "  Verwalten:     sudo blogsite-agent-url   (öffnet die Einrichtungs-Adresse mit Token)"
+    echo "----------------------------------------------------------------"
   fi
 fi
 [ -f /usr/share/debconf/confmodule ] && db_stop || true

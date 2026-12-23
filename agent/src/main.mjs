@@ -1,4 +1,5 @@
 // BlogSite Agent – Einstieg (ADR-CONNECT-004, ADR-AGENT-003). Profile: connect | worker | research | all-in-one.
+import { pickPort } from './port.mjs';
 import { readFileSync } from 'node:fs';
 import { mock } from '../../runner/src/adapters/mock.mjs';
 import { direct } from '../../runner/src/adapters/direct.mjs';
@@ -21,8 +22,11 @@ if (!(profile in PROFILES)) { console.error(`Profil "${profile}" ist in dieser V
 
 const store = new Store(process.env.AGENT_DATA_DIR ?? '/data');
 const conn = new Connection({ store, log });
-const port = Number(process.env.AGENT_UI_PORT ?? 8787);
-if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error('AGENT_UI_PORT muss eine Zahl von 1 bis 65535 sein.'); process.exit(2); }
+const wantedPort = Number(process.env.AGENT_UI_PORT ?? 8787);
+if (!Number.isInteger(wantedPort) || wantedPort < 1 || wantedPort > 65535) { console.error('AGENT_UI_PORT muss eine Zahl von 1 bis 65535 sein.'); process.exit(2); }
+// Installationspakete setzen AGENT_UI_PORT_SEARCH: ist der Port belegt, wird der nächste freie genommen (steht in der Einrichtungs-Adresse im Protokoll)
+const port = Number(process.env.AGENT_UI_PORT_SEARCH ?? 0) > 0 ? (await pickPort(wantedPort, { search: Number(process.env.AGENT_UI_PORT_SEARCH), bind: process.env.AGENT_UI_BIND ?? '127.0.0.1' })) ?? wantedPort : wantedPort;
+if (port !== wantedPort) log(`Port ${wantedPort} ist belegt, die Oberfläche verwendet Port ${port}.`);
 export const agentName = String(process.env.AGENT_NAME ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60); // Anzeigename dieser Installation (nur Anzeige)
 const gateway = PROFILES[profile].mcp ? Gateway.fromDir(store.dir) : null;
 const adapters = { mock, direct, anthropic: anthropic(), openai: openai(), google: google(), 'azure-foundry': azure() }; // Provider-Zugangsdaten nur aus der Umgebung, nie aus Konfiguration oder Server

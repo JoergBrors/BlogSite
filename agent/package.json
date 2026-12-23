@@ -1,7 +1,7 @@
 {
   "name": "blogsite-agent",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "BlogSite Agent (ADR-CONNECT-004): Docker-/lokaler Agent mit Connect-Pairing, lokaler Einrichtungsoberfläche und Job-Verarbeitung. Läuft nie auf STRATO.",
   "engines": {
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/main.mjs",
-    "test": "node --test test/agent.test.mjs test/gateway.test.mjs test/schedule.test.mjs test/scheduler.test.mjs test/push.test.mjs test/central.test.mjs test/auth.test.mjs test/metrics.test.mjs test/azure.test.mjs test/queue-worker.test.mjs test/run-analysis.test.mjs test/probe-mcp-inventory.test.mjs"
+    "test": "node --test test/agent.test.mjs test/port.test.mjs test/gateway.test.mjs test/schedule.test.mjs test/scheduler.test.mjs test/push.test.mjs test/central.test.mjs test/auth.test.mjs test/metrics.test.mjs test/azure.test.mjs test/queue-worker.test.mjs test/run-analysis.test.mjs test/probe-mcp-inventory.test.mjs"
   },
   "dependencies": {
     "@peculiar/x509": "1.14.0"

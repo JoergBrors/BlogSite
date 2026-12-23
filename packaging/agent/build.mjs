@@ -86,7 +86,7 @@ async function buildMsi() {
   if (process.platform === 'win32') run(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', tmp, '--strip-components=1', `node-v${NODE_VERSION}-win-x64/node.exe`, `node-v${NODE_VERSION}-win-x64/LICENSE`]);
   else run('unzip', ['-q', '-j', '-o', zip, `node-v${NODE_VERSION}-win-x64/node.exe`, `node-v${NODE_VERSION}-win-x64/LICENSE`, '-d', tmp]);
   cpSync(join(tmp, 'node.exe'), join(app, 'node.exe')); cpSync(join(tmp, 'LICENSE'), join(app, 'NODE-LICENSE.txt'));
-  for (const f of ['run-agent.cmd', 'install-task.ps1', 'remove-task.ps1', 'show-setup-url.ps1']) cpSync(join(ROOT, 'packaging', 'agent', 'windows', f), join(app, f));
+  for (const f of ['run-agent.cmd', 'install-task.ps1', 'remove-task.ps1', 'show-setup-url.ps1', 'show-summary.ps1', 'agent.ico']) cpSync(join(ROOT, 'packaging', 'agent', 'windows', f), join(app, f));
   const msi = `blogsite-agent-${version}-x64.msi`;
   const wix = process.env.WIX_TOOL || 'wix';
   run(wix, ['extension', 'add', '-g', 'WixToolset.Util.wixext/5.0.2']);
