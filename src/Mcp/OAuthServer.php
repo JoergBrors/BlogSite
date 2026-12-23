@@ -95,7 +95,7 @@ final class OAuthServer
             $h = (string) parse_url($u, PHP_URL_HOST);
             $loop = in_array($h, ['127.0.0.1', 'localhost', '[::1]'], true);
             if (!self::redirectUriShape($u) || (!$loop && !in_array($h, $this->redirectHosts, true))) {
-                throw new OAuthException('invalid_redirect_uri', 'Redirect-URI nicht zulässig.', false);
+                throw new OAuthException('invalid_redirect_uri', 'Redirect-URI nicht zulässig (Host „' . preg_replace('/[^a-z0-9.\-]/i', '', $h) . '“ ist nicht freigegeben, siehe MCP_REDIRECT_HOSTS).', false);
             }
         }
         $name = is_string($in['client_name'] ?? null) ? trim(preg_replace('/[^\p{L}\p{N} ._-]/u', '', $in['client_name']) ?? '') : '';

@@ -35,7 +35,7 @@ trait McpRoutes
     private function mcpOAuth(): OAuthServer
     {
         $hosts = array_values(array_filter(array_map('trim', explode(',', (string) Env::get('MCP_REDIRECT_HOSTS', '')))));
-        return new OAuthServer(Db::pdo(), $this->clock(), $this->mcpTokens(), $this->mcpBase(), $hosts ?: ['claude.ai', 'claude.com', 'chatgpt.com', 'chat.openai.com']);
+        return new OAuthServer(Db::pdo(), $this->clock(), $this->mcpTokens(), $this->mcpBase(), $hosts ?: ['claude.ai', 'claude.com', 'chatgpt.com', 'chat.openai.com', 'grok.com']);
     }
 
     /** @return ?array{id:int,queue:?\BlogSite\Azure\QueueClient,name:?string,component:?string} */
@@ -160,7 +160,7 @@ trait McpRoutes
             $this->audit()->log('mcp.oauth.register', 'success', null, substr((string) $out['client_id'], 0, 20));
             $this->mcpJson(201, $out);
         } catch (OAuthException $e) {
-            $this->audit()->log('mcp.oauth.register', 'denied', null, null, $e->error);
+            $this->audit()->log('mcp.oauth.register', 'denied', null, $e->error === 'invalid_redirect_uri' ? substr(preg_replace('/[^a-z0-9.“„ ()_\-]/iu', '', $e->getMessage()) ?? '', 0, 120) : null, $e->error);
             $this->oauthError($e);
         }
     }
