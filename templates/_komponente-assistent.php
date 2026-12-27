@@ -48,6 +48,9 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
   <?php if ($modelChecks): ?><p><label>Modell<br><select class="field" name="model_pick"><option value="">– Standard des Anbieters –</option>
     <?php foreach ($modelChecks as $pn => $mc): if (empty($mc['models'])) { continue; } ?><optgroup label="<?= V::e($pn) ?>"><?php foreach ($mc['models'] as $mn): ?><option value="<?= V::e($mn) ?>"><?= V::e($mn) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select></label></p><?php endif; ?>
 
+  <input type="hidden" name="web_search_form" value="1">
+  <p><label class="mc-check"><input type="checkbox" name="web_search" value="1"> Google-Websuche für aktuelle Informationen nutzen</label>
+    <span class="mc-help">Nur bei Provider Google wirksam: Das Modell sucht selbst im Web, der Entwurf bekommt ein Quellenverzeichnis. Suchanfragen werden zusätzlich berechnet.</span></p>
   <input type="hidden" name="delivery_form" value="1">
   <p><label class="mc-check"><input type="checkbox" name="encrypt_results" value="1"<?= $plainDefault ? '' : ' checked' ?>> Ergebnisse mit age verschlüsseln</label>
     <span class="mc-help">Standard „aus“, wenn die Verschlüsselungs-Richtlinie Klartext erlaubt (wie bei normalen Blog-Einträgen). Klartext-Ergebnisse gehen nur in die Prüfung und werden nie veröffentlicht.</span></p>

@@ -239,6 +239,14 @@ test('Feed-Discovery: direkter Feed, Link im HTML, SSRF-Sperre, kein Feed', asyn
   assert.equal((await discoverFeed('https://intern.example/', { resolve: async () => [{ address: '10.0.0.5' }], fetchImpl: mk({}) })).code, 'blocked');
   assert.equal((await discoverFeed('http://example.org/')).code, 'bad_url');
 });
+test('Websuche und Zustellart in der Definition: nur google, nur boolesch, delivery plain/encrypted', () => {
+  const base = { name: 'n', task: 't', instructions: 'i', provider: 'google', review: true, recipients: [] };
+  assert.equal(validateDefinition({ ...base, webSearch: true, delivery: 'plain' }).ok, true);
+  assert.equal(validateDefinition({ ...base, webSearch: 'ja' }).ok, false);
+  assert.equal(validateDefinition({ ...base, provider: 'openai', webSearch: true }).ok, false, 'Websuche nur mit google');
+  assert.equal(validateDefinition({ ...base, provider: 'openai', webSearch: false }).ok, true);
+  assert.equal(validateDefinition({ ...base, delivery: 'bogus' }).ok, false);
+});
 test('Komponententypen: Monitor braucht https-URL, MCP-Typ braucht Werkzeug', () => {
   const base = { name: 'n', task: 't', instructions: 'i', provider: 'mock', review: true };
   assert.equal(validateDefinition({ ...base, component: 'rss', monitor: { url: 'https://example.org/feed' } }).ok, true);

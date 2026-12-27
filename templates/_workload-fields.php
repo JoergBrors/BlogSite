@@ -102,6 +102,10 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
 </section>
 
 <section class="mc-panel" data-panel="sicherheit" data-title="Sicherheit und Limits" aria-labelledby="pn-sicherheit">
+  <h3>Websuche (nur Google)</h3>
+  <input type="hidden" name="web_search_form" value="1">
+  <p><label class="mc-check"><input type="checkbox" name="web_search" value="1"<?= !empty($def['webSearch']) ? ' checked' : '' ?>> Google-Websuche für aktuelle Informationen nutzen</label></p>
+  <p class="mc-help">Wirkt nur bei Provider <code>google</code>. Das Modell sucht selbst im Web und der Entwurf bekommt ein Quellenverzeichnis; die Suchanfragen werden von Google zusätzlich berechnet und sind in der Kostenanzeige nicht enthalten. Suchergebnisse gelten als unvertrauenswürdige Daten. Der Anweisungstext verlässt den Agenten ohnehin zum Anbieter, private Inhalte gehören nie hinein.</p>
   <h3 id="pn-sicherheit">Ergebnisse verschlüsseln</h3>
   <?php $delivery = (string) ($def['delivery'] ?? (($plainDefault ?? false) ? 'plain' : 'encrypted')); ?>
   <input type="hidden" name="delivery_form" value="1">

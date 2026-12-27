@@ -94,6 +94,27 @@ test('Ausgabeprüfung nennt die Ursache als festes Kürzel (für das Agent-Proto
   assert.equal(hint('---\ntitle: T\n---\nText'), null);
 });
 
+test('Datum in jeder Anfrage; Google-Websuche nur als Option, mit Quellenverzeichnis, Denkteile werden verworfen', async () => {
+  const e2 = { ...env, GOOGLE_API_KEY: 'g-TESTKEY' };
+  const now = () => new Date('2026-12-27T10:00:00Z');
+  const chunks = [{ web: { uri: 'https://example.org/a', title: 'Titel [A]\nzwei' } }, { web: { uri: 'http://unsicher.example/x', title: 'x' } }, { web: { uri: 'https://example.org/a', title: 'doppelt' } }, { web: { uri: 'https://example.org/b' } }];
+  const resp = () => J({ responseId: 'r2', candidates: [{ content: { parts: [{ text: 'interne Überlegung', thought: true }, { text: GOOD }] }, groundingMetadata: { groundingChunks: chunks } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 6 } });
+  const run = async (definition, adapter = google) => { const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : resp())); const out = await adapter({ env: e2, fetchImpl: f, dir, now }).run({ definition, signal: new AbortController().signal }); return { out, body: JSON.parse(f.calls.find((c) => c.url.includes('googleapis')).o.body) }; };
+  const off = await run(def({ model: 'gemini-x' }));
+  assert.match(off.body.systemInstruction.parts[0].text, /Heutiges Datum \(UTC\): 2026-12-27/);
+  assert.equal(off.body.tools, undefined, 'Websuche standardmäßig aus');
+  assert.ok(!off.out.text.includes('Quellen der Websuche') && !off.out.text.includes('interne Überlegung'));
+  assert.match(off.body.systemInstruction.parts[0].text, /keine URLs außer den bereitgestellten Quellen/);
+  const on = await run(def({ model: 'gemini-x', web_search: true }));
+  assert.deepEqual(on.body.tools, [{ google_search: {} }]);
+  assert.match(on.body.systemInstruction.parts[0].text, /Suchergebnissen der Websuche/);
+  assert.match(on.out.text, /## Quellen der Websuche\n\n- \[Titel A zwei\]\(https:\/\/example\.org\/a\)\n- \[example\.org\]\(https:\/\/example\.org\/b\)\n$/);
+  assert.ok(!on.out.text.includes('http://unsicher') && (on.out.text.match(/example\.org\/a/g) || []).length === 1, 'nur https, ohne Duplikate');
+  const af = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antOK()));
+  await anthropic({ env, fetchImpl: af, dir, now }).run({ definition: def({ web_search: true }), signal: new AbortController().signal }); // Websuche wirkt nur beim Google-Adapter
+  assert.equal(JSON.parse(af.calls.find((c) => c.url.includes('anthropic')).o.body).tools, undefined);
+});
+
 test('Anweisungsdatei: @source-Zeilen werden getrennt, nur https, Obergrenze', () => {
   const l = loadInstructions('a.md', dir); assert.deepEqual(l.sources, ['https://example.org/q1']); assert.ok(!l.system.includes('@source'));
   writeFileSync(join(dir, 'c.md'), '@source http://example.org/x\nText\n'); assert.deepEqual(loadInstructions('c.md', dir).sources, []);

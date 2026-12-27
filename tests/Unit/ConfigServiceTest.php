@@ -430,4 +430,18 @@ final class ConfigServiceTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         ConfigService::validateDefinition(ConfigService::definitionFromForm($form) + ['delivery' => 'bogus']);
     }
+
+    public function testWebSearchOptionOnlyForGoogle(): void
+    {
+        $form = ['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'skind' => 'manual'];
+        $this->assertArrayNotHasKey('webSearch', ConfigService::definitionFromForm($form + ['provider' => 'google']), 'Formular ohne Option: unverändert');
+        $on = ConfigService::validateDefinition(ConfigService::definitionFromForm($form + ['provider' => 'google', 'web_search_form' => '1', 'web_search' => '1', 'delivery_form' => '1']));
+        $this->assertTrue($on['webSearch']);
+        $off = ConfigService::definitionFromForm($form + ['provider' => 'google', 'web_search_form' => '1']);
+        $this->assertFalse($off['webSearch'], 'Häkchen aus');
+        $other = ConfigService::definitionFromForm($form + ['provider' => 'openai', 'web_search_form' => '1', 'web_search' => '1']);
+        $this->assertFalse($other['webSearch'], 'bei anderen Providern wird die Option nicht übernommen');
+        $this->expectException(\InvalidArgumentException::class);
+        ConfigService::validateDefinition(ConfigService::definitionFromForm($form + ['provider' => 'openai']) + ['webSearch' => true]);
+    }
 }

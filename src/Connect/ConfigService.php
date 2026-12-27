@@ -17,7 +17,7 @@ final class ConfigService
     public const USER_ROLES = ['admin', 'operator', 'viewer'];
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,26}$/';
     private const SCHEDULE_KINDS = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
-    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery'];
+    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'webSearch'];
 
     /** Komponententypen (ADR-PLATFORM-011): Monitore brauchen eine Ziel-URL, MCP-Typen Werkzeuge. */
     public const COMPONENTS = ['research' => 'KI-Recherche', 'declarative' => 'Declarative Agent', 'mcp-worker' => 'MCP-Redaktionsworker', 'mcp-workflow' => 'MCP-Workflow', 'rss' => 'RSS-/Atom-Monitor', 'web-monitor' => 'Webseiten-Monitor', 'api-monitor' => 'API-Monitor', 'crawler' => 'Crawler', 'custom' => 'Benutzerdefiniert'];
@@ -109,6 +109,11 @@ final class ConfigService
         if (isset($d['recipients']) && (!is_array($d['recipients']) || !array_is_list($d['recipients']) || count($d['recipients']) > 10
             || array_filter($d['recipients'], static fn($r) => !is_string($r) || preg_match('/^age1[02-9ac-hj-np-z]{58}$/', $r) !== 1))) {
             $e[] = 'recipients: nur öffentliche age-Schlüssel';
+        }
+        if (isset($d['webSearch']) && !is_bool($d['webSearch'])) {
+            $e[] = 'webSearch: true oder false';
+        } elseif (($d['webSearch'] ?? false) === true && ($d['provider'] ?? '') !== 'google') {
+            $e[] = 'webSearch: nur mit dem Provider google';
         }
         if (isset($d['delivery']) && !in_array($d['delivery'], ['plain', 'encrypted'], true)) {
             $e[] = 'delivery: plain oder encrypted';
@@ -745,6 +750,9 @@ final class ConfigService
             'review' => true, 'sources' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['sources_pick'] ?? []), 'is_string')), $lines($p['sources'] ?? '')))), 'tools' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['tools_pick'] ?? []), 'is_string')), $lines($p['tools'] ?? '')))), 'recipients' => $lines($p['recipients'] ?? '')];
         if (isset($p['recipient_keys']) && is_array($p['recipient_keys'])) { // aus der Empfängerverwaltung gewählte öffentliche Schlüssel (vom Aufrufer aufgelöst)
             $d['recipients'] = array_values(array_unique(array_merge($p['recipient_keys'], $d['recipients'])));
+        }
+        if (array_key_exists('web_search_form', $p)) { // Websuche (Google): nur gesetzt, wenn das Formular die Option anbietet
+            $d['webSearch'] = !empty($p['web_search']) && ($d['provider'] ?? '') === 'google';
         }
         if (array_key_exists('delivery_form', $p)) { // Formular mit Verschlüsselungsoption: Häkchen = verschlüsselt, sonst Klartext (ADR-CONNECT-015)
             $d['delivery'] = !empty($p['encrypt_results']) ? 'encrypted' : 'plain';

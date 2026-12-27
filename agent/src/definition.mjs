@@ -8,7 +8,7 @@ const KEY = /^[a-z0-9_-]{1,40}\/[\w.\-]{1,64}$/;
 export function validateDefinition(d) {
   const e = [];
   if (!d || typeof d !== 'object' || Array.isArray(d)) return { ok: false, errors: ['Definition muss ein Objekt sein'] };
-  const allowed = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'intervalMinutes', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery'];
+  const allowed = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'intervalMinutes', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'webSearch'];
   for (const k of Object.keys(d)) if (!allowed.includes(k)) e.push(`Unbekanntes Feld: ${k}`); // u. a. kein „publish“, kein „code“, keine Schlüssel
   const str = (k, max, req = true) => { if (d[k] == null || d[k] === '') { if (req) e.push(`${k} fehlt`); } else if (typeof d[k] !== 'string' || d[k].length > max) e.push(`${k} ungültig`); };
   str('name', 80); str('task', 200); str('instructions', 8000); str('description', 500, false); str('model', 80, false);
@@ -20,6 +20,8 @@ export function validateDefinition(d) {
   num('intervalMinutes', 5, 10080); num('maxCostEur', 0, 100); num('maxRuntimeSeconds', 10, 3600); num('catchupMinutes', 0, 1440); num('maxAttempts', 1, 10); num('concurrency', 1, 5); num('maxCostEurPerDay', 0, 1000);
   let schedule = { kind: 'manual' };
   if (d.schedule != null) { const sv = validateSchedule(d.schedule); if (!sv.ok) e.push(...sv.errors.map((m) => 'Zeitplan: ' + m)); else schedule = sv.schedule; }
+  if (d.webSearch != null && typeof d.webSearch !== 'boolean') e.push('webSearch: true oder false');
+  if (d.webSearch === true && d.provider !== 'google') e.push('webSearch: nur mit dem Provider google');
   if (d.delivery != null && !['plain', 'encrypted'].includes(d.delivery)) e.push('delivery: plain oder encrypted');
   if (d.recipients != null && (!Array.isArray(d.recipients) || d.recipients.length > 10 || d.recipients.some((r) => typeof r !== 'string' || !/^age1[02-9ac-hj-np-z]{58}$/.test(r)))) e.push('recipients: öffentliche age-Schlüssel (age1…) erwartet');
   const comp = d.component ?? 'custom';
