@@ -181,4 +181,36 @@ final class CatalogTest extends TestCase
         $r = $this->repo->save($copy, 'oid', true);
         $this->assertSame(1, $r['version']);
     }
+
+    public function testCatalogHealthCheckRequestAndResults(): void
+    {
+        $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?, 'docker', 'active', 'agent.sync', 'x', NOW())")->execute(['tst-rt-' . bin2hex(random_bytes(3))]);
+        $conn = (int) $this->pdo->lastInsertId();
+        try {
+            $pr = new \BlogSite\Connect\Probes($this->pdo, fn() => $this->t);
+            $id = $pr->request($conn, 'catalog', ['catalog' => 'tst-health', 'source' => 'feed-a'], 'oid');
+            $this->assertSame(26, strlen($id));
+            foreach ([['catalog' => 'Bad Key'], ['catalog' => 'tst-health', 'source' => 'Bad Src'], []] as $bad) {
+                try {
+                    $pr->request($conn, 'catalog', $bad, 'oid');
+                    $this->fail('akzeptiert');
+                } catch (\InvalidArgumentException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+            $pending = $pr->catalogResults('tst-health');
+            $this->assertFalse($pending[0]['done'], 'wartet auf den Agent');
+            $this->assertSame([], $pending[0]['rows']);
+            $this->pdo->prepare("UPDATE connect_commands SET status = 'acknowledged', result_code = 'partial', result_data = ? WHERE id = ?")->execute([json_encode(['s' => [['i' => 'feed-a', 'c' => 'ok', 'n' => 3, 't' => 3, 'd' => '2026-12-20', 'm' => 120], ['i' => 'x', 'c' => 'http_404', 'n' => 0, 't' => 0, 'm' => 5]]]), $id]);
+            $r = $pr->catalogResults('tst-health');
+            $this->assertCount(1, $r);
+            $this->assertTrue($r[0]['done']);
+            $this->assertSame('partial', $r[0]['code']);
+            $this->assertSame('feed-a', $r[0]['rows'][0]['i']);
+            $this->assertSame([], $pr->catalogResults('tst-other'));
+            $this->assertStringContainsString('404', \BlogSite\Connect\Probes::sourceHint('http_404'));
+        } finally {
+            $this->pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$conn]);
+        }
+    }
 }

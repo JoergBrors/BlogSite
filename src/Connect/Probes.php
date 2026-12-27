@@ -11,7 +11,7 @@ use PDO;
  */
 final class Probes
 {
-    public const TYPES = ['secret' => 'Secret vorhanden?', 'feed' => 'Feed erkennen und Vorschau', 'azure' => 'Azure-Anmeldung und Queue-Zugriff', 'mcp' => 'MCP-Server und Werkzeuge erkennen', 'schedule' => 'Zeitplan-Vorschau'];
+    public const TYPES = ['secret' => 'Secret vorhanden?', 'feed' => 'Feed erkennen und Vorschau', 'azure' => 'Azure-Anmeldung und Queue-Zugriff', 'mcp' => 'MCP-Server und Werkzeuge erkennen', 'catalog' => 'Catalog prüfen', 'schedule' => 'Zeitplan-Vorschau'];
 
     /** @param \Closure():\DateTimeImmutable $now */
     public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
@@ -63,6 +63,17 @@ final class Probes
                     throw new \InvalidArgumentException('MCP-Server-Kennung ungültig.');
                 }
                 $p['server'] = $s;
+                break;
+            case 'catalog':
+                $key = trim((string) ($in['catalog'] ?? ''));
+                $src = trim((string) ($in['source'] ?? ''));
+                if (preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $key) !== 1 || ($src !== '' && preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', $src) !== 1)) {
+                    throw new \InvalidArgumentException('Catalog oder Quelle ungültig.');
+                }
+                $p['catalog'] = $key;
+                if ($src !== '') {
+                    $p['source'] = $src;
+                }
                 break;
             case 'schedule':
                 $kind = (string) ($in['kind'] ?? '');
@@ -158,10 +169,56 @@ final class Probes
             $d = json_decode((string) $r['result_data'], true) ?: [];
             $type = (string) ($p['type'] ?? '?');
             $code = $r['result_code'] !== null ? (string) $r['result_code'] : null;
-            $out[] = ['runtime' => (string) $r['runtime'], 'type' => $type, 'target' => (string) ($p['ref'] ?? $p['url'] ?? $p['server'] ?? ($p['schedule']['kind'] ?? '')), 'code' => $code, 'at' => (string) $r['created_at'],
+            $out[] = ['runtime' => (string) $r['runtime'], 'type' => $type, 'target' => (string) ($p['ref'] ?? $p['url'] ?? $p['server'] ?? $p['catalog'] ?? ($p['schedule']['kind'] ?? '')), 'code' => $code, 'at' => (string) $r['created_at'],
                 'done' => $r['status'] === 'acknowledged', 'data' => $d, 'hint' => self::hint($type, $code, $r['status'] === 'expired')];
         }
         return $out;
+    }
+
+    /**
+     * Letzte Catalog-Prüfungen (Health-Check) eines Catalogs, neueste zuerst.
+     * @return list<array{runtime:string,at:string,done:bool,code:?string,source:string,rows:list<array<string,mixed>>}>
+     */
+    public function catalogResults(string $key, int $limit = 5): array
+    {
+        $st = $this->pdo->prepare("SELECT m.params, m.status, m.result_code, m.result_data, m.created_at, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'probe' AND m.params LIKE ? ORDER BY m.created_at DESC LIMIT 30");
+        $st->execute(['%"type":"catalog"%']);
+        $out = [];
+        foreach ($st->fetchAll() as $r) {
+            $p = json_decode((string) $r['params'], true) ?: [];
+            if (($p['catalog'] ?? '') !== $key) {
+                continue;
+            }
+            $d = json_decode((string) $r['result_data'], true) ?: [];
+            $rows = [];
+            foreach (is_array($d['s'] ?? null) ? $d['s'] : [] as $x) {
+                if (is_array($x) && is_string($x['i'] ?? null) && is_string($x['c'] ?? null)) {
+                    $rows[] = $x;
+                }
+            }
+            $out[] = ['runtime' => (string) $r['runtime'], 'at' => (string) $r['created_at'], 'done' => $r['status'] === 'acknowledged', 'code' => $r['result_code'] !== null ? (string) $r['result_code'] : null, 'source' => (string) ($p['source'] ?? ''), 'rows' => $rows];
+            if (count($out) >= $limit) {
+                break;
+            }
+        }
+        return $out;
+    }
+
+    /** Hinweis zu einem Quellen-Statuscode des Health-Checks. */
+    public static function sourceHint(string $code): string
+    {
+        return match (true) {
+            $code === 'ok' => 'In Ordnung.',
+            $code === 'schema' => 'Die Feldzuordnung liefert nichts – Feld umbenannt oder Pfad falsch (Schema-Drift?). Zuordnung prüfen.',
+            $code === 'blocked' => 'Ziel nicht erlaubt (nur https, öffentlicher Host; Weiterleitung auf anderen Host).',
+            $code === 'network' => 'Nicht erreichbar: Adresse, Netzwerk oder Firewall der Runtime prüfen.',
+            $code === 'rate_limited' => 'Der Anbieter begrenzt Abrufe (HTTP 429): seltener abrufen oder anderen Zugang nutzen.',
+            $code === 'too_large' => 'Antwort größer als 5 MB.',
+            in_array($code, ['xml_invalid', 'format'], true) => 'Antwort ist nicht im erwarteten Format (Feed-Adresse und Typ prüfen).',
+            $code === 'xml_unsafe' => 'Antwort enthält DOCTYPE/ENTITY und wurde aus Sicherheitsgründen abgelehnt.',
+            str_starts_with($code, 'http_') => 'Der Server antwortet mit ' . substr($code, 5) . ' – Adresse prüfen.',
+            default => 'Fehlercode ' . $code . '.',
+        };
     }
 
     public static function hint(string $type, ?string $code, bool $expired = false): string
@@ -181,6 +238,9 @@ final class Probes
             'not_configured' => 'Runtime gehört zu keiner Verarbeitungsgruppe mit Queue oder die Client-ID fehlt.',
             'no_certificate' => 'Zertifikat fehlt: unter „Azure und Gruppen“ von der Runtime erzeugen lassen.',
             'blocked' => 'Ziel gesperrt (privat/lokal oder Host nicht erlaubt).',
+            'unknown_catalog' => 'Catalog unbekannt: Der Server kennt ihn nicht.',
+            'unknown_source' => 'Quelle im Catalog unbekannt.',
+            'partial' => 'Mindestens eine Quelle ist auffällig – Details je Quelle.',
             'no_feed' => 'Auf der Seite wurde kein RSS-/Atom-Feed gefunden. Feed-Adresse direkt angeben?',
             'auth_required' => 'Der MCP-Server verlangt Anmeldung. OAuth: in der lokalen Oberfläche der Runtime anmelden (Tokens bleiben dort); Schlüssel: lokal an der Runtime hinterlegen. Danach Werkzeuge lokal abfragen.',
             'network' => 'Nicht erreichbar: Adresse, Netzwerk und Firewall der Runtime prüfen.',

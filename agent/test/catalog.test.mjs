@@ -100,3 +100,22 @@ test('Definition: catalogs/catalogMode validiert; replace entfernt einzelne Quel
   assert.match(v('combine').instructions_text, /@source https:\/\/example.org\/a/);
   const rep = v('replace'); assert.doesNotMatch(rep.instructions_text, /@source/); assert.deepEqual(rep.sources_allowlist, []);
 });
+
+test('Health-Check: Quelle für Quelle (Status, Aktualität, Drift, Zuordnung), auch für inaktive Catalogs', async () => {
+  const { runProbe } = await import('../src/probes.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'cat-'));
+  const def = { name: 'C', sources: [{ id: 'gut', type: 'rss', url: 'https://example.org/feed', enabled: false }, { id: 'kaputt', type: 'rss', url: 'https://example.org/404', enabled: false },
+    { id: 'json', type: 'json', url: 'https://example.org/j', enabled: false, rules: { items: 'v', map: { external_id: 'id', title: 'name' } } }] };
+  const calls = []; const api = async (p, b) => { calls.push(b.op); return b.op === 'list' ? { status: 200, body: { catalogs: [] } } : { status: 200, body: { catalog: { key: 'prueffall', version: 1, visibility: 'public', definition: def } } }; };
+  const fetchImpl = async (u) => (u.endsWith('/404') ? resp('x', 404) : u.endsWith('/j') ? resp(JSON.stringify({ v: [{ id: '1', titel: 'x' }] })) : resp(RSS));
+  const w = new CatalogWorker({ api, dir, now: () => 9_000_000, fetchOpts: { fetchImpl, resolve: pub } });
+  try {
+    const r = await runProbe({ type: 'catalog', catalog: 'prueffall' }, { catalogs: w, fetchOpts: { fetchImpl, resolve: pub } });
+    assert.equal(r.code, 'partial'); assert.ok(calls.includes('get'));
+    const by = Object.fromEntries(r.data.s.map((x) => [x.i, x]));
+    assert.equal(by.gut.c, 'ok'); assert.equal(by.gut.n, 2); assert.equal(by.gut.d, '2026-12-22'); assert.equal(by.gut.du, 1); assert.equal(by.kaputt.c, 'http_404'); assert.equal(by.json.c, 'schema');
+    assert.ok(JSON.stringify(r.data).length <= 2048);
+    assert.equal((await runProbe({ type: 'catalog', catalog: 'prueffall', source: 'gut' }, { catalogs: w, fetchOpts: { fetchImpl, resolve: pub } })).code, 'ok');
+    assert.equal((await runProbe({ type: 'catalog', catalog: 'Bad Key' }, { catalogs: w })).code, 'unsupported');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -1,0 +1,11 @@
+# ADR-CATALOG-005 – Validation und Health Checks
+Status: vorgeschlagen (2026-12-27)
+
+## Entscheidung
+- Neue Prüfart `catalog` im gemeinsamen Prüfsystem (ADR-PLATFORM-011): Der Administrator wählt Runtime und optional eine Quelle; die Runtime ruft die Quellen **lesend** ab (auch deaktivierte – Prüfung vor der Aktivierung; Definition über `op: get` der Connect-API), ohne etwas zu speichern oder hochzuladen.
+- Je Quelle gemeldet (kompakt, ≤ 2 KB je Quittung, höchstens 14 Quellen): Statuscode (`ok`, `blocked`, `network`, `rate_limited`, `too_large`, `http_<n>`, `format`, `xml_invalid`, `xml_unsafe`, `schema`), Einträge gesamt/nutzbar, neuester Eintrag (Aktualität; Anzeige „veraltet“ ab 30 Tagen), Einträge ohne Datum/Adresse, Duplikate, durch Filter ausgeblendete, **Schemaänderung** (Vergleich der Feldnamen-Prüfsumme mit dem letzten Betriebslauf), Antwortzeit. Gesamtstatus `ok` oder `partial`.
+- Abgedeckt sind damit die Ebenen *Quelle* (Erreichbarkeit/Format/Zuordnung) und *Catalog* (alle Quellen, Duplikate, Filter); *Komponente* und *Laufzeit* ergeben sich aus dem Abrufprotokoll (`catalog_runs`, Tab „Prüfung“) und den Komponentenläufen.
+- Darstellung im Catalog-Center (Tab „Prüfung“): Ergebnis je Quelle mit Klartext-Hinweis zur Behebung (`Probes::sourceHint`); keine Zugangsdaten, keine Inhalte außer Zählern und Datum.
+- Die Tabelle `catalog_checks` (Migration 036) bleibt für spätere persistente Prüfhistorie reserviert; aktuell werden Ergebnisse aus den Prüfaufträgen (`connect_commands`) gelesen.
+
+Tests: `agent/test/catalog.test.mjs` (Health-Check), `CatalogTest::testCatalogHealthCheckRequestAndResults`.

@@ -79,7 +79,8 @@ trait CatalogRoutes
         $rec = (int) ($_GET['rec'] ?? 0);
         $this->render('catalog', (string) ($c['definition']['name'] ?? 'Catalog'), $common + ['key' => $key, 'c' => $c, 'tab' => $tab, 'filters' => $filters,
             'records' => $tab === 'ergebnisse' ? $repo->records($key, $filters) : [], 'history' => $tab === 'ergebnisse' && $rec > 0 ? $repo->history($rec) : [], 'rec' => $rec,
-            'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [],
+            'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => $tab === 'pruefung' ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key) : [],
+            'runtimes' => $tab === 'pruefung' ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
             'purgeable' => $repo->purgeable($c['id'])]);
     }
 
@@ -96,6 +97,12 @@ trait CatalogRoutes
                 }
             }
             throw new \InvalidArgumentException('Vorlage unbekannt.');
+        }
+        if ($verb === 'pruefen') {
+            $ck = new \BlogSite\Connect\Probes(Db::pdo(), $this->clock());
+            $ck->request((int) ($_POST['connection'] ?? 0), 'catalog', ['catalog' => $key, 'source' => (string) ($_POST['source'] ?? '')], $oid);
+            $_SESSION['flash'] = ['message' => 'Prüfung angefordert. Das Ergebnis erscheint nach der nächsten Synchronisation der Runtime (Seite neu laden).', 'ok' => true];
+            return '/admin/catalogs/' . $key . '?tab=pruefung';
         }
         if ($verb === 'import') {
             $raw = (string) ($_POST['json'] ?? '');

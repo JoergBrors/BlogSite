@@ -336,6 +336,10 @@ final class AgentPush
             }
             return ['catalogs' => $out];
         }
+        if (($in['op'] ?? '') === 'get') { // einzelne Definition (auch inaktiv) für Prüfungen vor der Aktivierung
+            $g = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', (string) ($in['catalog'] ?? '')) === 1 ? $repo->get((string) $in['catalog']) : null;
+            return $g ? ['catalog' => ['key' => (string) $in['catalog'], 'version' => $g['version_no'], 'visibility' => $g['definition']['visibility'] ?? 'public', 'definition' => $g['definition']]] : ['catalog' => null];
+        }
         if (($in['op'] ?? '') === 'ingest') {
             $name = $this->pdo->prepare('SELECT name FROM connect_connections WHERE id = ?');
             $name->execute([$conn]);

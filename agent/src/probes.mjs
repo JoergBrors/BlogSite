@@ -1,12 +1,13 @@
 // Gemeinsames Prüfsystem der Runtime (ADR-PLATFORM-011): reine Lese-/Prüfaufrufe ohne fachliche Änderung. Gemeldet werden nur Statuscodes
 // und kurze, unkritische Angaben (nie Schlüssel, Tokens oder Inhalte). Befehl `probe` mit {type, ...}.
 import { discoverFeed } from './feed-discovery.mjs';
+import { runSource } from './catalog/engine.mjs';
 import { HttpClient } from './gateway/mcp-client.mjs';
 import { safeFetch } from './gateway/ssrf.mjs';
 import { discoverOAuth } from './gateway/oauth.mjs';
 import { validateSchedule, nextFire, iso } from './schedule.mjs';
 
-export const PROBES = ['secret', 'feed', 'azure', 'mcp', 'schedule'];
+export const PROBES = ['secret', 'feed', 'azure', 'mcp', 'schedule', 'catalog'];
 const SECRET_REF = /^(?:[A-Z][A-Z0-9_]{2,63}|[a-z0-9][a-z0-9_-]{1,23})$/;
 
 /** Metadaten für die Auswahl in BlogSite: nur Namen `server/werkzeug` (kompakt, passt in die Quittung), nie Beschreibungen oder Inhalte. */
@@ -48,6 +49,26 @@ export async function mcpUrlProbe(name, rawUrl, o = {}) {
   }
 }
 
+/**
+ * Catalog-Health-Check (ADR-CATALOG-005): ruft die Quellen eines Catalogs (auch deaktivierte) lesend ab und meldet je Quelle Status, Format,
+ * Zuordnung (Einträge ohne Datum/URL), Duplikate, Aktualität (neuester Eintrag), Antwortzeit und Schema-Drift. Ändert nichts, lädt nichts hoch.
+ */
+export async function catalogCheck(catalogs, key, sourceId, o = {}) {
+  const cat = await catalogs.find(key);
+  if (!cat) return { code: 'unknown_catalog' };
+  const list = (cat.definition?.sources ?? []).filter((s) => !sourceId || s.id === sourceId).slice(0, 14);
+  if (!list.length) return { code: 'unknown_source' };
+  const prev = catalogs.shapes();
+  const rows = await Promise.all(list.map(async (s) => {
+    const r = await runSource(s, { fetchOpts: o, prevShape: prev[`${key}/${s.id}`] ?? null });
+    const dates = r.records.map((x) => x.published_at ?? x.updated_at).filter(Boolean).sort();
+    return { i: s.id.slice(0, 24), c: r.code, n: r.records.length, t: r.total, ...(dates.length ? { d: dates.at(-1).slice(0, 10) } : {}), ...(r.records.filter((x) => !x.published_at && !x.updated_at).length ? { nd: r.records.filter((x) => !x.published_at && !x.updated_at).length } : {}),
+      ...(r.records.filter((x) => !x.canonical_url).length ? { nu: r.records.filter((x) => !x.canonical_url).length } : {}), ...(r.dups ? { du: r.dups } : {}), ...(r.filtered ? { fi: r.filtered } : {}), ...(r.drift ? { x: 1 } : {}), m: r.ms };
+  }));
+  while (JSON.stringify({ s: rows }).length > 1900 && rows.length > 1) rows.pop();
+  return { code: rows.every((x) => x.c === 'ok' && x.n > 0) ? 'ok' : 'partial', data: { s: rows } };
+}
+
 /** @param {{type:string}} p @param {{central?:any, queueFor?:Function, gateway?:any, now?:()=>number, fetchOpts?:object}} ctx @returns {Promise<{code:string,data?:object}>} */
 export async function runProbe(p, ctx = {}) {
   switch (p?.type) {
@@ -72,6 +93,9 @@ export async function runProbe(p, ctx = {}) {
       if (!ctx.gateway || !/^[a-z0-9_-]{1,40}$/.test(String(p.server ?? ''))) return { code: 'unsupported' };
       try { const r = await ctx.gateway.discover(p.server); return { code: 'ok', data: { added: r.added, relocked: r.relocked, tools: ctx.gateway.registry.list().filter((t) => t.server === p.server).length } }; } catch (e) { return { code: /Anmeldung/.test(String(e.message)) ? 'auth_required' : 'error' }; }
     }
+    case 'catalog':
+      if (!ctx.catalogs || !/^[a-z0-9][a-z0-9.-]{2,59}$/.test(String(p.catalog ?? '')) || (p.source != null && !/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(p.source)))) return { code: 'unsupported' };
+      return catalogCheck(ctx.catalogs, p.catalog, p.source, ctx.fetchOpts ?? {});
     case 'schedule': { // Vorschau der nächsten Läufe; ändert nichts
       const v = validateSchedule(p.schedule);
       if (!v.ok) return { code: 'invalid', data: { errors: v.errors.slice(0, 3) } };

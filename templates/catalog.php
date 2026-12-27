@@ -76,7 +76,34 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <?php endif; ?>
 
 <?php elseif ($tab === 'pruefung'): ?>
-  <p class="meta">Abrufprotokoll der Agenten. Der Health-Check (Erreichbarkeit, Format, Schema, Drift) folgt in einem späteren Schritt.</p>
+  <h2>Health-Check</h2>
+  <p class="meta">Die Runtime ruft die Quellen lesend ab (auch deaktivierte, vor dem Aktivieren) und prüft Erreichbarkeit, Format, Feldzuordnung, Duplikate, Aktualität und Schemaänderungen. Es wird nichts gespeichert oder veröffentlicht.</p>
+  <?php if (!empty($canManage) && !empty($runtimes)): ?>
+  <form method="post" action="/admin/catalogs/pruefen" class="stack"><?= $hidden ?>
+    <p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $rt): ?><option value="<?= (int) $rt['id'] ?>"><?= V::e($rt['name']) ?></option><?php endforeach; ?></select></label>
+       <label>Quelle <select class="field" name="source"><option value="">alle</option><?php foreach ($def['sources'] ?? [] as $s): ?><option value="<?= V::e($s['id']) ?>"><?= V::e($s['name']) ?></option><?php endforeach; ?></select></label>
+       <button class="btn btn-primary" type="submit">Jetzt prüfen</button></p>
+  </form>
+  <?php elseif (!empty($canManage)): ?><p class="meta">Noch keine Runtime verbunden.</p><?php endif; ?>
+  <?php foreach ($checks as $ch): ?>
+    <h3><?= V::e($ch['at']) ?> · <?= V::e($ch['runtime']) ?><?= $ch['source'] !== '' ? ' · ' . V::e($ch['source']) : '' ?></h3>
+    <?php if (!$ch['done']): ?><p class="meta">Wartet auf den Agent.</p>
+    <?php elseif (empty($ch['rows'])): ?><p class="meta"><?= V::e(\BlogSite\Connect\Probes::hint('catalog', $ch['code'])) ?></p>
+    <?php else: ?>
+    <table class="checks"><thead><tr><th>Quelle</th><th>Ergebnis</th><th>Einträge</th><th>Neuester Eintrag</th><th>Hinweise</th><th>Antwortzeit</th></tr></thead><tbody>
+      <?php foreach ($ch['rows'] as $x): $age = isset($x['d']) ? (int) floor((time() - (int) strtotime($x['d'])) / 86400) : null; ?>
+        <tr><td><code><?= V::e($x['i']) ?></code></td>
+          <td><?= $x['c'] === 'ok' && (int) ($x['n'] ?? 0) > 0 ? '✔ in Ordnung' : '✖ ' . V::e(\BlogSite\Connect\Probes::sourceHint((string) $x['c'])) ?></td>
+          <td><?= (int) ($x['n'] ?? 0) ?> von <?= (int) ($x['t'] ?? 0) ?></td>
+          <td><?= isset($x['d']) ? V::e($x['d']) . ($age > 30 ? ' <strong>(veraltet: ' . $age . ' Tage)</strong>' : '') : '–' ?></td>
+          <td><?= !empty($x['x']) ? 'Schemaänderung erkannt. ' : '' ?><?= !empty($x['nd']) ? (int) $x['nd'] . ' ohne Datum. ' : '' ?><?= !empty($x['nu']) ? (int) $x['nu'] . ' ohne Adresse. ' : '' ?><?= !empty($x['du']) ? (int) $x['du'] . ' Duplikate. ' : '' ?><?= !empty($x['fi']) ? (int) $x['fi'] . ' durch Filter ausgeblendet.' : '' ?></td>
+          <td><?= (int) ($x['m'] ?? 0) ?> ms</td></tr>
+      <?php endforeach; ?>
+    </tbody></table>
+    <?php endif; ?>
+  <?php endforeach; ?>
+  <h2>Abrufprotokoll</h2>
+  <p class="meta">Abrufe der Agenten im Betrieb (aktive Quellen).</p>
   <?php if (empty($runs)): ?><p class="meta">Noch keine Abrufe.</p><?php else: ?>
   <table class="checks"><thead><tr><th>Zeit</th><th>Quelle</th><th>Runtime</th><th>Neu</th><th>Geändert</th><th>Gleich</th><th>Verworfen</th><th>Ergebnis</th></tr></thead><tbody>
     <?php foreach ($runs as $r): ?><tr><td><?= V::e($r['created_at']) ?></td><td><?= V::e($r['source_id']) ?></td><td><?= V::e($r['runtime']) ?></td><td><?= (int) $r['n_new'] ?></td><td><?= (int) $r['n_changed'] ?></td><td><?= (int) $r['n_same'] ?></td><td><?= (int) $r['n_dropped'] ?></td><td><?= V::e($r['code']) ?><?= $r['drift'] ? ' · Schemaänderung erkannt' : '' ?></td></tr><?php endforeach; ?>

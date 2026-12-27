@@ -11,6 +11,14 @@ export class CatalogWorker {
   #load() { try { return JSON.parse(readFileSync(this.file, 'utf8')); } catch { return { shapes: {}, last: {} }; } }
   #save(s) { const t = this.file + '.tmp'; writeFileSync(t, JSON.stringify(s), { mode: 0o600 }); renameSync(t, this.file); }
 
+  /** Catalog-Definition (aktiv, vom Server) für Prüfungen; aktualisiert die Liste bei Bedarf. */
+  async find(key) {
+    if (!this.catalogs.some((c) => c.key === key)) await this.#refreshList();
+    const hit = this.catalogs.find((c) => c.key === key); if (hit) return hit;
+    try { const r = await this.api('/api/connect/agent/catalogs', { op: 'get', catalog: key }); return r.status === 200 ? (r.body?.catalog ?? null) : null; } catch { return null; }
+  }
+  shapes() { return this.#load().shapes ?? {}; }
+
   async #refreshList() {
     this.lastList = this.now();
     let r; try { r = await this.api('/api/connect/agent/catalogs', { op: 'list' }); } catch { return false; }
