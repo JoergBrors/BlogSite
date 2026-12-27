@@ -94,8 +94,9 @@ export class CatalogWorker {
 
   /** Lookup-Quellen eines Catalogs (nach den Listenquellen): Kennungen aus den Datensätzen sammeln, abrufen, zwischenspeichern, übertragen. */
   async #lookups(c, st, forced, memo, out) {
-    const lookups = (c.definition?.sources ?? []).filter((x) => x.enabled && x.lookup);
-    if (!lookups.length) return;
+    const isDue = (x) => forced.has('*') || forced.has(c.key) || this.now() - (st.last[`${c.key}/${x.id}`] ?? 0) >= this.sourceEveryMs;
+    const lookups = (c.definition?.sources ?? []).filter((x) => x.enabled && x.lookup && isDue(x));
+    if (!lookups.length) return; // nichts fällig: die Listenquellen nicht (nach einem Neustart: alle) erneut lesen
     const base = [];
     for (const o of c.definition.sources) {
       if (!o.enabled || o.lookup) continue;

@@ -331,7 +331,9 @@ final class CatalogTest extends TestCase
             $this->assertSame(1, $q['n']);
             $this->assertSame('pending', $q['state']);
             $this->pdo->exec("UPDATE connect_commands SET status = 'acknowledged' WHERE created_by = 'tst-oid'");
-            $this->assertNull($this->repo->statusAll()['tst-q']['queued'], 'nach Bestätigung nicht mehr wartend');
+            $this->assertSame('delivered', $this->repo->statusAll()['tst-q']['queued']['state'], 'bestätigt: übernommen, Abruf startet');
+            $this->pdo->exec("UPDATE connect_commands SET created_at = '2026-12-27 09:50:00' WHERE created_by = 'tst-oid'");
+            $this->assertNull($this->repo->statusAll()['tst-q']['queued'], 'nach Ablauf der Wartezeit nicht mehr angezeigt');
         } finally {
             $this->pdo->exec("DELETE FROM connect_commands WHERE created_by = 'tst-oid'");
         }

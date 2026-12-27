@@ -418,6 +418,7 @@ final class CatalogRepository
      * @return array<string,array{runs:int,runs24:int,last_at:?string,next_at:?string,failing:int}>
      */
     public const ACTIVITY_TTL = 300;
+    public const ACK_WAIT_SECONDS = 300;
 
     /**
      * Angeforderte Sofortabrufe („Jetzt ausführen“), die der Agent noch nicht bestätigt hat.
@@ -425,15 +426,15 @@ final class CatalogRepository
      */
     public function queuedFetches(): array
     {
-        $st = $this->pdo->prepare("SELECT params, status, created_at FROM connect_commands WHERE kind = 'catalog.fetch' AND status IN ('pending','delivered') AND created_at >= ? AND expires_at >= ? ORDER BY id LIMIT 300");
+        $st = $this->pdo->prepare("SELECT params, status, created_at FROM connect_commands WHERE kind = 'catalog.fetch' AND status IN ('pending','delivered','acknowledged') AND created_at >= ? AND expires_at >= ? ORDER BY id LIMIT 300");
         $now = ($this->now)()->getTimestamp();
         $st->execute([gmdate('Y-m-d H:i:s', $now - 3600), gmdate('Y-m-d H:i:s', $now)]);
         $out = [];
         foreach ($st->fetchAll() as $r) {
             $p = json_decode((string) $r['params'], true);
             $k = is_array($p) ? (string) ($p['catalog'] ?? '') : '';
-            if ($k === '') {
-                continue;
+            if ($k === '' || ($r['status'] === 'acknowledged' && strtotime((string) $r['created_at'] . ' UTC') < $now - self::ACK_WAIT_SECONDS)) {
+                continue; // bestätigte Befehle zeigen nur kurz „übernommen, Abruf startet“ (Quellen ohne Änderung erzeugen keinen Laufeintrag)
             }
             $out[$k] ??= ['n' => 0, 'since' => (string) $r['created_at'], 'state' => 'delivered'];
             $out[$k]['n']++;
@@ -493,7 +494,7 @@ final class CatalogRepository
             }
         }
         foreach ($this->queuedFetches() as $k => $q) {
-            if (isset($out[$k])) {
+            if (isset($out[$k]) && !($q['state'] === 'delivered' && $out[$k]['last_at'] !== null && $out[$k]['last_at'] >= $q['since'])) { // Lauf nach der Anforderung gemeldet: erledigt
                 $out[$k]['queued'] = $q;
             }
         }
