@@ -58,8 +58,20 @@ final class PlainReviewTest extends TestCase
     {
         $this->pdo->exec("DELETE FROM articles WHERE slug LIKE 'test-pr-%'");
         $this->pdo->exec("DELETE FROM agents WHERE agent_key LIKE 'test-pr-%'");
+        $this->pdo->exec("DELETE FROM workloads WHERE workload_key LIKE 'tst-pr-%'");
         $this->pdo->exec("DELETE FROM processing_groups WHERE name LIKE 'tst-pr-%'");
         $this->pdo->exec("DELETE FROM azure_connections WHERE name LIKE 'tst-pr-%'");
+    }
+
+    public function testResearchSlugFollowsComponentSettingsDespiteRuntimePrefix(): void
+    {
+        $cfg = new \BlogSite\Connect\ConfigService($this->pdo, $this->now);
+        $def = ['name' => 'R', 'task' => 'Aufgabe', 'instructions' => 'Anweisung', 'provider' => 'mock', 'review' => true, 'component' => 'research', 'catalogs' => ['blogsite.security-radar'], 'schedule' => ['kind' => 'manual'], 'research' => ['articleMode' => 'update', 'asResearch' => true]];
+        $cfg->saveWorkload('tst-pr-radar', 'custom', 'R', $def, 'admin');
+        // Der Agent-Schlüssel trägt das Präfix der Verbindung (c<id>-<Komponente>).
+        $d = $this->review->defaults(['plain_text' => "# Cyber Security Radar – 2026-12-27\n\nEin ausreichend langer Absatz für die Zusammenfassung des Berichts.\n", 'agent_key' => 'c3994-tst-pr-radar', 'job_op' => null, 'mcp_job_id' => null]);
+        $this->assertSame('tst-pr-radar', $d['slug']);
+        $this->assertSame('recherche', $d['area']);
     }
 
     /** @return int Aufgaben-ID eines offenen Klartext-Ergebnisses */

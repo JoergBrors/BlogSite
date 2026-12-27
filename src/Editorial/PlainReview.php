@@ -93,10 +93,11 @@ final class PlainReview
         }
         $area = 'blog';
         if (self::isResearch($task)) { // Recherche-Komponente: Ziel „KI-Recherche“ und fortlaufend aktualisierter Artikel (ADR-RESEARCH-005)
-            $rp = $this->researchProfile((string) ($task['agent_key'] ?? ''));
+            $local = $this->localKey((string) ($task['agent_key'] ?? '')); // Agent-Schlüssel der Runtime (c<Verbindung>-<Komponente>) → Komponentenschlüssel
+            $rp = $this->researchProfile($local);
             $area = !empty($rp['asResearch']) ? 'recherche' : 'blog';
             $mode = (string) ($rp['articleMode'] ?? (!empty($rp['update']) ? 'update' : 'new'));
-            $tplSlug = \BlogSite\Connect\ResearchProfile::slug(\BlogSite\Connect\ResearchProfile::validateLenient($rp), (string) $task['agent_key'], $meta['title'], new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+            $tplSlug = \BlogSite\Connect\ResearchProfile::slug(\BlogSite\Connect\ResearchProfile::validateLenient($rp), $local, $meta['title'], new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
             if ($tplSlug !== '' && ($mode !== 'new' || trim((string) ($rp['slugTemplate'] ?? '')) !== '')) { // Namensvorlage der Komponente bestimmt die Adresse (Standard „neu“: Vorschlag aus dem Titel)
                 $slug = $tplSlug;
             }
@@ -109,6 +110,15 @@ final class PlainReview
         }
         return ['area' => $area, 'title' => (string) $meta['title'], 'slug' => $slug, 'lang' => $lang, 'summary' => (string) $meta['summary'], 'topics' => array_values((array) $meta['topics']),
             'sources' => array_values((array) $meta['sources']), 'body' => $body, 'existing' => $existing, 'existing_slug' => $existing !== null ? $slug : null, 'revise' => $revise, 'mock' => self::isMockText($text)];
+    }
+
+    /** Komponentenschlüssel zu einem Agent-Schlüssel („c3994-security-check“ → „security-check“). */
+    private function localKey(string $agentKey): string
+    {
+        $st = $this->pdo->prepare('SELECT local_key FROM agents WHERE agent_key = ?');
+        $st->execute([$agentKey]);
+        $k = $st->fetchColumn();
+        return is_string($k) && $k !== '' ? $k : (string) preg_replace('/^c\d+-/', '', $agentKey);
     }
 
     /** Recherche-Profil der Komponente (aktuelle Version); leer, wenn unbekannt. @return array<string,mixed> */
