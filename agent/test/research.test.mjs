@@ -67,3 +67,11 @@ test('Kontext warnt bei dünner Datenlage, aber nicht ohne Schwelle', () => {
   assert.match(buildContext(one, { lowItems: 10 }).header, /nur 1 Eintrag.*dünne Datenlage/);
   assert.doesNotMatch(buildContext(one, { lowItems: 0 }).header, /Datenbasis/);
 });
+
+test('applyPrevious hängt den bisherigen Artikel an vorhandene Datenblöcke an (Regression: catalog_docs war noch nicht gesetzt)', async () => {
+  const { applyPrevious } = await import('../src/research/context.mjs');
+  const rdef = { catalog_docs: [{ url: 'wissensbasis:x', text: 'Daten' }], instructions_text: 'Basis' };
+  applyPrevious(rdef, { previous: 'ARTIKEL V1', previousAt: '2026-12-27T15:00:00Z' }, 'security-check');
+  assert.equal(rdef.catalog_docs.length, 2); assert.match(rdef.catalog_docs[1].text, /ARTIKEL V1/); assert.match(rdef.instructions_text, /# Aktualisierung/);
+  const none = { catalog_docs: [], instructions_text: 'B' }; applyPrevious(none, {}, 'x'); assert.equal(none.catalog_docs.length, 0); assert.equal(none.instructions_text, 'B');
+});

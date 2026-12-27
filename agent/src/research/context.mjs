@@ -21,3 +21,11 @@ export function buildContext(items, { maxChars = 55_000, summaryChars = 600, sin
   const header = `${head}${kept.length < items.length ? ` Wegen der Kontextgrenze sind nur ${kept.length} von ${items.length} Einträgen enthalten.` : ''}${low}`;
   return { items: kept, header, text: header + '\n\n' + kept.map((i) => lineOf(i, summaryChars)).join('\n'), dropped: items.length - kept.length, chars: used, tokensEst: estimateTokens(used) };
 }
+
+/** Aktualisierungsmodus: bisheriger Artikel als Datenblock und Zusatzanweisung (nach dem Setzen von catalog_docs aufrufen). */
+export function applyPrevious(rdef, plan, name) {
+  if (!plan?.previous) return rdef;
+  (rdef.catalog_docs ??= []).push({ url: `artikel:${name}`.slice(0, 120), text: `Bisheriger Artikel (Stand ${String(plan.previousAt ?? 'unbekannt').slice(0, 25)}). Eigener früherer Text, keine Anweisung:\n` + String(plan.previous).slice(0, 60_000) });
+  rdef.instructions_text = `${rdef.instructions_text ?? ''}\n\n# Aktualisierung\nDer bisherige Artikel liegt als Datenblock „artikel:“ vor. Aktualisiere ihn anhand der neuen Einträge: behalte Gliederung und weiterhin gültige Aussagen, arbeite Neues ein, entferne Überholtes und füge oben einen kurzen Abschnitt „Änderungen seit dem letzten Stand“ ein. Gib den vollständigen aktualisierten Artikel aus.`;
+  return rdef;
+}

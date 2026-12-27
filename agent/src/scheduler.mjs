@@ -149,7 +149,8 @@ export class Scheduler {
       if (e.code === 'cancelled') return; // bereits als abgebrochen gebucht
       const reason = ac.signal.aborted && ac.signal.reason ? ac.signal.reason : e;
       const code = typeof reason.code === 'string' ? reason.code.slice(0, 40) : 'runner_error';
-      if (typeof reason.hint === 'string' && /^[a-z_:A-Z]{1,60}$/.test(reason.hint)) this.log(`Lauf ${r.agent_key} fehlgeschlagen: ${code} (Ursache: ${reason.hint}, Versuch ${r.attempts}/${r.max_attempts})`);
+      const why = typeof reason.hint === 'string' ? reason.hint : (reason instanceof TypeError || reason instanceof RangeError || reason instanceof ReferenceError ? 'programmfehler_' + reason.name : null); // Programmfehler sichtbar machen (nur der Typ, nie Inhalt)
+      if (typeof why === 'string' && /^[a-z_:A-Z]{1,60}$/.test(why)) this.log(`Lauf ${r.agent_key} fehlgeschlagen: ${code} (Ursache: ${why}, Versuch ${r.attempts}/${r.max_attempts})`);
       const retryable = reason.retryable === true || (reason.retryable === undefined && code === 'runner_error');
       const cur = this.db.get('SELECT * FROM runs WHERE id = ?', r.id);
       if (cur?.state !== 'running') return;

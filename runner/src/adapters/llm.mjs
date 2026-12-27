@@ -101,7 +101,7 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
         const text = gw ? await gw.call(t.server, t.tool, t.args, { signal }) : await callTool(mcp, t.server, t.tool, t.args, { fetchImpl, signal });
         docs.push({ url: `mcp:${t.server}/${t.tool}`, text: String(text).slice(0, 60_000) });
       }
-      for (const c of Array.isArray(definition.catalog_docs) ? definition.catalog_docs.slice(0, 10) : []) docs.push({ url: String(c.url).slice(0, 120), text: String(c.text).slice(0, 60_000) }); // Catalog-Einträge: nur Daten
+      for (const c of Array.isArray(definition.catalog_docs) ? definition.catalog_docs.slice(0, 10) : []) docs.push({ url: String(c.url).slice(0, 120), text: String(c.text).slice(0, 100_000) }); // Catalog-Einträge (Kontext der Wissensbasis bis 90.000 Zeichen): nur Daten
       const webSearch = false; // Provider-Websuche entfallen (ADR-CATALOG-012): nur Catalog-Daten
       const msg = buildMessages({ system, docs, now: now(), webSearch });
       let res;
