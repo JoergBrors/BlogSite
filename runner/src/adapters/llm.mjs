@@ -93,7 +93,7 @@ export function mapHttpError(status, headers) {
  */
 export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, dir = AGENTS_DIR, now = () => new Date() } = {}) {
   return {
-    async run({ definition, signal, mcp = [], tools: gw, credentials = null }) {
+    async run({ definition, signal, mcp = [], tools: gw, credentials = null, batch = null }) {
       // `credentials` (nur vom lokalen Agenten, aus Providerprofil + lokaler Secret-Quelle): Schlüssel und optionaler Endpunkt gelten nur für diesen Lauf.
       const key = credentials?.key ?? env[spec.keyEnv];
       if (!key) throw new ProviderError('runner_error', false); // Zugangsdaten fehlen in der Runner-Umgebung
@@ -116,16 +116,22 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       const webSearch = wantSearch && spec.name === 'openai'; // andere Anbieter: Altoption wirkungslos
       const maxToolCalls = Number.isInteger(definition.web_search_max_calls) ? Math.min(10, Math.max(1, definition.web_search_max_calls)) : 4;
       const msg = buildMessages({ system, docs, now: now(), webSearch });
-      let res;
-      try {
-        res = await fetchImpl(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(spec.body({ model: definition.model, ...msg, url, webSearch, maxToolCalls, maxTokens: Number.isInteger(definition.max_output_tokens) ? Math.min(32000, Math.max(512, definition.max_output_tokens)) : 4096 })) });
-      } catch (e) {
-        if (signal?.aborted) throw signal.reason ?? e;
-        throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar
-      }
-      if (!res.ok) throw mapHttpError(res.status, res.headers);
+      const reqBody = spec.body({ model: definition.model, ...msg, url, webSearch, maxToolCalls, maxTokens: Number.isInteger(definition.max_output_tokens) ? Math.min(32000, Math.max(512, definition.max_output_tokens)) : 4096 });
       let parsed, body;
-      try { body = await res.json(); } catch { throw new ProviderError('invalid_output', false, undefined, 'antwort_kein_json'); }
+      if (batch) { // Batch (ADR-AI-006): derselbe Anfragekörper, aber über die Batch-Schnittstelle; wirft batch_pending, solange das Ergebnis aussteht
+        if (spec.batchable?.(url) !== true || webSearch) throw new ProviderError('runner_error', false, undefined, 'batch_nicht_moeglich');
+        body = await batch.exchange(reqBody, { signal });
+      } else {
+        let res;
+        try {
+          res = await fetchImpl(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(reqBody) });
+        } catch (e) {
+          if (signal?.aborted) throw signal.reason ?? e;
+          throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar
+        }
+        if (!res.ok) throw mapHttpError(res.status, res.headers);
+        try { body = await res.json(); } catch { throw new ProviderError('invalid_output', false, undefined, 'antwort_kein_json'); }
+      }
       try { parsed = spec.parse(body); } catch {
         // Ursache nur als feste Kürzel: Abschlussgrund/Sperrgrund der Anbieter (Aufzählungswerte wie MAX_TOKENS, SAFETY), nie Inhalte
         const enumv = (v) => (typeof v === 'string' && /^[A-Za-z_]{1,32}$/.test(v) ? v : null);
@@ -136,7 +142,7 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       const price = { in: Number(env[`PRICE_${spec.name.toUpperCase()}_IN_CENTS_PER_MTOK`]), out: Number(env[`PRICE_${spec.name.toUpperCase()}_OUT_CENTS_PER_MTOK`]) };
       const known = Number.isFinite(price.in) && Number.isFinite(price.out) && Number.isFinite(parsed.inTokens) && Number.isFinite(parsed.outTokens);
       // Unbekannte Kosten bleiben unbekannt (undefined) und werden serverseitig nie als 0 gewertet.
-      const costCents = known ? Math.ceil((parsed.inTokens * price.in + parsed.outTokens * price.out) / 1e6) : undefined;
+      const costCents = known ? Math.ceil(((parsed.inTokens * price.in + parsed.outTokens * price.out) / 1e6) * (batch ? (batch.discount ?? 1) : 1)) : undefined;
       return { text, costCents, providerRunId: parsed.id && /^[A-Za-z0-9._:-]{1,80}$/.test(parsed.id) ? parsed.id : undefined };
     },
   };

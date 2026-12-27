@@ -8,12 +8,12 @@ const mk = () => { const db = new Db(':memory:'); return { db, m: new BatchManag
 const args = { agentKey: 'r', provider: 'mock', idemKey: 'k1', snapshot: [{ id: 1 }], payload: { q: 1 } };
 
 test('Capability-Registry: echte Provider gelten ohne Prüfung als nicht unterstützt', () => {
-  for (const p of ['anthropic', 'openai', 'google', 'azure-foundry', 'direct']) assert.equal(batchSupported(p), false);
+  for (const p of ['anthropic', 'google', 'azure-foundry', 'direct']) assert.equal(batchSupported(p), false);
   assert.equal(batchSupported('mock'), true);
 });
 test('Entscheidung: batch_only ohne Unterstützung = Fehler, adaptive = live, live = live', () => {
-  assert.deepEqual(decideExecution('batch_only', 'openai'), { via: 'error', code: 'batch_unsupported' });
-  assert.equal(decideExecution('adaptive', 'openai').via, 'live');
+  assert.deepEqual(decideExecution('batch_only', 'anthropic'), { via: 'error', code: 'batch_unsupported' });
+  assert.equal(decideExecution('adaptive', 'anthropic').via, 'live');
   assert.equal(decideExecution('batch_preferred', 'mock').via, 'batch');
   assert.equal(decideExecution('live', 'mock').via, 'live');
 });

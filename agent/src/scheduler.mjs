@@ -154,7 +154,9 @@ export class Scheduler {
       const retryable = reason.retryable === true || (reason.retryable === undefined && code === 'runner_error');
       const cur = this.db.get('SELECT * FROM runs WHERE id = ?', r.id);
       if (cur?.state !== 'running') return;
-      if (retryable && cur.attempts < cur.max_attempts) {
+      if (code === 'batch_pending') { // Batch läuft beim Anbieter: warten, ohne einen Versuch zu verbrauchen (ADR-AI-006)
+        this.db.run('UPDATE runs SET state = \'retry_wait\', error_code = \'batch_pending\', attempts = MAX(attempts - 1, 0), available_ms = ? WHERE id = ? AND state = \'running\'', this.now() + Math.max(60_000, Number.isFinite(reason.retryAfter) ? reason.retryAfter * 1000 : 300_000), r.id);
+      } else if (retryable && cur.attempts < cur.max_attempts) {
         const wait = Math.max(backoffMs(cur.attempts, this.rand), Number.isFinite(reason.retryAfter) ? reason.retryAfter * 1000 : 0);
         this.db.run('UPDATE runs SET state = \'retry_wait\', error_code = ?, available_ms = ? WHERE id = ? AND state = \'running\'', code, this.now() + wait, r.id);
       } else this.#finish(cur, 'failed', code);

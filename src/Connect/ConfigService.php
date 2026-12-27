@@ -144,6 +144,9 @@ final class ConfigService
                 if ($d['research']['mode'] === 'batch_only' && !in_array((string) ($d['provider'] ?? ''), ResearchProfile::BATCH_PROVIDERS, true)) {
                     $e[] = 'research.mode: „Ausschließlich Batch“ wird für den Anbieter „' . (string) ($d['provider'] ?? '') . '“ noch nicht unterstützt – „Batch bevorzugen“ oder „Live“ wählen';
                 }
+                if ($d['research']['mode'] === 'batch_only' && !empty($d['research']['webSearch'])) {
+                    $e[] = 'research.mode: „Ausschließlich Batch“ und KI-Websuche schließen sich aus (die Websuche läuft nur live)';
+                }
             } catch (\InvalidArgumentException $x) {
                 $e[] = $x->getMessage();
             }

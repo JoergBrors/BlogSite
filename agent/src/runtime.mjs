@@ -13,6 +13,9 @@ import { Central } from './central.mjs';
 import { toRunnerDefinition, resolvedFromRegistry } from './localdef.mjs';
 import { QueueWorker } from './queue-worker.mjs';
 import { decideExecution } from './batch/capabilities.mjs';
+import { BatchManager } from './batch/manager.mjs';
+import { OpenAiBatchProvider } from './batch/openai.mjs';
+import { createExchange } from './batch/exchange.mjs';
 import { buildContext, applyPrevious } from './research/context.mjs';
 import { planResearch, markDone } from './research/orchestrator.mjs';
 import { jobPrompt } from './job-prompt.mjs';
@@ -22,9 +25,10 @@ import { existsSync, readFileSync } from 'node:fs';
 const STALE_MS = 180_000;
 const fail = (code) => Object.assign(new Error(code), { code, retryable: false });
 
-export function createRuntime({ dir, conn, profile, worker, version, gateway = null, adapters, log = () => {}, now = Date.now, encrypt = encryptFor, apiFactory = null, dbPath = join(dir, 'agent.db'), syncMs = 20_000, tickMs = 2_000, azureOpts = {} }) {
+export function createRuntime({ dir, conn, profile, worker, version, gateway = null, adapters, log = () => {}, now = Date.now, encrypt = encryptFor, apiFactory = null, batchProviderFactory = null, dbPath = join(dir, 'agent.db'), syncMs = 20_000, tickMs = 2_000, azureOpts = {} }) {
   const db = new Db(dbPath);
   const repo = new AgentRepo(db, now);
+  const batches = new BatchManager({ db, now });
   const imported = repo.importLegacy(dir);
   if (imported.imported || imported.failed.length) log(`Import definitions.json: ${imported.imported} übernommen${imported.failed.length ? ', Fehler: ' + imported.failed.join('; ') : ''}`);
   const outbox = new Outbox({ db, now });
@@ -47,10 +51,11 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
       plan = await planResearch({ def, api: async (p, b) => makeApi()(p, b), state: st, now: now() });
       plan.st = st;
       if (plan.mode !== 'ai') { markDone({ state: st, def, hash: plan.hash, text: plan.text, now: now() }); return { text: plan.text, costCents: 0, aiMode: plan.mode, contextItems: plan.items.length }; }
-      const exec = decideExecution(def.research.mode, def.provider);
+      let exec = decideExecution(def.research.mode, def.provider);
+      if (exec.via === 'batch' && (def.research.webSearch === true || (prof.credentials?.endpoint && def.provider === 'openai'))) exec = def.research.mode === 'batch_only' ? { via: 'error', code: 'batch_unsupported' } : { via: 'live' }; // Websuche und eigene Gateways laufen nicht im Batch (ADR-AI-006)
       if (exec.via === 'error') throw fail(exec.code); // batch_only ohne geprüfte Batch-Unterstützung: kein stiller Live-Fallback (ADR-AI-003)
       const rs = def.research ?? {}; const ctx = buildContext(plan.items, { maxChars: 90_000, summaryChars: rs.depth === 'quick' ? 300 : rs.depth === 'standard' ? 600 : 1200, since: plan.since, now: plan.now, lowItems: rs.period === 'since_last' ? 0 : ({ quick: 3, standard: 5, detail: 8, deep: 10 }[rs.depth] ?? 5) });
-      rdef.max_output_tokens = { quick: 2048, standard: 4096, detail: 8192, deep: 12000 }[rs.depth] ?? 4096; plan.ctx = ctx;
+      plan.exec = exec.via; rdef.max_output_tokens = { quick: 2048, standard: 4096, detail: 8192, deep: 12000 }[rs.depth] ?? 4096; plan.ctx = ctx;
       rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Zusammenfassungen, Fakten, Beleganzahl):\n' + ctx.text }];
       if (rs.webSearch === true && def.provider === 'openai') { rdef.web_search = true; rdef.web_search_max_calls = { quick: 2, standard: 4, detail: 6, deep: 8 }[rs.depth] ?? 4; } // KI-Websuche nur auf ausdrückliche Einstellung (ADR-RESEARCH-007), Aufrufe begrenzt
       applyPrevious(rdef, plan, def.name); // Aktualisierungsmodus: bisheriger Artikel als Arbeitsstand
@@ -58,9 +63,11 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     const mcp = resolvedFromRegistry(gateway?.registry);
     if (!checkMcp(rdef, mcp).ok) throw fail('runner_error'); // Server oder Tool nicht (mehr) freigegeben
     const tools = gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw fail('runner_error'); return r.text; } } : undefined;
-    const res = await adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools, input: jobInput, ...(prof.credentials ? { credentials: prof.credentials } : {}) });
+    let batch = null;
+    if (plan?.ctx && plan.exec === 'batch') { const key = prof.credentials?.key ?? process.env.OPENAI_API_KEY; if (!key) throw fail('runner_error'); batch = createExchange({ manager: batches, provider: batchProviderFactory ? batchProviderFactory(def.provider, key) : new OpenAiBatchProvider({ key }), name: def.provider, idemKey: `${def.name}:${run.run_key}`, agentKey: def.name, now }); }
+    const res = await adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools, input: jobInput, ...(batch ? { batch } : {}), ...(prof.credentials ? { credentials: prof.credentials } : {}) });
     if (plan?.st && res?.text) markDone({ state: plan.st, def, hash: plan.hash, text: res.text, now: now() });
-    return plan?.ctx ? { ...res, aiMode: 'live', tokensEst: plan.ctx.tokensEst, contextItems: plan.ctx.items.length } : res;
+    return plan?.ctx ? { ...res, aiMode: batch ? 'batch' : 'live', tokensEst: plan.ctx.tokensEst, contextItems: plan.ctx.items.length } : res;
   };
   const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log });
   const makeApi = apiFactory ?? (() => createApi({ baseUrl: conn.store.state().baseUrl, sign: conn.signer() }));

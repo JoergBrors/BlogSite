@@ -111,12 +111,20 @@ final class ConfigServiceTest extends TestCase
 
     public function testBatchOnlyIsRejectedForProvidersWithoutVerifiedBatch(): void
     {
-        ConfigService::validateDefinition($this->def(['provider' => 'openai', 'research' => ['mode' => 'batch_preferred']]));
+        ConfigService::validateDefinition($this->def(['provider' => 'openai', 'research' => ['mode' => 'batch_only']]));
+        ConfigService::validateDefinition($this->def(['provider' => 'anthropic', 'research' => ['mode' => 'batch_preferred']]));
         ConfigService::validateDefinition($this->def(['provider' => 'mock', 'research' => ['mode' => 'batch_only']]));
         $this->assertStringContainsString('Ausführungsmodus', \BlogSite\Connect\Hints::label('batch_unsupported'));
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Batch');
-        ConfigService::validateDefinition($this->def(['provider' => 'openai', 'research' => ['mode' => 'batch_only']]));
+        ConfigService::validateDefinition($this->def(['provider' => 'anthropic', 'research' => ['mode' => 'batch_only']]));
+    }
+
+    public function testBatchOnlyExcludesWebSearch(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Websuche');
+        ConfigService::validateDefinition($this->def(['provider' => 'openai', 'research' => ['mode' => 'batch_only', 'webSearch' => true]]));
     }
 
     public function testHistoryShowsRequestedRunsWithStatus(): void

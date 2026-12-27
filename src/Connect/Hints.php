@@ -19,7 +19,10 @@ final class Hints
         'interrupted' => ['title' => 'Lauf wurde unterbrochen (Neustart der Runtime)', 'action' => 'Diagnose öffnen', 'link' => '/admin/verbindungen'],
         'provider_timeout' => ['title' => 'Der Anbieter hat nicht rechtzeitig geantwortet', 'action' => 'Laufzeitlimit prüfen', 'link' => '#konfiguration'],
         'invalid_output' => ['title' => 'Die Antwort des Anbieters war unbrauchbar', 'action' => 'Anweisungen prüfen', 'link' => '#konfiguration'],
-        'batch_unsupported' => ['title' => 'Batch wird für diesen Anbieter noch nicht unterstützt – Ausführungsmodus auf „Batch bevorzugen“ oder „Live“ ändern', 'action' => 'Modus ändern', 'link' => '#konfiguration'],
+        'batch_unsupported' => ['title' => 'Batch ist hier nicht möglich (nur „openai“ ohne eigenes Gateway und ohne KI-Websuche) – Ausführungsmodus auf „Batch bevorzugen“ oder „Live“ ändern', 'action' => 'Modus ändern', 'link' => '#konfiguration'],
+        'batch_pending' => ['title' => 'Batch läuft beim Anbieter – das Ergebnis wird automatisch abgeholt (bis zu 24 Stunden)', 'action' => 'Abwarten', 'link' => '#konfiguration'],
+        'batch_failed' => ['title' => 'Der Batch beim Anbieter ist fehlgeschlagen – erneut ausführen oder Modus „Live“ wählen', 'action' => 'Modus ändern', 'link' => '#konfiguration'],
+        'batch_expired' => ['title' => 'Der Batch ist nach 24 Stunden abgelaufen – erneut ausführen oder Modus „Live“ wählen', 'action' => 'Modus ändern', 'link' => '#konfiguration'],
         'missed' => ['title' => 'Lauf wurde verpasst (Runtime war nicht aktiv)', 'action' => 'Runtime prüfen', 'link' => '/admin/verbindungen'],
     ];
 

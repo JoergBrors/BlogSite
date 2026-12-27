@@ -31,8 +31,8 @@ export class BatchManager {
   }
 
   /** Abgleich nach Neustart/Intervall: offene Batches beim Provider erfragen. */
-  async reconcile(provider) {
-    const open = this.db.all("SELECT * FROM batches WHERE state IN ('submitted','in_progress') AND provider_batch_id IS NOT NULL");
+  async reconcile(provider, name = null) {
+    const open = this.db.all("SELECT * FROM batches WHERE state IN ('submitted','in_progress') AND provider_batch_id IS NOT NULL").filter((b) => !name || b.provider === name);
     let changed = 0;
     for (const b of open) {
       let r; try { r = await provider.poll(b.provider_batch_id); } catch { continue; } // Provider kurz nicht erreichbar: später erneut
@@ -41,6 +41,9 @@ export class BatchManager {
     }
     return changed;
   }
+
+  /** Verwirft einen nie abgeschickten, fehlgeschlagenen Batch (z. B. Provider kurz nicht erreichbar), damit ein Wiederholungslauf neu abschicken kann. */
+  discard(idemKey) { this.db.run("DELETE FROM batches WHERE idem_key = ? AND provider_batch_id IS NULL AND state = 'failed'", idemKey); }
 
   get(idemKey) { return this.db.get('SELECT * FROM batches WHERE idem_key = ?', idemKey) ?? null; }
 }

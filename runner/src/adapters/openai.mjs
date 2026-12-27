@@ -15,6 +15,7 @@ const responsesSources = (j) => (Array.isArray(j.output) ? j.output : []).filter
 export const openaiSpec = {
   name: 'openai', endpoint: 'https://api.openai.com/v1/responses', keyEnv: 'OPENAI_API_KEY',
   supportsWebSearch: (url) => !isChat(url),
+  batchable: (url) => !isChat(url), // Responses-Körper ist für /v1/batches (Endpunkt /v1/responses) geeignet; im Chat-Gateway-Format nicht (ADR-AI-006)
   headers: (key) => ({ authorization: `Bearer ${key}` }),
   body: ({ maxTokens = 4096, model, system, user, url, webSearch = false, maxToolCalls = 4 }) => (isChat(url)
     ? { model, max_completion_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }

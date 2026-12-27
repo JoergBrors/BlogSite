@@ -4,7 +4,7 @@ export const CAPABILITIES = Object.freeze({
   mock: { batch: 'supported', discount: false, verified: 'test-only' },
   direct: { batch: 'unsupported', discount: false, verified: null },
   anthropic: { batch: 'unsupported', discount: false, verified: null },
-  openai: { batch: 'unsupported', discount: false, verified: null },
+  openai: { batch: 'supported', discount: true, verified: 'OpenAI Batch API, Endpunkt /v1/responses, Fenster 24h (Dokumentation 2026-12-27); nur simuliert getestet' },
   google: { batch: 'unsupported', discount: false, verified: null },
   'azure-foundry': { batch: 'unsupported', discount: false, verified: null },
 });

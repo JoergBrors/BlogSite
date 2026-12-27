@@ -13,3 +13,6 @@ Implementiert und mit Mock-Provider getestet: Capability-Registry `agent/src/bat
 ## Ergänzung (Bedienung)
 
 „Ausschließlich Batch“ wird in Assistent und Speicherprüfung für Anbieter ohne geprüfte Batch-Unterstützung abgelehnt (`ResearchProfile::BATCH_PROVIDERS`, spiegelt die Capability-Registry des Agents). Der Fehlercode `batch_unsupported` erscheint im Verlauf als Klartext mit Handlungshinweis (`Hints`). Test: `ConfigServiceTest::testBatchOnlyIsRejectedForProvidersWithoutVerifiedBatch`.
+
+## Ergänzung (2026-12-27)
+Batch für `openai` (Responses API) ist mit ADR-AI-006 freigeschaltet; die übrigen echten Anbieter bleiben ungeprüft.
