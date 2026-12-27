@@ -907,7 +907,10 @@ final class ProtectedRoutes
                 $this->audit()->log('probe.request', 'success', $id->oid, (string) ($_POST['type'] ?? ''));
                 $_SESSION['flash'] = ['message' => 'Prüfung angefordert. Das Ergebnis erscheint nach der nächsten Synchronisation der Runtime.', 'ok' => true];
             } catch (\InvalidArgumentException $e) {
-                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false] + (($_POST['back'] ?? '') === 'mcp' ? ['old' => ['name' => mb_substr((string) ($_POST['name'] ?? ''), 0, 80), 'url' => mb_substr((string) ($_POST['url'] ?? ''), 0, 300), 'connection' => (int) ($_POST['connection'] ?? 0)]] : []); // eingegebene Werte bleiben sichtbar (keine Zugangsdaten: Adresse mit Benutzer@ wird nicht übernommen)
+                if (isset($_SESSION['flash']['old'])) { // nichts Geheimes in der Sitzung: ohne Benutzer@, Parameter und Fragment
+                    $_SESSION['flash']['old']['url'] = preg_match('#//[^/]*@#', (string) $_SESSION['flash']['old']['url']) === 1 ? '' : (string) preg_replace('/[?#].*$/', '', (string) $_SESSION['flash']['old']['url']);
+                }
             }
             $this->redirect(($_POST['back'] ?? '') === 'mcp' ? '/admin/agenten/mcp-quellen' : '/admin/pruefungen');
             return;
@@ -1506,7 +1509,7 @@ final class ProtectedRoutes
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         if ($action === 'mcpseite') {
-            $this->render('mcp-quellen', 'MCP-Quellen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'reported' => (new \BlogSite\Connect\Probes($pdo, $now))->reportedTools(), 'runtimes' => (new \BlogSite\Connect\ConfigService($pdo, $now))->runtimes(), 'probeRows' => array_values(array_filter((new \BlogSite\Connect\Probes($pdo, $now))->recent(40), static fn($x) => $x['type'] === 'mcp' && str_starts_with($x['target'], 'https://')))]);
+            $this->render('mcp-quellen', 'MCP-Quellen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'old' => $message['old'] ?? [], 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'reported' => (new \BlogSite\Connect\Probes($pdo, $now))->reportedTools(), 'runtimes' => (new \BlogSite\Connect\ConfigService($pdo, $now))->runtimes(), 'probeRows' => array_values(array_filter((new \BlogSite\Connect\Probes($pdo, $now))->recent(40), static fn($x) => $x['type'] === 'mcp' && str_starts_with($x['target'], 'https://')))]);
             return;
         }
         $mon = new \BlogSite\Agents\Monitor($pdo, $now, $this->tz());

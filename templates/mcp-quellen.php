@@ -39,9 +39,9 @@ foreach ($names as $n) {
 <?php if (empty($runtimes)): ?><p class="meta">Noch keine Runtime verbunden. Ohne Agent kann kein Server geprüft werden.</p><?php else: ?>
 <form method="post" action="/admin/pruefungen" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="type" value="mcp"><input type="hidden" name="back" value="mcp">
-  <p><label>Name (Kennung, a–z 0–9 -)<br><input class="field" name="name" required pattern="[a-z0-9][a-z0-9-]{1,39}" size="24" autocomplete="off" placeholder="z-b-docs"></label></p>
-  <p><label>Adresse (https)<br><input class="field" name="url" type="url" required size="50" placeholder="https://mcp.example.org/mcp"></label></p>
-  <?php if (count($runtimes) > 1): ?><p><label>Prüfen von Runtime<br><select class="field" name="connection"><?php foreach ($runtimes as $r): ?><option value="<?= (int) $r['id'] ?>"><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label></p>
+  <p><label>Name (Kennung: Kleinbuchstaben, Ziffern, - und _)<br><input class="field" name="name" required pattern="[a-z0-9][a-z0-9_-]{1,39}" size="24" autocomplete="off" placeholder="docs-server" value="<?= V::e((string) ($old['name'] ?? '')) ?>"></label></p>
+  <p><label>Adresse (https)<br><input class="field" name="url" type="url" required size="50" placeholder="https://mcp.example.org/mcp" value="<?= V::e((string) ($old['url'] ?? '')) ?>"></label></p>
+  <?php if (count($runtimes) > 1): ?><p><label>Prüfen von Runtime<br><select class="field" name="connection"><?php foreach ($runtimes as $r): ?><option value="<?= (int) $r['id'] ?>"<?= (int) ($old['connection'] ?? 0) === (int) $r['id'] ? ' selected' : '' ?>><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label></p>
   <?php else: ?><input type="hidden" name="connection" value="<?= (int) $runtimes[0]['id'] ?>"><p class="meta">Geprüft wird von der Runtime „<?= V::e($runtimes[0]['name']) ?>“.</p><?php endif; ?>
   <p><button class="btn btn-primary" type="submit">Prüfen</button></p>
 </form>

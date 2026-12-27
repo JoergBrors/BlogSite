@@ -48,8 +48,14 @@ final class Probes
                 $u = trim((string) ($in['url'] ?? ''));
                 if ($u !== '') { // MCP-Server per URL abfragen (Auth erkennen, Werkzeuge listen)
                     $n = trim((string) ($in['name'] ?? ''));
-                    if (preg_match('#^https://[^\s/@?\#]+(/[A-Za-z0-9._~/-]{0,200})?$#', $u) !== 1 || strlen($u) > 300 || preg_match('/^[a-z0-9][a-z0-9_-]{1,39}$/', $n) !== 1) {
-                        throw new \InvalidArgumentException('MCP-URL (https) und Name (a–z, 0–9, _ -) angeben.');
+                    if (preg_match('/^[a-z0-9][a-z0-9_-]{1,39}$/', $n) !== 1) {
+                        throw new \InvalidArgumentException('Name ungültig: 2–40 Zeichen, nur Kleinbuchstaben a–z, Ziffern, Bindestrich und Unterstrich, am Anfang Buchstabe oder Ziffer (z. B. „docs-server“). Großbuchstaben und Leerzeichen sind nicht erlaubt.');
+                    }
+                    if (!str_starts_with($u, 'https://')) {
+                        throw new \InvalidArgumentException('Adresse ungültig: sie muss mit https:// beginnen.');
+                    }
+                    if (preg_match('#^https://[^\s/@?\#]+(/[A-Za-z0-9._~/-]{0,200})?$#', $u) !== 1 || strlen($u) > 300) {
+                        throw new \InvalidArgumentException('Adresse ungültig: erlaubt sind Rechnername (optional mit Port) und ein Pfad aus Buchstaben, Ziffern und . _ ~ / -. Parameter (?…), Zugangsdaten (Benutzer@) und Sonderzeichen sind nicht erlaubt; Schlüssel gehören lokal an den Agent.');
                     }
                     $p['url'] = $u;
                     $p['name'] = $n;
