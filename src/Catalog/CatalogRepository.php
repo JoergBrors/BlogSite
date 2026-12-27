@@ -136,7 +136,7 @@ final class CatalogRepository
      * @return array{new:int,changed:int,same:int,dropped:int,purged:int}
      * @throws \InvalidArgumentException
      */
-    public function ingest(string $key, string $sourceId, string $runtime, array $records, bool $drift = false, string $code = 'ok'): array
+    public function ingest(string $key, string $sourceId, string $runtime, array $records, bool $drift = false, string $code = 'ok', ?string $next = null): array
     {
         $st = $this->pdo->prepare('SELECT id, visibility, current_version, retention_days FROM catalogs WHERE catalog_key = ? AND enabled = 1');
         $st->execute([$key]);
@@ -152,6 +152,10 @@ final class CatalogRepository
         }
         $cid = (int) $c['id'];
         $now = $this->ts();
+        $nextAt = null; // vom Agent gemeldeter nächster Abruf: nur plausible Zeit (jetzt bis +7 Tage)
+        if ($next !== null && ($t = strtotime($next)) !== false && $t >= ($this->now)()->getTimestamp() - 60 && $t <= ($this->now)()->getTimestamp() + 7 * 86400) {
+            $nextAt = gmdate('Y-m-d H:i:s', $t);
+        }
         $n = ['new' => 0, 'changed' => 0, 'same' => 0, 'dropped' => 0, 'purged' => 0];
         $sel = $this->pdo->prepare('SELECT id, content_hash, revisions FROM catalog_records WHERE catalog_id = ? AND source_id = ? AND external_id = ?');
         foreach ($records as $r) {
@@ -179,8 +183,8 @@ final class CatalogRepository
                 $n['changed']++;
             }
         }
-        $this->pdo->prepare('INSERT INTO catalog_runs (catalog_id, source_id, runtime, n_new, n_changed, n_same, n_dropped, code, drift, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$cid, $sourceId, mb_substr($runtime, 0, 80), $n['new'], $n['changed'], $n['same'], $n['dropped'], mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($code)) ?: 'ok', 0, 40), $drift ? 1 : 0, $now]);
+        $this->pdo->prepare('INSERT INTO catalog_runs (catalog_id, source_id, runtime, n_new, n_changed, n_same, n_dropped, code, drift, created_at, next_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$cid, $sourceId, mb_substr($runtime, 0, 80), $n['new'], $n['changed'], $n['same'], $n['dropped'], mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($code)) ?: 'ok', 0, 40), $drift ? 1 : 0, $now, $nextAt]);
         $p = $this->purge($cid);
         $n['purged'] = $p['records'] + $p['revisions'];
         return $n;
@@ -301,7 +305,7 @@ final class CatalogRepository
 
     /**
      * Agent-Status eines Catalogs: je Runtime letzter Abruf, Quellenzahl, fehlerhafte Quellen und voraussichtlich nächster Abruf (nur bei aktivem Catalog).
-     * @return list<array{runtime:string,last_at:string,sources:int,failing:int,drift:bool,next_at:?string}>
+     * @return list<array{runtime:string,last_at:string,sources:int,failing:int,drift:bool,next_at:?string,reported:bool}>
      */
     public function agentStatus(string $key): array
     {
@@ -309,21 +313,26 @@ final class CatalogRepository
         if (!$c) {
             return [];
         }
-        $st = $this->pdo->prepare('SELECT u.runtime, u.source_id, u.code, u.drift, u.created_at FROM catalog_runs u JOIN (SELECT runtime, source_id, MAX(id) AS mid FROM catalog_runs WHERE catalog_id = ? GROUP BY runtime, source_id) m ON m.mid = u.id ORDER BY u.runtime');
+        $st = $this->pdo->prepare('SELECT u.runtime, u.source_id, u.code, u.drift, u.created_at, u.next_at FROM catalog_runs u JOIN (SELECT runtime, source_id, MAX(id) AS mid FROM catalog_runs WHERE catalog_id = ? GROUP BY runtime, source_id) m ON m.mid = u.id ORDER BY u.runtime');
         $st->execute([$c['id']]);
         $by = [];
         foreach ($st->fetchAll() as $r) {
             $x = &$by[$r['runtime']];
-            $x ??= ['runtime' => (string) $r['runtime'], 'last_at' => '', 'sources' => 0, 'failing' => 0, 'drift' => false, 'next_at' => null];
+            $x ??= ['runtime' => (string) $r['runtime'], 'last_at' => '', 'sources' => 0, 'failing' => 0, 'drift' => false, 'next_at' => null, 'reported' => false, 'rn' => null];
             $x['sources']++;
             $x['failing'] += $r['code'] === 'ok' ? 0 : 1;
             $x['drift'] = $x['drift'] || (bool) $r['drift'];
+            if ($r['next_at'] !== null) {
+                $x['rn'] = $x['rn'] === null ? (string) $r['next_at'] : min($x['rn'], (string) $r['next_at']);
+            }
             $x['last_at'] = max($x['last_at'], (string) $r['created_at']);
             unset($x);
         }
         foreach ($by as &$x) {
             $t = strtotime($x['last_at'] . ' UTC');
-            $x['next_at'] = $c['enabled'] && $t !== false ? gmdate('Y-m-d H:i:s', max($t + self::FETCH_INTERVAL_SECONDS, ($this->now)()->getTimestamp())) : null;
+            $x['reported'] = $x['rn'] !== null;
+            $x['next_at'] = !$c['enabled'] ? null : ($x['rn'] ?? ($t !== false ? gmdate('Y-m-d H:i:s', max($t + self::FETCH_INTERVAL_SECONDS, ($this->now)()->getTimestamp())) : null));
+            unset($x['rn']);
         }
         unset($x);
         return array_values($by);
@@ -338,12 +347,13 @@ final class CatalogRepository
         $out = [];
         foreach ($catalogKeys as $k) {
             $c = $this->get($k);
-            $row = ['key' => $k, 'name' => $c ? (string) ($c['definition']['name'] ?? $k) : $k, 'enabled' => $c ? (bool) $c['enabled'] : false, 'last_at' => null, 'next_at' => null, 'failing' => 0, 'missing' => !$c];
+            $row = ['key' => $k, 'name' => $c ? (string) ($c['definition']['name'] ?? $k) : $k, 'enabled' => $c ? (bool) $c['enabled'] : false, 'last_at' => null, 'next_at' => null, 'failing' => 0, 'reported' => false, 'missing' => !$c];
             foreach ($c ? $this->agentStatus($k) : [] as $s) {
                 if ($s['runtime'] === $runtime) {
                     $row['last_at'] = $s['last_at'];
                     $row['next_at'] = $s['next_at'];
                     $row['failing'] = $s['failing'];
+                    $row['reported'] = $s['reported'];
                 }
             }
             $out[] = $row;

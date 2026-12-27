@@ -253,7 +253,14 @@ final class CatalogTest extends TestCase
         $s = array_column($this->repo->agentStatus('tst-one'), null, 'runtime');
         $this->assertSame(0, $s['rt-1']['failing']);
         $this->assertSame(1, $s['rt-2']['failing']);
-        $this->assertSame('2026-12-27 11:00:00', $s['rt-1']['next_at'], 'letzter Abruf + 1 Stunde');
+        $this->assertSame('2026-12-27 11:00:00', $s['rt-1']['next_at'], 'ohne Meldung: letzter Abruf + 1 Stunde');
+        $this->assertFalse($s['rt-1']['reported']);
+        $this->repo->ingest('tst-one', 'feed-a', 'rt-3', [$this->rec('1')], false, 'ok', '2026-12-27 10:45:00');
+        $this->repo->ingest('tst-one', 'feed-a', 'rt-4', [$this->rec('1')], false, 'ok', '2030-01-01 00:00:00');
+        $s = array_column($this->repo->agentStatus('tst-one'), null, 'runtime');
+        $this->assertSame('2026-12-27 10:45:00', $s['rt-3']['next_at']);
+        $this->assertTrue($s['rt-3']['reported']);
+        $this->assertFalse($s['rt-4']['reported'], 'unplausible Meldung wird verworfen');
         $v = $this->repo->forAgent(['tst-one', 'tst-nope'], 'rt-2');
         $this->assertSame(1, $v[0]['failing']);
         $this->assertTrue($v[1]['missing']);

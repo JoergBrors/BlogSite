@@ -20,7 +20,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
     <li>Quellen: <?= count($def['sources'] ?? []) ?> (aktiv: <?= count(array_filter($def['sources'] ?? [], static fn($s) => !empty($s['enabled']))) ?>)</li>
     <li>Verarbeitung: <?= V::e(implode(' → ', array_map(static fn($p) => $p['type'], $def['processing'] ?? [])) ?: 'keine Schritte') ?></li>
     <li>Agent-Status: <?php if (empty($agentStatus)): ?>noch kein Abruf eines Agenten<?= $c['enabled'] ? '' : ' (Catalog ist deaktiviert)' ?>. Details im Tab „Prüfung“.<?php else: ?>
-      <ul><?php foreach ($agentStatus as $a): ?><li><strong><?= V::e($a['runtime']) ?></strong>: letzter Abruf <?= V::e($a['last_at']) ?> UTC · <?= (int) $a['sources'] ?> Quelle(n)<?= $a['failing'] > 0 ? ', <strong>' . (int) $a['failing'] . ' mit Fehler</strong>' : ', alle in Ordnung' ?><?= $a['drift'] ? ', Schemaänderung erkannt' : '' ?> · nächster Abruf <?= $a['next_at'] ? 'ca. ' . V::e($a['next_at']) . ' UTC' : 'nicht geplant (Catalog deaktiviert)' ?></li><?php endforeach; ?></ul><?php endif; ?></li>
+      <ul><?php foreach ($agentStatus as $a): ?><li><strong><?= V::e($a['runtime']) ?></strong>: letzter Abruf <?= V::e($a['last_at']) ?> UTC · <?= (int) $a['sources'] ?> Quelle(n)<?= $a['failing'] > 0 ? ', <strong>' . (int) $a['failing'] . ' mit Fehler</strong>' : ', alle in Ordnung' ?><?= $a['drift'] ? ', Schemaänderung erkannt' : '' ?> · nächster Abruf <?= $a['next_at'] ? ($a['reported'] ? 'frühestens ' : 'ca. ') . V::e($a['next_at']) . ' UTC' . ($a['reported'] ? ' (vom Agent gemeldet)' : ' (geschätzt)') : 'nicht geplant (Catalog deaktiviert)' ?></li><?php endforeach; ?></ul><?php endif; ?></li>
     <li>Freigabe: manuell – nie automatische Veröffentlichung</li>
   </ul>
   <?php if (!empty($canManage)): ?>
@@ -43,7 +43,10 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
     <tbody>
     <?php foreach ($def['sources'] ?? [] as $s): ?>
       <tr><td><strong><?= V::e($s['name']) ?></strong><br><code><?= V::e($s['url']) ?></code></td><td><?= V::e($s['type']) ?></td><td><?= V::e($s['trust']) ?></td>
-        <td><?= count($s['rules']['map'] ?? []) ?> Zuordnungen, <?= count($s['rules']['filter'] ?? []) ?> Filter</td><td><?= !empty($s['enabled']) ? 'aktiv' : 'deaktiviert (ungeprüft)' ?></td>
+        <td><?= count($s['rules']['map'] ?? []) ?> Zuordnungen, <?= count($s['rules']['filter'] ?? []) ?> Filter</td><td><?= !empty($s['enabled']) ? 'aktiv' : 'deaktiviert' ?><br><span class="meta"><?php
+          $last = null;
+          foreach ($checks as $ch) { if (!$ch['done']) { continue; } foreach ($ch['rows'] as $x) { if ($x['i'] === $s['id']) { $last = [$ch['at'], $x]; break 2; } } }
+          if (!$last): ?>ungeprüft<?php elseif ($last[1]['c'] === 'ok' && (int) ($last[1]['n'] ?? 0) > 0): ?>✔ geprüft <?= V::e($last[0]) ?> (<?= (int) $last[1]['n'] ?> Einträge)<?php else: ?>✖ Prüfung <?= V::e($last[0]) ?>: <?= V::e(\BlogSite\Connect\Probes::sourceHint((string) $last[1]['c'])) ?><?php endif; ?></span></td>
         <?php if (!empty($canManage)): ?><td><form method="post" action="/admin/catalogs/quelle" class="inline"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($s['id']) ?>"><input type="hidden" name="on" value="<?= !empty($s['enabled']) ? '0' : '1' ?>"><button class="btn" type="submit"><?= !empty($s['enabled']) ? 'Deaktivieren' : 'Aktivieren' ?></button></form></td><?php endif; ?></tr>
     <?php endforeach; ?>
     </tbody>

@@ -43,7 +43,7 @@ $btn = static fn(int $cid, ?string $key, string $kind, string $label, string $cs
         <tr>
           <td><strong><?= V::e($a['local_key']) ?></strong><br><span class="meta"><?= V::e($a['provider'] ?? '–') ?></span>
             <?php $cl = $catalogsOf[$c['name']][$a['local_key']] ?? []; ?>
-            <br><span class="meta">Catalogs: <?php if (!$cl): ?>keiner zugewiesen<?php else: foreach ($cl as $ci): ?><br><a href="/admin/catalogs/<?= V::e($ci['key']) ?>"><?= V::e($ci['name']) ?></a> – <?= !empty($ci['missing']) ? 'unbekannt' : (!$ci['enabled'] ? 'deaktiviert' : ($ci['next_at'] ? 'zuletzt ' . V::e($ci['last_at']) . ' UTC, nächster Abruf ca. ' . V::e($ci['next_at']) . ' UTC' . ($ci['failing'] > 0 ? ', ' . (int) $ci['failing'] . ' Quelle(n) mit Fehler' : '') : 'noch nicht abgerufen')) ?><?php endforeach; endif; ?></span></td>
+            <br><span class="meta">Catalogs: <?php if (!$cl): ?>keiner zugewiesen<?php else: foreach ($cl as $ci): ?><br><a href="/admin/catalogs/<?= V::e($ci['key']) ?>"><?= V::e($ci['name']) ?></a> – <?= !empty($ci['missing']) ? 'unbekannt' : (!$ci['enabled'] ? 'deaktiviert' : ($ci['next_at'] ? 'zuletzt ' . V::e($ci['last_at']) . ' UTC, nächster Abruf ' . ($ci['reported'] ? 'frühestens ' : 'ca. ') . V::e($ci['next_at']) . ' UTC' . ($ci['failing'] > 0 ? ', ' . (int) $ci['failing'] . ' Quelle(n) mit Fehler' : '') : 'noch nicht abgerufen')) ?><?php endforeach; endif; ?></span></td>
           <td>v<?= (int) $a['current_version'] ?></td>
           <td><?= V::e($kinds[$a['schedule_kind'] ?? ''] ?? '–') ?></td>
           <td><?= $a['reported_at'] === null ? 'nicht gemeldet' : ($a['paused'] ? 'pausiert' : ((int) $a['running_count'] > 0 ? 'läuft' : 'bereit')) ?></td>

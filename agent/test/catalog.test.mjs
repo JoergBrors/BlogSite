@@ -71,7 +71,7 @@ test('Worker: öffentlicher Catalog wird übertragen, privater nie; Zustand verh
   let t = 10_000_000; const w = new CatalogWorker({ api, dir, now: () => t, fetchOpts: fo(RSS) });
   try {
     const r = await w.tick(); assert.equal(r.ran, 2); assert.equal(r.uploaded, 2);
-    const ing = calls.filter((c) => c.op === 'ingest'); assert.equal(ing.length, 1); assert.equal(ing[0].catalog, 'pub-cat');
+    const ing = calls.filter((c) => c.op === 'ingest'); assert.equal(ing.length, 1); assert.equal(ing[0].catalog, 'pub-cat'); assert.match(ing[0].next, /^\d{4}-\d\d-\d\dT/);
     assert.equal((await w.tick()).ran, 0); // gleiche Zeit: nichts erneut
     t += 3_700_000; assert.equal((await w.tick()).ran, 2);
   } finally { rmSync(dir, { recursive: true, force: true }); }

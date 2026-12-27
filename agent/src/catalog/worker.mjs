@@ -73,7 +73,7 @@ export class CatalogWorker {
         if (c.visibility === 'public') {
           const chunks = res.records.length ? Array.from({ length: Math.ceil(res.records.length / 50) }, (_, i) => res.records.slice(i * 50, i * 50 + 50)) : [[]];
           for (const [i, chunk] of chunks.entries()) {
-            try { const r = await this.api('/api/connect/agent/catalogs', { op: 'ingest', catalog: c.key, source: s.id, records: chunk, drift: res.drift && i === 0, code: res.code }); if (r.status === 200) up += chunk.length; else break; } catch { break; }
+            try { const r = await this.api('/api/connect/agent/catalogs', { op: 'ingest', catalog: c.key, source: s.id, records: chunk, drift: res.drift && i === 0, code: res.code, next: new Date(this.now() + this.sourceEveryMs).toISOString() }); if (r.status === 200) up += chunk.length; else break; } catch { break; }
           }
           out.uploaded += up;
         }
