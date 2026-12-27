@@ -1,0 +1,21 @@
+<p>Ein <strong>Catalog</strong> bündelt Informationsquellen (RSS, Atom, JSON, CSV) und legt fest, wie daraus Einträge werden. Komponenten können Catalogs nutzen, statt Quellen einzeln zu pflegen. Die Verwaltung finden Sie unter <strong>Verwaltung → Catalogs</strong>.</p>
+<h2>Erste Schritte</h2>
+<ol>
+<li><strong>Vorlage übernehmen</strong> (12 Standard-Vorlagen mit geprüften Quellen) oder einen Catalog <strong>importieren</strong> (JSON, Bundle, OPML, CSV).</li>
+<li>Catalog und Quellen sind nach dem Anlegen <strong>deaktiviert</strong>. Prüfen Sie sie im Tab <strong>Prüfung</strong> (Health-Check durch Ihren Agent) und aktivieren Sie sie bewusst.</li>
+<li>Im Tab <strong>Regeln</strong> legen Sie fest, welche Felder Titel, Adresse und Datum liefern und was ausgeblendet wird. „Felder erkennen“ zeigt die Felder der Quelle, „Vorschau anfordern“ das Ergebnis der Regeln.</li>
+<li>Binden Sie den Catalog in einer Komponente ein (<strong>kombinieren</strong> mit den eigenen Quellen oder <strong>ersetzen</strong>).</li>
+</ol>
+<h2>Wo wird verarbeitet?</h2>
+<p>Der <strong>Agent</strong> ruft die Quellen ab, nicht der Webserver. Auf dem Webserver liegen nur die Definitionen (versioniert, mit Rollback) und – bei <strong>öffentlichen</strong> Catalogs – die Ergebnisse samt Historie. <strong>Private</strong> Catalogs speichern nie Klartext auf dem Webserver.</p>
+<h2>Ergebnisse, Historie, Aufbewahrung</h2>
+<p>Tab <strong>Ergebnisse</strong>: Einträge mit Filter und Revisionsverlauf (eine neue Revision entsteht, wenn sich der Inhalt ändert). Die Aufbewahrung (1–730 Tage, Standard 90) stellen Sie je Catalog ein; vor dem Verkürzen sehen Sie, wie viele Einträge entfielen.</p>
+<h2>Sicherheit</h2>
+<ul>
+<li>Catalogs enthalten keine Zugangsdaten und keinen Code; Regeln sind reine Feldpfade und feste Filter.</li>
+<li>Der Import aktiviert nie etwas. Quellen müssen https verwenden; interne Adressen sind gesperrt.</li>
+<li>Inhalte aus Quellen gelten als unvertrauenswürdig und werden nie automatisch veröffentlicht.</li>
+<li>Neue Agent-Funktionen (Catalog-Abruf, Health-Check, Regel-Vorschau) brauchen ein aktuelles Agent-Paket.</li>
+</ul>
+<h2>Export</h2>
+<p>Pro Catalog als JSON, OPML oder CSV; alle Catalogs als Bundle.</p>

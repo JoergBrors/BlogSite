@@ -1,0 +1,21 @@
+<p>A <strong>catalog</strong> bundles information sources (RSS, Atom, JSON, CSV) and defines how entries are derived from them. Components can use catalogs instead of maintaining sources one by one. Find them under <strong>Administration → Catalogs</strong>.</p>
+<h2>Getting started</h2>
+<ol>
+<li><strong>Adopt a template</strong> (12 standard templates with verified sources) or <strong>import</strong> a catalog (JSON, bundle, OPML, CSV).</li>
+<li>After creation, the catalog and its sources are <strong>disabled</strong>. Check them on the <strong>Check</strong> tab (health check run by your agent) and enable them deliberately.</li>
+<li>On the <strong>Rules</strong> tab, define which fields provide title, URL and date and what is filtered out. “Detect fields” shows the source’s fields; “Request preview” shows what the rules produce.</li>
+<li>Attach the catalog to a component (<strong>combine</strong> with its own sources or <strong>replace</strong> them).</li>
+</ol>
+<h2>Where is it processed?</h2>
+<p>The <strong>agent</strong> fetches the sources, not the web server. The web server only stores definitions (versioned, with rollback) and, for <strong>public</strong> catalogs, results with history. <strong>Private</strong> catalogs never store plain text on the web server.</p>
+<h2>Results, history, retention</h2>
+<p>The results tab lists entries with filters and revision history (a new revision is created when content changes). Retention (1–730 days, default 90) is set per catalog; before shortening it you see how many entries would be removed.</p>
+<h2>Security</h2>
+<ul>
+<li>Catalogs contain no credentials and no code; rules are plain field paths and fixed filters.</li>
+<li>Import never enables anything. Sources must use https; internal addresses are blocked.</li>
+<li>Source content is untrusted and is never published automatically.</li>
+<li>New agent features (catalog fetch, health check, rule preview) need a current agent package.</li>
+</ul>
+<h2>Export</h2>
+<p>Per catalog as JSON, OPML or CSV; all catalogs as a bundle.</p>
