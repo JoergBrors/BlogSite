@@ -68,7 +68,11 @@ final class KnowledgeRepository
             ->execute([$entityId, $predicate, $value, $origin, 'unvalidated', $evidenceId, $this->ts(), $h]);
         $q = $this->pdo->prepare('SELECT id FROM technical_facts WHERE fact_hash = ?');
         $q->execute([$h]);
-        return (int) $q->fetchColumn();
+        $id = (int) $q->fetchColumn();
+        if ($evidenceId !== null) {
+            $this->pdo->prepare('INSERT IGNORE INTO fact_evidence (fact_id, evidence_id) VALUES (?,?)')->execute([$id, $evidenceId]); // derselbe Fakt, weiterer Beleg
+        }
+        return $id;
     }
 
     public function addRelationship(int $from, string $rel, int $to, string $origin, ?int $evidenceId): void

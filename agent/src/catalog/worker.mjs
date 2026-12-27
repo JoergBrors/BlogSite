@@ -1,5 +1,6 @@
 // Catalog-Worker (ADR-CATALOG-011): holt aktive Catalogs vom Server, ruft aktive Quellen ab und liefert Datensätze öffentlicher Catalogs.
 // Private Catalogs werden nie hochgeladen (nur lokal gezählt). Zustand (Schema-Form, letzter Lauf) liegt lokal im Datenordner.
+import { fetchReference } from './deeplink.mjs';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { runSource } from './engine.mjs';
@@ -55,6 +56,22 @@ export class CatalogWorker {
     return docs;
   }
 
+  /** Referenzen neuer Einträge gemäß Link-Richtlinie abrufen und ablegen (höchstens 20 je Zyklus); Fehler werden als Wissenslücke gemeldet. */
+  async #deepLinks(c, s, records, st, out) {
+    const pol = c.definition.linkPolicy; st.docs ??= {}; let budget = 20 - (out.docs ?? 0);
+    for (const rec of records) {
+      const links = [...new Set([rec.canonical_url, ...(rec.evidence ?? [])].filter((x) => typeof x === 'string' && x.startsWith('https://')))].slice(0, pol.maxLinks ?? 2);
+      for (const url of links) {
+        const seen = st.docs[url]; const age = this.now() - (seen?.at ?? 0);
+        if (budget <= 0 || (seen && (seen.ok ? age < 7 * 86_400_000 : age < 86_400_000))) continue;
+        budget--; out.docs = (out.docs ?? 0) + 1;
+        const r = await fetchReference(url, pol, this.fetchOpts);
+        st.docs[url] = { at: this.now(), ok: r.code === 'ok' };
+        try { await this.api('/api/connect/agent/catalogs', { op: 'document', catalog: c.key, source: s.id, ...(r.code === 'ok' ? { ...r.doc, status: 'ok' } : { url, status: r.code }) }); } catch { delete st.docs[url]; }
+      }
+    }
+  }
+
   /** @returns {Promise<{ran:number, uploaded:number}>} */
   async tick() {
     const out = { ran: 0, uploaded: 0 };
@@ -77,6 +94,7 @@ export class CatalogWorker {
           }
           out.uploaded += up;
         }
+        if (c.visibility === 'public' && c.definition?.linkPolicy?.enabled && res.records.length) await this.#deepLinks(c, s, res.records, st, out);
         if (sent && ['ok', 'not_modified'].includes(res.code) && (res.etag || res.lm)) (st.http ??= {})[k] = { etag: res.etag, lm: res.lm }; // Bedingte Abrufe erst nach erfolgreicher Übertragung
         this.log(`Catalog ${k}: ${res.code}, ${res.records.length} Datensätze${res.drift ? ', Schemaänderung' : ''}${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
       }

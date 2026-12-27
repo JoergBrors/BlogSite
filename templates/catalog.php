@@ -26,6 +26,19 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <?php if (!empty($canManage)): ?>
   <form method="post" action="/admin/catalogs/aktiv" class="inline"><?= $hidden ?><input type="hidden" name="on" value="<?= $c['enabled'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= $c['enabled'] ? 'Deaktivieren' : 'Aktivieren' ?></button></form>
   <a class="btn" href="<?= $base ?>/export">Exportieren (.catalog.json)</a> <a class="btn" href="<?= $base ?>/export?format=opml">OPML</a> <a class="btn" href="<?= $base ?>/export?format=csv">CSV</a>
+  <h2>Deep Links (Referenzen vertiefen)</h2>
+  <?php $lp = $def['linkPolicy'] ?? ['enabled' => false, 'hosts' => [], 'paths' => [], 'types' => ['html'], 'maxLinks' => 2, 'maxBytes' => 1000000]; ?>
+  <p class="meta">Der Agent ruft Links neuer Einträge nur von hier freigegebenen Hosts ab (jede Weiterleitung wird erneut geprüft, keine internen Adressen). Neue Hosts brauchen diese ausdrückliche Freigabe; Fehler erscheinen unten als Wissenslücke.</p>
+  <form method="post" action="/admin/catalogs/linkrichtlinie" class="stack"><?= $hidden ?>
+    <p><label class="mc-check"><input type="checkbox" name="enabled" value="1"<?= !empty($lp['enabled']) ? ' checked' : '' ?>> Deep Links abrufen</label></p>
+    <p><label>Erlaubte Hosts (einer je Zeile)<br><textarea class="field" name="hosts" rows="3" maxlength="2000"><?= V::e(implode("\n", $lp['hosts'])) ?></textarea></label></p>
+    <p><label>Erlaubte Pfadanfänge (optional, einer je Zeile)<br><textarea class="field" name="paths" rows="2" maxlength="1000"><?= V::e(implode("\n", $lp['paths'])) ?></textarea></label></p>
+    <p>Dokumenttypen: <?php foreach (['html' => 'HTML', 'json' => 'JSON', 'text' => 'Text', 'markdown' => 'Markdown'] as $k => $l): ?><label class="mc-check"><input type="checkbox" name="types[]" value="<?= $k ?>"<?= in_array($k, $lp['types'], true) ? ' checked' : '' ?>> <?= $l ?></label> <?php endforeach; ?></p>
+    <p><label>Links je Eintrag (1–5) <input class="field" type="number" name="maxLinks" min="1" max="5" value="<?= (int) $lp['maxLinks'] ?>"></label> <label>Höchstgröße (Bytes) <input class="field" type="number" name="maxBytes" min="50000" max="2000000" value="<?= (int) $lp['maxBytes'] ?>"></label></p>
+    <button class="btn btn-primary" type="submit">Link-Richtlinie speichern</button>
+  </form>
+  <?php if (!empty($gaps)): ?><h3>Wissenslücken (nicht abrufbare Referenzen)</h3>
+  <table class="checks"><thead><tr><th>Adresse</th><th>Grund</th><th>Zeit (UTC)</th></tr></thead><tbody><?php foreach ($gaps as $g): ?><tr><td><code><?= V::e($g['url']) ?></code></td><td><?= V::e(\BlogSite\Connect\Probes::sourceHint((string) $g['status'])) ?></td><td><?= V::e($g['fetched_at']) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
   <h2>Aufbewahrung</h2>
   <p class="meta">Ergebnisse und Historie werden nach dieser Frist gelöscht (je Catalog). Aktuell würden <?= (int) $purgeable['records'] ?> Ergebnisse und <?= (int) $purgeable['revisions'] ?> Revisionen entfallen.</p>
   <form method="post" action="/admin/catalogs/frist" class="stack"><?= $hidden ?>

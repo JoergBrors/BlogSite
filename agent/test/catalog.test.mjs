@@ -168,3 +168,39 @@ test('Fakten (deterministisch), bedingte Abrufe (ETag/304) und Retry mit Backoff
   n = 0; const down = async () => { n++; throw new Error('ECONNRESET'); }; const r4 = await runSource(src, { fetchOpts: { fetchImpl: down, resolve: pub }, sleep: async () => {}, retries: 2 });
   assert.equal(r4.code, 'network'); assert.equal(n, 3, 'nach 2 Wiederholungen aufgegeben');
 });
+
+test('Deep Link Fetcher: nur freigegebene Hosts/Pfade/Typen, Weiterleitungen und interne Ziele blockiert, Abschnitte und Fakten extrahiert', async () => {
+  const { fetchReference } = await import('../src/catalog/deeplink.mjs');
+  const html = '<html><head><title>Retirement</title></head><body><main><h1>Dienst X</h1><p>Dienst X will be retired on 30 September 2026. Betrifft CVE-2026-1234.</p></main></body></html>';
+  const mkRes = (status, ct, text, loc) => ({ status, headers: new Headers({ ...(ct ? { 'content-type': ct } : {}), ...(loc ? { location: loc } : {}) }), arrayBuffer: async () => Buffer.from(text) });
+  const policy = { enabled: true, hosts: ['learn.example.org'], paths: ['/docs'], types: ['html', 'json'], maxBytes: 100_000 };
+  const ok = await fetchReference('https://learn.example.org/docs/x', policy, { fetchImpl: async () => mkRes(200, 'text/html; charset=utf-8', html), resolve: pub });
+  assert.equal(ok.code, 'ok'); assert.equal(ok.doc.title, 'Retirement'); assert.equal(ok.doc.sections[0].h, 'Dienst X'); assert.equal(ok.doc.hash.length, 64);
+  assert.deepEqual(ok.doc.facts.map((f) => f.p), ['referenced_by', 'retirement_date']);
+  const calls = []; const spy = async (u) => { calls.push(u); return mkRes(200, 'text/html', html); };
+  assert.equal((await fetchReference('https://evil.example.org/docs/x', policy, { fetchImpl: spy, resolve: pub })).code, 'host_not_allowed');
+  assert.equal((await fetchReference('https://learn.example.org/other', policy, { fetchImpl: spy, resolve: pub })).code, 'path_not_allowed');
+  assert.equal((await fetchReference('http://learn.example.org/docs/x', policy, { fetchImpl: spy, resolve: pub })).code, 'invalid');
+  assert.equal((await fetchReference('https://learn.example.org/docs/x', { ...policy, enabled: false }, { fetchImpl: spy, resolve: pub })).code, 'host_not_allowed');
+  assert.equal(calls.length, 0, 'bei abgelehnten Zielen kein Netzwerkaufruf');
+  assert.equal((await fetchReference('https://learn.example.org/docs/x', policy, { fetchImpl: async () => mkRes(302, null, '', 'https://other.example.net/x'), resolve: pub })).code, 'blocked', 'Weiterleitung auf fremden Host');
+  assert.equal((await fetchReference('https://learn.example.org/docs/x', policy, { fetchImpl: spy, resolve: async () => [{ address: '10.0.0.5' }] })).code, 'blocked', 'interne Adresse (SSRF)');
+  assert.equal((await fetchReference('https://learn.example.org/docs/x', policy, { fetchImpl: async () => mkRes(200, 'application/pdf', '%PDF'), resolve: pub })).code, 'type_not_allowed');
+  assert.equal((await fetchReference('https://learn.example.org/docs/x', policy, { fetchImpl: async () => mkRes(404, 'text/html', ''), resolve: pub })).code, 'http_404');
+  assert.equal((await fetchReference('https://learn.example.org/docs/x', { ...policy, maxBytes: 50 }, { fetchImpl: async () => mkRes(200, 'text/html', html), resolve: pub })).code, 'too_large');
+});
+
+test('Worker: Deep Links neuer Einträge werden abgelegt, Fehler als Lücke gemeldet, nichts doppelt abgerufen', async () => {
+  const feed = '<?xml version="1.0"?><rss><channel><item><title>Dienst X</title><link>https://learn.example.org/docs/a</link><guid>1</guid></item><item><title>Y</title><link>https://learn.example.org/docs/missing</link><guid>2</guid></item></channel></rss>';
+  const page = '<html><body><main><h1>A</h1><p>Text zu A</p></main></body></html>';
+  const hits = []; const fetchImpl = async (u) => { hits.push(u); const x = String(u); if (x.endsWith('f.xml')) return resp(feed); if (x.endsWith('/a')) return { status: 200, headers: new Headers({ 'content-type': 'text/html' }), arrayBuffer: async () => Buffer.from(page) }; return { status: 404, headers: new Headers(), arrayBuffer: async () => Buffer.from('') }; };
+  const def = { name: 'c', visibility: 'public', linkPolicy: { enabled: true, hosts: ['learn.example.org', 'example.org'], paths: [], types: ['html'], maxLinks: 2, maxBytes: 100000 }, sources: [{ id: 'f', name: 'F', type: 'rss', url: 'https://example.org/f.xml', enabled: true }] };
+  const posted = []; let now = 10_000_000;
+  const w = new CatalogWorker({ api: async (p, b) => { if (b.op === 'list') return { status: 200, body: { catalogs: [{ key: 'dl-cat', version: 1, visibility: 'public', definition: def }] } }; posted.push(b); return { status: 200, body: { result: {} } }; }, dir: mkdtempSync(join(tmpdir(), 'dl-')), now: () => now, fetchOpts: { fetchImpl, resolve: pub } });
+  await w.tick();
+  const docs = posted.filter((b) => b.op === 'document');
+  assert.equal(docs.length, 2); assert.equal(docs.find((d) => d.url.endsWith('/a')).status, 'ok'); assert.equal(docs.find((d) => d.url.endsWith('/a')).sections[0].h, 'A');
+  assert.equal(docs.find((d) => d.url.endsWith('/missing')).status, 'http_404');
+  now += 4_000_000; const before = hits.filter((u) => String(u).includes('/docs/')).length; await w.tick();
+  assert.equal(hits.filter((u) => String(u).includes('/docs/')).length, before, 'erfolgreiche Dokumente (7 Tage) und Fehler (1 Tag) werden nicht erneut abgerufen');
+});

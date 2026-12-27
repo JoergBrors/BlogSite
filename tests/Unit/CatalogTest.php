@@ -322,4 +322,72 @@ final class CatalogTest extends TestCase
         $this->assertSame('verified', array_values(array_filter($this->repo->registry(), static fn($r) => in_array('tst-one', $r['catalogs'], true)))[0]['check_status'], 'Registry-Prüfstatus aus echtem Abruf');
         $this->assertGreaterThan(0, $kn->counts()['facts']);
     }
+
+    public function testLinkPolicyValidationAndDocumentStoreEnforcesHosts(): void
+    {
+        foreach ([['hosts' => ['localhost']], ['hosts' => ['10.0.0.1']], ['hosts' => ['a.example.org'], 'paths' => ['docs']], ['hosts' => ['a.example.org'], 'types' => ['pdf']], ['hosts' => ['a.example.org'], 'maxLinks' => 9]] as $bad) {
+            try {
+                \BlogSite\Catalog\CatalogSchema::linkPolicy($bad);
+                $this->fail('akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertFalse(\BlogSite\Catalog\CatalogSchema::linkPolicy(['enabled' => true, 'hosts' => []])['enabled'], 'ohne Hosts nie aktiv');
+        $def = $this->def('tst-dl') + ['linkPolicy' => ['enabled' => true, 'hosts' => ['learn.example.org'], 'paths' => ['/docs'], 'types' => ['html'], 'maxLinks' => 2]];
+        $this->repo->save($def, 'oid');
+        $this->repo->setEnabled('tst-dl', true);
+        $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?, 'docker', 'active', 'agent.sync', 'x', NOW())")->execute(['tst-rt-' . bin2hex(random_bytes(3))]);
+        $conn = (int) $this->pdo->lastInsertId();
+        try {
+            $push = new \BlogSite\Connect\AgentPush($this->pdo, fn() => $this->t);
+            $url = 'https://learn.example.org/docs/' . bin2hex(random_bytes(3));
+            $doc = ['op' => 'document', 'catalog' => 'tst-dl', 'source' => 'feed-a', 'url' => $url, 'title' => 'Retirement', 'type' => 'html', 'hash' => str_repeat('a', 64), 'status' => 'ok',
+                'sections' => [['h' => 'Dienst', 't' => 'Dienst wird im September eingestellt'], ['h' => '', 't' => '']], 'facts' => [['e' => ['t' => 'item', 'n' => 'Dienst'], 'p' => 'retirement_date', 'v' => '2026-09-30']]];
+            $r = $push->catalogs($conn, $doc)['result'];
+            $this->assertSame(1, $r['sections']);
+            $this->assertSame(1, $r['facts']);
+            $got = $push->catalogs($conn, ['op' => 'get_document', 'url' => $url])['document'];
+            $this->assertSame('Retirement', $got['title']);
+            $this->assertSame('Dienst', $got['sections'][0]['heading']);
+            foreach ([['url' => 'https://evil.example.net/docs/x'], ['url' => 'https://learn.example.org/other/x'], ['catalog' => 'tst-one-none'], ['url' => 'http://learn.example.org/docs/x']] as $bad) {
+                try {
+                    $push->catalogs($conn, $bad + $doc);
+                    $this->fail('akzeptiert');
+                } catch (\InvalidArgumentException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+            $gapUrl = 'https://learn.example.org/docs/gap-' . bin2hex(random_bytes(3));
+            $push->catalogs($conn, ['op' => 'document', 'catalog' => 'tst-dl', 'source' => 'feed-a', 'url' => $gapUrl, 'status' => 'http_404']);
+            $gaps = array_column($push->catalogs($conn, ['op' => 'gaps', 'catalog' => 'tst-dl'])['gaps'], 'status', 'url');
+            $this->assertSame('http_404', $gaps[$gapUrl], 'nicht abrufbare Referenz ist eine sichtbare Wissenslücke');
+            $this->assertSame([], $push->catalogs($conn, ['op' => 'get_document', 'url' => $gapUrl])['document']['sections']);
+        } finally {
+            $this->pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$conn]);
+        }
+    }
+
+    public function testSearchEvidenceChangesAndRelatedItems(): void
+    {
+        $this->repo->save($this->def('tst-one'), 'oid');
+        $this->repo->setEnabled('tst-one', true);
+        $tag = 'zyxwv' . bin2hex(random_bytes(3));
+        $cve = 'CVE-2026-' . random_int(1000, 9999);
+        $f = [['e' => ['t' => 'cve', 'n' => $cve], 'p' => 'referenced_by', 'v' => 'x']];
+        $this->repo->ingest('tst-one', 'feed-a', 'rt', [$this->rec('1', ['title' => "Sicherheitsupdate $tag eins"]) + ['facts' => $f], $this->rec('2', ['title' => 'Anderes Thema', 'canonical_url' => 'https://example.org/z2']) + ['facts' => $f]]);
+        $this->repo->ingest('tst-one', 'feed-a', 'rt', [$this->rec('1', ['title' => "Sicherheitsupdate $tag eins", 'summary' => 'geändert'])]);
+        $push = new \BlogSite\Connect\AgentPush($this->pdo, fn() => $this->t);
+        $res = $push->catalogs(1, ['op' => 'search', 'q' => $tag, 'catalog' => 'tst-one'])['results'];
+        $this->assertCount(1, $res);
+        $id = (int) $res[0]['id'];
+        $this->assertSame('tst-one', $push->catalogs(1, ['op' => 'get_item', 'id' => $id])['item']['catalog']);
+        $ev = $push->catalogs(1, ['op' => 'get_evidence', 'id' => $id])['evidence'];
+        $this->assertSame($cve, $ev[0]['facts'][0]['entity']);
+        $rel = $push->catalogs(1, ['op' => 'get_related', 'id' => $id])['related'];
+        $this->assertSame('Anderes Thema', $rel[0]['title'], 'gemeinsame CVE verbindet Einträge');
+        $ch = $push->catalogs(1, ['op' => 'get_changes', 'catalog' => 'tst-one', 'since' => '2020-01-01'])['changes'];
+        $this->assertSame(2, (int) $ch[0]['revision_no']);
+        $this->assertSame([], $push->catalogs(1, ['op' => 'search', 'q' => 'nichtvorhandenxyz', 'catalog' => 'tst-one'])['results']);
+    }
 }

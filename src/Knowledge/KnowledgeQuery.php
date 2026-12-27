@@ -1,0 +1,162 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Knowledge;
+
+use PDO;
+
+/**
+ * Lesende und schreibende Operationen des Knowledge Stores für Agenten und Recherche-Werkzeuge
+ * (catalog.search / get_item / get_evidence / get_document / get_changes / get_related_items). Nur öffentliche Catalogs liegen zentral vor.
+ */
+final class KnowledgeQuery
+{
+    public const DOC_TYPES = ['html', 'json', 'text', 'markdown'];
+
+    /** @param \Closure():\DateTimeImmutable $now */
+    public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
+    {
+    }
+
+    private function ts(): string
+    {
+        return ($this->now)()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * Volltextsuche über Einträge und Dokumentabschnitte (öffentliche, aktive Catalogs). Ohne Suchbegriff: neueste Einträge.
+     * @return list<array<string,mixed>>
+     */
+    public function search(string $q, string $catalog = '', int $limit = 10): array
+    {
+        $q = trim(mb_substr($q, 0, 200));
+        $limit = max(1, min(30, $limit));
+        if ($q === '') {
+            $st = $this->pdo->prepare("SELECT r.id, c.catalog_key AS catalog, r.title, r.canonical_url AS url, r.published_at, SUBSTRING(r.summary, 1, 300) AS summary, 'record' AS kind FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.enabled = 1 AND (? = '' OR c.catalog_key = ?) ORDER BY r.published_at DESC, r.id DESC LIMIT 30");
+            $st->execute([$catalog, $catalog]);
+            return array_slice($st->fetchAll(), 0, $limit);
+        }
+        $st = $this->pdo->prepare("SELECT r.id, c.catalog_key AS catalog, r.title, r.canonical_url AS url, r.published_at, SUBSTRING(r.summary, 1, 300) AS summary, 'record' AS kind, MATCH(r.title, r.summary) AGAINST (? IN NATURAL LANGUAGE MODE) AS score
+            FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.enabled = 1 AND (? = '' OR c.catalog_key = ?) AND MATCH(r.title, r.summary) AGAINST (? IN NATURAL LANGUAGE MODE) ORDER BY score DESC LIMIT 30");
+        $st->execute([$q, $catalog, $catalog, $q]);
+        $out = array_slice($st->fetchAll(), 0, $limit);
+        $sec = $this->pdo->prepare("SELECT d.id AS doc_id, c.catalog_key AS catalog, d.title, d.url, s.heading, SUBSTRING(s.body, 1, 300) AS summary, 'section' AS kind FROM technical_document_sections s JOIN technical_documents d ON d.id = s.doc_id JOIN catalogs c ON c.id = d.catalog_id
+            WHERE c.enabled = 1 AND d.status = 'ok' AND (? = '' OR c.catalog_key = ?) AND MATCH(s.heading, s.body) AGAINST (? IN NATURAL LANGUAGE MODE) LIMIT 10");
+        $sec->execute([$catalog, $catalog, $q]);
+        return array_merge($out, array_slice($sec->fetchAll(), 0, max(0, $limit - count($out) > 0 ? 5 : 0)));
+    }
+
+    /** @return ?array<string,mixed> */
+    public function getItem(int $id): ?array
+    {
+        $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id, r.external_id, r.title, r.summary, r.canonical_url AS url, r.published_at, r.updated_at, r.vendor, r.products, r.classification, r.trust_level, r.revisions, r.retrieved_at FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE r.id = ? AND c.enabled = 1');
+        $st->execute([$id]);
+        return $st->fetch() ?: null;
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function getEvidence(int $recordId): array
+    {
+        $st = $this->pdo->prepare('SELECT e.id, e.source_url, e.content_hash, e.excerpt, e.retrieved_at FROM evidence_records e WHERE e.record_id = ? ORDER BY e.id DESC LIMIT 20');
+        $st->execute([$recordId]);
+        $out = $st->fetchAll();
+        foreach ($out as &$e) {
+            $f = $this->pdo->prepare('SELECT t.name AS entity, f.predicate, f.value, f.origin, f.status FROM fact_evidence x JOIN technical_facts f ON f.id = x.fact_id JOIN technical_entities t ON t.id = f.entity_id WHERE x.evidence_id = ? LIMIT 20');
+            $f->execute([$e['id']]);
+            $e['facts'] = $f->fetchAll();
+        }
+        return $out;
+    }
+
+    /** @return ?array<string,mixed> */
+    public function getDocument(string $url): ?array
+    {
+        $st = $this->pdo->prepare('SELECT id, url, title, content_type, content_hash, status, fetched_at FROM technical_documents WHERE url_hash = ? ORDER BY fetched_at DESC LIMIT 1');
+        $st->execute([hash('sha256', $url)]);
+        $d = $st->fetch();
+        if (!$d) {
+            return null;
+        }
+        $s = $this->pdo->prepare('SELECT position, heading, body FROM technical_document_sections WHERE doc_id = ? ORDER BY position LIMIT 40');
+        $s->execute([$d['id']]);
+        $d['sections'] = $s->fetchAll();
+        return $d;
+    }
+
+    /** Geänderte Einträge (neue Revisionen) seit einem Zeitpunkt. @return list<array<string,mixed>> */
+    public function getChanges(string $catalog, string $since, int $limit = 20): array
+    {
+        $t = strtotime($since);
+        $from = gmdate('Y-m-d H:i:s', $t === false ? time() - 7 * 86400 : $t);
+        $st = $this->pdo->prepare("SELECT r.id AS record_id, c.catalog_key AS catalog, v.revision_no, v.title, v.retrieved_at FROM catalog_record_revisions v JOIN catalog_records r ON r.id = v.record_id JOIN catalogs c ON c.id = v.catalog_id
+            WHERE c.enabled = 1 AND (? = '' OR c.catalog_key = ?) AND v.revision_no > 1 AND v.retrieved_at >= ? ORDER BY v.retrieved_at DESC LIMIT 30");
+        $st->execute([$catalog, $catalog, $from]);
+        return array_slice($st->fetchAll(), 0, max(1, min(30, $limit)));
+    }
+
+    /** Verwandte Einträge über gemeinsame Entitäten (z. B. dieselbe CVE oder dasselbe Produkt). @return list<array<string,mixed>> */
+    public function getRelated(int $recordId, int $limit = 10): array
+    {
+        $st = $this->pdo->prepare('SELECT DISTINCT r2.id, c.catalog_key AS catalog, r2.title, r2.canonical_url AS url, t.name AS via FROM evidence_records e JOIN fact_evidence x ON x.evidence_id = e.id JOIN technical_facts f ON f.id = x.fact_id JOIN technical_facts f2 ON f2.entity_id = f.entity_id JOIN fact_evidence x2 ON x2.fact_id = f2.id AND x2.evidence_id <> e.id
+            JOIN evidence_records e2 ON e2.id = x2.evidence_id JOIN catalog_records r2 ON r2.id = e2.record_id JOIN catalogs c ON c.id = r2.catalog_id JOIN technical_entities t ON t.id = f.entity_id WHERE e.record_id = ? AND r2.id <> ? AND c.enabled = 1 LIMIT 30');
+        $st->execute([$recordId, $recordId]);
+        return array_slice($st->fetchAll(), 0, max(1, min(30, $limit)));
+    }
+
+    /**
+     * Abgerufenes Dokument (oder eine Wissenslücke) ablegen; Abschnitte, Beleg und deterministisch extrahierte Fakten.
+     * @param array<string,mixed> $in url, title, type, hash, status, record (optional), sections[{h,t}], facts[{e:{t,n},p,v}]
+     * @return array{doc:int,sections:int,facts:int}
+     */
+    public function storeDocument(int $catalogId, string $sourceId, array $in): array
+    {
+        $url = (string) ($in['url'] ?? '');
+        if (preg_match('#^https://[^\s<>"]{4,490}$#', $url) !== 1) {
+            throw new \InvalidArgumentException('Dokument-Adresse ungültig.');
+        }
+        $status = preg_replace('/[^a-z0-9_]/', '', strtolower((string) ($in['status'] ?? 'ok'))) ?: 'ok';
+        $type = in_array($in['type'] ?? '', self::DOC_TYPES, true) ? (string) $in['type'] : '';
+        $hash = preg_match('/^[0-9a-f]{64}$/', (string) ($in['hash'] ?? '')) === 1 ? (string) $in['hash'] : hash('sha256', $url . '|' . $status);
+        $rec = isset($in['record']) && is_int($in['record']) ? $in['record'] : null;
+        $now = $this->ts();
+        $this->pdo->prepare('INSERT INTO technical_documents (catalog_id, source_id, url, url_hash, title, content_type, content_hash, fetched_at, status, parent_record_id) VALUES (?,?,?,?,?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE title = VALUES(title), content_type = VALUES(content_type), content_hash = VALUES(content_hash), fetched_at = VALUES(fetched_at), status = VALUES(status), parent_record_id = VALUES(parent_record_id)')
+            ->execute([$catalogId, mb_substr($sourceId, 0, 40), $url, hash('sha256', $url), mb_substr(trim((string) ($in['title'] ?? '')), 0, 300), $type, $hash, $now, mb_substr($status, 0, 20), $rec]);
+        $q = $this->pdo->prepare('SELECT id FROM technical_documents WHERE catalog_id = ? AND url_hash = ?');
+        $q->execute([$catalogId, hash('sha256', $url)]);
+        $doc = (int) $q->fetchColumn();
+        $this->pdo->prepare('DELETE FROM technical_document_sections WHERE doc_id = ?')->execute([$doc]);
+        $n = 0;
+        if ($status === 'ok') {
+            foreach (array_slice(array_values((array) ($in['sections'] ?? [])), 0, 40) as $i => $s) {
+                if (is_array($s) && is_string($s['t'] ?? null) && trim($s['t']) !== '') {
+                    $this->pdo->prepare('INSERT INTO technical_document_sections (doc_id, position, heading, body) VALUES (?,?,?,?)')->execute([$doc, $i, mb_substr(trim((string) ($s['h'] ?? '')), 0, 200), mb_substr($s['t'], 0, 4000)]);
+                    $n++;
+                }
+            }
+        }
+        $facts = 0;
+        if ($status === 'ok' && is_array($in['facts'] ?? null) && $in['facts']) {
+            $kn = new KnowledgeRepository($this->pdo, $this->now);
+            $ev = $kn->evidence($catalogId, $rec, $url, $hash, (string) ($in['title'] ?? $url));
+            foreach (array_slice($in['facts'], 0, 30) as $f) {
+                try {
+                    $e = is_array($f) && is_array($f['e'] ?? null) ? $f['e'] : [];
+                    $kn->addFact($kn->entity((string) ($e['t'] ?? ''), (string) ($e['n'] ?? '')), (string) ($f['p'] ?? ''), (string) ($f['v'] ?? ''), 'extracted', $ev);
+                    $facts++;
+                } catch (\InvalidArgumentException) {
+                    continue;
+                }
+            }
+        }
+        return ['doc' => $doc, 'sections' => $n, 'facts' => $facts];
+    }
+
+    /** Wissenslücken: Referenzen, die nicht abgerufen werden konnten. @return list<array{catalog:string,url:string,status:string,fetched_at:string}> */
+    public function gaps(string $catalog = '', int $limit = 50): array
+    {
+        $st = $this->pdo->prepare("SELECT c.catalog_key AS catalog, d.url, d.status, d.fetched_at FROM technical_documents d JOIN catalogs c ON c.id = d.catalog_id WHERE d.status <> 'ok' AND (? = '' OR c.catalog_key = ?) ORDER BY d.fetched_at DESC LIMIT 100");
+        $st->execute([$catalog, $catalog]);
+        return array_slice($st->fetchAll(), 0, max(1, min(100, $limit)));
+    }
+}

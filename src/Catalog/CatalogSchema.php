@@ -76,7 +76,44 @@ final class CatalogSchema
         }
         return ['schemaVersion' => 1, 'id' => $id, 'name' => $name, 'version' => $version, 'category' => $category, 'visibility' => $vis,
             'description' => mb_substr(trim((string) ($d['description'] ?? '')), 0, 300), 'retention_days' => $ret, 'history_days' => $hist,
-            'sources' => $sources, 'processing' => $steps, 'policy' => ['reviewRequired' => true, 'autoPublish' => false]];
+            'sources' => $sources, 'processing' => $steps, 'policy' => ['reviewRequired' => true, 'autoPublish' => false]]
+            + (isset($d['linkPolicy']) ? ['linkPolicy' => self::linkPolicy((array) $d['linkPolicy'])] : []);
+    }
+
+    public const LINK_TYPES = ['html', 'json', 'text', 'markdown'];
+
+    /**
+     * Link-Richtlinie für den Deep Link Fetcher (ADR-CATALOG-015): nur ausdrücklich freigegebene Hosts/Pfade/Typen. Standard: aus.
+     * @param array<string,mixed> $p @return array{enabled:bool,hosts:list<string>,paths:list<string>,types:list<string>,maxLinks:int,maxBytes:int}
+     */
+    public static function linkPolicy(array $p): array
+    {
+        $hosts = [];
+        foreach ((array) ($p['hosts'] ?? []) as $h) {
+            $h = strtolower(trim((string) $h));
+            if (preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/', $h) !== 1 || preg_match('/(^|\.)(localhost|local|internal|lan|home|corp|intranet)$/', $h)) {
+                throw new \InvalidArgumentException('Link-Richtlinie: Host ungültig: ' . mb_substr($h, 0, 60));
+            }
+            $hosts[$h] = $h;
+        }
+        $paths = [];
+        foreach ((array) ($p['paths'] ?? []) as $x) {
+            $x = trim((string) $x);
+            if (preg_match('#^/[A-Za-z0-9._~/-]{0,99}$#', $x) !== 1) {
+                throw new \InvalidArgumentException('Link-Richtlinie: Pfad ungültig.');
+            }
+            $paths[$x] = $x;
+        }
+        $types = array_values(array_unique(array_map('strval', (array) ($p['types'] ?? ['html', 'json', 'text']))));
+        if (!$types || array_diff($types, self::LINK_TYPES)) {
+            throw new \InvalidArgumentException('Link-Richtlinie: Dokumenttypen nur html, json, text, markdown.');
+        }
+        $links = (int) ($p['maxLinks'] ?? 2);
+        $bytes = (int) ($p['maxBytes'] ?? 1_000_000);
+        if (count($hosts) > 20 || count($paths) > 10 || $links < 1 || $links > 5 || $bytes < 50_000 || $bytes > 2_000_000) {
+            throw new \InvalidArgumentException('Link-Richtlinie: höchstens 20 Hosts, 10 Pfade, 1–5 Links je Eintrag, 50 KB–2 MB je Abruf.');
+        }
+        return ['enabled' => ($p['enabled'] ?? false) === true && $hosts !== [], 'hosts' => array_values($hosts), 'paths' => array_values($paths), 'types' => $types, 'maxLinks' => $links, 'maxBytes' => $bytes];
     }
 
     /** @param array<string,mixed> $s @param array<string,bool> $seen @return array<string,mixed> */

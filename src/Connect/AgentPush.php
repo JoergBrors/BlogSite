@@ -340,6 +340,37 @@ final class AgentPush
             $g = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', (string) ($in['catalog'] ?? '')) === 1 ? $repo->get((string) $in['catalog']) : null;
             return $g ? ['catalog' => ['key' => (string) $in['catalog'], 'version' => $g['version_no'], 'visibility' => $g['definition']['visibility'] ?? 'public', 'definition' => $g['definition']]] : ['catalog' => null];
         }
+        $kq = new \BlogSite\Knowledge\KnowledgeQuery($this->pdo, $this->now);
+        $op = (string) ($in['op'] ?? '');
+        $ckey = (string) ($in['catalog'] ?? '');
+        $int = static fn(mixed $v): int => is_int($v) ? $v : (is_string($v) && ctype_digit($v) ? (int) $v : 0);
+        switch ($op) { // Wissensbasis-Abfragen für Recherche-Werkzeuge (catalog.*) – nur öffentliche, aktive Catalogs
+            case 'search':
+                return ['results' => $kq->search((string) ($in['q'] ?? ''), preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $ckey) === 1 ? $ckey : '', $int($in['limit'] ?? 10) ?: 10)];
+            case 'get_item':
+                return ['item' => $kq->getItem($int($in['id'] ?? 0))];
+            case 'get_evidence':
+                return ['evidence' => $kq->getEvidence($int($in['id'] ?? 0))];
+            case 'get_document':
+                return ['document' => $kq->getDocument((string) ($in['url'] ?? ''))];
+            case 'get_changes':
+                return ['changes' => $kq->getChanges(preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $ckey) === 1 ? $ckey : '', (string) ($in['since'] ?? ''), $int($in['limit'] ?? 20) ?: 20)];
+            case 'get_related':
+                return ['related' => $kq->getRelated($int($in['id'] ?? 0))];
+            case 'gaps':
+                return ['gaps' => $kq->gaps(preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $ckey) === 1 ? $ckey : '')];
+            case 'document': // Deep-Link-Dokument oder Wissenslücke ablegen; nur für freigegebene Hosts/Pfade des Catalogs
+                $g = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $ckey) === 1 ? $repo->get($ckey) : null;
+                $lp = $g['definition']['linkPolicy'] ?? null;
+                $u = parse_url((string) ($in['url'] ?? ''));
+                $host = strtolower((string) ($u['host'] ?? ''));
+                $path = (string) ($u['path'] ?? '/');
+                $pathOk = !$lp || !$lp['paths'] || array_filter($lp['paths'], static fn($x) => str_starts_with($path, $x));
+                if (!$g || !$g['enabled'] || ($g['definition']['visibility'] ?? '') !== 'public' || !is_array($lp) || !$lp['enabled'] || !in_array($host, $lp['hosts'], true) || !$pathOk) {
+                    throw new \InvalidArgumentException('host_not_allowed');
+                }
+                return ['result' => $kq->storeDocument((int) $g['id'], (string) ($in['source'] ?? ''), $in)];
+        }
         if (($in['op'] ?? '') === 'ingest') {
             $name = $this->pdo->prepare('SELECT name FROM connect_connections WHERE id = ?');
             $name->execute([$conn]);

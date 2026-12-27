@@ -117,7 +117,7 @@ trait CatalogRoutes
             'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => in_array($tab, ['pruefung', 'quellen'], true) ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key, 15) : [],
             'src' => $src, 'rbForm' => $rbForm, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
             'runtimes' => in_array($tab, ['pruefung', 'regeln'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
-            'purgeable' => $repo->purgeable($c['id']), 'agentStatus' => $tab === 'uebersicht' ? $repo->agentStatus($key) : []]);
+            'purgeable' => $repo->purgeable($c['id']), 'agentStatus' => $tab === 'uebersicht' ? $repo->agentStatus($key) : [], 'gaps' => $tab === 'uebersicht' ? (new \BlogSite\Knowledge\KnowledgeQuery(Db::pdo(), $this->clock()))->gaps($key, 20) : []]);
     }
 
     /** @return string Rücksprungadresse @throws \InvalidArgumentException */
@@ -172,6 +172,19 @@ trait CatalogRoutes
             $repo->save($d0, $oid);
             $_SESSION['flash'] = ['message' => 'Regeln gespeichert (neue Version). Prüfe sie mit dem Health-Check, bevor du die Quelle aktivierst.', 'ok' => true];
             return '/admin/catalogs/' . $key . '?tab=regeln&src=' . $src;
+        }
+        if ($verb === 'linkrichtlinie') { // Host-Freigabe für Deep Links (ADR-CATALOG-015): bewusste, versionierte Entscheidung
+            $c1 = $repo->get($key);
+            if (!$c1) {
+                throw new \InvalidArgumentException('Catalog unbekannt.');
+            }
+            $lines = static fn(string $v): array => array_values(array_filter(array_map('trim', preg_split('/\R/', $v) ?: []), static fn($x) => $x !== ''));
+            $d1 = $c1['definition'];
+            $d1['linkPolicy'] = ['enabled' => ($_POST['enabled'] ?? '') === '1', 'hosts' => $lines((string) ($_POST['hosts'] ?? '')), 'paths' => $lines((string) ($_POST['paths'] ?? '')),
+                'types' => array_values(array_filter((array) ($_POST['types'] ?? []), 'is_string')) ?: ['html'], 'maxLinks' => (int) ($_POST['maxLinks'] ?? 2), 'maxBytes' => (int) ($_POST['maxBytes'] ?? 1000000)];
+            $repo->save($d1, $oid);
+            $_SESSION['flash'] = ['message' => 'Link-Richtlinie gespeichert (neue Version). Der Agent ruft Referenzen nur von diesen Hosts ab.', 'ok' => true];
+            return '/admin/catalogs/' . $key;
         }
         if ($verb === 'import') {
             $saved = [];

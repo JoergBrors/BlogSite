@@ -30,7 +30,7 @@ CATALOG-012..015, DATA-001..004, RESEARCH-001..003, AI-001..005, MONITOR-001..00
 | A | Bestandsaufnahme, ADRs | erledigt (Dokumentation) |
 | B | Catalog-first, Source Registry | erledigt (lokal; Ausnahme Monitor-Komponenten, Prüfstatus noch manuell) |
 | C | Collection, Knowledge Store | teilweise (Fakten/Belege/Widersprüche, ETag/304, Retry; Adapter HTML/CSAF/Pagination/GitHub und neue Templates offen) |
-| D | Deep Research | offen |
+| D | Deep Research | teilweise (Fetcher, Extraktion, Ablage, Lücken, Abfrage-API; PDF/JS-Rendering/robots.txt/Tool-Anbindung offen) |
 | E | Research UX, Orchestrator | offen |
 | F | Kostenoptimierung | offen |
 | G | Batch | offen |
