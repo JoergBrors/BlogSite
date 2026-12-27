@@ -256,6 +256,9 @@ final class AgentPush
             return [422, ['error' => 'digest_mismatch']];
         }
         $cost = isset($in['cost_cents']) && is_int($in['cost_cents']) && $in['cost_cents'] >= 0 ? $in['cost_cents'] : null;
+        $aiMode = in_array($in['ai_mode'] ?? null, ['live', 'rules', 'reuse'], true) ? $in['ai_mode'] : null;
+        $tokEst = isset($in['tokens_est']) && is_int($in['tokens_est']) && $in['tokens_est'] >= 0 && $in['tokens_est'] < 4000000 ? $in['tokens_est'] : null;
+        $ctxItems = isset($in['context_items']) && is_int($in['context_items']) && $in['context_items'] >= 0 && $in['context_items'] < 60000 ? $in['context_items'] : null;
         $run = is_string($in['provider_run_id'] ?? null) && preg_match('/^[A-Za-z0-9._:-]{1,80}$/', $in['provider_run_id']) ? $in['provider_run_id'] : null;
         $fin = self::utc($in['finished_at'] ?? null, false);
         $ik = self::runKey($conn, $key, $v, $trigger, $window, $tid);
@@ -280,6 +283,9 @@ final class AgentPush
             $rid = (int) $this->pdo->lastInsertId();
             $this->pdo->prepare('INSERT INTO review_tasks (result_id, agent_id, mcp_job_id, created_at) VALUES (?,?,?,?)')->execute([$rid, $agentId, preg_match('/^job-([0-9A-Z]{26})$/', $tid, $jm) === 1 ? $jm[1] : null, $this->ts()]);
             $this->pdo->prepare("UPDATE agent_jobs SET state = 'succeeded', finished_at = ?, provider_run_id = ?, cost_cents = ?, error_code = NULL WHERE id = ?")->execute([$fin, $run, $cost, $job['id']]);
+            if ($aiMode !== null) {
+                $this->pdo->prepare('INSERT IGNORE INTO ai_usage (job_id, agent_id, ai_mode, cost_cents, tokens_estimated, items_in_context, created_at) VALUES (?,?,?,?,?,?,?)')->execute([$job['id'], $agentId, $aiMode, $cost, $tokEst, $ctxItems, $this->ts()]);
+            }
             $this->pdo->commit();
             return [201, ['stored' => true, 'duplicate' => false, 'receipt' => 'res-' . $rid]];
         } catch (\Throwable $e) {

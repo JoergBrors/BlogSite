@@ -135,6 +135,19 @@ final class AgentPushTest extends TestCase
         $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id = ?', [$c['id']]));
     }
 
+    public function testAiUsageIsStoredOnceAndMissingCostStaysNull(): void
+    {
+        $c = $this->connection();
+        $p = $this->payload() + ['ai_mode' => 'live', 'tokens_est' => 1200, 'context_items' => 7];
+        unset($p['cost_cents']);
+        $this->assertSame(201, $this->call($c, 'results', $p)[0]);
+        $this->assertSame(200, $this->call($c, 'results', $p)[0]);
+        $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM ai_usage u JOIN agents a ON a.id = u.agent_id WHERE a.connection_id = ? AND u.ai_mode = ? AND u.cost_cents IS NULL AND u.tokens_estimated = 1200', [$c['id'], 'live']));
+        $q = $this->payload('recherche', '2026-12-21T10:00:00.000Z') + ['ai_mode' => 'bogus'];
+        $this->call($c, 'results', $q);
+        $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM ai_usage u JOIN agents a ON a.id = u.agent_id WHERE a.connection_id = ?', [$c['id']]), 'unbekannter Modus wird nicht gespeichert');
+    }
+
     public function testSameRunWithDifferentContentIsConflictAndChangesNothing(): void
     {
         $c = $this->connection();

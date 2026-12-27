@@ -29,3 +29,11 @@ test('Normalisierung verwirft Unbekanntes; Definition validiert research', () =>
   assert.equal(validateDefinition({ ...base, research: { depth: 'deep', period: '7d', mode: 'no_ai', budgetEur: 1 } }).ok, true);
   assert.equal(validateDefinition({ ...base, research: { depth: 'boom', period: '7d', mode: 'no_ai', budgetEur: 1 } }).ok, false);
 });
+
+import { buildContext, estimateTokens } from '../src/research/context.mjs';
+test('Context Builder begrenzt auf das Budget und schätzt Token (Schätzung)', () => {
+  const many = Array.from({ length: 50 }, (_, i) => ({ id: i, title: 'Eintrag ' + 'x'.repeat(100), published_at: '2026-01-01' }));
+  const c = buildContext(many, { maxChars: 1000 });
+  assert.ok(c.items.length < 50 && c.items.length > 0 && c.dropped === 50 - c.items.length && c.chars <= 1000);
+  assert.equal(c.tokensEst, estimateTokens(c.chars));
+});
