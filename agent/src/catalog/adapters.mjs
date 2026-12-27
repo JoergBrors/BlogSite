@@ -1,0 +1,84 @@
+// Quellformate → flache Einträge (ADR-CATALOG-003). Feldpfade sind kontrolliert (a.b[0].c); kein Ausdruck, kein Code.
+import { parseXml, child, childrenOf } from './xml.mjs';
+
+const clean = (s, max = 4000) => String(s ?? '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+export function getPath(obj, path) {
+  let cur = obj;
+  for (const t of String(path).replace(/\[(\d{1,4})\]/g, '.$1').split('.').filter(Boolean)) {
+    if (cur == null || typeof cur !== 'object' || t === '__proto__' || t === 'constructor' || t === 'prototype') return undefined;
+    cur = Object.hasOwn(cur, t) ? cur[t] : undefined;
+  }
+  return cur;
+}
+
+const text = (el) => (el ? el.text.trim() : '');
+function feedEntries(xml) {
+  const root = parseXml(xml);
+  if (root.name === 'feed') { // Atom
+    return childrenOf(root, 'entry').map((e) => {
+      const links = childrenOf(e, 'link'); const alt = links.find((l) => (l.attrs.rel ?? 'alternate') === 'alternate') ?? links[0];
+      return { id: text(child(e, 'id')), title: text(child(e, 'title')), link: alt?.attrs.href ?? '', summary: text(child(e, 'summary')) || text(child(e, 'content')), published: text(child(e, 'published')), updated: text(child(e, 'updated')), categories: childrenOf(e, 'category').map((c) => c.attrs.term ?? '').filter(Boolean) };
+    });
+  }
+  const ch = root.name === 'rss' ? child(root, 'channel') : root.name === 'rdf:RDF' ? root : null; // RSS 2.0 / RSS 1.0
+  if (!ch) throw Object.assign(new Error('Kein RSS/Atom'), { code: 'format' });
+  return childrenOf(ch, 'item').map((e) => ({ id: text(child(e, 'guid')) || text(child(e, 'dc:identifier')), title: text(child(e, 'title')), link: text(child(e, 'link')), summary: text(child(e, 'description')) || text(child(e, 'content:encoded')),
+    published: text(child(e, 'pubDate')) || text(child(e, 'dc:date')), updated: text(child(e, 'atom:updated')), categories: childrenOf(e, 'category').map(text).filter(Boolean) }));
+}
+
+export function parseCsv(src, maxRows = 5000) {
+  const rows = []; let row = [], f = '', q = false;
+  const s = String(src).replace(/^\uFEFF/, '');
+  for (let i = 0; i < s.length && rows.length <= maxRows; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some((x) => x !== '')) rows.push(row); row = []; } else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  const [head, ...rest] = rows; if (!head) return [];
+  return rest.slice(0, maxRows).map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? ''])));
+}
+
+/** OPML → [{title, url}] (nur https). */
+export function parseOpml(xml) {
+  const out = []; const walk = (el) => { for (const c of el.children) { if (c.name === 'outline') { const u = c.attrs.xmlUrl ?? c.attrs.url; if (u && /^https:\/\//.test(u)) out.push({ title: c.attrs.title ?? c.attrs.text ?? u, url: u }); walk(c); } else walk(c); } };
+  walk(parseXml(xml)); return out.slice(0, 500);
+}
+
+/** @returns {{items:object[], shape:string[]}} flache Einträge + Feldnamen (für Drift-Erkennung) */
+export function parseSource(type, body, rules = {}) {
+  let items;
+  if (type === 'rss' || type === 'atom') items = feedEntries(body);
+  else if (type === 'json') {
+    let j; try { j = JSON.parse(body); } catch { throw Object.assign(new Error('Kein JSON'), { code: 'format' }); }
+    const list = rules.items ? getPath(j, rules.items) : j;
+    if (!Array.isArray(list)) throw Object.assign(new Error('Keine Eintragsliste (Pfad zur Liste fehlt)'), { code: 'schema' });
+    items = list.filter((x) => x && typeof x === 'object').slice(0, 5000);
+  } else if (type === 'csv') items = parseCsv(body);
+  else throw Object.assign(new Error('Format nicht unterstützt'), { code: 'unsupported' });
+  const shape = items.length ? Object.keys(items[0]).sort() : [];
+  return { items, shape };
+}
+
+const FEED_MAP = { external_id: 'id', title: 'title', summary: 'summary', canonical_url: 'link', published_at: 'published', updated_at: 'updated', classification: 'categories[0]', products: 'categories' };
+
+/** Eintrag → normalisierter Datensatz (Datenmodell ADR-CATALOG-011); null = unbrauchbar. */
+export function normalizeItem(item, source, map = {}, { feed = false } = {}) {
+  const m = { ...(feed ? FEED_MAP : {}), ...map };
+  const get = (t) => { const v = m[t] ? getPath(item, m[t]) : undefined; return Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : typeof v === 'object' ? '' : String(v); };
+  const title = clean(get('title'), 300); if (!title) return null;
+  let url = get('canonical_url').trim(); if (!/^https:\/\/[^\s<>"]{4,490}$/.test(url)) url = '';
+  const date = (v) => { const t = Date.parse(v); return v && Number.isFinite(t) ? new Date(t).toISOString() : null; };
+  return { external_id: clean(get('external_id'), 190) || (url || title), title, summary: clean(get('summary')), canonical_url: url, published_at: date(get('published_at')), updated_at: date(get('updated_at')), effective_at: date(get('effective_at')),
+    vendor: clean(get('vendor'), 80), products: clean(get('products'), 300), classification: clean(get('classification'), 40), trust_level: source.trust ?? 'unknown' };
+}
+
+export function applyFilters(rec, filters = []) {
+  for (const f of filters) {
+    const hay = String(rec[f.field] ?? '').toLowerCase(), v = String(f.value).toLowerCase();
+    const hit = f.op === 'contains' ? hay.includes(v) : f.op === 'not_contains' ? !hay.includes(v) : f.op === 'equals' ? hay === v : new RegExp(`(^|[^\\p{L}\\p{N}])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(hay);
+    if (!hit) return false;
+  }
+  return true;
+}

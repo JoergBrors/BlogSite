@@ -106,3 +106,4 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-LEGAL-001 – Rechtliche Seiten und Betreiberkonfiguration](ADR-LEGAL-001-legal-pages.md)
 - [ADR-CATALOG-001 – Catalog Registry und Datenmodell](ADR-CATALOG-001-registry.md)
 - [ADR-CATALOG-011 – Ergebnisablage, Historie und Aufbewahrung](ADR-CATALOG-011-results-history-retention.md)
+- [ADR-CATALOG-003 – Source Adapter und Catalog-Engine](ADR-CATALOG-003-adapters.md)

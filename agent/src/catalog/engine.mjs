@@ -1,0 +1,37 @@
+// Catalog-Engine (ADR-CATALOG-003/004): Abruf (SSRF-geschützt) → Parse → Map → Filter → Normalize → Dedupe. Ergebnisse sind unvertrauenswürdige Daten.
+import { createHash } from 'node:crypto';
+import { safeFetch } from '../gateway/ssrf.mjs';
+import { parseSource, normalizeItem, applyFilters } from './adapters.mjs';
+
+export const MAX_BODY = 2 * 1024 * 1024, MAX_RECORDS = 200;
+const ACCEPT = { rss: 'application/rss+xml, application/xml, text/xml', atom: 'application/atom+xml, application/xml, text/xml', json: 'application/json', csv: 'text/csv, text/plain' };
+const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
+
+/**
+ * @param {{id:string,type:string,url:string,trust?:string,rules?:{map?:object,filter?:object[],items?:string}}} source
+ * @param {{fetchOpts?:object, prevShape?:string|null, now?:()=>number}} o
+ * @returns {Promise<{code:string, records:object[], shape:string|null, drift:boolean, dropped:number}>}
+ */
+export async function runSource(source, { fetchOpts = {}, prevShape = null } = {}) {
+  const res = { code: 'ok', records: [], shape: null, drift: false, dropped: 0 };
+  let u; try { u = new URL(source.url); } catch { return { ...res, code: 'invalid' }; }
+  let r;
+  try { r = await safeFetch(source.url, { allowHosts: [u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'user-agent': 'BlogSite-Agent/1 (+catalog)' }, ...fetchOpts }); }
+  catch (e) { return { ...res, code: /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß|too large|maxBytes/i.test(String(e.message)) ? 'too_large' : 'network' }; }
+  if (r.status === 429) return { ...res, code: 'rate_limited' };
+  if (r.status >= 400) return { ...res, code: `http_${r.status}` };
+  let parsed;
+  try { parsed = parseSource(source.type, r.text, source.rules ?? {}); } catch (e) { return { ...res, code: e.code ?? 'format' }; }
+  const shape = sha(parsed.shape.join('|')); res.shape = shape; res.drift = prevShape != null && prevShape !== shape;
+  const feed = source.type === 'rss' || source.type === 'atom';
+  const seen = new Set(); const out = [];
+  for (const it of parsed.items) {
+    const rec = normalizeItem(it, source, source.rules?.map ?? {}, { feed });
+    if (!rec) { res.dropped++; continue; }
+    if (!applyFilters(rec, source.rules?.filter ?? [])) { res.dropped++; continue; }
+    if (seen.has(rec.external_id)) { res.dropped++; continue; } seen.add(rec.external_id); out.push(rec);
+  }
+  if (parsed.items.length && !out.length && res.dropped === parsed.items.length && !(source.rules?.filter ?? []).length) return { ...res, code: 'schema' }; // Zuordnung liefert nichts (z. B. Feld umbenannt)
+  out.sort((a, b) => String(b.published_at ?? '').localeCompare(String(a.published_at ?? '')));
+  res.records = out.slice(0, MAX_RECORDS); return res;
+}

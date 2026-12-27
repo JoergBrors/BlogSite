@@ -143,4 +143,20 @@ final class CatalogTest extends TestCase
         $this->assertSame(1, $this->repo->purgeable($long, 10, 10)['records']); // Vorschau einer kürzeren Frist
         $this->assertCount(1, $this->repo->records('tst-long'));
     }
+
+    public function testAgentApiListsActiveCatalogsAndIngests(): void
+    {
+        $push = new \BlogSite\Connect\AgentPush($this->pdo, fn() => $this->t);
+        $this->repo->save($this->def('tst-api'), 'oid');
+        $this->assertNotContains('tst-api', array_column($push->catalogs(1, ['op' => 'list'])['catalogs'], 'key'));
+        $this->repo->setEnabled('tst-api', true);
+        $list = $push->catalogs(1, ['op' => 'list'])['catalogs'];
+        $mine = array_values(array_filter($list, fn($c) => $c['key'] === 'tst-api'))[0];
+        $this->assertSame('public', $mine['visibility']);
+        $this->assertSame('feed-a', $mine['definition']['sources'][0]['id']);
+        $r = $push->catalogs(1, ['op' => 'ingest', 'catalog' => 'tst-api', 'source' => 'feed-a', 'records' => [$this->rec('1')]]);
+        $this->assertSame(1, $r['result']['new']);
+        $this->expectException(\InvalidArgumentException::class);
+        $push->catalogs(1, ['op' => 'ingest', 'catalog' => 'Bad Key', 'records' => []]);
+    }
 }

@@ -107,6 +107,10 @@ final class CatalogSchema
             throw new \InvalidArgumentException('Aufbewahrung der Quelle darf die des Catalogs nicht überschreiten: ' . $id);
         }
         $rules = (array) ($s['rules'] ?? []);
+        $items = (string) ($rules['items'] ?? '');
+        if ($items !== '' && preg_match('/^[A-Za-z0-9_:.\[\]-]{1,100}$/', $items) !== 1) {
+            throw new \InvalidArgumentException('Pfad zur Eintragsliste ungültig: ' . $id);
+        }
         $map = [];
         foreach ((array) ($rules['map'] ?? []) as $target => $path) {
             if (!in_array($target, self::MAP_TARGETS, true) || !is_string($path) || preg_match('/^[A-Za-z0-9_:.\[\]-]{1,100}$/', $path) !== 1) {
@@ -126,7 +130,7 @@ final class CatalogSchema
             throw new \InvalidArgumentException('Zu viele Regeln: ' . $id);
         }
         $out = ['id' => $id, 'name' => mb_substr(trim((string) ($s['name'] ?? $id)), 0, 80), 'type' => $type, 'url' => $url, 'trust' => $trust,
-            'enabled' => ($s['enabled'] ?? false) === true, 'rules' => ['map' => $map, 'filter' => $filters]];
+            'enabled' => ($s['enabled'] ?? false) === true, 'rules' => ['map' => $map, 'filter' => $filters] + ($items !== '' ? ['items' => $items] : [])];
         if ($days !== null) {
             $out['retention_days'] = $days;
         }

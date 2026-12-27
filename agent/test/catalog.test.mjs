@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseXml } from '../src/catalog/xml.mjs';
+import { parseSource, parseCsv, parseOpml, getPath, applyFilters } from '../src/catalog/adapters.mjs';
+import { runSource } from '../src/catalog/engine.mjs';
+import { CatalogWorker } from '../src/catalog/worker.mjs';
+
+const RSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>
+<item><title>CVE-2026-1 &amp; Co</title><link>https://example.org/a</link><guid>g1</guid><pubDate>Mon, 21 Dec 2026 10:00:00 GMT</pubDate><description><![CDATA[<p>Text <b>fett</b></p>]]></description><category>security</category></item>
+<item><title>Zweiter</title><link>https://example.org/b</link><guid>g2</guid><pubDate>Tue, 22 Dec 2026 10:00:00 GMT</pubDate></item>
+<item><title>Doppelt</title><link>https://example.org/b2</link><guid>g2</guid></item></channel></rss>`;
+const ATOM = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>tag:1</id><title>Eins</title><link rel="alternate" href="https://example.org/e1"/><updated>2026-12-20T10:00:00Z</updated><summary>S</summary><category term="azure"/></entry></feed>`;
+const pub = () => [{ address: '93.184.216.34' }];
+const resp = (body, status = 200) => ({ status, headers: new Headers({ 'content-type': 'text/plain' }), arrayBuffer: async () => new TextEncoder().encode(body).buffer, text: async () => body, body: null });
+const fo = (body, status) => ({ fetchImpl: async () => resp(body, status), resolve: pub });
+
+test('XML: DOCTYPE/ENTITY (XXE, Billion Laughs) werden abgelehnt', () => {
+  assert.throws(() => parseXml('<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><x>&a;</x>'), /DOCTYPE/);
+  assert.throws(() => parseXml('<a><b></a>'), /wohlgeformt/);
+  assert.equal(parseXml('<a>&lt;x&gt; &#65; &unknown;</a>').text, '<x> A &unknown;');
+});
+
+test('RSS/Atom: Einträge, CDATA, Entitäten', () => {
+  const r = parseSource('rss', RSS).items; assert.equal(r.length, 3); assert.equal(r[0].title, 'CVE-2026-1 & Co');
+  assert.equal(parseSource('atom', ATOM).items[0].link, 'https://example.org/e1');
+  assert.throws(() => parseSource('rss', '<html/>'), /RSS/);
+});
+
+test('JSON/CSV/OPML und Feldpfade', () => {
+  const j = parseSource('json', JSON.stringify({ data: { list: [{ a: { id: 'x' }, t: 'T' }] } }), { items: 'data.list' });
+  assert.equal(getPath(j.items[0], 'a.id'), 'x'); assert.equal(getPath({}, '__proto__.x'), undefined);
+  assert.throws(() => parseSource('json', '{"x":1}'), /Eintragsliste/);
+  assert.deepEqual(parseCsv('id,title\r\n1,"A, ""B"""\r\n2,C\r\n'), [{ id: '1', title: 'A, "B"' }, { id: '2', title: 'C' }]);
+  assert.equal(parseOpml('<opml><body><outline text="x" xmlUrl="https://e.org/f"/><outline text="y" xmlUrl="http://e.org/f"/></body></opml>').length, 1);
+});
+
+test('Engine: normalisiert, entfernt Markup, dedupliziert, filtert', async () => {
+  const src = { id: 'a', type: 'rss', url: 'https://example.org/feed', trust: 'official', rules: { filter: [{ field: 'title', op: 'contains', value: 'cve' }] } };
+  const r = await runSource(src, { fetchOpts: fo(RSS) });
+  assert.equal(r.code, 'ok'); assert.equal(r.records.length, 1); assert.equal(r.records[0].summary, 'Text fett'); assert.equal(r.records[0].trust_level, 'official');
+  assert.equal(r.records[0].external_id, 'g1'); assert.equal(r.records[0].published_at, '2026-12-21T10:00:00.000Z'); assert.equal(r.dropped, 2);
+  const all = await runSource({ ...src, rules: {} }, { fetchOpts: fo(RSS) }); assert.equal(all.records.length, 2); assert.equal(all.records[0].title, 'Zweiter'); // neueste zuerst, Duplikat entfernt
+});
+
+test('Engine: Fehlercodes, Schema-Drift, leere Zuordnung', async () => {
+  const j = { id: 'j', type: 'json', url: 'https://example.org/a.json', rules: { items: 'v', map: { external_id: 'id', title: 'name' } } };
+  const body = JSON.stringify({ v: [{ id: '1', name: 'Eins' }] });
+  const first = await runSource(j, { fetchOpts: fo(body) }); assert.equal(first.records.length, 1); assert.equal(first.drift, false);
+  const renamed = JSON.stringify({ v: [{ id: '1', titel: 'Eins' }] });
+  const d = await runSource(j, { fetchOpts: fo(renamed), prevShape: first.shape }); assert.equal(d.code, 'schema'); assert.equal(d.drift, true);
+  assert.equal((await runSource(j, { fetchOpts: fo('x', 404) })).code, 'http_404');
+  assert.equal((await runSource(j, { fetchOpts: fo('x', 429) })).code, 'rate_limited');
+  assert.equal((await runSource({ ...j, url: 'http://example.org/a' }, {})).code, 'blocked');
+  assert.equal((await runSource({ ...j, type: 'rss' }, { fetchOpts: fo('nope') })).code, 'xml_invalid');
+  assert.equal((await runSource({ ...j, url: 'https://example.org/a' }, { fetchOpts: { fetchImpl: async () => { throw new Error('x'); }, resolve: pub } })).code, 'network');
+});
+
+test('Filter: word-Operator ohne Regex-Injektion', () => {
+  assert.equal(applyFilters({ title: 'Patch für Azure Kubernetes' }, [{ field: 'title', op: 'word', value: 'azure' }]), true);
+  assert.equal(applyFilters({ title: 'Azurerot' }, [{ field: 'title', op: 'word', value: 'azure' }]), false);
+  assert.equal(applyFilters({ title: 'a(b' }, [{ field: 'title', op: 'word', value: 'a(b' }]), true);
+});
+
+test('Worker: öffentlicher Catalog wird übertragen, privater nie; Zustand verhindert Wiederholung', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cat-')); const calls = [];
+  const mk = (key, visibility) => ({ key, version: 1, visibility, definition: { sources: [{ id: 'a', type: 'rss', url: 'https://example.org/feed', enabled: true }, { id: 'off', type: 'rss', url: 'https://example.org/x', enabled: false }] } });
+  const api = async (path, body) => { calls.push(body); return body.op === 'list' ? { status: 200, body: { catalogs: [mk('pub-cat', 'public'), mk('priv-cat', 'private')] } } : { status: 200, body: { result: {} } }; };
+  let t = 10_000_000; const w = new CatalogWorker({ api, dir, now: () => t, fetchOpts: fo(RSS) });
+  try {
+    const r = await w.tick(); assert.equal(r.ran, 2); assert.equal(r.uploaded, 2);
+    const ing = calls.filter((c) => c.op === 'ingest'); assert.equal(ing.length, 1); assert.equal(ing[0].catalog, 'pub-cat');
+    assert.equal((await w.tick()).ran, 0); // gleiche Zeit: nichts erneut
+    t += 3_700_000; assert.equal((await w.tick()).ran, 2);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -315,6 +315,39 @@ final class AgentPush
     }
 
     /** Befehlsbestätigungen (idempotent, nur eigene Befehle). @param array<string,mixed> $in @return array<string,mixed> */
+    /**
+     * Catalogs für den Agent (ADR-CATALOG-011): `list` liefert aktive Catalogs mit Definition; `ingest` übernimmt normalisierte Datensätze
+     * öffentlicher Catalogs. Private Catalogs speichern nichts auf dem Server.
+     * @param array<string,mixed> $in @return array<string,mixed> @throws \InvalidArgumentException
+     */
+    public function catalogs(int $conn, array $in): array
+    {
+        $repo = new \BlogSite\Catalog\CatalogRepository($this->pdo, $this->now);
+        if (($in['op'] ?? '') === 'list') {
+            $out = [];
+            foreach ($repo->all() as $c) {
+                if (!$c['enabled']) {
+                    continue;
+                }
+                $g = $repo->get((string) $c['catalog_key']);
+                if ($g) {
+                    $out[] = ['key' => $c['catalog_key'], 'version' => $g['version_no'], 'visibility' => $c['visibility'], 'definition' => $g['definition']];
+                }
+            }
+            return ['catalogs' => $out];
+        }
+        if (($in['op'] ?? '') === 'ingest') {
+            $name = $this->pdo->prepare('SELECT name FROM connect_connections WHERE id = ?');
+            $name->execute([$conn]);
+            $key = (string) ($in['catalog'] ?? '');
+            if (preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $key) !== 1 || !is_array($in['records'] ?? null)) {
+                throw new \InvalidArgumentException('catalog');
+            }
+            return ['result' => $repo->ingest($key, (string) ($in['source'] ?? ''), (string) $name->fetchColumn(), $in['records'], ($in['drift'] ?? false) === true, is_string($in['code'] ?? null) ? $in['code'] : 'ok')];
+        }
+        throw new \InvalidArgumentException('op');
+    }
+
     public function ack(int $conn, array $in): array
     {
         $acks = $in['acks'] ?? null;
