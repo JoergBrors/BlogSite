@@ -242,4 +242,23 @@ final class CatalogTest extends TestCase
             $this->pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$conn]);
         }
     }
+
+    public function testAgentStatusAndNextFetchPerRuntime(): void
+    {
+        $this->repo->save($this->def('tst-one'), 'oid');
+        $this->assertSame([], $this->repo->agentStatus('tst-one'), 'noch kein Abruf');
+        $this->repo->setEnabled('tst-one', true);
+        $this->repo->ingest('tst-one', 'feed-a', 'rt-1', [$this->rec('1')]);
+        $this->repo->ingest('tst-one', 'feed-a', 'rt-2', [], false, 'http_404');
+        $s = array_column($this->repo->agentStatus('tst-one'), null, 'runtime');
+        $this->assertSame(0, $s['rt-1']['failing']);
+        $this->assertSame(1, $s['rt-2']['failing']);
+        $this->assertSame('2026-12-27 11:00:00', $s['rt-1']['next_at'], 'letzter Abruf + 1 Stunde');
+        $v = $this->repo->forAgent(['tst-one', 'tst-nope'], 'rt-2');
+        $this->assertSame(1, $v[0]['failing']);
+        $this->assertTrue($v[1]['missing']);
+        $this->repo->setEnabled('tst-one', false);
+        $this->assertNull($this->repo->agentStatus('tst-one')[0]['next_at'], 'deaktiviert: kein nächster Abruf');
+        $this->assertNull($this->repo->forAgent(['tst-one'], 'rt-none')[0]['last_at']);
+    }
 }

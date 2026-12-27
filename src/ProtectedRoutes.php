@@ -1470,7 +1470,19 @@ final class ProtectedRoutes
             return;
         }
         $mon = new \BlogSite\Agents\Monitor($pdo, $now, $this->tz());
-        $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtime' => (new \BlogSite\Connect\AgentPush($pdo, $now))->overview(), 'jobs' => $mon->recentJobs(), 'review' => $mon->reviewSummary()]);
+        $rtOverview = (new \BlogSite\Connect\AgentPush($pdo, $now))->overview();
+        $catRepo = new \BlogSite\Catalog\CatalogRepository($pdo, $now);
+        $wantCat = [];
+        foreach ((new \BlogSite\Connect\ConfigService($pdo, $now))->listWorkloads() as $w) {
+            $wantCat[(string) $w['workload_key']] = array_values(array_filter((array) (json_decode((string) $w['definition'], true)['catalogs'] ?? []), 'is_string'));
+        }
+        $catalogsOf = [];
+        foreach ($rtOverview as $rc) {
+            foreach ($rc['agents'] as $ag) {
+                $catalogsOf[$rc['name']][$ag['local_key']] = $catRepo->forAgent($wantCat[$ag['local_key']] ?? [], (string) $rc['name']);
+            }
+        }
+        $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtime' => $rtOverview, 'catalogsOf' => $catalogsOf, 'jobs' => $mon->recentJobs(), 'review' => $mon->reviewSummary()]);
     }
 
     /** Angehakte Werkzeuge (nur die des genannten Servers) plus Freitext zu einer kommagetrennten Liste. @param mixed $pick */

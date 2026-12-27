@@ -9,3 +9,6 @@ Status: vorgeschlagen (2026-12-27)
 - Die Tabelle `catalog_checks` (Migration 036) bleibt für spätere persistente Prüfhistorie reserviert; aktuell werden Ergebnisse aus den Prüfaufträgen (`connect_commands`) gelesen.
 
 Tests: `agent/test/catalog.test.mjs` (Health-Check), `CatalogTest::testCatalogHealthCheckRequestAndResults`.
+
+## Nachtrag: Agent-Status
+- Catalog-Übersicht und Agenten-Seite zeigen je Runtime den letzten Abruf (aus `catalog_runs`), Zahl fehlerhafter Quellen, Schemaänderung und den voraussichtlich nächsten Abruf (letzter Abruf + 1 Stunde, `CatalogRepository::FETCH_INTERVAL_SECONDS` = `sourceEveryMs` des Workers; bei deaktiviertem Catalog keiner). Die Agenten-Seite listet je Agent die in der Komponente zugewiesenen Catalogs. Der Zeitpunkt ist eine Schätzung, der Agent meldet ihn nicht selbst; Test: `CatalogTest::testAgentStatusAndNextFetchPerRuntime`.

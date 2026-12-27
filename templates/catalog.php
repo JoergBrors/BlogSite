@@ -19,6 +19,8 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <ul>
     <li>Quellen: <?= count($def['sources'] ?? []) ?> (aktiv: <?= count(array_filter($def['sources'] ?? [], static fn($s) => !empty($s['enabled']))) ?>)</li>
     <li>Verarbeitung: <?= V::e(implode(' → ', array_map(static fn($p) => $p['type'], $def['processing'] ?? [])) ?: 'keine Schritte') ?></li>
+    <li>Agent-Status: <?php if (empty($agentStatus)): ?>noch kein Abruf eines Agenten<?= $c['enabled'] ? '' : ' (Catalog ist deaktiviert)' ?>. Details im Tab „Prüfung“.<?php else: ?>
+      <ul><?php foreach ($agentStatus as $a): ?><li><strong><?= V::e($a['runtime']) ?></strong>: letzter Abruf <?= V::e($a['last_at']) ?> UTC · <?= (int) $a['sources'] ?> Quelle(n)<?= $a['failing'] > 0 ? ', <strong>' . (int) $a['failing'] . ' mit Fehler</strong>' : ', alle in Ordnung' ?><?= $a['drift'] ? ', Schemaänderung erkannt' : '' ?> · nächster Abruf <?= $a['next_at'] ? 'ca. ' . V::e($a['next_at']) . ' UTC' : 'nicht geplant (Catalog deaktiviert)' ?></li><?php endforeach; ?></ul><?php endif; ?></li>
     <li>Freigabe: manuell – nie automatische Veröffentlichung</li>
   </ul>
   <?php if (!empty($canManage)): ?>

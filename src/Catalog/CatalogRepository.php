@@ -295,4 +295,59 @@ final class CatalogRepository
         $st->execute([$key]);
         return array_slice($st->fetchAll(), 0, max(1, min(100, $limit)));
     }
+
+    /** Der Catalog-Worker des Agents ruft jede Quelle höchstens einmal je Stunde ab (agent/src/catalog/worker.mjs: sourceEveryMs). */
+    public const FETCH_INTERVAL_SECONDS = 3600;
+
+    /**
+     * Agent-Status eines Catalogs: je Runtime letzter Abruf, Quellenzahl, fehlerhafte Quellen und voraussichtlich nächster Abruf (nur bei aktivem Catalog).
+     * @return list<array{runtime:string,last_at:string,sources:int,failing:int,drift:bool,next_at:?string}>
+     */
+    public function agentStatus(string $key): array
+    {
+        $c = $this->get($key);
+        if (!$c) {
+            return [];
+        }
+        $st = $this->pdo->prepare('SELECT u.runtime, u.source_id, u.code, u.drift, u.created_at FROM catalog_runs u JOIN (SELECT runtime, source_id, MAX(id) AS mid FROM catalog_runs WHERE catalog_id = ? GROUP BY runtime, source_id) m ON m.mid = u.id ORDER BY u.runtime');
+        $st->execute([$c['id']]);
+        $by = [];
+        foreach ($st->fetchAll() as $r) {
+            $x = &$by[$r['runtime']];
+            $x ??= ['runtime' => (string) $r['runtime'], 'last_at' => '', 'sources' => 0, 'failing' => 0, 'drift' => false, 'next_at' => null];
+            $x['sources']++;
+            $x['failing'] += $r['code'] === 'ok' ? 0 : 1;
+            $x['drift'] = $x['drift'] || (bool) $r['drift'];
+            $x['last_at'] = max($x['last_at'], (string) $r['created_at']);
+            unset($x);
+        }
+        foreach ($by as &$x) {
+            $t = strtotime($x['last_at'] . ' UTC');
+            $x['next_at'] = $c['enabled'] && $t !== false ? gmdate('Y-m-d H:i:s', max($t + self::FETCH_INTERVAL_SECONDS, ($this->now)()->getTimestamp())) : null;
+        }
+        unset($x);
+        return array_values($by);
+    }
+
+    /**
+     * Catalogs einer Komponente mit Agent-Status je Runtime (Agent-Menü).
+     * @param list<string> $catalogKeys @return list<array{key:string,name:string,enabled:bool,last_at:?string,next_at:?string,failing:int}>
+     */
+    public function forAgent(array $catalogKeys, string $runtime): array
+    {
+        $out = [];
+        foreach ($catalogKeys as $k) {
+            $c = $this->get($k);
+            $row = ['key' => $k, 'name' => $c ? (string) ($c['definition']['name'] ?? $k) : $k, 'enabled' => $c ? (bool) $c['enabled'] : false, 'last_at' => null, 'next_at' => null, 'failing' => 0, 'missing' => !$c];
+            foreach ($c ? $this->agentStatus($k) : [] as $s) {
+                if ($s['runtime'] === $runtime) {
+                    $row['last_at'] = $s['last_at'];
+                    $row['next_at'] = $s['next_at'];
+                    $row['failing'] = $s['failing'];
+                }
+            }
+            $out[] = $row;
+        }
+        return $out;
+    }
 }
