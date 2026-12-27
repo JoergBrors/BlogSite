@@ -122,6 +122,15 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
       <button class="btn" type="submit" formaction="/admin/catalogs/regel-speichern">Regeln speichern</button></p>
     <?php else: ?><p><button class="btn" type="submit" formaction="/admin/catalogs/regel-speichern">Regeln speichern</button></p><?php endif; ?>
   </form>
+  <?php if ($cur['type'] === 'json'): ?>
+  <details class="help" data-rb-sandbox data-single="<?= !empty($cur['lookup']) ? '1' : '0' ?>" data-trust="<?= V::e((string) ($cur['trust'] ?? 'unknown')) ?>"><summary>Lokale Vorschau im Browser (Sandbox)</summary><div class="help-body stack">
+    <p class="meta">Füge eine Beispielantwort der Quelle ein (z. B. aus dem Browser oder <code>curl</code>) und prüfe die Feldzuordnung oben sofort – ohne Agent, ohne Abruf. Es wird nichts gesendet und kein Code ausgeführt (nur JSON-Lesen, Feldpfade und feste Filter). Ersatzpfade mit <code>|</code> sind erlaubt: der erste vorhandene gilt.</p>
+    <p><label for="rb-sample">Beispielantwort (JSON, höchstens 300 KB)</label><br><textarea id="rb-sample" class="field" rows="8" maxlength="300000" spellcheck="false" autocomplete="off"></textarea></p>
+    <p><button class="btn" type="button" data-rb-go>Lokal prüfen</button></p>
+    <div data-rb-result aria-live="polite"></div>
+  </div></details>
+  <script src="/assets/js/rules-sandbox.js?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/js/rules-sandbox.js') ?>" defer></script>
+  <?php endif; ?>
   <?php endif; ?>
   <?php if ($pv): ?>
     <h4>Vorschau</h4>

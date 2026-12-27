@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/main.mjs",
-    "test": "node --test test/agent.test.mjs test/lookup.test.mjs test/batch-openai.test.mjs test/port.test.mjs test/catalog.test.mjs test/probe-mcp-url.test.mjs test/gateway.test.mjs test/schedule.test.mjs test/scheduler.test.mjs test/push.test.mjs test/central.test.mjs test/auth.test.mjs test/metrics.test.mjs test/azure.test.mjs test/queue-worker.test.mjs test/run-analysis.test.mjs test/probe-mcp-inventory.test.mjs test/research.test.mjs test/batch.test.mjs"
+    "test": "node --test test/agent.test.mjs test/lookup.test.mjs test/sandbox-parity.test.mjs test/batch-openai.test.mjs test/port.test.mjs test/catalog.test.mjs test/probe-mcp-url.test.mjs test/gateway.test.mjs test/schedule.test.mjs test/scheduler.test.mjs test/push.test.mjs test/central.test.mjs test/auth.test.mjs test/metrics.test.mjs test/azure.test.mjs test/queue-worker.test.mjs test/run-analysis.test.mjs test/probe-mcp-inventory.test.mjs test/research.test.mjs test/batch.test.mjs"
   },
   "dependencies": {
     "@peculiar/x509": "1.14.0"
