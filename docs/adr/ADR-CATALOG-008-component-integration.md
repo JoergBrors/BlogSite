@@ -1,5 +1,5 @@
 # ADR-CATALOG-008 – Integration in Komponenten und Agenten
-Status: vorgeschlagen (2026-12-27)
+Status: teilweise abgelöst (superseded durch [ADR-CATALOG-012](ADR-CATALOG-012-catalog-only-sources.md): `catalogMode` und direkte Quellen entfallen; Catalog-Auswahl bleibt)
 
 ## Entscheidung
 - Komponentendefinitionen erhalten additiv `catalogs` (höchstens 10 Catalog-IDs) und `catalogMode` (`combine` Standard | `replace`). Alte Definitionen bleiben unverändert gültig. Validierung gespiegelt in `ConfigService` (PHP) und `agent/src/definition.mjs`.
