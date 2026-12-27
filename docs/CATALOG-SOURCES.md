@@ -18,6 +18,12 @@ Nur Quellen mit Status **ok** und mindestens einem Eintrag sind in die Templates
 | [UK NCSC](https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml) | rss | ✔ übernommen | 20 | 2026-12-16 |
 | [CERT.at Warnungen](https://www.cert.at/cert-at.de.warnings.rss_2.0.xml) | rss | ✔ übernommen | 50 | 2026-12-10 |
 | [FIRST EPSS (höchste Ausnutzungswahrscheinlichkeit)](https://api.first.org/data/v1/epss?order=!epss&limit=100&envelope=true) | json | ✔ übernommen | 100 | – |
+| [NVD – Einzelabruf je CVE (CVSS, Beschreibung, Verweise)](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={key}) | json | ✔ übernommen | 1 | 2024-03-29 |
+| [FIRST EPSS – Einzelabruf je CVE (Wahrscheinlichkeit der Ausnutzung)](https://api.first.org/data/v1/epss?cve={key}) | json | ✔ übernommen | 1 | 2026-12-27 |
+| [CVE Program – Eintrag je CVE (offizielle Beschreibung, Produkte, Verweise)](https://cveawg.mitre.org/api/cve/{key}) | json | ✔ übernommen | 1 | 2024-03-29 |
+| [Microsoft MSRC – Einzelabruf je CVE (ausgenutzt?, Einstufung, CVSS)](https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}) | json | ✔ übernommen | 1 | 2024-05-14 |
+| [Ubuntu – Einzelabruf je CVE (Priorität, Status, CVSS)](https://ubuntu.com/security/cves/{key}.json) | json | ✔ übernommen | 1 | 2024-03-29 |
+| [Red Hat – Einzelabruf je CVE (Einstufung, CVSS, Status)](https://access.redhat.com/hydra/rest/securitydata/cve/{key}.json) | json | ✔ übernommen | 1 | 2024-03-29 |
 | [CVE Program – neu veröffentlichte CVEs (cvelistV5)](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json) | json | ✔ übernommen | 1 | – |
 | [CVE Program – aktualisierte CVEs (cvelistV5)](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json) | json | ✔ übernommen | 1 | – |
 | [Palo Alto Networks Security Advisories](https://security.paloaltonetworks.com/rss.xml) | rss | ✔ übernommen | 25 | 2026-12-24 |

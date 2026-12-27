@@ -4,14 +4,16 @@ export const estimateTokens = (chars) => Math.ceil(chars / 4);
 const clean = (v, n) => String(v ?? '').replace(/<[^>]*>/g, ' ').replace(/&#x?[0-9a-f]+;|&[a-z]+;/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const CVE = /CVE-\d{4}-\d{4,7}/gi;
 /** CVE-Kennungen eines Eintrags (Kennung der Quelle, Titel, Zusammenfassung); ohne Treffer leer. */
-export const cvesOf = (i) => [...new Set(`${i.external_id ?? ''} ${i.title ?? ''} ${i.summary ?? ''}`.match(CVE)?.map((c) => c.toUpperCase()) ?? [])].slice(0, 8);
+export const cvesOf = (i) => [...new Set(`${i.external_id ?? ''} ${i.title ?? ''} ${i.summary ?? ''} ${Object.values(i.attributes ?? {}).join(' ')}`.match(CVE)?.map((c) => c.toUpperCase()) ?? [])].slice(0, 8);
 export const lineOf = (i, summaryChars = 600) => {
   const url = i.url ?? i.canonical_url, ev = i.evidence ?? i.evidence_count;
   const cves = cvesOf(i), kev = (i.source ?? i.source_id) === 'cisa-kev';
   const epss = (i.source ?? i.source_id) === 'epss-top' && Number.isFinite(Number(i.summary)) && i.summary !== '', pct = (v) => `${(Number(v) * 100).toFixed(1).replace('.', ',')} %`; // EPSS: Zahl 0–1 lesbar machen
   const meta = [i.source ?? i.source_id, i.vendor, epss ? null : i.classification, i.trust_level ? `Vertrauen: ${i.trust_level}` : null].filter(Boolean).join(', ');
   const sum = epss ? `EPSS (Wahrscheinlichkeit der Ausnutzung in 30 Tagen): ${pct(i.summary)}${Number.isFinite(Number(i.classification)) && i.classification !== '' ? `, Perzentil ${pct(i.classification)}` : ''}` : clean(i.summary, summaryChars);
-  return `- [${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'}] ${cves.length && !(cves.length === 1 && clean(i.title, 300).toUpperCase() === cves[0]) ? cves.join(', ') + ' – ' : ''}${clean(i.title, 300)}${kev ? ' [CISA KEV: aktiv ausgenutzt]' : ''}${meta ? ` (${meta})` : ''}${url ? ' ' + url : ''}${sum ? `\n  Zusammenfassung: ${sum}` : ''}${(i.facts ?? []).length ? '\n  Fakten: ' + i.facts.map((f) => `${f.entity ? f.entity + ':' : ''}${f.predicate ?? f.type}=${f.value}`).join('; ') : ''}${ev ? `\n  Belege: ${ev}` : ''}`;
+  const enr = (i.enrich ?? []).slice(0, 6); // Anreicherung per Kennung (Lookup-Quellen): Kennzahlen je Quelle, Beschreibung nur einmal
+  const enrText = enr.length ? '\n  Anreicherung: ' + enr.map((e) => `${e.id ? e.id + ' ' : ''}${e.source}: ${Object.entries(e.attributes ?? {}).slice(0, 8).map(([k, v]) => `${k}=${clean(v, 70)}`).join(', ') || 'ohne Kennzahlen'}`).join(' | ') + (enr.find((e) => e.summary) ? ` – ${clean(enr.find((e) => e.summary).summary, 240)}` : '') : '';
+  return `- [${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'}] ${cves.length && !(cves.length === 1 && clean(i.title, 300).toUpperCase() === cves[0]) ? cves.join(', ') + ' – ' : ''}${clean(i.title, 300)}${kev ? ' [CISA KEV: aktiv ausgenutzt]' : ''}${meta ? ` (${meta})` : ''}${url ? ' ' + url : ''}${sum ? `\n  Zusammenfassung: ${sum}` : ''}${(i.facts ?? []).length ? '\n  Fakten: ' + i.facts.map((f) => `${f.entity ? f.entity + ':' : ''}${f.predicate ?? f.type}=${f.value}`).join('; ') : ''}${ev ? `\n  Belege: ${ev}` : ''}${enrText}${Object.keys(i.attributes ?? {}).length && !epss ? `\n  Kennzahlen: ${Object.entries(i.attributes).slice(0, 8).map(([k, v]) => `${k}=${clean(v, 70)}`).join(', ')}` : ''}`;
 };
 export function stats(items, { since = null, now = null } = {}) {
   const by = {}; let newest = '', oldest = '';

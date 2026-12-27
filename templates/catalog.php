@@ -98,10 +98,18 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <form method="post" action="/admin/catalogs/regel-vorschau" class="stack"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($src) ?>">
     <datalist id="rb-paths"><?php foreach ($paths as $pth): ?><option value="<?= V::e($pth) ?>"><?php endforeach; ?></datalist>
     <?php if ($cur['type'] === 'json'): ?><p><label>Pfad zur Eintragsliste (JSON) <input class="field" name="items" list="rb-paths" maxlength="100" value="<?= V::e((string) ($rules['items'] ?? ($fl['data']['l'] ?? ''))) ?>"></label></p><?php endif; ?>
+    <?php if (!empty($cur['lookup'])): ?><p><label>Testkennung <input class="field" name="test_key" maxlength="40" value="<?= V::e((string) ($_SESSION['rb_key'] ?? ($cur['lookup']['sample'] ?? \BlogSite\Catalog\CatalogSchema::LOOKUP_KEYS[$cur['lookup']['keyType']] ?? ''))) ?>" pattern="[A-Za-z0-9-]{3,40}"></label>
+      <span class="mc-help">Lookup-Quelle (<?= V::e($cur['lookup']['keyType']) ?>): Der Agent ruft die Adresse mit dieser Kennung ab. So lässt sich die Zuordnung ausprobieren und Fehler eingrenzen.</span></p><?php endif; ?>
     <h4>Feldzuordnung</h4>
     <?php foreach (\BlogSite\Catalog\CatalogSchema::MAP_TARGETS as $t): ?>
       <p><label><?= V::e($t) ?> <input class="field" name="map[<?= V::e($t) ?>]" list="rb-paths" maxlength="100" value="<?= V::e((string) ($rules['map'][$t] ?? '')) ?>" placeholder="automatisch"></label></p>
     <?php endforeach; ?>
+    <p><label>references <input class="field" name="map[references]" list="rb-paths" maxlength="100" value="<?= V::e((string) ($rules['map']['references'] ?? '')) ?>" placeholder="z. B. cve.references[].url"></label>
+      <span class="mc-help">Verweise (Deep Links): Pfad zu einer Liste von Adressen. Der Agent ruft sie nur ab, wenn die Link-Richtlinie des Catalogs den Host freigibt.</span></p>
+    <p><label class="mc-check"><input type="checkbox" name="detect_links" value="1"<?= !empty($rules['detectLinks']) ? ' checked' : '' ?>> Links im Text der Zusammenfassung erkennen</label></p>
+    <h4>Kennzahlen (z. B. CVSS, EPSS)</h4>
+    <?php $attrs = []; foreach ((array) ($rules['map'] ?? []) as $mk => $mv) { if (str_starts_with((string) $mk, 'attr:')) { $attrs[] = [substr((string) $mk, 5), $mv]; } } ?>
+    <?php for ($i = 0; $i < 6; $i++): ?><p><input class="field" name="attr_name[]" maxlength="20" aria-label="Name der Kennzahl" placeholder="Name, z. B. cvss" pattern="[a-z][a-z0-9_]{0,19}" value="<?= V::e((string) ($attrs[$i][0] ?? '')) ?>"> <input class="field" name="attr_path[]" list="rb-paths" maxlength="100" aria-label="Feldpfad" placeholder="Feldpfad" value="<?= V::e((string) ($attrs[$i][1] ?? '')) ?>"></p><?php endfor; ?>
     <h4>Filter (Einträge ausblenden, die nicht passen)</h4>
     <?php for ($i = 0; $i < 3; $i++): $fr = $rules['filter'][$i] ?? []; ?>
       <p><select class="field" name="f_field[]" aria-label="Feld"><?php foreach (['title' => 'Titel', 'summary' => 'Zusammenfassung', 'products' => 'Produkte', 'classification' => 'Klasse'] as $k => $l): ?><option value="<?= $k ?>"<?= ($fr['field'] ?? '') === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
@@ -118,9 +126,13 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
     <h4>Vorschau</h4>
     <?php if (!$pv['done']): ?><p class="meta">Wartet auf den Agent (<?= V::e($pv['at']) ?>).</p>
     <?php elseif (!in_array($pv['code'] ?? '', ['ok', 'schema'], true)): ?><p class="meta"><?= V::e(\BlogSite\Connect\Probes::sourceHint((string) $pv['code'])) ?></p>
+      <?php if (!empty($pv['data']['q'])): ?><p class="meta">Abgerufen: <code><?= V::e((string) $pv['data']['q']) ?></code> (<?= (int) ($pv['data']['m'] ?? 0) ?> ms)</p><?php endif; ?>
     <?php else: $pd = $pv['data']; ?>
     <?php if (($pv['code'] ?? '') === 'schema'): ?><p class="notice" role="alert"><?= V::e(\BlogSite\Connect\Probes::sourceHint('schema')) ?></p><?php endif; ?>
     <p class="meta"><?= V::e($pv['at']) ?> · <?= (int) ($pd['n'] ?? 0) ?> von <?= (int) ($pd['t'] ?? 0) ?> Einträgen übernommen<?= !empty($pd['fi']) ? ', ' . (int) $pd['fi'] . ' durch Filter ausgeblendet' : '' ?><?= !empty($pd['du']) ? ', ' . (int) $pd['du'] . ' Duplikate' : '' ?><?= !empty($pd['iv']) ? ', ' . (int) $pd['iv'] . ' ungültig' : '' ?>.</p>
+    <?php if (!empty($pd['q'])): ?><p class="meta">Abgerufen: <code><?= V::e((string) $pd['q']) ?></code> für <code><?= V::e((string) ($pd['k'] ?? '')) ?></code> (<?= (int) ($pd['m'] ?? 0) ?> ms)</p><?php endif; ?>
+    <?php if (!empty($pd['a'])): ?><p class="meta">Kennzahlen: <?= V::e(implode(', ', array_map('strval', (array) $pd['a']))) ?></p><?php endif; ?>
+    <?php if (!empty($pd['e'])): ?><p class="meta">Erkannte Verweise (Deep Links): <?= (int) $pd['e'] ?> – z. B. <?= V::e(implode(', ', array_map('strval', (array) ($pd['ev'] ?? [])))) ?></p><?php endif; ?>
     <table class="checks"><thead><tr><th>Titel</th><th>Datum</th><th>ID</th><th>Adresse</th></tr></thead><tbody>
       <?php foreach ((array) ($pd['r'] ?? []) as $x): if (!is_array($x)) { continue; } ?><tr><td><?= V::e((string) ($x['t'] ?? '')) ?></td><td><?= V::e((string) ($x['d'] ?? '')) ?></td><td><code><?= V::e((string) ($x['i'] ?? '')) ?></code></td><td><?= V::e((string) ($x['u'] ?? '')) ?></td></tr><?php endforeach; ?>
     </tbody></table>

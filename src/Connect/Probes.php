@@ -90,6 +90,13 @@ final class Probes
                     }
                     $p['mode'] = $mode;
                 }
+                $tk = trim((string) ($in['key'] ?? ''));
+                if ($mode !== 'health' && $tk !== '') {
+                    if (preg_match('/^[A-Za-z0-9-]{3,40}$/', $tk) !== 1) {
+                        throw new \InvalidArgumentException('Testkennung ungültig.');
+                    }
+                    $p['key'] = $tk;
+                }
                 if ($mode === 'preview') {
                     $p['rules'] = \BlogSite\Catalog\CatalogSchema::rules((array) ($in['rules'] ?? []), $src);
                     if (strlen((string) json_encode($p)) > 1000) {
@@ -248,6 +255,9 @@ final class Probes
     {
         return match (true) {
             $code === 'ok' => 'In Ordnung.',
+            $code === 'invalid_key' => 'Die Testkennung passt nicht zum Kennungstyp der Quelle (z. B. CVE-2024-3094).',
+            $code === 'lookup_needs_key' => 'Lookup-Quelle: wird nur mit einer Kennung abgerufen, nicht als Liste.',
+            $code === 'empty' => 'Die Antwort war in Ordnung, enthielt aber keinen Eintrag – Kennung unbekannt oder Pfad zur Liste/Antwort falsch.',
             $code === 'schema' => 'Die Feldzuordnung liefert nichts – Feld umbenannt oder Pfad falsch (Schema-Drift?). Zuordnung prüfen.',
             $code === 'blocked' => 'Ziel nicht erlaubt (nur https, öffentlicher Host; Weiterleitung auf anderen Host).',
             $code === 'host_not_allowed' => 'Host nicht in der Link-Richtlinie des Catalogs: bei Bedarf bewusst freigeben.',

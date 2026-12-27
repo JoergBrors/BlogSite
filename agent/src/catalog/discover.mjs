@@ -2,6 +2,15 @@
 import { safeFetch } from '../gateway/ssrf.mjs';
 import { parseSource } from './adapters.mjs';
 import { runSource, MAX_BODY } from './engine.mjs';
+import { KEY_TYPES, buildUrl } from './lookup.mjs';
+
+/** Lookup-Quelle: Adresse mit Testkennung (Standard: Beispielkennung des Typs); null = keine Lookup-Quelle, 'invalid_key' bei falscher Form. */
+export function lookupTarget(source, key) {
+  if (!source.lookup) return null;
+  const t = KEY_TYPES[source.lookup.keyType]; if (!t) return { code: 'invalid_key' };
+  const k = t.norm(String(key || source.lookup.sample || t.sample).trim());
+  const url = buildUrl(source, [k]); return url ? { url, key: k } : { code: 'invalid_key' };
+}
 
 /** Pfade zu Listen von Objekten in einem JSON-Dokument (höchstens Tiefe 3), für die Auswahl „Pfad zur Eintragsliste“. */
 export function listPaths(j) {
@@ -25,7 +34,9 @@ export function flattenFields(items, { maxFields = 30, maxDepth = 3 } = {}) {
 }
 
 /** @returns {Promise<{code:string, data?:object}>} Felder der Quelle + Kandidaten für den Listenpfad (JSON) */
-export async function discoverFields(source, fetchOpts = {}) {
+export async function discoverFields(source, fetchOpts = {}, key = '') {
+  const lt = lookupTarget(source, key); if (lt?.code) return { code: lt.code };
+  if (lt) source = { ...source, url: lt.url };
   let u; try { u = new URL(source.url); } catch { return { code: 'invalid' }; }
   let r;
   try { r = await safeFetch(source.url, { allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { 'accept-encoding': 'gzip, br', 'user-agent': 'BlogSite-Agent/1 (+catalog)' }, ...fetchOpts }); }
@@ -36,7 +47,7 @@ export async function discoverFields(source, fetchOpts = {}) {
     let j; try { j = JSON.parse(r.text); } catch { return { code: 'format' }; }
     lists = listPaths(j); if (!rules.items && lists.length && !Array.isArray(j)) rules.items = lists[0];
   }
-  let parsed; try { parsed = parseSource(source.type, r.text, rules); } catch (e) { return { code: e.code ?? 'format' }; }
+  let parsed; try { parsed = parseSource(source.type, r.text, source.lookup ? { ...rules, single: true } : rules); } catch (e) { return { code: e.code ?? 'format' }; }
   const fields = flattenFields(parsed.items);
   const out = { n: parsed.items.length, ...(source.type === 'json' ? { l: rules.items ?? '', ls: lists } : {}), f: fields };
   while (JSON.stringify(out).length > 1900 && out.f.length > 3) out.f.pop();
@@ -44,11 +55,14 @@ export async function discoverFields(source, fetchOpts = {}) {
 }
 
 /** Regelvorschau: die Quelle mit den vorgeschlagenen (noch nicht gespeicherten) Regeln, die ersten Ergebnisse. */
-export async function previewRules(source, rules, fetchOpts = {}) {
-  const r = await runSource({ ...source, rules }, { fetchOpts });
-  if (r.code !== 'ok') return { code: r.code };
+export async function previewRules(source, rules, fetchOpts = {}, key = '') {
+  const lt = lookupTarget(source, key); if (lt?.code) return { code: lt.code };
+  const r = await runSource({ ...source, ...(lt ? { url: lt.url } : {}), rules }, { fetchOpts, retries: lt ? 0 : 2 });
+  if (r.code !== 'ok') return { code: r.code, ...(lt ? { data: { q: lt.url.replace(/^https:\/\//, '').slice(0, 160), k: lt.key, m: r.ms } } : {}) };
   const rec = r.records.slice(0, 4).map((x) => ({ t: x.title.slice(0, 60), ...(x.published_at ? { d: x.published_at.slice(0, 10) } : {}), i: x.external_id.slice(0, 40), ...(x.canonical_url ? { u: 1 } : {}) }));
-  const out = { n: r.records.length, t: r.total, fi: r.filtered, du: r.dups, iv: r.invalid, r: rec };
+  const first = r.records[0];
+  const out = { n: r.records.length, t: r.total, fi: r.filtered, du: r.dups, iv: r.invalid, r: rec, ...(lt ? { q: lt.url.replace(/^https:\/\//, '').slice(0, 160), k: lt.key, m: r.ms } : {}),
+    ...(first?.attributes ? { a: Object.entries(first.attributes).slice(0, 8).map(([k, v]) => `${k}=${String(v).slice(0, 30)}`) } : {}), ...(r.records.some((x) => x.evidence?.length) ? { e: r.records.reduce((n, x) => n + (x.evidence?.length ?? 0), 0), ev: [...new Set(r.records.flatMap((x) => x.evidence ?? []))].slice(0, 3).map((x) => x.replace(/^https:\/\//, '').slice(0, 70)) } : {}) };
   while (JSON.stringify(out).length > 1900 && out.r.length > 1) out.r.pop();
   return { code: r.records.length ? 'ok' : 'empty', data: out };
 }

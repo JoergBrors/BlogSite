@@ -1,5 +1,5 @@
 {
- "checkedAt": "2026-12-27T14:36:49.541Z",
+ "checkedAt": "2026-12-27T22:08:30.015Z",
  "results": {
   "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json": {
    "code": "ok",
@@ -672,6 +672,48 @@
    "newest": "2027-01-06T17:00:00.000Z",
    "sample": "Visual Studio Code 1.152 (Insiders)",
    "withUrl": 50
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={key}": {
+   "code": "ok",
+   "count": 1,
+   "newest": "2024-03-29T16:15:21.150Z",
+   "sample": "CVE-2024-3094",
+   "withUrl": 0
+  },
+  "https://api.first.org/data/v1/epss?cve={key}": {
+   "code": "ok",
+   "count": 1,
+   "newest": "2026-12-27T00:00:00.000Z",
+   "sample": "CVE-2024-3094",
+   "withUrl": 0
+  },
+  "https://cveawg.mitre.org/api/cve/{key}": {
+   "code": "ok",
+   "count": 1,
+   "newest": "2024-03-29T16:51:12.588Z",
+   "sample": "CVE-2024-3094",
+   "withUrl": 0
+  },
+  "https://access.redhat.com/hydra/rest/securitydata/cve/{key}.json": {
+   "code": "ok",
+   "count": 1,
+   "newest": "2024-03-29T00:00:00.000Z",
+   "sample": "CVE-2024-3094",
+   "withUrl": 1
+  },
+  "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}": {
+   "code": "ok",
+   "count": 1,
+   "newest": "2024-05-14T07:00:00.000Z",
+   "sample": "CVE-2024-30051",
+   "withUrl": 1
+  },
+  "https://ubuntu.com/security/cves/{key}.json": {
+   "code": "ok",
+   "count": 1,
+   "newest": "2024-03-29T16:15:00.000Z",
+   "sample": "CVE-2024-3094",
+   "withUrl": 0
   }
  }
 }

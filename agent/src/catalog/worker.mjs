@@ -4,6 +4,7 @@ import { fetchReference } from './deeplink.mjs';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { runSource } from './engine.mjs';
+import { extractKeys, runLookup } from './lookup.mjs';
 
 export class CatalogWorker {
   constructor({ api, dir, now = Date.now, log = () => {}, fetchOpts = {}, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
@@ -40,7 +41,7 @@ export class CatalogWorker {
       if (!c) { docs.push({ url: `catalog:${key}`, text: `Catalog ${key} ist nicht aktiv oder unbekannt; keine Einträge.` }); continue; }
       const all = []; let active = 0;
       for (const s of c.definition?.sources ?? []) {
-        if (!s.enabled) continue; active++;
+        if (!s.enabled || s.lookup) continue; active++; // Lookup-Quellen brauchen eine Kennung und liefern keine Listeneinträge
         const k = `${key}/${s.id}`; let hit = this.cache.get(k);
         if (!hit || this.now() - hit.at > this.sourceEveryMs) {
           const res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null });
@@ -73,6 +74,45 @@ export class CatalogWorker {
   }
 
   /** @returns {Promise<{ran:number, uploaded:number}>} */
+  /** Datensätze einer Quelle an den Server übertragen (nur öffentliche Catalogs); in Paketen zu 50. */
+  async #upload(c, s, res, out) {
+    let up = 0, sent = true;
+    if (c.visibility === 'public') {
+      const chunks = res.records.length ? Array.from({ length: Math.ceil(res.records.length / 50) }, (_, i) => res.records.slice(i * 50, i * 50 + 50)) : [[]];
+      for (const [i, chunk] of chunks.entries()) {
+        try { const r = await this.api('/api/connect/agent/catalogs', { op: 'ingest', catalog: c.key, source: s.id, records: chunk, drift: res.drift && i === 0, code: res.code === 'not_modified' ? 'ok' : res.code, next: new Date(this.now() + this.sourceEveryMs).toISOString() }); if (r.status === 200) up += chunk.length; else { sent = false; break; } } catch { sent = false; break; }
+      }
+      out.uploaded += up;
+    }
+    return { up, sent };
+  }
+
+  /** Lookup-Quellen eines Catalogs (nach den Listenquellen): Kennungen aus den Datensätzen sammeln, abrufen, zwischenspeichern, übertragen. */
+  async #lookups(c, st, forced, memo, out) {
+    const lookups = (c.definition?.sources ?? []).filter((x) => x.enabled && x.lookup);
+    if (!lookups.length) return;
+    const base = [];
+    for (const o of c.definition.sources) {
+      if (!o.enabled || o.lookup) continue;
+      const k = `${c.key}/${o.id}`; let hit = this.cache.get(k);
+      if (!hit) { const r = await runSource(o, { fetchOpts: this.fetchOpts, memo }); hit = { at: this.now(), records: r.records, code: r.code }; this.cache.set(k, hit); } // nach Neustart: Quelle einmal lesen
+      base.push(...hit.records);
+    }
+    st.lookups ??= {};
+    for (const s of lookups) {
+      const k = `${c.key}/${s.id}`;
+      if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
+      st.last[k] = this.now(); out.ran++;
+      const done = (st.lookups[k] ??= {});
+      const keys = extractKeys(base, s.lookup.keyType);
+      const res = await runLookup(s, keys, { done, now: this.now, fetchOpts: this.fetchOpts });
+      for (const d of Object.keys(done)) if (this.now() - done[d].at > 30 * 86_400_000) delete done[d]; // Zwischenspeicher begrenzen
+      const worst = res.records.length || !res.failed ? 'ok' : (Object.keys(res.codes).find((x) => x !== 'ok') ?? 'network');
+      const { up } = await this.#upload(c, s, { records: res.records, code: worst, drift: false }, out);
+      this.log(`Catalog ${k} (Lookup): ${keys.length} Kennungen, ${res.tried} abgerufen, ${res.records.length} Datensätze, ${res.failed} ohne Ergebnis${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
+    }
+  }
+
   /** Sofortabruf angefordert (Befehl catalog.fetch): betroffene Catalogs beim nächsten tick() unabhängig vom Takt abrufen. */
   requestFetch(key = null) { (this.forced ??= new Set()).add(key ?? '*'); }
 
@@ -83,25 +123,19 @@ export class CatalogWorker {
     const st = this.#load(); const memo = new Map(); // gleiche Quelle in mehreren Catalogs: ein Abruf je Zyklus
     for (const c of this.catalogs) {
       for (const s of c.definition?.sources ?? []) {
-        if (!s.enabled) continue;
+        if (!s.enabled || s.lookup) continue;
         const k = `${c.key}/${s.id}`;
         if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
         st.last[k] = this.now(); out.ran++;
         const res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond: st.http?.[k] ?? null });
         if (res.shape) st.shapes[k] = res.shape;
         this.cache.set(k, { at: this.now(), records: res.records, code: res.code });
-        let up = 0, sent = true;
-        if (c.visibility === 'public') {
-          const chunks = res.records.length ? Array.from({ length: Math.ceil(res.records.length / 50) }, (_, i) => res.records.slice(i * 50, i * 50 + 50)) : [[]];
-          for (const [i, chunk] of chunks.entries()) {
-            try { const r = await this.api('/api/connect/agent/catalogs', { op: 'ingest', catalog: c.key, source: s.id, records: chunk, drift: res.drift && i === 0, code: res.code === 'not_modified' ? 'ok' : res.code, next: new Date(this.now() + this.sourceEveryMs).toISOString() }); if (r.status === 200) up += chunk.length; else { sent = false; break; } } catch { sent = false; break; }
-          }
-          out.uploaded += up;
-        }
+        const { up, sent } = await this.#upload(c, s, res, out);
         if (c.visibility === 'public' && c.definition?.linkPolicy?.enabled && res.records.length) await this.#deepLinks(c, s, res.records, st, out);
         if (sent && ['ok', 'not_modified'].includes(res.code) && (res.etag || res.lm)) (st.http ??= {})[k] = { etag: res.etag, lm: res.lm }; // Bedingte Abrufe erst nach erfolgreicher Übertragung
         this.log(`Catalog ${k}: ${res.code}, ${res.records.length} Datensätze${res.drift ? ', Schemaänderung' : ''}${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
       }
+      await this.#lookups(c, st, forced, memo, out);
     }
     this.#save(st); return out;
   }

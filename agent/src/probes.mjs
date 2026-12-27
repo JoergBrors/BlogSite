@@ -2,7 +2,7 @@
 // und kurze, unkritische Angaben (nie Schlüssel, Tokens oder Inhalte). Befehl `probe` mit {type, ...}.
 import { discoverFeed } from './feed-discovery.mjs';
 import { runSource } from './catalog/engine.mjs';
-import { discoverFields, previewRules } from './catalog/discover.mjs';
+import { discoverFields, previewRules, lookupTarget } from './catalog/discover.mjs';
 import { HttpClient } from './gateway/mcp-client.mjs';
 import { safeFetch } from './gateway/ssrf.mjs';
 import { discoverOAuth } from './gateway/oauth.mjs';
@@ -61,7 +61,9 @@ export async function catalogCheck(catalogs, key, sourceId, o = {}) {
   if (!list.length) return { code: 'unknown_source' };
   const prev = catalogs.shapes();
   const rows = await Promise.all(list.map(async (s) => {
-    const r = await runSource(s, { fetchOpts: o, prevShape: prev[`${key}/${s.id}`] ?? null });
+    const lt = lookupTarget(s, ''); // Lookup-Quelle: Prüfung mit der Beispielkennung des Typs
+    if (lt?.code) return { i: s.id.slice(0, 24), c: lt.code, n: 0, t: 0, m: 0 };
+    const r = await runSource(lt ? { ...s, url: lt.url } : s, { fetchOpts: o, prevShape: lt ? null : (prev[`${key}/${s.id}`] ?? null), retries: lt ? 0 : 2 });
     const dates = r.records.map((x) => x.published_at ?? x.updated_at).filter(Boolean).sort();
     return { i: s.id.slice(0, 24), c: r.code, n: r.records.length, t: r.total, ...(dates.length ? { d: dates.at(-1).slice(0, 10) } : {}), ...(r.records.filter((x) => !x.published_at && !x.updated_at).length ? { nd: r.records.filter((x) => !x.published_at && !x.updated_at).length } : {}),
       ...(r.records.filter((x) => !x.canonical_url).length ? { nu: r.records.filter((x) => !x.canonical_url).length } : {}), ...(r.dups ? { du: r.dups } : {}), ...(r.filtered ? { fi: r.filtered } : {}), ...(r.drift ? { x: 1 } : {}), m: r.ms };
@@ -100,7 +102,8 @@ export async function runProbe(p, ctx = {}) {
         if (!p.source) return { code: 'unsupported' };
         const cat = await ctx.catalogs.find(p.catalog); const src = cat?.definition?.sources?.find((x) => x.id === p.source);
         if (!src) return { code: cat ? 'unknown_source' : 'unknown_catalog' };
-        return p.mode === 'fields' ? discoverFields(src, ctx.fetchOpts ?? {}) : previewRules(src, p.rules ?? {}, ctx.fetchOpts ?? {});
+        const key = typeof p.key === 'string' && /^[A-Za-z0-9-]{3,40}$/.test(p.key) ? p.key : '';
+        return p.mode === 'fields' ? discoverFields(src, ctx.fetchOpts ?? {}, key) : previewRules(src, p.rules ?? {}, ctx.fetchOpts ?? {}, key);
       }
       return catalogCheck(ctx.catalogs, p.catalog, p.source, ctx.fetchOpts ?? {});
     case 'schedule': { // Vorschau der nächsten Läufe; ändert nichts

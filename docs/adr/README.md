@@ -119,6 +119,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-CATALOG-013 – Source Registry und Template-Bibliothek](ADR-CATALOG-013-source-registry.md)
 - [ADR-CATALOG-014 – Deterministische Processing Engine](ADR-CATALOG-014-processing-engine.md)
 - [ADR-CATALOG-015 – Deep Link Fetching](ADR-CATALOG-015-deep-link-fetching.md)
+- [ADR-CATALOG-016 – Lookup-Quellen, Verweise und Vorschau](ADR-CATALOG-016-lookup-quellen.md)
 - [ADR-DATA-001 – STRATO Knowledge Store](ADR-DATA-001-knowledge-store.md)
 - [ADR-DATA-002 – Fakten und Beziehungen](ADR-DATA-002-facts-relationships.md)
 - [ADR-DATA-003 – Evidence und Historie](ADR-DATA-003-evidence-history.md)

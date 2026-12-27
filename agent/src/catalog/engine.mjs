@@ -18,6 +18,7 @@ export async function runSource(source, { fetchOpts: fo = {}, prevShape = null, 
   const { memo: _m, ...fetchOpts } = fo;
   const t0 = Date.now(); const res = { code: 'ok', records: [], shape: null, drift: false, dropped: 0, total: 0, dups: 0, filtered: 0, invalid: 0, ms: 0 };
   let u; try { u = new URL(source.url); } catch { return { ...res, code: 'invalid' }; }
+  if (source.lookup && /[{}]|%7B/i.test(source.url)) return { ...res, code: 'lookup_needs_key' }; // Lookup-Quellen werden nur mit einer Kennung abgerufen (lookup.mjs)
   let r;
   const mk = `${source.type}|${source.url}|${cond?.etag ?? ''}|${cond?.lm ?? ''}`; // Bedingungen gehören zum Schlüssel: ein neuer Catalog ohne Stand bekommt nie ein fremdes 304
   try { const once = () => safeFetch(source.url, { allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'accept-encoding': 'gzip, br', 'user-agent': 'BlogSite-Agent/1 (+catalog)', ...(cond?.etag ? { 'if-none-match': cond.etag } : {}), ...(cond?.lm ? { 'if-modified-since': cond.lm } : {}) }, ...fetchOpts });
@@ -31,12 +32,12 @@ export async function runSource(source, { fetchOpts: fo = {}, prevShape = null, 
   if (r.status === 429) return { ...res, code: 'rate_limited' };
   if (r.status >= 400) return { ...res, code: `http_${r.status}` };
   let parsed;
-  try { parsed = parseSource(source.type, r.text, source.rules ?? {}); } catch (e) { return { ...res, code: e.code ?? 'format' }; }
+  try { parsed = parseSource(source.type, r.text, source.lookup ? { ...(source.rules ?? {}), single: true } : (source.rules ?? {})); } catch (e) { return { ...res, code: e.code ?? 'format' }; }
   res.total = parsed.items.length; const shape = sha(parsed.shape.join('|')); res.shape = shape; res.drift = prevShape != null && prevShape !== shape;
   const feed = source.type === 'rss' || source.type === 'atom';
   const seen = new Set(); const out = [];
   for (const it of parsed.items) {
-    const rec = normalizeItem(it, source, source.rules?.map ?? {}, { feed });
+    const rec = normalizeItem(it, source, source.rules?.map ?? {}, { feed, detectLinks: source.rules?.detectLinks === true });
     if (!rec) { res.dropped++; res.invalid++; continue; }
     const fx = extractFacts(rec); if (fx.length) rec.facts = fx;
     if (!applyFilters(rec, source.rules?.filter ?? [])) { res.dropped++; res.filtered++; continue; }

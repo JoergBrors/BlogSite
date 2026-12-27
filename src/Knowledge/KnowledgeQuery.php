@@ -56,10 +56,10 @@ final class KnowledgeQuery
         $from = gmdate('Y-m-d H:i:s', $t === false ? time() - 7 * 86400 : $t);
         $limit = max(1, min(100, $limit));
         $out = [];
-        $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id AS source, r.external_id, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at,
+        $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id AS source, r.external_id, r.attributes, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at,
             (SELECT COUNT(*) FROM evidence_records e WHERE e.record_id = r.id) AS evidence FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id
-            WHERE c.catalog_key = ? AND c.enabled = 1 AND r.source_id = ? AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 30');
-        $sq = $this->pdo->prepare('SELECT DISTINCT r.source_id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND c.enabled = 1 AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ?');
+            WHERE c.catalog_key = ? AND c.enabled = 1 AND r.source_id = ? AND r.classification <> \'lookup\' AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 30');
+        $sq = $this->pdo->prepare('SELECT DISTINCT r.source_id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND c.enabled = 1 AND r.classification <> \'lookup\' AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ?');
         $fq = $this->pdo->prepare('SELECT t.name AS entity, f.predicate, f.value, f.origin FROM evidence_records e JOIN fact_evidence x ON x.evidence_id = e.id JOIN technical_facts f ON f.id = x.fact_id JOIN technical_entities t ON t.id = f.entity_id WHERE e.record_id = ? ORDER BY f.id LIMIT 5');
         foreach (array_slice(array_values(array_unique($keys)), 0, 10) as $k) {
             $sq->execute([$k, $from]);
@@ -92,6 +92,31 @@ final class KnowledgeQuery
             unset($rows);
         }
         usort($mix, static fn($a, $b) => strcmp((string) $b['published_at'], (string) $a['published_at']));
+        // Anreicherung (Lookup-Quellen, ADR-CATALOG-016): Kennzahlen und Beschreibung je Kennung (CVE) den Einträgen zuordnen
+        $eq = $this->pdo->prepare("SELECT r.source_id, r.summary, r.attributes FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND c.enabled = 1 AND r.classification = 'lookup' AND r.external_id = ? ORDER BY r.source_id LIMIT 6");
+        $cache = [];
+        foreach ($mix as &$m) {
+            $at = json_decode((string) $m['attributes'], true);
+            $m['attributes'] = is_array($at) ? array_slice($at, 0, 8) : [];
+            preg_match_all('/CVE-\d{4}-\d{4,7}/i', (string) $m['external_id'] . ' ' . (string) $m['title'] . ' ' . implode(' ', array_map('strval', $m['attributes'])), $ids);
+            $m['enrich'] = [];
+            foreach (array_slice(array_unique(array_map('strtoupper', $ids[0])), 0, 3) as $cve) {
+                $ck = $m['catalog'] . '|' . $cve;
+                if (!isset($cache[$ck])) {
+                    $eq->execute([(string) $m['catalog'], $cve]);
+                    $cache[$ck] = [];
+                    foreach ($eq->fetchAll() as $e) {
+                        $a = json_decode((string) $e['attributes'], true);
+                        $cache[$ck][] = ['id' => $cve, 'source' => (string) $e['source_id'], 'summary' => mb_substr((string) $e['summary'], 0, 300), 'attributes' => is_array($a) ? $a : []];
+                    }
+                }
+                array_push($m['enrich'], ...$cache[$ck]);
+            }
+            if ($m['enrich'] === []) {
+                unset($m['enrich']);
+            }
+        }
+        unset($m);
         return $mix;
     }
 

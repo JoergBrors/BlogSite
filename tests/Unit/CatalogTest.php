@@ -243,6 +243,78 @@ final class CatalogTest extends TestCase
         }
     }
 
+    /** @return array<string,mixed> */
+    private function lookupSource(array $over = []): array
+    {
+        return array_replace_recursive(['id' => 'nvd-detail', 'name' => 'NVD', 'type' => 'json', 'url' => 'https://nvd.example.org/api?cveId={key}', 'trust' => 'official',
+            'lookup' => ['keyType' => 'cve', 'batch' => 1, 'maxPerRun' => 10, 'minIntervalMs' => 7000, 'cacheDays' => 14],
+            'rules' => ['items' => 'vulnerabilities', 'map' => ['external_id' => 'cve.id', 'title' => 'cve.id', 'references' => 'cve.references[].url', 'attr:cvss' => 'cve.metrics.cvssMetricV31[0].cvssData.baseScore']]], $over);
+    }
+
+    public function testLookupSourceSchemaIsStrict(): void
+    {
+        $ok = CatalogSchema::validate($this->def('tst-lk', ['sources' => [$this->lookupSource()]]));
+        $this->assertSame('cve', $ok['sources'][0]['lookup']['keyType']);
+        $this->assertSame(10, $ok['sources'][0]['lookup']['maxPerRun']);
+        $this->assertSame('cve.references[].url', $ok['sources'][0]['rules']['map']['references']);
+        $this->assertSame('cve.metrics.cvssMetricV31[0].cvssData.baseScore', $ok['sources'][0]['rules']['map']['attr:cvss']);
+        $with = CatalogSchema::validate($this->def('tst-lk', ['sources' => [['id' => 'aa', 'type' => 'rss', 'url' => 'https://example.org/f.xml', 'rules' => ['detectLinks' => true]]]]));
+        $this->assertTrue($with['sources'][0]['rules']['detectLinks']);
+        $bad = [
+            ['url' => 'https://example.org/api'],                                   // kein Platzhalter
+            ['url' => 'https://{key}.example.org/api'],                              // Platzhalter im Hostnamen
+            ['url' => 'https://example.org/{key}/{key}'],                            // zweimal
+            ['url' => 'https://example.org/a?x={key}&y={other}'],                    // fremder Platzhalter
+            ['url' => 'http://example.org/{key}'],                                   // kein https
+            ['lookup' => ['keyType' => '.*']],                                       // freier Ausdruck statt Kennungstyp
+            ['lookup' => ['maxPerRun' => 5000]],
+            ['lookup' => ['minIntervalMs' => -1]],
+            ['type' => 'rss'],
+            ['rules' => ['map' => ['attr:Bad Name' => 'a']]],
+            ['rules' => ['map' => ['attr:x' => 'a;b()']]],
+        ];
+        foreach ($bad as $i => $o) {
+            try {
+                CatalogSchema::validate($this->def('tst-lk', ['sources' => [$this->lookupSource($o)]]));
+                $this->fail('akzeptiert: ' . $i);
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        try { // Platzhalter in normalen Quellen ist verboten
+            CatalogSchema::validate($this->def('tst-lk', ['sources' => [['id' => 'aa', 'type' => 'json', 'url' => 'https://example.org/{key}']]]));
+            $this->fail('akzeptiert');
+        } catch (\InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    public function testLookupRecordsEnrichSelectionAndPreviewKeyIsPassedToProbe(): void
+    {
+        $def = $this->def('tst-lk2', ['sources' => [['id' => 'kev', 'type' => 'json', 'url' => 'https://example.org/k.json', 'trust' => 'official', 'enabled' => true], $this->lookupSource(['enabled' => true])]]);
+        $this->repo->save($def, 'x');
+        $this->repo->setEnabled('tst-lk2', true);
+        $this->repo->ingest('tst-lk2', 'kev', 'rt', [$this->rec('CVE-2026-4242', ['title' => 'Apple AirDrop', 'published_at' => gmdate('c', time() - 3600)])], false, 'ok', null);
+        $this->repo->ingest('tst-lk2', 'nvd-detail', 'rt', [$this->rec('CVE-2026-4242', ['summary' => 'Beschreibung vom NVD', 'classification' => 'lookup', 'attributes' => ['cvss' => '9.8', 'severity' => 'CRITICAL'], 'evidence' => ['https://vendor.example/a']])], false, 'ok', null);
+        $rows = (new \BlogSite\Knowledge\KnowledgeQuery($this->pdo, fn() => $this->t))->select(['tst-lk2'], gmdate('Y-m-d H:i:s', time() - 86400), 20);
+        $this->assertCount(1, $rows, 'Lookup-Datensätze sind keine eigenen Einträge der Auswahl');
+        $this->assertSame('CVE-2026-4242', $rows[0]['external_id']);
+        $this->assertSame('nvd-detail', $rows[0]['enrich'][0]['source']);
+        $this->assertSame('9.8', $rows[0]['enrich'][0]['attributes']['cvss']);
+
+        $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?, 'docker', 'active', 'agent.sync', 'x', NOW())")->execute(['tst-rt-' . bin2hex(random_bytes(3))]);
+        $conn = (int) $this->pdo->lastInsertId();
+        try {
+            $pr = new \BlogSite\Connect\Probes($this->pdo, fn() => $this->t);
+            $id = $pr->request($conn, 'catalog', ['catalog' => 'tst-lk2', 'source' => 'nvd-detail', 'mode' => 'preview', 'key' => 'CVE-2027-20601', 'rules' => ['map' => ['title' => 'a']]], 'oid');
+            $this->assertSame('CVE-2027-20601', json_decode((string) $this->pdo->query("SELECT params FROM connect_commands WHERE id = '$id'")->fetchColumn(), true)['key']);
+            $this->expectException(\InvalidArgumentException::class);
+            $pr->request($conn, 'catalog', ['catalog' => 'tst-lk2', 'source' => 'nvd-detail', 'mode' => 'fields', 'key' => 'x; DROP'], 'oid');
+        } finally {
+            $this->pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$conn]);
+        }
+    }
+
     public function testAgentStatusAndNextFetchPerRuntime(): void
     {
         $this->repo->save($this->def('tst-one'), 'oid');

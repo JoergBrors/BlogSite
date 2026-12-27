@@ -160,6 +160,14 @@ trait CatalogRoutes
         if ($verb === 'regel-felder' || $verb === 'regel-vorschau') {
             $src = (string) ($_POST['source'] ?? '');
             $in = ['catalog' => $key, 'source' => $src, 'mode' => $verb === 'regel-felder' ? 'fields' : 'preview'];
+            $tk = trim((string) ($_POST['test_key'] ?? '')); // Testkennung für Lookup-Quellen (z. B. CVE-2024-3094)
+            if ($tk !== '') {
+                if (preg_match('/^[A-Za-z0-9-]{3,40}$/', $tk) !== 1) {
+                    throw new \InvalidArgumentException('Testkennung: 3–40 Zeichen (Buchstaben, Ziffern, Bindestrich).');
+                }
+                $in['key'] = $tk;
+                $_SESSION['rb_key'] = $tk;
+            }
             if ($verb === 'regel-vorschau') {
                 $in['rules'] = $this->catalogRulesFromForm();
             }
@@ -288,7 +296,17 @@ trait CatalogRoutes
                 $filters[] = ['field' => $f[$i], 'op' => $o[$i], 'value' => trim($v[$i])];
             }
         }
+        $an = (array) ($_POST['attr_name'] ?? []);
+        $ap = (array) ($_POST['attr_path'] ?? []);
+        for ($i = 0; $i < 6; $i++) { // Kennzahlen (attr:<name>), z. B. cvss, epss
+            if (is_string($an[$i] ?? null) && is_string($ap[$i] ?? null) && trim($an[$i]) !== '' && trim($ap[$i]) !== '') {
+                $map['attr:' . strtolower(trim($an[$i]))] = trim($ap[$i]);
+            }
+        }
         $r = ['map' => $map, 'filter' => $filters];
+        if (($_POST['detect_links'] ?? '') === '1') {
+            $r['detectLinks'] = true;
+        }
         if (trim((string) ($_POST['items'] ?? '')) !== '') {
             $r['items'] = trim((string) $_POST['items']);
         }

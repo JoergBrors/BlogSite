@@ -53,6 +53,7 @@ export function parseSource(type, body, rules = {}) {
   else if (type === 'json') {
     let j; try { j = JSON.parse(body); } catch { throw Object.assign(new Error('Kein JSON'), { code: 'format' }); }
     const list = rules.items ? getPath(j, rules.items) : j;
+    if (rules.single && !Array.isArray(list) && list && typeof list === 'object') return { items: [list], shape: Object.keys(list).sort() }; // Lookup-Quellen: eine Antwort = ein Eintrag
     if (!Array.isArray(list)) throw Object.assign(new Error('Keine Eintragsliste (Pfad zur Liste fehlt)'), { code: 'schema' });
     items = list.filter((x) => x && typeof x === 'object').slice(0, 5000);
   } else if (type === 'csv') items = parseCsv(body);
@@ -64,13 +65,19 @@ export function parseSource(type, body, rules = {}) {
 const FEED_MAP = { external_id: 'id', title: 'title', summary: 'summary', canonical_url: 'link', published_at: 'published', updated_at: 'updated', classification: 'categories[0]', products: 'categories' };
 
 /** Eintrag → normalisierter Datensatz (Datenmodell ADR-CATALOG-011); null = unbrauchbar. */
-export function normalizeItem(item, source, map = {}, { feed = false } = {}) {
+export function normalizeItem(item, source, map = {}, { feed = false, detectLinks = false } = {}) {
   const m = { ...(feed ? FEED_MAP : {}), ...map };
   const get = (t) => { const v = m[t] ? getPath(item, m[t]) : undefined; return Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : typeof v === 'object' ? '' : String(v); };
   const title = clean(get('title'), 300); if (!title) return null;
   let url = get('canonical_url').trim(); if (!/^https:\/\/[^\s<>"]{4,490}$/.test(url)) url = '';
   const date = (v) => { const t = Date.parse(v); return v && Number.isFinite(t) ? new Date(t).toISOString() : null; };
-  return { external_id: clean(get('external_id'), 190) || (url || title), title, summary: clean(get('summary')), canonical_url: url, published_at: date(get('published_at')), updated_at: date(get('updated_at')), effective_at: date(get('effective_at')),
+  const attributes = {}; // Zielfelder attr:<name> (Kennzahlen wie CVSS/EPSS), höchstens 8, nur Skalare
+  for (const t of Object.keys(m)) { const a = /^attr:([a-z][a-z0-9_]{0,19})$/.exec(t); if (a && Object.keys(attributes).length < 8) { const v = get(t); if (v !== '') attributes[a[1]] = clean(v, 120); } }
+  const evidence = []; // Verweise: Zielfeld references (Pfad[].feld) und – bei detectLinks – https-Adressen aus der Zusammenfassung
+  if (m.references) { const [base, sub] = String(m.references).split('[].'); const list = getPath(item, base); for (const x of Array.isArray(list) ? list : []) { const v = sub ? getPath(x, sub) : x; if (typeof v === 'string' && /^https:\/\/[^\s<>"]{4,490}$/.test(v)) evidence.push(v); } }
+  if (detectLinks) for (const v of String(get('summary')).match(/https:\/\/[^\s<>"')\]]{4,300}/g) ?? []) evidence.push(v.replace(/[.,;:]+$/, ''));
+  const ev = [...new Set(evidence)].slice(0, 10);
+  return { ...(Object.keys(attributes).length ? { attributes } : {}), ...(ev.length ? { evidence: ev } : {}), external_id: clean(get('external_id'), 190) || (url || title), title, summary: clean(get('summary')), canonical_url: url, published_at: date(get('published_at')), updated_at: date(get('updated_at')), effective_at: date(get('effective_at')),
     vendor: clean(get('vendor'), 80), products: clean(get('products'), 300), classification: clean(get('classification'), 40), trust_level: source.trust ?? 'unknown' };
 }
 

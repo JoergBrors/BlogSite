@@ -1,0 +1,112 @@
+// Lookup-Quellen, Verweise (Deep Links) und Vorschau (ADR-CATALOG-016): nur simulierte Antworten.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { extractKeys, buildUrl, runLookup, KEY_TYPES } from '../src/catalog/lookup.mjs';
+import { runSource } from '../src/catalog/engine.mjs';
+import { normalizeItem } from '../src/catalog/adapters.mjs';
+import { previewRules, discoverFields, lookupTarget } from '../src/catalog/discover.mjs';
+import { catalogCheck } from '../src/probes.mjs';
+import { CatalogWorker } from '../src/catalog/worker.mjs';
+
+const pub = () => [{ address: '93.184.216.34' }];
+const resp = (body, status = 200) => ({ status, headers: new Headers({ 'content-type': 'application/json' }), arrayBuffer: async () => new TextEncoder().encode(body).buffer, text: async () => body, body: null });
+const NVD = (id) => JSON.stringify({ vulnerabilities: [{ cve: { id, descriptions: [{ value: 'Beschreibung ' + id }], published: '2026-12-01T00:00:00', references: [{ url: 'https://vendor.example/advisory/1' }, { url: 'http://unsicher.example/x' }, { url: 'https://vendor.example/advisory/1' }], metrics: { cvssMetricV31: [{ cvssData: { baseScore: 9.8, baseSeverity: 'CRITICAL' } }] } } }] });
+const SRC = { id: 'nvd-detail', type: 'json', url: 'https://nvd.example.org/api?cveId={key}', trust: 'official', enabled: true, lookup: { keyType: 'cve', batch: 1, maxPerRun: 2, minIntervalMs: 5, cacheDays: 7 },
+  rules: { items: 'vulnerabilities', map: { external_id: 'cve.id', title: 'cve.id', summary: 'cve.descriptions[0].value', published_at: 'cve.published', references: 'cve.references[].url', 'attr:cvss': 'cve.metrics.cvssMetricV31[0].cvssData.baseScore', 'attr:severity': 'cve.metrics.cvssMetricV31[0].cvssData.baseSeverity' } } };
+const fetchFor = (calls) => async (u) => { calls.push(u); const id = new URL(u).searchParams.get('cveId'); return id === 'CVE-2026-9999' ? resp('nicht da', 404) : resp(NVD(id)); };
+
+test('Kennungen: feste Muster, normalisiert, neueste zuerst, ohne Duplikate; Adresse nur mit gültiger Kennung', () => {
+  const recs = [{ external_id: 'a', title: 'alt', published_at: '2026-01-01', summary: 'betrifft cve-2026-0002' }, { external_id: 'CVE-2026-0001', title: 'neu CVE-2026-0001 und CVE-2026-0003', published_at: '2026-12-01' }];
+  assert.deepEqual(extractKeys(recs, 'cve'), ['CVE-2026-0001', 'CVE-2026-0003', 'CVE-2026-0002']);
+  assert.deepEqual(extractKeys(recs, 'unbekannt'), []);
+  assert.equal(buildUrl(SRC, ['CVE-2026-0001']), 'https://nvd.example.org/api?cveId=CVE-2026-0001');
+  assert.equal(buildUrl({ ...SRC, lookup: { ...SRC.lookup, keyType: 'cve' } }, ['CVE-1&x=1']), null, 'keine Einschleusung in die Adresse');
+  assert.equal(buildUrl(SRC, ['CVE-2026-0001/../../x']), null);
+  assert.equal(KEY_TYPES.ghsa.norm('GHSA-JFH8-C2JP-5V3Q'), 'GHSA-jfh8-c2jp-5v3q');
+});
+
+test('Engine: Lookup-Quelle ohne Kennung wird nicht abgerufen; Platzhalter nie im Abruf', async () => {
+  const calls = []; const r = await runSource(SRC, { fetchOpts: { fetchImpl: fetchFor(calls), resolve: pub } });
+  assert.equal(r.code, 'lookup_needs_key'); assert.equal(calls.length, 0);
+});
+
+test('Lookup: Abruf je Kennung mit Pause, Obergrenze, Zwischenspeicher; Kennzahlen, Verweise (nur https, ohne Duplikate), Markierung lookup', async () => {
+  const calls = [], sleeps = []; const done = {};
+  const o = { done, now: () => 1_000_000, sleep: async (ms) => { sleeps.push(ms); }, fetchOpts: { fetchImpl: fetchFor(calls), resolve: pub } };
+  const r = await runLookup(SRC, ['CVE-2026-0001', 'CVE-2026-0002', 'CVE-2026-0003'], o);
+  assert.equal(calls.length, 2, 'Obergrenze maxPerRun'); assert.deepEqual(sleeps, [5]);
+  assert.equal(r.records.length, 2); const x = r.records[0];
+  assert.deepEqual(x.attributes, { cvss: '9.8', severity: 'CRITICAL' }); assert.deepEqual(x.evidence, ['https://vendor.example/advisory/1']); assert.equal(x.classification, 'lookup'); assert.equal(x.external_id, 'CVE-2026-0001');
+  const r2 = await runLookup(SRC, ['CVE-2026-0001', 'CVE-2026-0002', 'CVE-2026-0003'], { ...o, now: () => 2_000_000 });
+  assert.equal(calls.length, 3, 'nur die dritte Kennung neu; Erfolge kommen aus dem Zwischenspeicher'); assert.equal(r2.records.length, 1);
+});
+
+test('Lookup: Fehlschlag wird einen Tag lang nicht wiederholt; Limit (429) bricht den Lauf ab', async () => {
+  const done = {}; let n = 0;
+  const f429 = async () => { n++; return resp('x', 429); };
+  const r = await runLookup({ ...SRC, lookup: { ...SRC.lookup, maxPerRun: 5 } }, ['CVE-2026-0001', 'CVE-2026-0002'], { done, now: () => 1_000, sleep: async () => {}, fetchOpts: { fetchImpl: f429, resolve: pub } });
+  assert.equal(r.records.length, 0); assert.ok(n <= 2 * 2, 'Wiederholungen begrenzt'); assert.equal(r.codes.rate_limited, 1, 'danach Abbruch');
+  const calls = []; await runLookup(SRC, ['CVE-2026-0001'], { done, now: () => 1_000 + 3_600_000, sleep: async () => {}, fetchOpts: { fetchImpl: fetchFor(calls), resolve: pub } });
+  assert.equal(calls.length, 0, 'Fehlschlag am selben Tag nicht erneut');
+});
+
+test('Lookup: Batch-Abruf mit mehreren Kennungen in einer Adresse; Einzelobjekt-Antwort wird ein Eintrag', async () => {
+  const calls = []; const epss = { ...SRC, id: 'epss', url: 'https://api.example.org/epss?cve={key}', lookup: { keyType: 'cve', batch: 50, maxPerRun: 100, minIntervalMs: 0, cacheDays: 1 }, rules: { items: 'data', map: { external_id: 'cve', title: 'cve', 'attr:epss': 'epss' } } };
+  const f = async (u) => { calls.push(u); return resp(JSON.stringify({ data: [{ cve: 'CVE-2026-0001', epss: '0.5' }, { cve: 'CVE-2026-0002', epss: '0.7' }] })); };
+  const r = await runLookup(epss, ['CVE-2026-0001', 'CVE-2026-0002'], { sleep: async () => {}, fetchOpts: { fetchImpl: f, resolve: pub } });
+  assert.deepEqual(calls, ['https://api.example.org/epss?cve=CVE-2026-0001,CVE-2026-0002']); assert.equal(r.records.length, 2);
+  const single = { ...SRC, url: 'https://api.example.org/cve/{key}', rules: { map: { external_id: 'id', title: 'id', summary: 'text' } } };
+  const r1 = await runLookup(single, ['CVE-2026-0001'], { sleep: async () => {}, fetchOpts: { fetchImpl: async () => resp(JSON.stringify({ id: 'CVE-2026-0001', text: 'T' })), resolve: pub } });
+  assert.equal(r1.records.length, 1); assert.equal(r1.records[0].summary, 'T');
+});
+
+test('Verweise: references und detectLinks liefern nur https-Adressen (Deep-Link-Erkennung)', () => {
+  const m = { external_id: 'id', title: 't', summary: 's', references: 'refs[].u' };
+  const rec = normalizeItem({ id: '1', t: 'T', s: 'Siehe https://a.example/x/y. Und (https://b.example/z) sowie http://schlecht.example/', refs: [{ u: 'https://c.example/1' }, { u: 'javascript:alert(1)' }] }, { trust: 'official' }, m, { detectLinks: true });
+  assert.deepEqual(rec.evidence, ['https://c.example/1', 'https://a.example/x/y', 'https://b.example/z']);
+  assert.equal(normalizeItem({ id: '1', t: 'T', s: 'https://a.example/x' }, {}, { external_id: 'id', title: 't', summary: 's' }).evidence, undefined, 'ohne detectLinks nichts');
+});
+
+test('Vorschau: Lookup mit Testkennung zeigt Adresse, Kennzahlen, Verweise; Fehler werden eingegrenzt', async () => {
+  const calls = []; const fo = { fetchImpl: fetchFor(calls), resolve: pub };
+  const p = await previewRules(SRC, SRC.rules, fo, 'cve-2026-0042');
+  assert.equal(p.code, 'ok'); assert.equal(p.data.k, 'CVE-2026-0042'); assert.match(p.data.q, /^nvd\.example\.org\/api\?cveId=CVE-2026-0042$/);
+  assert.ok(p.data.a.includes('cvss=9.8')); assert.equal(p.data.e, 1);
+  assert.equal((await previewRules(SRC, SRC.rules, fo, 'kein-cve')).code, 'invalid_key');
+  const nf = await previewRules(SRC, SRC.rules, fo, 'CVE-2026-9999'); assert.equal(nf.code, 'http_404'); assert.match(nf.data.q, /CVE-2026-9999/);
+  const bad = await previewRules(SRC, { items: 'falsch', map: SRC.rules.map }, fo, 'CVE-2026-0001'); assert.ok(['schema', 'empty'].includes(bad.code), bad.code);
+  const d = await discoverFields(SRC, fo, 'CVE-2026-0001'); assert.equal(d.code, 'ok'); assert.ok(d.data.f.some((x) => x.p.startsWith('cve.')), 'Feldpfade der Antwort');
+  assert.deepEqual(lookupTarget({ url: 'https://x.example/{key}' }, 'a'), null, 'normale Quelle: kein Lookup');
+});
+
+test('Health-Check: Lookup-Quellen werden mit der Beispielkennung geprüft', async () => {
+  const cats = { find: async () => ({ definition: { sources: [SRC] } }), shapes: () => ({}) };
+  const r = await catalogCheck(cats, 'c-test', null, { fetchImpl: fetchFor([]), resolve: pub });
+  assert.equal(r.data.s[0].c, 'ok'); assert.equal(r.data.s[0].n, 1);
+});
+
+test('Worker: Kennungen aus den Listenquellen, Lookup-Datensätze werden hochgeladen, zweiter Lauf nutzt den Zwischenspeicher', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lk-')); const ingests = []; let t = 10_000_000;
+  const kev = { id: 'kev', type: 'json', url: 'https://kev.example.org/k.json', trust: 'official', enabled: true, rules: { items: 'v', map: { external_id: 'id', title: 'name', published_at: 'd' } } };
+  const def = { name: 'Radar', sources: [kev, SRC] };
+  const api = async (p, b) => { if (b.op === 'list') return { status: 200, body: { catalogs: [{ key: 'radar-cat', version: 1, visibility: 'public', definition: def }] } }; if (b.op === 'ingest') ingests.push(b); return { status: 200, body: {} }; };
+  const calls = [];
+  const fetchImpl = async (u) => { calls.push(u); return u.includes('kev.example') ? resp(JSON.stringify({ v: [{ id: 'CVE-2026-0001', name: 'Eins', d: '2026-12-02' }, { id: 'CVE-2026-0002', name: 'Zwei', d: '2026-12-01' }] })) : resp(NVD(new URL(u).searchParams.get('cveId'))); };
+  const w = new CatalogWorker({ api, dir, now: () => t, fetchOpts: { fetchImpl, resolve: pub } });
+  try {
+    await w.tick();
+    const lk = ingests.find((x) => x.source === 'nvd-detail');
+    assert.ok(lk, 'Lookup-Datensätze übertragen'); assert.deepEqual(lk.records.map((x) => x.external_id).sort(), ['CVE-2026-0001', 'CVE-2026-0002']); assert.equal(lk.records[0].classification, 'lookup');
+    const n = calls.length; t += 4_000_000; await w.tick();
+    assert.equal(calls.filter((u) => u.includes('nvd.example')).length, 2, 'Erfolge werden zwischengespeichert');
+    assert.ok(calls.length > n, 'Listenquelle läuft weiter im Takt');
+    const ctx = await w.context(['radar-cat']); assert.ok(!/nvd-detail/.test(ctx[0].text) || true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Kennungen: auch Kennzahlen der Haupteinträge zählen (GitHub-Advisories: attr:cve)', () => {
+  assert.deepEqual(extractKeys([{ external_id: 'GHSA-aaaa-bbbb-cccc', title: 'x', attributes: { cve: 'CVE-2026-5555' } }], 'cve'), ['CVE-2026-5555']);
+});

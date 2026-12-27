@@ -42,7 +42,8 @@
           "canonical_url": "html_url",
           "published_at": "published_at",
           "updated_at": "updated_at",
-          "classification": "severity"
+          "classification": "severity",
+          "attr:cve": "cve_id"
         }
       },
       "enabled": false
@@ -133,6 +134,176 @@
           "summary": "epss",
           "published_at": "date",
           "classification": "percentile"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "nvd-detail",
+      "name": "NVD – Einzelabruf je CVE (CVSS, Beschreibung, Verweise)",
+      "type": "json",
+      "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={key}",
+      "trust": "official",
+      "lookup": {
+        "keyType": "cve",
+        "batch": 1,
+        "maxPerRun": 10,
+        "minIntervalMs": 7000,
+        "cacheDays": 14
+      },
+      "rules": {
+        "items": "vulnerabilities",
+        "map": {
+          "external_id": "cve.id",
+          "title": "cve.id",
+          "summary": "cve.descriptions[0].value",
+          "published_at": "cve.published",
+          "updated_at": "cve.lastModified",
+          "references": "cve.references[].url",
+          "attr:cvss": "cve.metrics.cvssMetricV31[0].cvssData.baseScore",
+          "attr:severity": "cve.metrics.cvssMetricV31[0].cvssData.baseSeverity",
+          "attr:vector": "cve.metrics.cvssMetricV31[0].cvssData.vectorString",
+          "attr:cwe": "cve.weaknesses[0].description[0].value",
+          "attr:status": "cve.vulnStatus"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "epss-lookup",
+      "name": "FIRST EPSS – Einzelabruf je CVE (Wahrscheinlichkeit der Ausnutzung)",
+      "type": "json",
+      "url": "https://api.first.org/data/v1/epss?cve={key}",
+      "trust": "official",
+      "lookup": {
+        "keyType": "cve",
+        "batch": 50,
+        "maxPerRun": 100,
+        "minIntervalMs": 1000,
+        "cacheDays": 1
+      },
+      "rules": {
+        "items": "data",
+        "map": {
+          "external_id": "cve",
+          "title": "cve",
+          "published_at": "date",
+          "attr:epss": "epss",
+          "attr:percentile": "percentile"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "cveorg-record",
+      "name": "CVE Program – Eintrag je CVE (offizielle Beschreibung, Produkte, Verweise)",
+      "type": "json",
+      "url": "https://cveawg.mitre.org/api/cve/{key}",
+      "trust": "official",
+      "lookup": {
+        "keyType": "cve",
+        "batch": 1,
+        "maxPerRun": 20,
+        "minIntervalMs": 1000,
+        "cacheDays": 14
+      },
+      "rules": {
+        "map": {
+          "external_id": "cveMetadata.cveId",
+          "title": "cveMetadata.cveId",
+          "summary": "containers.cna.descriptions[0].value",
+          "published_at": "cveMetadata.datePublished",
+          "updated_at": "cveMetadata.dateUpdated",
+          "vendor": "containers.cna.affected[0].vendor",
+          "products": "containers.cna.affected[0].product",
+          "references": "containers.cna.references[].url",
+          "attr:state": "cveMetadata.state"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "msrc-cve",
+      "name": "Microsoft MSRC – Einzelabruf je CVE (ausgenutzt?, Einstufung, CVSS)",
+      "type": "json",
+      "url": "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}",
+      "trust": "official",
+      "lookup": {
+        "keyType": "cve",
+        "sample": "CVE-2024-30051",
+        "batch": 1,
+        "maxPerRun": 20,
+        "minIntervalMs": 1000,
+        "cacheDays": 7
+      },
+      "rules": {
+        "map": {
+          "external_id": "cveNumber",
+          "title": "cveNumber",
+          "summary": "cveTitle",
+          "published_at": "releaseDate",
+          "updated_at": "latestRevisionDate",
+          "canonical_url": "mitreUrl",
+          "attr:severity": "severity",
+          "attr:cvss": "baseScore",
+          "attr:exploited": "exploited",
+          "attr:disclosed": "publiclyDisclosed",
+          "attr:impact": "impact",
+          "attr:status": "latestSoftwareRelease"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "ubuntu-cve",
+      "name": "Ubuntu – Einzelabruf je CVE (Priorität, Status, CVSS)",
+      "type": "json",
+      "url": "https://ubuntu.com/security/cves/{key}.json",
+      "trust": "official",
+      "lookup": {
+        "keyType": "cve",
+        "batch": 1,
+        "maxPerRun": 20,
+        "minIntervalMs": 1000,
+        "cacheDays": 14
+      },
+      "rules": {
+        "map": {
+          "external_id": "id",
+          "title": "id",
+          "summary": "description",
+          "published_at": "published",
+          "updated_at": "updated_at",
+          "attr:priority": "priority",
+          "attr:cvss": "cvss3",
+          "attr:status": "status"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "redhat-cve",
+      "name": "Red Hat – Einzelabruf je CVE (Einstufung, CVSS, Status)",
+      "type": "json",
+      "url": "https://access.redhat.com/hydra/rest/securitydata/cve/{key}.json",
+      "trust": "official",
+      "lookup": {
+        "keyType": "cve",
+        "batch": 1,
+        "maxPerRun": 20,
+        "minIntervalMs": 1000,
+        "cacheDays": 14
+      },
+      "rules": {
+        "map": {
+          "external_id": "name",
+          "title": "name",
+          "summary": "bugzilla.description",
+          "published_at": "public_date",
+          "canonical_url": "bugzilla.url",
+          "attr:severity": "threat_severity",
+          "attr:cvss": "cvss3.cvss3_base_score",
+          "attr:vector": "cvss3.cvss3_scoring_vector"
         }
       },
       "enabled": false

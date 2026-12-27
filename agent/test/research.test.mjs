@@ -98,3 +98,9 @@ test('Kontext macht EPSS-Werte lesbar (Prozent statt nackter Zahl)', () => {
   assert.match(c.text, /\] CVE-2026-9999 \(epss-top\)/); assert.match(c.text, /EPSS \(Wahrscheinlichkeit der Ausnutzung in 30 Tagen\): 97,3 %, Perzentil 99,8 %/);
   assert.ok(!/epss-top, ?,/.test(c.text));
 });
+
+test('Kontext zeigt Anreicherung per Kennung (Kennzahlen je Quelle, Beschreibung einmal)', () => {
+  const it = { source: 'cisa-kev', external_id: 'CVE-2026-1111', title: 'X', published_at: '2026-12-23', enrich: [{ id: 'CVE-2026-1111', source: 'nvd-detail', summary: 'Beschreibung vom NVD', attributes: { cvss: '9.8', severity: 'CRITICAL' } }, { id: 'CVE-2026-1111', source: 'epss-lookup', summary: '', attributes: { epss: '0.91', percentile: '0.99' } }] };
+  const c = buildContext([it]);
+  assert.match(c.text, /Anreicherung: CVE-2026-1111 nvd-detail: cvss=9\.8, severity=CRITICAL \| CVE-2026-1111 epss-lookup: epss=0\.91, percentile=0\.99 – Beschreibung vom NVD/);
+});

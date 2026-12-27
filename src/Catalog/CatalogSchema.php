@@ -14,6 +14,7 @@ final class CatalogSchema
     public const FILTER_OPS = ['contains', 'not_contains', 'equals', 'word'];
     public const TRUST = ['official', 'community', 'unknown'];
     public const MAP_TARGETS = ['external_id', 'title', 'summary', 'canonical_url', 'published_at', 'updated_at', 'effective_at', 'vendor', 'products', 'classification'];
+    public const LOOKUP_KEYS = ['cve' => 'CVE-2024-3094', 'ghsa' => 'GHSA-jfh8-c2jp-5v3q']; // Kennungstypen (feste Muster am Agent) mit Beispiel
     public const DEFAULT_RETENTION = 90;
     private const FORBIDDEN_KEY = '/secret|passw|credential|api[-_]?key|^(.*[_-])?(token|authorization|bearer|scripts?|exec|command|eval|shell)([_-].*)?$/i';
 
@@ -129,10 +130,15 @@ final class CatalogSchema
             throw new \InvalidArgumentException('Quellentyp ungültig: ' . $id);
         }
         $url = (string) ($s['url'] ?? '');
-        $u = parse_url($url);
+        $lookup = isset($s['lookup']) ? self::lookup((array) $s['lookup'], $type, $url, $id) : null;
+        if ($lookup === null && preg_match('/[{}]/', $url) === 1) {
+            throw new \InvalidArgumentException('Quellen-URL: Platzhalter {key} nur in Lookup-Quellen: ' . $id);
+        }
+        $checkUrl = $lookup !== null ? str_replace('{key}', self::LOOKUP_KEYS[$lookup['keyType']], $url) : $url;
+        $u = parse_url($checkUrl);
         $host = strtolower((string) ($u['host'] ?? ''));
         if (
-            strlen($url) > 400 || $u === false || ($u['scheme'] ?? '') !== 'https' || isset($u['user']) || isset($u['pass']) || isset($u['fragment'])
+            strlen($checkUrl) > 400 || $u === false || ($u['scheme'] ?? '') !== 'https' || isset($u['user']) || isset($u['pass']) || isset($u['fragment'])
             || (isset($u['port']) && $u['port'] !== 443) || !preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/', $host)
             || preg_match('/(^|\.)(localhost|local|internal|lan|home|corp|intranet)$/', $host)
         ) {
@@ -152,7 +158,39 @@ final class CatalogSchema
         if ($days !== null) {
             $out['retention_days'] = $days;
         }
+        if ($lookup !== null) {
+            $out['lookup'] = $lookup;
+        }
         return $out;
+    }
+
+    /**
+     * Lookup-Quelle (ADR-CATALOG-016): Anreicherung per Kennung. Nur ein fester Kennungstyp, genau ein Platzhalter {key} im Pfad oder in der Abfrage, Limits.
+     * @param array<string,mixed> $l @return array<string,mixed>
+     */
+    public static function lookup(array $l, string $type, string $url, string $id): array
+    {
+        $kt = (string) ($l['keyType'] ?? '');
+        if ($type !== 'json' || !isset(self::LOOKUP_KEYS[$kt])) {
+            throw new \InvalidArgumentException('Lookup-Quelle: Typ json und Kennungstyp ' . implode('/', array_keys(self::LOOKUP_KEYS)) . ' erforderlich: ' . $id);
+        }
+        $host = (string) (parse_url(str_replace('{key}', 'x', $url), PHP_URL_HOST) ?? '');
+        if (substr_count($url, '{key}') !== 1 || preg_match('#^https://[^/?\#]*[{}]#', $url) === 1 || str_contains($host, '{') || preg_match('/[{}]/', str_replace('{key}', '', $url)) === 1) {
+            throw new \InvalidArgumentException('Lookup-Quelle: die Adresse braucht genau einen Platzhalter {key} (nicht im Hostnamen): ' . $id);
+        }
+        $int = static function (mixed $v, int $def, int $min, int $max, string $label) use ($id): int {
+            $n = $v === null ? $def : (is_int($v) || (is_string($v) && ctype_digit($v)) ? (int) $v : -1);
+            if ($n < $min || $n > $max) {
+                throw new \InvalidArgumentException("Lookup-Quelle: {$label} {$min}–{$max}: " . $id);
+            }
+            return $n;
+        };
+        $sample = (string) ($l['sample'] ?? '');
+        if ($sample !== '' && preg_match($kt === 'cve' ? '/^CVE-\d{4}-\d{4,7}$/' : '/^GHSA(-[2-9cfghjmpqrvwx]{4}){3}$/', $sample) !== 1) {
+            throw new \InvalidArgumentException('Lookup-Quelle: Beispielkennung passt nicht zum Kennungstyp: ' . $id);
+        }
+        return ($sample !== '' ? ['sample' => $sample] : []) + ['keyType' => $kt, 'batch' => $int($l['batch'] ?? null, 1, 1, 50, 'Kennungen je Abruf'), 'maxPerRun' => $int($l['maxPerRun'] ?? null, 20, 1, 100, 'Abrufe je Lauf'),
+            'minIntervalMs' => $int($l['minIntervalMs'] ?? null, 1000, 0, 60000, 'Pause in Millisekunden'), 'cacheDays' => $int($l['cacheDays'] ?? null, 7, 1, 30, 'Zwischenspeicher in Tagen')];
     }
 
     /**
@@ -168,7 +206,7 @@ final class CatalogSchema
         }
         $map = [];
         foreach ((array) ($rules['map'] ?? []) as $target => $path) {
-            if (!in_array($target, self::MAP_TARGETS, true) || !is_string($path) || preg_match('/^[A-Za-z0-9_:.\[\]-]{1,100}$/', $path) !== 1) {
+            if ((!in_array($target, self::MAP_TARGETS, true) && $target !== 'references' && preg_match('/^attr:[a-z][a-z0-9_]{0,19}$/', (string) $target) !== 1) || !is_string($path) || preg_match('/^[A-Za-z0-9_:.\[\]-]{1,100}$/', $path) !== 1) {
                 throw new \InvalidArgumentException('Feldzuordnung ungültig (nur Feldpfade): ' . $id);
             }
             $map[$target] = $path;
@@ -181,10 +219,10 @@ final class CatalogSchema
             }
             $filters[] = ['field' => $f['field'], 'op' => $f['op'], 'value' => $f['value']];
         }
-        if (count($filters) > 20 || count($map) > 20) {
+        if (count($filters) > 20 || count($map) > 24) {
             throw new \InvalidArgumentException('Zu viele Regeln: ' . $id);
         }
-        return ['map' => $map, 'filter' => $filters] + ($items !== '' ? ['items' => $items] : []);
+        return ['map' => $map, 'filter' => $filters] + ($items !== '' ? ['items' => $items] : []) + (($rules['detectLinks'] ?? false) === true ? ['detectLinks' => true] : []);
     }
 
     private static function days(mixed $v, string $label): int
