@@ -48,6 +48,8 @@ const MIGRATIONS = [
   `CREATE TABLE queue_events (id INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', job_id TEXT);`,
   // v8: Zustellart je Auftrag (ADR-CONNECT-013): 'encrypted' (age, Standard) oder 'plain' (öffentliche MCP-Aufträge, wenn BlogSite es anordnet)
   `ALTER TABLE job_inbox ADD COLUMN delivery TEXT NOT NULL DEFAULT 'encrypted';`,
+  // v9: Batch-Verfolgung (ADR-AI-003): je Auftrag genau ein Batch (Idempotenzschlüssel), Provider-Batch-ID persistent, Zustandsfolge
+  `CREATE TABLE batches (id INTEGER PRIMARY KEY AUTOINCREMENT, idem_key TEXT NOT NULL UNIQUE, agent_key TEXT NOT NULL, provider TEXT NOT NULL, provider_batch_id TEXT, state TEXT NOT NULL CHECK (state IN ('prepared','submitted','in_progress','completed','failed','expired','cancelled')), payload_sha256 TEXT NOT NULL, snapshot TEXT NOT NULL, result TEXT, error_code TEXT, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

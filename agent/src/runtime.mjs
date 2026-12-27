@@ -12,6 +12,7 @@ import { Metrics } from './metrics.mjs';
 import { Central } from './central.mjs';
 import { toRunnerDefinition, resolvedFromRegistry } from './localdef.mjs';
 import { QueueWorker } from './queue-worker.mjs';
+import { decideExecution } from './batch/capabilities.mjs';
 import { buildContext } from './research/context.mjs';
 import { planResearch, markDone } from './research/orchestrator.mjs';
 import { jobPrompt } from './job-prompt.mjs';
@@ -46,6 +47,8 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
       plan = await planResearch({ def, api: async (p, b) => makeApi()(p, b), state: st, now: now() });
       plan.st = st;
       if (plan.mode !== 'ai') { markDone({ state: st, def, hash: plan.hash, text: plan.text, now: now() }); return { text: plan.text, costCents: 0, aiMode: plan.mode, contextItems: plan.items.length }; }
+      const exec = decideExecution(def.research.mode, def.provider);
+      if (exec.via === 'error') throw fail(exec.code); // batch_only ohne geprüfte Batch-Unterstützung: kein stiller Live-Fallback (ADR-AI-003)
       const ctx = buildContext(plan.items, { maxChars: 55_000 }); plan.ctx = ctx;
       rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Fakten, Beleganzahl):\n' + ctx.text }];
     } else if (def.catalogs?.length) rdef.catalog_docs = await catalogs.context(def.catalogs, { signal }); // aufbereitete Catalog-Einträge als untrusted Daten (ADR-CATALOG-008)
