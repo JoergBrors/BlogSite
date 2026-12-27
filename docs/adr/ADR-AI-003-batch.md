@@ -9,3 +9,7 @@ Umsetzung: siehe [Plan Intelligence Platform](../INTELLIGENCE-PLATFORM-PLAN.md) 
 ## Umsetzung (Slice G)
 
 Implementiert und mit Mock-Provider getestet: Capability-Registry `agent/src/batch/capabilities.mjs` (echte Provider = `unsupported`, da die aktuelle offizielle Doku in dieser Version nicht geprueft wurde), Ausfuehrungsentscheidung (`batch_only` ohne Unterstuetzung = Fehler `batch_unsupported`, kein stiller Live-Fallback; `batch_preferred`/`adaptive` fallen auf Live innerhalb der Kostengrenzen zurueck), `BatchManager` (SQLite-Tabelle `batches`, Idempotenzschluessel, Evidence-Snapshot, persistente Provider-ID, Zustandsfolge, Reconciliation). NICHT umgesetzt: Anbindung eines echten Provider-Batch-Adapters und lokaler Queue-Fallback; ohne geprueften Provider gibt es keinen Batch-Preisnachlass. Tests: `agent/test/batch.test.mjs`.
+
+## Ergänzung (Bedienung)
+
+„Ausschließlich Batch“ wird in Assistent und Speicherprüfung für Anbieter ohne geprüfte Batch-Unterstützung abgelehnt (`ResearchProfile::BATCH_PROVIDERS`, spiegelt die Capability-Registry des Agents). Der Fehlercode `batch_unsupported` erscheint im Verlauf als Klartext mit Handlungshinweis (`Hints`). Test: `ConfigServiceTest::testBatchOnlyIsRejectedForProvidersWithoutVerifiedBatch`.

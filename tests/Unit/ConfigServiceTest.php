@@ -109,6 +109,16 @@ final class ConfigServiceTest extends TestCase
         $this->cfg->saveWorkload('Bad Key', 'custom', 'C', $this->def(), 'admin');
     }
 
+    public function testBatchOnlyIsRejectedForProvidersWithoutVerifiedBatch(): void
+    {
+        ConfigService::validateDefinition($this->def(['provider' => 'openai', 'research' => ['mode' => 'batch_preferred']]));
+        ConfigService::validateDefinition($this->def(['provider' => 'mock', 'research' => ['mode' => 'batch_only']]));
+        $this->assertStringContainsString('Ausführungsmodus', \BlogSite\Connect\Hints::label('batch_unsupported'));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Batch');
+        ConfigService::validateDefinition($this->def(['provider' => 'openai', 'research' => ['mode' => 'batch_only']]));
+    }
+
     public function testProviderProfileHoldsOnlySecretReference(): void
     {
         $this->cfg->saveProvider('tst-prov', 'openai', 'gpt-x', ['https://api.example.com/v1'], 'openai_main', 1.5);

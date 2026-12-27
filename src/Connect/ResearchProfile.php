@@ -10,6 +10,9 @@ final class ResearchProfile
     public const DEPTH = ['quick' => 'Schnellüberblick – wichtigste Änderungen', 'standard' => 'Standardanalyse – Auswirkungen und Maßnahmen', 'detail' => 'Technische Detailanalyse – Versionen, Abhängigkeiten, Fakten', 'deep' => 'Deep Research – umfassend, mit Referenzen'];
     public const DEPTH_ITEMS = ['quick' => 10, 'standard' => 25, 'detail' => 40, 'deep' => 60];
     public const PERIOD = ['since_last' => 'Seit dem letzten erfolgreichen Lauf', '24h' => 'Letzte 24 Stunden', '7d' => 'Letzte 7 Tage', '30d' => 'Letzte 30 Tage'];
+    /** Anbieter mit geprüfter Batch-Unterstützung (spiegelt agent/src/batch/capabilities.mjs; echte Anbieter noch nicht geprüft, ADR-AI-003). */
+    public const BATCH_PROVIDERS = ['mock'];
+
     public const MODE = ['no_ai' => 'Ohne KI – regelbasierte Auswertung', 'batch_preferred' => 'Batch bevorzugen – kostenoptimiert', 'batch_only' => 'Ausschließlich Batch', 'adaptive' => 'Automatisch – nach Priorität und Budget', 'live' => 'Live – unmittelbare KI-Analyse'];
     public const OUTPUT = ['report' => 'Recherchebericht', 'draft' => 'Technischer Artikelentwurf', 'digest' => 'Security Digest', 'summary' => 'Management Summary', 'releases' => 'Release-Übersicht'];
 

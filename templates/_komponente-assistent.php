@@ -43,7 +43,7 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
     <p><label>Recherchetyp<br><?= str_replace('<select class="field" name="rs_type"', '<select class="field" data-rs-tasks="' . V::e((string) json_encode(\BlogSite\Connect\ResearchProfile::tasks(), JSON_UNESCAPED_UNICODE)) . '" name="rs_type"', $sel('rs_type', \BlogSite\Connect\ResearchProfile::TYPES, $rp['type'])) ?></label></p>
     <p><label>Analysezeitraum<br><?= $sel('rs_period', \BlogSite\Connect\ResearchProfile::PERIOD, $rp['period']) ?></label></p>
     <p><label>Analysetiefe<br><?= $sel('rs_depth', \BlogSite\Connect\ResearchProfile::DEPTH, $rp['depth']) ?></label></p>
-    <p><label>Kosten- und Ausführungsmodus<br><?= $sel('rs_mode', \BlogSite\Connect\ResearchProfile::MODE, $rp['mode']) ?></label></p>
+    <p><label>Kosten- und Ausführungsmodus<br><?= str_replace('<option value="batch_only"', '<option value="batch_only" disabled', $sel('rs_mode', \BlogSite\Connect\ResearchProfile::MODE, $rp['mode'])) ?></label><span class="mc-help">„Ausschließlich Batch“ ist für echte KI-Anbieter noch nicht verfügbar (Batch-Unterstützung nicht geprüft) und deshalb gesperrt.</span></p>
     <p><label>Höchstbudget je Lauf (€)<br><input class="field" name="rs_budget" inputmode="decimal" maxlength="6" value="<?= V::e((string) $rp['budgetEur']) ?>"></label></p>
     <p><label>Ergebnis<br><?= $sel('rs_output', \BlogSite\Connect\ResearchProfile::OUTPUT, $rp['output']) ?></label></p>
     <p><label class="mc-check"><input type="checkbox" name="rs_deeplinks" value="1"<?= !empty($rp['deepLinks']) ? ' checked' : '' ?>> Technische Referenzlinks vertiefen (nur Hosts, die der Catalog freigibt)</label></p>

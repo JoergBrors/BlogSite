@@ -19,6 +19,7 @@ final class Hints
         'interrupted' => ['title' => 'Lauf wurde unterbrochen (Neustart der Runtime)', 'action' => 'Diagnose öffnen', 'link' => '/admin/verbindungen'],
         'provider_timeout' => ['title' => 'Der Anbieter hat nicht rechtzeitig geantwortet', 'action' => 'Laufzeitlimit prüfen', 'link' => '#konfiguration'],
         'invalid_output' => ['title' => 'Die Antwort des Anbieters war unbrauchbar', 'action' => 'Anweisungen prüfen', 'link' => '#konfiguration'],
+        'batch_unsupported' => ['title' => 'Batch wird für diesen Anbieter noch nicht unterstützt – Ausführungsmodus auf „Batch bevorzugen“ oder „Live“ ändern', 'action' => 'Modus ändern', 'link' => '#konfiguration'],
         'missed' => ['title' => 'Lauf wurde verpasst (Runtime war nicht aktiv)', 'action' => 'Runtime prüfen', 'link' => '/admin/verbindungen'],
     ];
 

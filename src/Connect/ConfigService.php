@@ -138,6 +138,9 @@ final class ConfigService
         if (isset($d['research'])) {
             try {
                 $d['research'] = ResearchProfile::validate(is_array($d['research']) ? $d['research'] : []);
+                if ($d['research']['mode'] === 'batch_only' && !in_array((string) ($d['provider'] ?? ''), ResearchProfile::BATCH_PROVIDERS, true)) {
+                    $e[] = 'research.mode: „Ausschließlich Batch“ wird für den Anbieter „' . (string) ($d['provider'] ?? '') . '“ noch nicht unterstützt – „Batch bevorzugen“ oder „Live“ wählen';
+                }
             } catch (\InvalidArgumentException $x) {
                 $e[] = $x->getMessage();
             }

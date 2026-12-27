@@ -68,7 +68,7 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <h2>Laufhistorie</h2>
 <?php if (!$hist['jobs']): ?><p class="meta">Noch keine gemeldeten Läufe.</p><?php else: ?>
 <div class="table-scroll"><table class="checks"><thead><tr><th>Start</th><th>Auslöser</th><th>Ergebnis</th><th>Fehlercode</th><th>Kosten</th></tr></thead><tbody>
-<?php foreach ($hist['jobs'] as $j): ?><tr><td><?= V::e(V::dateTime($j['created_at'])) ?></td><td><?= $j['trigger_kind'] === 'manual' ? 'manuell' : 'Zeitplan' ?></td><td><?= V::e($stL[$j['state']] ?? $j['state']) ?></td><td><?= V::e((string) ($j['error_code'] ?? '–')) ?></td><td><?= $j['cost_cents'] === null ? 'unbekannt' : V::e($eur((int) $j['cost_cents'])) ?></td></tr><?php endforeach; ?>
+<?php foreach ($hist['jobs'] as $j): ?><tr><td><?= V::e(V::dateTime($j['created_at'])) ?></td><td><?= $j['trigger_kind'] === 'manual' ? 'manuell' : 'Zeitplan' ?></td><td><?= V::e($stL[$j['state']] ?? $j['state']) ?></td><td><?= V::e(\BlogSite\Connect\Hints::label((string) ($j['error_code'] ?? '')) ?: '–') ?></td><td><?= $j['cost_cents'] === null ? 'unbekannt' : V::e($eur((int) $j['cost_cents'])) ?></td></tr><?php endforeach; ?>
 </tbody></table></div><?php endif; ?>
 </section>
 <section class="mc-panel" data-panel="kosten" data-title="Kosten">
