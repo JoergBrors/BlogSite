@@ -90,6 +90,18 @@ $now = V::dateTime($d['generated_at']);
 </tbody></table></div>
 <p class="mc-help">Aus den Abrufen der Agenten (nur öffentliche Catalogs melden Ergebnisse). Der nächste Abruf wird vom Agent gemeldet, bei älteren Agenten geschätzt.</p>
 <?php endif; ?>
+<?php if (!empty($intel)): ?>
+<h2>Wissensbasis und KI-Nutzung <span class="mc-help">letzte 30 Tage</span></h2>
+<div class="mc-scroll"><table class="mc-table"><thead><tr><th>Kennzahl</th><th>Wert</th></tr></thead><tbody>
+<tr><td>Einträge im Wissensspeicher (Fakten / Belege / Dokumente)</td><td><?= (int) $intel['counts']['facts'] ?> / <?= (int) $intel['counts']['evidence'] ?> / <?= (int) $intel['counts']['documents'] ?></td></tr>
+<tr><td>Offene Wissenslücken (Dokumente nicht abrufbar)</td><td><?= (int) $intel['gaps'] ?></td></tr>
+<tr><td>Recherche-Läufe mit KI (live)</td><td><?= (int) $intel['usage']['live'] ?></td></tr>
+<tr><td>Läufe ohne KI (regelbasiert) / Wiederverwendung</td><td><?= (int) $intel['usage']['rules'] ?> / <?= (int) $intel['usage']['reuse'] ?></td></tr>
+<tr><td>Gemessene Kosten</td><td><?= V::e(number_format($intel['costCents'] / 100, 2, ',', '.')) ?> €<?= $intel['costUnknown'] > 0 ? ' · ' . (int) $intel['costUnknown'] . ' KI-Läufe ohne gemeldete Kosten (unbekannt, nicht 0)' : '' ?></td></tr>
+<tr><td>Geschätzte Eingabe-Token (Schätzung, nicht gemessen)</td><td><?= (int) $intel['tokensEstimated'] ?></td></tr>
+<tr><td>Batch</td><td>nicht verfügbar – für keinen echten Provider geprüft (ADR-AI-003)</td></tr>
+</tbody></table></div>
+<?php endif; ?>
 <?php if (!$d['runtimes']): ?><div class="mc-empty">Noch keine Runtime gekoppelt.</div><?php endif; ?>
 <?php foreach ($d['runtimes'] as $r): if ($only !== 0 && $only !== $r['id']) { continue; } [$l, $cl, $ic] = $hl[$r['health']] ?? [$r['health'], 'warn', '!']; $pts = $series[$r['id']] ?? []; $last = $pts ? $pts[count($pts) - 1] : null; ?>
 <section class="mc-card" aria-labelledby="rt-<?= (int) $r['id'] ?>">

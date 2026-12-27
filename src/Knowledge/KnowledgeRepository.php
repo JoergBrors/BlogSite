@@ -116,4 +116,23 @@ final class KnowledgeRepository
         return ['entities' => $q('SELECT COUNT(*) FROM technical_entities'), 'facts' => $q('SELECT COUNT(*) FROM technical_facts'), 'relationships' => $q('SELECT COUNT(*) FROM technical_relationships'),
             'evidence' => $q('SELECT COUNT(*) FROM evidence_records'), 'documents' => $q('SELECT COUNT(*) FROM technical_documents')];
     }
+
+    /**
+     * Kennzahlen für das Cockpit (ADR-MONITOR-001): nur Gemessenes; fehlende Kosten bleiben "unbekannt", nie 0.
+     * @return array{counts:array<string,int>,gaps:int,usage:array<string,int>,costCents:int,costUnknown:int,tokensEstimated:int}
+     */
+    public function intelligence(string $since): array
+    {
+        $usage = ['live' => 0, 'rules' => 0, 'reuse' => 0];
+        $st = $this->pdo->prepare('SELECT ai_mode, COUNT(*) AS n FROM ai_usage WHERE created_at >= ? GROUP BY ai_mode');
+        $st->execute([$since]);
+        foreach ($st->fetchAll() as $r) {
+            $usage[(string) $r['ai_mode']] = (int) $r['n'];
+        }
+        $c = $this->pdo->prepare("SELECT COALESCE(SUM(cost_cents), 0) AS cost, SUM(cost_cents IS NULL AND ai_mode = 'live') AS unk, COALESCE(SUM(tokens_estimated), 0) AS tok FROM ai_usage WHERE created_at >= ?");
+        $c->execute([$since]);
+        $r = $c->fetch() ?: [];
+        $gaps = (int) $this->pdo->query("SELECT COUNT(*) FROM technical_documents WHERE status <> 'ok'")->fetchColumn();
+        return ['counts' => $this->counts(), 'gaps' => $gaps, 'usage' => $usage, 'costCents' => (int) ($r['cost'] ?? 0), 'costUnknown' => (int) ($r['unk'] ?? 0), 'tokensEstimated' => (int) ($r['tok'] ?? 0)];
+    }
 }

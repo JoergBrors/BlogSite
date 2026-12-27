@@ -787,7 +787,7 @@ final class ProtectedRoutes
             }
         }
         $this->render('monitoring', 'Monitoring', ['identity' => $id, 'csrf' => Session::csrfToken(), 'd' => $d, 'series' => $series, 'only' => $only, 'monitor' => $monitor, 'refresh' => $refresh, 'by' => $by, 'comp' => $comp, 'prov' => $prov,
-            'queue' => (new \BlogSite\Mcp\Jobs(Db::pdo(), $clock))->overview(), 'certs' => (new \BlogSite\Azure\AzureConnections(Db::pdo(), $clock))->expiring(30), 'catalogStatus' => (new \BlogSite\Catalog\CatalogRepository(Db::pdo(), $clock))->monitorOverview()]);
+            'queue' => (new \BlogSite\Mcp\Jobs(Db::pdo(), $clock))->overview(), 'certs' => (new \BlogSite\Azure\AzureConnections(Db::pdo(), $clock))->expiring(30), 'catalogStatus' => (new \BlogSite\Catalog\CatalogRepository(Db::pdo(), $clock))->monitorOverview(), 'intel' => (new \BlogSite\Knowledge\KnowledgeRepository(Db::pdo(), $clock))->intelligence(gmdate('Y-m-d H:i:s', time() - 30 * 86400))]);
     }
 
     /** Öffentliche age-Empfängerschlüssel (ADR-UX-005): nie ein privater Schlüssel. */
