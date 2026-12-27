@@ -387,7 +387,7 @@ final class AgentPush
             if (preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $key) !== 1 || !is_array($in['records'] ?? null)) {
                 throw new \InvalidArgumentException('catalog');
             }
-            return ['result' => $repo->ingest($key, (string) ($in['source'] ?? ''), (string) $name->fetchColumn(), $in['records'], ($in['drift'] ?? false) === true, is_string($in['code'] ?? null) ? $in['code'] : 'ok', is_string($in['next'] ?? null) ? $in['next'] : null)];
+            return ['result' => $repo->ingest($key, (string) ($in['source'] ?? ''), (string) $name->fetchColumn(), $in['records'], ($in['drift'] ?? false) === true, is_string($in['code'] ?? null) ? $in['code'] : 'ok', is_string($in['next'] ?? null) ? $in['next'] : null, is_array($in['info'] ?? null) ? $in['info'] : null)];
         }
         throw new \InvalidArgumentException('op');
     }

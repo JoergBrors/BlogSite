@@ -110,3 +110,18 @@ test('Worker: Kennungen aus den Listenquellen, Lookup-Datensätze werden hochgel
 test('Kennungen: auch Kennzahlen der Haupteinträge zählen (GitHub-Advisories: attr:cve)', () => {
   assert.deepEqual(extractKeys([{ external_id: 'GHSA-aaaa-bbbb-cccc', title: 'x', attributes: { cve: 'CVE-2026-5555' } }], 'cve'), ['CVE-2026-5555']);
 });
+
+test('Worker meldet die Lookup-Warteschlange (Kennungen, abgerufen, offen) beim Übertragen', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lq-')); const ingests = [];
+  const kev = { id: 'kev', type: 'json', url: 'https://kev.example.org/k.json', trust: 'official', enabled: true, rules: { items: 'v', map: { external_id: 'id', title: 'name', published_at: 'd' } } };
+  const def = { name: 'Radar', sources: [kev, SRC] }; // maxPerRun 2
+  const api = async (p, b) => { if (b.op === 'list') return { status: 200, body: { catalogs: [{ key: 'radar-q', version: 1, visibility: 'public', definition: def }] } }; if (b.op === 'ingest') ingests.push(b); return { status: 200, body: {} }; };
+  const items = ['CVE-2026-0001', 'CVE-2026-0002', 'CVE-2026-0003', 'CVE-2026-0004', 'CVE-2026-0005'].map((id, i) => ({ id, name: 'E' + i, d: `2026-12-0${5 - i}` }));
+  const fetchImpl = async (u) => (u.includes('kev.example') ? resp(JSON.stringify({ v: items })) : resp(NVD(new URL(u).searchParams.get('cveId'))));
+  const w = new CatalogWorker({ api, dir, now: () => 20_000_000, fetchOpts: { fetchImpl, resolve: pub } });
+  try {
+    await w.tick();
+    const lk = ingests.find((x) => x.source === 'nvd-detail');
+    assert.deepEqual(lk.info, { k: 5, t: 2, ok: 2, f: 0, p: 3 }); assert.equal(ingests.find((x) => x.source === 'kev').info, undefined);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

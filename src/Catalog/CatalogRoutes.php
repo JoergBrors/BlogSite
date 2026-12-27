@@ -98,7 +98,7 @@ trait CatalogRoutes
         $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'offline' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->offlineRuntimes()];
         if ($key === '') {
             $have = array_column($repo->all(), 'catalog_key');
-            $this->render('catalogs', 'Catalogs', $common + ['registry' => $repo->registry(), 'catalogs' => $repo->all(), 'templates' => array_values(array_filter(CatalogRepository::templates(), static fn($t) => !in_array($t['id'], $have, true)))]);
+            $this->render('catalogs', 'Catalogs', $common + ['registry' => $repo->registry(), 'catalogs' => $repo->all(), 'processing' => $repo->statusAll(), 'templates' => array_values(array_filter(CatalogRepository::templates(), static fn($t) => !in_array($t['id'], $have, true)))]);
             return;
         }
         $c = $repo->get($key);
@@ -106,7 +106,7 @@ trait CatalogRoutes
             $this->plain(404, 'Catalog unbekannt.');
             return;
         }
-        $tab = in_array($_GET['tab'] ?? '', ['quellen', 'regeln', 'ergebnisse', 'pruefung', 'versionen', 'definition'], true) ? (string) $_GET['tab'] : 'uebersicht';
+        $tab = in_array($_GET['tab'] ?? '', ['quellen', 'regeln', 'ergebnisse', 'pruefung', 'versionen', 'definition', 'status'], true) ? (string) $_GET['tab'] : 'uebersicht';
         $filters = ['source' => (string) ($_GET['source'] ?? ''), 'class' => (string) ($_GET['class'] ?? ''), 'q' => mb_substr((string) ($_GET['q'] ?? ''), 0, 100)];
         $rec = (int) ($_GET['rec'] ?? 0);
         $src = preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', (string) ($_GET['src'] ?? '')) === 1 ? (string) $_GET['src'] : '';
@@ -114,7 +114,7 @@ trait CatalogRoutes
         unset($_SESSION['rb_form']);
         $this->render('catalog', (string) ($c['definition']['name'] ?? 'Catalog'), $common + ['key' => $key, 'c' => $c, 'tab' => $tab, 'filters' => $filters,
             'records' => $tab === 'ergebnisse' ? $repo->records($key, $filters) : [], 'history' => $tab === 'ergebnisse' && $rec > 0 ? $repo->history($rec) : [], 'recJson' => $tab === 'ergebnisse' && $rec > 0 ? $repo->recordJson($key, $rec) : null, 'rec' => $rec,
-            'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => in_array($tab, ['pruefung', 'quellen'], true) ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key, 15) : [],
+            'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'status' => $tab === 'status' ? $repo->status($key) : null, 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => in_array($tab, ['pruefung', 'quellen'], true) ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key, 15) : [],
             'src' => $src, 'rbForm' => $rbForm, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
             'runtimes' => in_array($tab, ['pruefung', 'regeln'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
             'purgeable' => $repo->purgeable($c['id']), 'agentStatus' => $tab === 'uebersicht' ? $repo->agentStatus($key) : [], 'gaps' => $tab === 'uebersicht' ? (new \BlogSite\Knowledge\KnowledgeQuery(Db::pdo(), $this->clock()))->gaps($key, 20) : []]);

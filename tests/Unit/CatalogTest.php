@@ -315,6 +315,38 @@ final class CatalogTest extends TestCase
         }
     }
 
+    public function testProcessingStatusAndQueuePerSource(): void
+    {
+        $def = $this->def('tst-st', ['sources' => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/feed.xml', 'trust' => 'official', 'enabled' => true], $this->lookupSource(['enabled' => true])]]);
+        $this->repo->save($def, 'x');
+        $this->repo->setEnabled('tst-st', true);
+        $this->assertSame(0, $this->repo->statusAll()['tst-st']['runs']);
+        $this->assertSame([], array_filter($this->repo->status('tst-st')['sources'], static fn($r) => $r['last_at'] !== null), 'vor dem ersten Lauf nichts gemeldet');
+        $this->repo->ingest('tst-st', 'feed-a', 'rt', [$this->rec('a1'), $this->rec('a2')], false, 'ok', '2026-12-27 11:00:00');
+        $this->repo->ingest('tst-st', 'feed-a', 'rt', [$this->rec('a1'), $this->rec('a3')], false, 'ok', '2026-12-27 12:00:00');
+        $this->repo->ingest('tst-st', 'nvd-detail', 'rt', [$this->rec('CVE-2026-1', ['classification' => 'lookup'])], false, 'ok', '2026-12-27 10:30:00', ['k' => 12, 't' => 10, 'ok' => 9, 'f' => 1, 'p' => 2, 'x' => 99]);
+        $all = $this->repo->statusAll()['tst-st'];
+        $this->assertSame(3, $all['runs']);
+        $this->assertSame(3, $all['runs24']);
+        $this->assertSame('2026-12-27 10:30:00', $all['next_at'], 'frühester nächster Abruf');
+        $st = $this->repo->status('tst-st');
+        $by = array_column($st['sources'], null, 'id');
+        $this->assertSame(2, $by['feed-a']['runs']);
+        $this->assertSame(1, $by['feed-a']['new'], 'letzter Lauf: a3 neu, a1 gleich');
+        $this->assertSame(1, $by['feed-a']['same']);
+        $this->assertTrue($by['nvd-detail']['lookup']);
+        $this->assertSame(['k' => 12, 't' => 10, 'ok' => 9, 'f' => 1, 'p' => 2], $by['nvd-detail']['info'], 'nur bekannte Zähler, als Zahlen');
+        $this->assertSame('nvd-detail', $st['queue'][0]['id'], 'Warteschlange nach Fälligkeit');
+        $this->assertSame(2, $st['queue'][0]['pending']);
+        $this->assertCount(3, $st['recent']);
+        $this->assertSame('A', $st['recent'][1]['name']);
+        $html = \BlogSite\View::render('catalog', ['identity' => null, 'csrf' => 'x', 'message' => null, 'ok' => true, 'canManage' => false, 'offline' => [], 'key' => 'tst-st', 'c' => $this->repo->get('tst-st') + ['version_no' => 1], 'tab' => 'status', 'status' => $st,
+            'filters' => ['source' => '', 'q' => '', 'class' => '', 'from' => '', 'to' => ''], 'records' => [], 'history' => [], 'recJson' => null, 'versions' => [], 'runs' => [], 'checks' => [], 'src' => '', 'rbForm' => null, 'rb' => null, 'runtimes' => [], 'purgeable' => ['records' => 0, 'revisions' => 0], 'agentStatus' => [], 'gaps' => []]);
+        $this->assertStringContainsString('Als Nächstes dran', $html);
+        $this->assertStringContainsString('2 Kennung(en) offen', $html);
+        $this->assertStringContainsString('offen 2', $html);
+    }
+
     public function testAgentStatusAndNextFetchPerRuntime(): void
     {
         $this->repo->save($this->def('tst-one'), 'oid');

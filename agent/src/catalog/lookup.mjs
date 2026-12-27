@@ -29,6 +29,12 @@ export function buildUrl(source, keys) {
   return source.url.replace('{key}', keys.map(encodeURIComponent).join(','));
 }
 
+/** Kennungen, die (wieder) abzurufen sind: noch nie abgerufen oder Zwischenspeicher abgelaufen (Erfolge `cacheDays`, Fehlschläge ein Tag). */
+export function dueKeys(source, keys, done = {}, now = Date.now) {
+  const o = { ...LOOKUP_DEFAULTS, ...(source.lookup ?? {}) }, t = now(), day = 86_400_000;
+  return keys.filter((k) => { const d = done[k]; return !d || t - d.at >= (d.ok ? o.cacheDays * day : day); });
+}
+
 /**
  * Ruft die Quelle für die Kennungen ab (in Paketen, mit Pause zwischen den Abrufen und Obergrenze je Lauf).
  * `done` (Objekt kennung → {at, ok}) ist der Zwischenspeicher: Erfolge gelten `cacheDays`, Fehlschläge einen Tag.
@@ -36,8 +42,8 @@ export function buildUrl(source, keys) {
  */
 export async function runLookup(source, keys, { done = {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), fetchOpts = {} } = {}) {
   const o = { ...LOOKUP_DEFAULTS, ...(source.lookup ?? {}) };
-  const t = now(), day = 86_400_000;
-  const todo = keys.filter((k) => { const d = done[k]; return !d || t - d.at >= (d.ok ? o.cacheDays * day : day); }).slice(0, o.maxPerRun);
+  const t = now();
+  const todo = dueKeys(source, keys, done, now).slice(0, o.maxPerRun);
   const out = { records: [], tried: todo.length, ok: 0, failed: 0, codes: {} };
   for (let i = 0; i < todo.length; i += o.batch) {
     const chunk = todo.slice(i, i + o.batch);

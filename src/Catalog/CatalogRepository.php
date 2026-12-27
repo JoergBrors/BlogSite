@@ -169,7 +169,7 @@ final class CatalogRepository
      * @return array{new:int,changed:int,same:int,dropped:int,purged:int}
      * @throws \InvalidArgumentException
      */
-    public function ingest(string $key, string $sourceId, string $runtime, array $records, bool $drift = false, string $code = 'ok', ?string $next = null): array
+    public function ingest(string $key, string $sourceId, string $runtime, array $records, bool $drift = false, string $code = 'ok', ?string $next = null, ?array $info = null): array
     {
         $st = $this->pdo->prepare('SELECT id, visibility, current_version, retention_days FROM catalogs WHERE catalog_key = ? AND enabled = 1');
         $st->execute([$key]);
@@ -219,8 +219,8 @@ final class CatalogRepository
                 $n['changed']++;
             }
         }
-        $this->pdo->prepare('INSERT INTO catalog_runs (catalog_id, source_id, runtime, n_new, n_changed, n_same, n_dropped, code, drift, created_at, next_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$cid, $sourceId, mb_substr($runtime, 0, 80), $n['new'], $n['changed'], $n['same'], $n['dropped'], mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($code)) ?: 'ok', 0, 40), $drift ? 1 : 0, $now, $nextAt]);
+        $this->pdo->prepare('INSERT INTO catalog_runs (catalog_id, source_id, runtime, n_new, n_changed, n_same, n_dropped, code, drift, created_at, next_at, info) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$cid, $sourceId, mb_substr($runtime, 0, 80), $n['new'], $n['changed'], $n['same'], $n['dropped'], mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($code)) ?: 'ok', 0, 40), $drift ? 1 : 0, $now, $nextAt, $info === null ? null : json_encode(array_map('intval', array_intersect_key($info, array_flip(['k', 't', 'ok', 'f', 'p']))))]);
         $ok = preg_replace('/[^a-z0-9_]/', '', strtolower($code)) === 'ok';
         $this->pdo->prepare('UPDATE source_definitions d JOIN catalog_sources s ON s.source_def_id = d.id SET d.check_status = ?, d.checked_at = ? WHERE s.catalog_id = ? AND s.source_id = ?')
             ->execute([$ok && ($n['new'] + $n['changed'] + $n['same']) > 0 ? 'verified' : ($ok ? 'unverified' : 'failed'), $now, $cid, $sourceId]); // Prüfstatus der Registry aus echten Abrufen
@@ -411,6 +411,79 @@ final class CatalogRepository
         }
         unset($x);
         return array_values($by);
+    }
+
+    /**
+     * Verarbeitungsstatus aller Catalogs für die Übersicht: Läufe (gesamt/24 h), letzter und nächster Abruf, fehlerhafte Quellen.
+     * @return array<string,array{runs:int,runs24:int,last_at:?string,next_at:?string,failing:int}>
+     */
+    public function statusAll(): array
+    {
+        $since = gmdate('Y-m-d H:i:s', ($this->now)()->getTimestamp() - 86400);
+        $st = $this->pdo->prepare('SELECT c.catalog_key, c.enabled, COUNT(r.id) AS runs, COALESCE(SUM(r.created_at >= ?), 0) AS runs24, MAX(r.created_at) AS last_at FROM catalogs c LEFT JOIN catalog_runs r ON r.catalog_id = c.id GROUP BY c.id, c.catalog_key, c.enabled');
+        $st->execute([$since]);
+        $out = [];
+        foreach ($st->fetchAll() as $r) {
+            $out[(string) $r['catalog_key']] = ['runs' => (int) $r['runs'], 'runs24' => (int) $r['runs24'], 'last_at' => $r['last_at'] === null ? null : (string) $r['last_at'], 'next_at' => null, 'failing' => 0, 'enabled' => (bool) $r['enabled']];
+        }
+        $lt = $this->pdo->query("SELECT c.catalog_key, MIN(u.next_at) AS next_at, SUM(u.code <> 'ok') AS failing FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id GROUP BY c.id, c.catalog_key");
+        foreach ($lt->fetchAll() as $r) {
+            if (isset($out[(string) $r['catalog_key']])) {
+                $out[(string) $r['catalog_key']]['next_at'] = $r['next_at'] === null ? null : (string) $r['next_at'];
+                $out[(string) $r['catalog_key']]['failing'] = (int) $r['failing'];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Status und Warteschlange eines Catalogs: je Quelle Läufe (gesamt/7 Tage), letzter Lauf, nächster Abruf, Lookup-Warteschlange; dazu die letzten Läufe.
+     * @return array{sources:list<array<string,mixed>>,recent:list<array<string,mixed>>,queue:list<array<string,mixed>>}
+     */
+    public function status(string $key): array
+    {
+        $c = $this->get($key);
+        if (!$c) {
+            return ['sources' => [], 'recent' => [], 'queue' => []];
+        }
+        $now = ($this->now)()->getTimestamp();
+        $cnt = $this->pdo->prepare('SELECT source_id, COUNT(*) AS n, COALESCE(SUM(created_at >= ?), 0) AS n7, MAX(id) AS last_id FROM catalog_runs WHERE catalog_id = ? GROUP BY source_id');
+        $cnt->execute([gmdate('Y-m-d H:i:s', $now - 7 * 86400), $c['id']]);
+        $by = [];
+        foreach ($cnt->fetchAll() as $r) {
+            $by[(string) $r['source_id']] = $r;
+        }
+        $last = $this->pdo->prepare('SELECT id, source_id, runtime, code, n_new, n_changed, n_same, n_dropped, created_at, next_at, info FROM catalog_runs WHERE catalog_id = ? ORDER BY id DESC LIMIT 400');
+        $last->execute([$c['id']]);
+        $rows = $last->fetchAll();
+        $latest = [];
+        foreach ($rows as $r) {
+            $latest[(string) $r['source_id']] ??= $r;
+        }
+        $sources = [];
+        $queue = [];
+        foreach ($c['definition']['sources'] ?? [] as $s) {
+            $id = (string) $s['id'];
+            $l = $latest[$id] ?? null;
+            $info = $l !== null && $l['info'] !== null ? json_decode((string) $l['info'], true) : null;
+            $next = null;
+            if (!empty($s['enabled']) && $c['enabled']) {
+                $t = $l !== null ? strtotime((string) $l['created_at'] . ' UTC') : false;
+                $next = $l !== null && $l['next_at'] !== null ? (string) $l['next_at'] : ($t !== false ? gmdate('Y-m-d H:i:s', max($t + self::FETCH_INTERVAL_SECONDS, $now)) : null);
+            }
+            $row = ['id' => $id, 'name' => (string) ($s['name'] ?? $id), 'type' => (string) $s['type'], 'lookup' => !empty($s['lookup']), 'enabled' => !empty($s['enabled']), 'runs' => (int) ($by[$id]['n'] ?? 0), 'runs7' => (int) ($by[$id]['n7'] ?? 0),
+                'last_at' => $l['created_at'] ?? null, 'code' => $l['code'] ?? null, 'new' => (int) ($l['n_new'] ?? 0), 'changed' => (int) ($l['n_changed'] ?? 0), 'same' => (int) ($l['n_same'] ?? 0), 'dropped' => (int) ($l['n_dropped'] ?? 0),
+                'next_at' => $next, 'info' => is_array($info) ? $info : null];
+            $sources[] = $row;
+            if ($next !== null || !empty($s['enabled'])) {
+                $queue[] = ['id' => $id, 'name' => $row['name'], 'lookup' => $row['lookup'], 'next_at' => $next, 'pending' => is_array($info) ? (int) ($info['p'] ?? 0) : null, 'never' => $l === null];
+            }
+        }
+        usort($queue, static fn($a, $b) => strcmp((string) ($a['next_at'] ?? '9999'), (string) ($b['next_at'] ?? '9999')));
+        $names = array_column($sources, 'name', 'id');
+        $recent = array_map(static fn($r) => ['at' => (string) $r['created_at'], 'source' => (string) $r['source_id'], 'name' => $names[(string) $r['source_id']] ?? (string) $r['source_id'], 'runtime' => (string) $r['runtime'], 'code' => (string) $r['code'],
+            'new' => (int) $r['n_new'], 'changed' => (int) $r['n_changed'], 'same' => (int) $r['n_same'], 'dropped' => (int) $r['n_dropped'], 'info' => $r['info'] !== null ? json_decode((string) $r['info'], true) : null], array_slice($rows, 0, 20));
+        return ['sources' => $sources, 'recent' => $recent, 'queue' => $queue];
     }
 
     /**

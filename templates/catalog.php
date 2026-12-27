@@ -2,7 +2,7 @@
 use BlogSite\View as V;
 
 $def = $c['definition'];
-$tabs = ['uebersicht' => 'Übersicht', 'quellen' => 'Quellen', 'regeln' => 'Regeln', 'ergebnisse' => 'Ergebnisse', 'pruefung' => 'Prüfung', 'versionen' => 'Versionen', 'definition' => 'Definition'];
+$tabs = ['uebersicht' => 'Übersicht', 'quellen' => 'Quellen', 'regeln' => 'Regeln', 'ergebnisse' => 'Ergebnisse', 'status' => 'Status & Warteschlange', 'pruefung' => 'Prüfung', 'versionen' => 'Versionen', 'definition' => 'Definition'];
 $base = '/admin/catalogs/' . $key;
 $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input type="hidden" name="key" value="' . V::e($key) . '">';
 ?>
@@ -205,6 +205,47 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <table class="checks"><thead><tr><th>Zeit</th><th>Quelle</th><th>Runtime</th><th>Neu</th><th>Geändert</th><th>Gleich</th><th>Verworfen</th><th>Ergebnis</th></tr></thead><tbody>
     <?php foreach ($runs as $r): ?><tr><td><?= V::e($r['created_at']) ?></td><td><?= V::e($r['source_id']) ?></td><td><?= V::e($r['runtime']) ?></td><td><?= (int) $r['n_new'] ?></td><td><?= (int) $r['n_changed'] ?></td><td><?= (int) $r['n_same'] ?></td><td><?= (int) $r['n_dropped'] ?></td><td><?= V::e($r['code']) ?><?= $r['drift'] ? ' · Schemaänderung erkannt' : '' ?></td></tr><?php endforeach; ?>
   </tbody></table>
+  <?php endif; ?>
+
+<?php elseif ($tab === 'status'): ?>
+  <?php
+  $stt = $status ?? ['sources' => [], 'recent' => [], 'queue' => []];
+  $nowTs = time();
+  $rel = static function (?string $t) use ($nowTs): string {
+      $x = $t === null ? false : strtotime($t . ' UTC');
+      if ($x === false) { return ''; }
+      $d = $x - $nowTs;
+      $m = (int) floor(abs($d) / 60);
+      $txt = $m < 1 ? 'jetzt' : ($m < 90 ? $m . ' Min' : ($m < 2880 ? (int) round($m / 60) . ' Std' : (int) round($m / 1440) . ' Tage'));
+      return $d >= 0 ? ($m < 1 ? 'jetzt fällig' : 'in ' . $txt) : 'seit ' . $txt . ' überfällig';
+  };
+  $li = static fn(?array $i): string => $i === null ? '' : 'Kennungen ' . (int) ($i['k'] ?? 0) . ' · offen ' . (int) ($i['p'] ?? 0) . ' · zuletzt abgerufen ' . (int) ($i['t'] ?? 0) . ' (ohne Ergebnis ' . (int) ($i['f'] ?? 0) . ')';
+  ?>
+  <h2>Status und Warteschlange</h2>
+  <p class="meta">Alle Zeiten in UTC. Die Läufe melden die Agents beim Übertragen der Ergebnisse; ein Abruf, den der Agent noch nicht gemeldet hat, erscheint hier erst nach der nächsten Synchronisation. Private Catalogs melden nur den Lauf, keine Ergebnisse.</p>
+  <h3>Als Nächstes dran</h3>
+  <?php if (!$stt['queue']): ?><p class="meta">Keine aktive Quelle. Quellen aktivieren, damit sie abgerufen werden.</p><?php else: ?>
+  <div class="table-wrap" role="region" aria-label="Warteschlange" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Fällig</th><th>Wartend</th></tr></thead><tbody>
+    <?php foreach ($stt['queue'] as $q): ?><tr><td><?= V::e($q['name']) ?><?= $q['lookup'] ? ' <span class="meta">(Lookup)</span>' : '' ?></td>
+      <td><?= $q['next_at'] ? V::e(substr((string) $q['next_at'], 0, 16)) . ' UTC<br><span class="meta">' . V::e($rel((string) $q['next_at'])) . '</span>' : '<span class="meta">' . (!$c['enabled'] ? 'Catalog deaktiviert' : 'noch kein Abruf gemeldet') . '</span>' ?></td>
+      <td><?= $q['lookup'] && $q['pending'] !== null ? (int) $q['pending'] . ' Kennung(en) offen' : ($q['never'] ? 'erster Abruf' : 'Liste wird neu geladen') ?></td></tr><?php endforeach; ?>
+  </tbody></table></div>
+  <?php endif; ?>
+  <h3>Quellen</h3>
+  <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Läufe</th><th>Letzter Lauf</th><th>Ergebnis</th><th>Nächster Abruf</th></tr></thead><tbody>
+    <?php foreach ($stt['sources'] as $x): ?><tr><td><?= V::e($x['name']) ?><br><span class="meta"><?= V::e($x['type']) ?><?= $x['lookup'] ? ', Lookup' : '' ?> · <?= $x['enabled'] ? 'aktiv' : 'deaktiviert' ?></span></td>
+      <td><?= (int) $x['runs'] ?> gesamt<br><span class="meta"><?= (int) $x['runs7'] ?> in 7 Tagen</span></td>
+      <td><?php if ($x['last_at']): ?><?= V::e(substr((string) $x['last_at'], 0, 16)) ?> UTC<br><span class="meta"><?= $x['code'] === 'ok' ? '✔ in Ordnung' : '✖ ' . V::e(\BlogSite\Connect\Probes::sourceHint((string) $x['code'])) ?></span><?php else: ?><span class="meta">noch nie gemeldet</span><?php endif; ?></td>
+      <td><?= $x['last_at'] ? (int) $x['new'] . ' neu, ' . (int) $x['changed'] . ' geändert, ' . (int) $x['same'] . ' gleich' . ($x['dropped'] ? ', ' . (int) $x['dropped'] . ' verworfen' : '') : '–' ?><?= $x['info'] ? '<br><span class="meta">' . V::e($li($x['info'])) . '</span>' : '' ?></td>
+      <td><?= $x['next_at'] ? V::e(substr((string) $x['next_at'], 0, 16)) . ' UTC<br><span class="meta">' . V::e($rel((string) $x['next_at'])) . '</span>' : '<span class="meta">–</span>' ?></td></tr><?php endforeach; ?>
+  </tbody></table></div>
+  <h3>Letzte Läufe</h3>
+  <?php if (!$stt['recent']): ?><p class="meta">Noch keine Läufe gemeldet.</p><?php else: ?>
+  <div class="table-wrap" role="region" aria-label="Letzte Läufe" tabindex="0"><table class="checks"><thead><tr><th>Zeit (UTC)</th><th>Quelle</th><th>Runtime</th><th>Ergebnis</th><th>Status</th></tr></thead><tbody>
+    <?php foreach ($stt['recent'] as $r): ?><tr><td><?= V::e(substr($r['at'], 0, 19)) ?></td><td><?= V::e($r['name']) ?></td><td><?= V::e($r['runtime']) ?></td>
+      <td><?= (int) $r['new'] ?> neu, <?= (int) $r['changed'] ?> geändert, <?= (int) $r['same'] ?> gleich<?= $r['dropped'] ? ', ' . (int) $r['dropped'] . ' verworfen' : '' ?><?= is_array($r['info']) ? '<br><span class="meta">' . V::e($li($r['info'])) . '</span>' : '' ?></td>
+      <td><?= $r['code'] === 'ok' ? '✔' : '✖ ' . V::e($r['code']) ?></td></tr><?php endforeach; ?>
+  </tbody></table></div>
   <?php endif; ?>
 
 <?php elseif ($tab === 'versionen'): ?>

@@ -4,7 +4,7 @@ import { fetchReference } from './deeplink.mjs';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { runSource } from './engine.mjs';
-import { extractKeys, runLookup } from './lookup.mjs';
+import { extractKeys, runLookup, dueKeys } from './lookup.mjs';
 
 export class CatalogWorker {
   constructor({ api, dir, now = Date.now, log = () => {}, fetchOpts = {}, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
@@ -80,7 +80,7 @@ export class CatalogWorker {
     if (c.visibility === 'public') {
       const chunks = res.records.length ? Array.from({ length: Math.ceil(res.records.length / 50) }, (_, i) => res.records.slice(i * 50, i * 50 + 50)) : [[]];
       for (const [i, chunk] of chunks.entries()) {
-        try { const r = await this.api('/api/connect/agent/catalogs', { op: 'ingest', catalog: c.key, source: s.id, records: chunk, drift: res.drift && i === 0, code: res.code === 'not_modified' ? 'ok' : res.code, next: new Date(this.now() + this.sourceEveryMs).toISOString() }); if (r.status === 200) up += chunk.length; else { sent = false; break; } } catch { sent = false; break; }
+        try { const r = await this.api('/api/connect/agent/catalogs', { op: 'ingest', catalog: c.key, source: s.id, records: chunk, ...(res.info && i === 0 ? { info: res.info } : {}), drift: res.drift && i === 0, code: res.code === 'not_modified' ? 'ok' : res.code, next: new Date(this.now() + this.sourceEveryMs).toISOString() }); if (r.status === 200) up += chunk.length; else { sent = false; break; } } catch { sent = false; break; }
       }
       out.uploaded += up;
     }
@@ -108,7 +108,8 @@ export class CatalogWorker {
       const res = await runLookup(s, keys, { done, now: this.now, fetchOpts: this.fetchOpts });
       for (const d of Object.keys(done)) if (this.now() - done[d].at > 30 * 86_400_000) delete done[d]; // Zwischenspeicher begrenzen
       const worst = res.records.length || !res.failed ? 'ok' : (Object.keys(res.codes).find((x) => x !== 'ok') ?? 'network');
-      const { up } = await this.#upload(c, s, { records: res.records, code: worst, drift: false }, out);
+      const info = { k: keys.length, t: res.tried, ok: res.ok, f: res.failed, p: dueKeys(s, keys, done, this.now).length }; // Warteschlange: offene Kennungen nach diesem Lauf
+      const { up } = await this.#upload(c, s, { records: res.records, code: worst, drift: false, info }, out);
       this.log(`Catalog ${k} (Lookup): ${keys.length} Kennungen, ${res.tried} abgerufen, ${res.records.length} Datensätze, ${res.failed} ohne Ergebnis${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
     }
   }
