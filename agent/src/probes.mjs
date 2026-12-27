@@ -103,7 +103,7 @@ export async function runProbe(p, ctx = {}) {
         const cat = await ctx.catalogs.find(p.catalog); const src = cat?.definition?.sources?.find((x) => x.id === p.source);
         if (!src) return { code: cat ? 'unknown_source' : 'unknown_catalog' };
         const key = typeof p.key === 'string' && /^[A-Za-z0-9-]{3,40}$/.test(p.key) ? p.key : '';
-        return p.mode === 'fields' ? discoverFields(src, ctx.fetchOpts ?? {}, key) : previewRules(src, p.rules ?? {}, ctx.fetchOpts ?? {}, key);
+        return p.mode === 'fields' ? discoverFields(src, ctx.fetchOpts ?? {}, key) : previewRules(src, p.stored ? (src.rules ?? {}) : (p.rules ?? {}), ctx.fetchOpts ?? {}, key);
       }
       return catalogCheck(ctx.catalogs, p.catalog, p.source, ctx.fetchOpts ?? {});
     case 'schedule': { // Vorschau der nächsten Läufe; ändert nichts

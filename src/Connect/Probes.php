@@ -99,8 +99,15 @@ final class Probes
                 }
                 if ($mode === 'preview') {
                     $p['rules'] = \BlogSite\Catalog\CatalogSchema::rules((array) ($in['rules'] ?? []), $src);
+                    $g = (new \BlogSite\Catalog\CatalogRepository($this->pdo, $this->now))->get((string) $p['catalog']);
+                    foreach ((array) ($g['definition']['sources'] ?? []) as $ss) { // unveränderte Regeln: der Agent nimmt die gespeicherten (lange Ersatzpfade passen sonst nicht in den Befehl)
+                        if (($ss['id'] ?? '') === $src && json_encode($ss['rules'] ?? new \stdClass()) === json_encode($p['rules'])) {
+                            unset($p['rules']);
+                            $p['stored'] = 1;
+                        }
+                    }
                     if (strlen((string) json_encode($p)) > 1000) {
-                        throw new \InvalidArgumentException('Regeln zu groß für eine Vorschau (höchstens ca. 1000 Zeichen).');
+                        throw new \InvalidArgumentException('Regeln zu groß für eine Vorschau (höchstens ca. 1000 Zeichen). Tipp: erst speichern, dann prüfen – gespeicherte Regeln haben keine Längengrenze.');
                     }
                 }
                 break;
