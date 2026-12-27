@@ -315,6 +315,24 @@ final class CatalogTest extends TestCase
         }
     }
 
+    public function testRunningStatusFromStartAndEndReports(): void
+    {
+        $this->repo->save($this->def('tst-run', ['sources' => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/feed.xml', 'trust' => 'official', 'enabled' => true]]]), 'x');
+        $this->repo->setEnabled('tst-run', true);
+        $this->assertSame([], $this->repo->statusAll()['tst-run']['running']);
+        $this->repo->activity('tst-run', 'feed-a', 'rt', true);
+        $this->repo->activity('nicht-da', 'feed-a', 'rt', true); // unbekannter Catalog: ignoriert
+        $this->assertSame('feed-a', $this->repo->statusAll()['tst-run']['running'][0]['source']);
+        $st = $this->repo->status('tst-run');
+        $this->assertNotNull($st['sources'][0]['running']);
+        $this->assertNotNull($st['queue'][0]['running']);
+        $this->repo->activity('tst-run', 'feed-a', 'rt', false);
+        $this->assertSame([], $this->repo->statusAll()['tst-run']['running'], 'Ende meldet ab');
+        $this->repo->activity('tst-run', 'feed-a', 'rt', true);
+        $this->pdo->exec("UPDATE catalog_activity SET started_at = '2020-01-01 00:00:00'");
+        $this->assertSame([], $this->repo->running(), 'abgestürzter Agent: Meldung verfällt');
+    }
+
     public function testProcessingStatusAndQueuePerSource(): void
     {
         $def = $this->def('tst-st', ['sources' => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/feed.xml', 'trust' => 'official', 'enabled' => true], $this->lookupSource(['enabled' => true])]]);

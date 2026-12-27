@@ -380,6 +380,12 @@ final class AgentPush
                 }
                 return ['result' => $kq->storeDocument((int) $g['id'], (string) ($in['source'] ?? ''), $in)];
         }
+        if (in_array($in['op'] ?? '', ['run_start', 'run_end'], true)) { // Laufstatus: nur Zeitpunkt, keine Inhalte
+            $name = $this->pdo->prepare('SELECT name FROM connect_connections WHERE id = ?');
+            $name->execute([$conn]);
+            $repo->activity((string) ($in['catalog'] ?? ''), (string) ($in['source'] ?? ''), (string) $name->fetchColumn(), $in['op'] === 'run_start');
+            return ['result' => 'ok'];
+        }
         if (($in['op'] ?? '') === 'ingest') {
             $name = $this->pdo->prepare('SELECT name FROM connect_connections WHERE id = ?');
             $name->execute([$conn]);

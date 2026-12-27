@@ -82,7 +82,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     return queueFor.api;
   };
   const qworker = new QueueWorker({ db, central, sched, repo, api: async (p, b) => makeApi()(p, b), queueFor, now, log });
-  let stopping = false, beat = now(), lastCheck = 0, lastPurge = 0, loopDone = Promise.resolve();
+  let stopping = false, beat = now(), lastCheck = 0, lastPurge = 0, catBusy = null, loopDone = Promise.resolve();
   const sleep = async (ms) => { const step = Math.min(250, ms); for (let i = 0; i < ms / step && !stopping; i++) await new Promise((r) => setTimeout(r, step)); };
 
   async function cycle() {
@@ -95,7 +95,8 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
       if (!push.blocked) { await push.ackPending(); await push.flush(); }
     }
     if (worker && !push.blocked) { try { await qworker.tick(); } catch (e) { log('Queue: ' + (e.code ?? e.name)); } }
-    if (worker && !push.blocked && conn.paired) { try { await catalogs.tick(); } catch (e) { log('Catalog: ' + (e.code ?? e.name)); } }
+    // Catalog-Abrufe laufen im Hintergrund (höchstens einer gleichzeitig): lange Abrufe (Lookups, langsame Hosts) dürfen Synchronisation und Heartbeat nie blockieren.
+    if (worker && !push.blocked && conn.paired && !catBusy) { catBusy = catalogs.tick().catch((e) => log('Catalog: ' + (e.code ?? e.name))).finally(() => { catBusy = null; }); }
     if (worker && !push.blocked) sched.tick(); // ohne Erreichbarkeit des Servers läuft der Zeitplan weiter; nur Widerruf/Ablehnung hält ihn an
     if (now() - lastPurge > 3_600_000) { lastPurge = now(); outbox.purge(); }
   }

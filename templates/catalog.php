@@ -226,14 +226,14 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <h3>Als Nächstes dran</h3>
   <?php if (!$stt['queue']): ?><p class="meta">Keine aktive Quelle. Quellen aktivieren, damit sie abgerufen werden.</p><?php else: ?>
   <div class="table-wrap" role="region" aria-label="Warteschlange" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Fällig</th><th>Wartend</th></tr></thead><tbody>
-    <?php foreach ($stt['queue'] as $q): ?><tr><td><?= V::e($q['name']) ?><?= $q['lookup'] ? ' <span class="meta">(Lookup)</span>' : '' ?></td>
+    <?php foreach ($stt['queue'] as $q): ?><tr><td><?= V::e($q['name']) ?><?= $q['lookup'] ? ' <span class="meta">(Lookup)</span>' : '' ?><?= !empty($q['running']) ? ' <strong>· läuft gerade</strong>' : '' ?></td>
       <td><?= $q['next_at'] ? V::e(substr((string) $q['next_at'], 0, 16)) . ' UTC<br><span class="meta">' . V::e($rel((string) $q['next_at'])) . '</span>' : '<span class="meta">' . (!$c['enabled'] ? 'Catalog deaktiviert' : 'noch kein Abruf gemeldet') . '</span>' ?></td>
       <td><?= $q['lookup'] && $q['pending'] !== null ? (int) $q['pending'] . ' Kennung(en) offen' : ($q['never'] ? 'erster Abruf' : 'Liste wird neu geladen') ?></td></tr><?php endforeach; ?>
   </tbody></table></div>
   <?php endif; ?>
   <h3>Quellen</h3>
   <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Läufe</th><th>Letzter Lauf</th><th>Ergebnis</th><th>Nächster Abruf</th></tr></thead><tbody>
-    <?php foreach ($stt['sources'] as $x): ?><tr><td><?= V::e($x['name']) ?><br><span class="meta"><?= V::e($x['type']) ?><?= $x['lookup'] ? ', Lookup' : '' ?> · <?= $x['enabled'] ? 'aktiv' : 'deaktiviert' ?></span></td>
+    <?php foreach ($stt['sources'] as $x): ?><tr><td><?= V::e($x['name']) ?><br><span class="meta"><?= V::e($x['type']) ?><?= $x['lookup'] ? ', Lookup' : '' ?> · <?= $x['enabled'] ? 'aktiv' : 'deaktiviert' ?></span><?= !empty($x['running']) ? '<br><strong>läuft gerade</strong> <span class="meta">seit ' . V::e(substr((string) $x['running'], 11, 8)) . ' UTC</span>' : '' ?></td>
       <td><?= (int) $x['runs'] ?> gesamt<br><span class="meta"><?= (int) $x['runs7'] ?> in 7 Tagen</span></td>
       <td><?php if ($x['last_at']): ?><?= V::e(substr((string) $x['last_at'], 0, 16)) ?> UTC<br><span class="meta"><?= $x['code'] === 'ok' ? '✔ in Ordnung' : '✖ ' . V::e(\BlogSite\Connect\Probes::sourceHint((string) $x['code'])) ?></span><?php else: ?><span class="meta">noch nie gemeldet</span><?php endif; ?></td>
       <td><?= $x['last_at'] ? (int) $x['new'] . ' neu, ' . (int) $x['changed'] . ' geändert, ' . (int) $x['same'] . ' gleich' . ($x['dropped'] ? ', ' . (int) $x['dropped'] . ' verworfen' : '') : '–' ?><?= $x['info'] ? '<br><span class="meta">' . V::e($li($x['info'])) . '</span>' : '' ?></td>

@@ -152,6 +152,16 @@ test('Source Registry am Agent: dieselbe Quelle in zwei Catalogs wird pro Zyklus
   assert.equal(out.ran, 2); assert.equal(hits, 1, 'ein Abruf für beide Catalogs'); assert.equal(calls.filter((c) => c.op === 'ingest').length, 2, 'beide Catalogs bekommen die Einträge');
 });
 
+test('Laufstatus: Start vor dem Abruf, Ende nach der Übertragung; Fehler der Statusmeldung stören nicht', async () => {
+  const order = []; const body = '<?xml version="1.0"?><rss><channel><item><title>A</title><link>https://example.org/a</link><guid>1</guid></item></channel></rss>';
+  const src = { id: 'feed-a', name: 'A', type: 'rss', url: 'https://example.org/s.xml', enabled: true };
+  const cat = { key: 'cat-one', version: 1, visibility: 'public', definition: { name: 'c', visibility: 'public', sources: [src] } };
+  const api = async (p, b) => { order.push(b.op); if (b.op === 'list') return { status: 200, body: { catalogs: [cat] } }; if (b.op === 'run_start') throw new Error('offline'); return { status: 200, body: { result: {} } }; };
+  const w = new CatalogWorker({ api, dir: mkdtempSync(join(tmpdir(), 'run-')), now: () => 10_000_000, fetchOpts: { fetchImpl: async () => resp(body), resolve: pub } });
+  await w.tick();
+  assert.deepEqual(order, ['list', 'run_start', 'ingest', 'run_end']);
+});
+
 test('Fakten (deterministisch), bedingte Abrufe (ETag/304) und Retry mit Backoff', async () => {
   const { extractFacts } = await import('../src/catalog/facts.mjs'); const { runSource } = await import('../src/catalog/engine.mjs');
   const f = extractFacts({ title: 'Dienst X will be retired on 30 September 2026', summary: 'Behebt CVE-2026-12345 in macOS 15.2 und cve-2026-12345', canonical_url: 'https://example.org/a' });

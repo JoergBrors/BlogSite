@@ -23,8 +23,8 @@ use BlogSite\View as V;
       <?php
       if (!$c['enabled']) { $st = ['deaktiviert', 'Catalog ist ausgeschaltet.']; }
       elseif (!$ps || $ps['runs'] < 1) { $st = ['wartet auf Agent', 'Noch kein Lauf gemeldet – Agent läuft nicht oder Catalog noch nicht abgerufen.']; }
+      elseif (!empty($ps['running'])) { $st = ['läuft gerade', 'Abruf läuft: ' . implode(', ', array_column($ps['running'], 'source')) . ' (seit ' . substr((string) $ps['running'][0]['since'], 11, 8) . ' UTC, Runtime ' . $ps['running'][0]['runtime'] . ').']; }
       elseif (!empty($offline)) { $st = ['Agent offline', 'Die Runtime ' . implode(', ', array_column($offline, 'name')) . ' meldet sich nicht mehr; der Abruf ruht, bis der Agent wieder läuft.']; }
-      elseif ($ps['last_at'] && time() - strtotime((string) $ps['last_at'] . ' UTC') < 120 && $ps['failing'] < 1) { $st = ['läuft gerade', 'Vor ' . max(0, time() - strtotime((string) $ps['last_at'] . ' UTC')) . ' s wurde ein Lauf gemeldet (abgeleitet aus der Laufmeldung, der Agent meldet keinen Zwischenstand).']; }
       elseif ($ps['failing'] > 0) { $st = ['Fehler (' . (int) $ps['failing'] . ')', 'Mindestens eine Quelle meldete beim letzten Lauf einen Fehler; Details im Reiter Status.']; }
       elseif ($ps['next_at'] && strtotime((string) $ps['next_at'] . ' UTC') < time() - 900) { $st = ['überfällig', 'Der geplante Abruf ist seit über 15 Minuten fällig – Agent prüfen.']; }
       elseif ($ps['runs24'] < 1) { $st = ['ruhig', 'Seit 24 Stunden kein Lauf.']; }

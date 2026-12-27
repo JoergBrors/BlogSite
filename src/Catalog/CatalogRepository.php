@@ -417,6 +417,35 @@ final class CatalogRepository
      * Verarbeitungsstatus aller Catalogs für die Übersicht: Läufe (gesamt/24 h), letzter und nächster Abruf, fehlerhafte Quellen.
      * @return array<string,array{runs:int,runs24:int,last_at:?string,next_at:?string,failing:int}>
      */
+    public const ACTIVITY_TTL = 300;
+
+    /** Agent meldet Start (running=true) oder Ende eines Abrufs. Alte Meldungen verfallen nach ACTIVITY_TTL (Agent abgestürzt). */
+    public function activity(string $key, string $source, string $runtime, bool $running): void
+    {
+        $c = $this->get($key);
+        if (!$c || preg_match('/^[a-z0-9][a-z0-9_-]{1,59}$/', $source) !== 1) {
+            return;
+        }
+        if ($running) {
+            $this->pdo->prepare('INSERT INTO catalog_activity (catalog_id, source_id, runtime, started_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE runtime = VALUES(runtime), started_at = VALUES(started_at)')
+                ->execute([$c['id'], $source, mb_substr($runtime, 0, 80), gmdate('Y-m-d H:i:s', ($this->now)()->getTimestamp())]);
+            return;
+        }
+        $this->pdo->prepare('DELETE FROM catalog_activity WHERE catalog_id = ? AND source_id = ?')->execute([$c['id'], $source]);
+    }
+
+    /** @return array<string,list<array{source:string,since:string,runtime:string}>> laufende Abrufe je Catalog-Schlüssel */
+    public function running(): array
+    {
+        $st = $this->pdo->prepare('SELECT c.catalog_key, a.source_id, a.runtime, a.started_at FROM catalog_activity a JOIN catalogs c ON c.id = a.catalog_id WHERE a.started_at >= ? ORDER BY a.started_at');
+        $st->execute([gmdate('Y-m-d H:i:s', ($this->now)()->getTimestamp() - self::ACTIVITY_TTL)]);
+        $out = [];
+        foreach ($st->fetchAll() as $r) {
+            $out[(string) $r['catalog_key']][] = ['source' => (string) $r['source_id'], 'since' => (string) $r['started_at'], 'runtime' => (string) $r['runtime']];
+        }
+        return $out;
+    }
+
     public function statusAll(): array
     {
         $since = gmdate('Y-m-d H:i:s', ($this->now)()->getTimestamp() - 86400);
@@ -424,13 +453,18 @@ final class CatalogRepository
         $st->execute([$since]);
         $out = [];
         foreach ($st->fetchAll() as $r) {
-            $out[(string) $r['catalog_key']] = ['runs' => (int) $r['runs'], 'runs24' => (int) $r['runs24'], 'last_at' => $r['last_at'] === null ? null : (string) $r['last_at'], 'next_at' => null, 'failing' => 0, 'enabled' => (bool) $r['enabled']];
+            $out[(string) $r['catalog_key']] = ['runs' => (int) $r['runs'], 'runs24' => (int) $r['runs24'], 'last_at' => $r['last_at'] === null ? null : (string) $r['last_at'], 'next_at' => null, 'failing' => 0, 'running' => [], 'enabled' => (bool) $r['enabled']];
         }
         $lt = $this->pdo->query("SELECT c.catalog_key, MIN(u.next_at) AS next_at, SUM(u.code <> 'ok') AS failing FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id GROUP BY c.id, c.catalog_key");
         foreach ($lt->fetchAll() as $r) {
             if (isset($out[(string) $r['catalog_key']])) {
                 $out[(string) $r['catalog_key']]['next_at'] = $r['next_at'] === null ? null : (string) $r['next_at'];
                 $out[(string) $r['catalog_key']]['failing'] = (int) $r['failing'];
+            }
+        }
+        foreach ($this->running() as $k => $list) {
+            if (isset($out[$k])) {
+                $out[$k]['running'] = $list;
             }
         }
         return $out;
@@ -462,6 +496,10 @@ final class CatalogRepository
         }
         $sources = [];
         $queue = [];
+        $runningSince = [];
+        foreach ($this->running()[$key] ?? [] as $a) {
+            $runningSince[$a['source']] = $a['since'];
+        }
         foreach ($c['definition']['sources'] ?? [] as $s) {
             $id = (string) $s['id'];
             $l = $latest[$id] ?? null;
@@ -471,12 +509,12 @@ final class CatalogRepository
                 $t = $l !== null ? strtotime((string) $l['created_at'] . ' UTC') : false;
                 $next = $l !== null && $l['next_at'] !== null ? (string) $l['next_at'] : ($t !== false ? gmdate('Y-m-d H:i:s', max($t + self::FETCH_INTERVAL_SECONDS, $now)) : null);
             }
-            $row = ['id' => $id, 'name' => (string) ($s['name'] ?? $id), 'type' => (string) $s['type'], 'lookup' => !empty($s['lookup']), 'enabled' => !empty($s['enabled']), 'runs' => (int) ($by[$id]['n'] ?? 0), 'runs7' => (int) ($by[$id]['n7'] ?? 0),
+            $row = ['running' => $runningSince[$id] ?? null, 'id' => $id, 'name' => (string) ($s['name'] ?? $id), 'type' => (string) $s['type'], 'lookup' => !empty($s['lookup']), 'enabled' => !empty($s['enabled']), 'runs' => (int) ($by[$id]['n'] ?? 0), 'runs7' => (int) ($by[$id]['n7'] ?? 0),
                 'last_at' => $l['created_at'] ?? null, 'code' => $l['code'] ?? null, 'new' => (int) ($l['n_new'] ?? 0), 'changed' => (int) ($l['n_changed'] ?? 0), 'same' => (int) ($l['n_same'] ?? 0), 'dropped' => (int) ($l['n_dropped'] ?? 0),
                 'next_at' => $next, 'info' => is_array($info) ? $info : null];
             $sources[] = $row;
             if ($next !== null || !empty($s['enabled'])) {
-                $queue[] = ['id' => $id, 'name' => $row['name'], 'lookup' => $row['lookup'], 'next_at' => $next, 'pending' => is_array($info) ? (int) ($info['p'] ?? 0) : null, 'never' => $l === null];
+                $queue[] = ['running' => $runningSince[$id] ?? null, 'id' => $id, 'name' => $row['name'], 'lookup' => $row['lookup'], 'next_at' => $next, 'pending' => is_array($info) ? (int) ($info['p'] ?? 0) : null, 'never' => $l === null];
             }
         }
         usort($queue, static fn($a, $b) => strcmp((string) ($a['next_at'] ?? '9999'), (string) ($b['next_at'] ?? '9999')));

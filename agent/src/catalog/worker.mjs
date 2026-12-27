@@ -75,6 +75,11 @@ export class CatalogWorker {
 
   /** @returns {Promise<{ran:number, uploaded:number}>} */
   /** Datensätze einer Quelle an den Server übertragen (nur öffentliche Catalogs); in Paketen zu 50. */
+  /** Start/Ende eines Abrufs melden (nur Zeitpunkt, kein Inhalt); Fehler dabei dürfen den Abruf nie stören. */
+  async #mark(c, s, running) {
+    try { await this.api('/api/connect/agent/catalogs', { op: running ? 'run_start' : 'run_end', catalog: c.key, source: s.id }); } catch { /* Statusmeldung ist optional */ }
+  }
+
   async #upload(c, s, res, out) {
     let up = 0, sent = true;
     if (c.visibility === 'public') {
@@ -105,11 +110,14 @@ export class CatalogWorker {
       st.last[k] = this.now(); out.ran++;
       const done = (st.lookups[k] ??= {});
       const keys = extractKeys(base, s.lookup.keyType);
-      const res = await runLookup(s, keys, { done, now: this.now, fetchOpts: this.fetchOpts });
+      await this.#mark(c, s, true);
+      let res;
+      try { res = await runLookup(s, keys, { done, now: this.now, fetchOpts: this.fetchOpts }); } catch (e) { await this.#mark(c, s, false); throw e; }
       for (const d of Object.keys(done)) if (this.now() - done[d].at > 30 * 86_400_000) delete done[d]; // Zwischenspeicher begrenzen
       const worst = res.records.length || !res.failed ? 'ok' : (Object.keys(res.codes).find((x) => x !== 'ok') ?? 'network');
       const info = { k: keys.length, t: res.tried, ok: res.ok, f: res.failed, p: dueKeys(s, keys, done, this.now).length }; // Warteschlange: offene Kennungen nach diesem Lauf
       const { up } = await this.#upload(c, s, { records: res.records, code: worst, drift: false, info }, out);
+      await this.#mark(c, s, false);
       this.log(`Catalog ${k} (Lookup): ${keys.length} Kennungen, ${res.tried} abgerufen, ${res.records.length} Datensätze, ${res.failed} ohne Ergebnis${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
     }
   }
@@ -128,10 +136,13 @@ export class CatalogWorker {
         const k = `${c.key}/${s.id}`;
         if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
         st.last[k] = this.now(); out.ran++;
-        const res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond: st.http?.[k] ?? null });
+        await this.#mark(c, s, true);
+        let res;
+        try { res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond: st.http?.[k] ?? null }); } catch (e) { await this.#mark(c, s, false); throw e; }
         if (res.shape) st.shapes[k] = res.shape;
         this.cache.set(k, { at: this.now(), records: res.records, code: res.code });
         const { up, sent } = await this.#upload(c, s, res, out);
+        await this.#mark(c, s, false);
         if (c.visibility === 'public' && c.definition?.linkPolicy?.enabled && res.records.length) await this.#deepLinks(c, s, res.records, st, out);
         if (sent && ['ok', 'not_modified'].includes(res.code) && (res.etag || res.lm)) (st.http ??= {})[k] = { etag: res.etag, lm: res.lm }; // Bedingte Abrufe erst nach erfolgreicher Übertragung
         this.log(`Catalog ${k}: ${res.code}, ${res.records.length} Datensätze${res.drift ? ', Schemaänderung' : ''}${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
