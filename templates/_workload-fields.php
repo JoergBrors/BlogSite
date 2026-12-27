@@ -14,7 +14,7 @@ $s = $def['schedule'] ?? ['kind' => 'manual'];
 $val = static fn(string $k): string => V::e((string) ($def[$k] ?? ''));
 $rtk = ($def['component'] ?? '') === 'research' ? \BlogSite\Connect\ResearchProfile::taskFor((string) ($def['research']['type'] ?? '')) : null; // Aufgabe folgt dem Recherchetyp, solange die allgemeine Vorgabe unverändert ist
 $taskVal = $rtk !== null && in_array((string) ($def['task'] ?? ''), ['', \BlogSite\Connect\ResearchProfile::GENERIC_TASK], true) ? V::e($rtk['task']) : $val('task');
-$insVal = $rtk !== null && ((string) ($def['instructions'] ?? '') === '' || str_starts_with((string) $def['instructions'], 'Recherchiere ausschließlich in den freigegebenen Quellen.')) ? V::e($rtk['instructions']) : $val('instructions');
+$insVal = $rtk !== null && ((string) ($def['instructions'] ?? '') === '' || str_starts_with((string) $def['instructions'], 'Recherchiere ausschließlich in den freigegebenen Quellen.') || str_ends_with((string) $def['instructions'], 'Nutze ausschließlich die bereitgestellten Catalog-Daten.')) ? V::e($rtk['instructions']) : $val('instructions');
 $list = static fn(string $k): string => V::e(implode("\n", (array) ($def[$k] ?? [])));
 $have = (array) ($def['recipients'] ?? []);
 $known = array_column($recipientList, 'public_key');

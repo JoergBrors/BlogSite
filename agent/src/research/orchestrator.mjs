@@ -39,7 +39,7 @@ export async function planResearch({ def, api, state, now }) {
   state.set(key, { ...prev, lastHash: hash });
   if (!items.length || (prev.doneHash === hash && prev.text)) return { mode: 'reuse', items, hash, text: prev.text };
   if (rs.mode === 'no_ai') return { mode: 'rules', items, hash, text: ruleReport(items, { title: def.name, depth: rs.depth }) };
-  return { mode: 'ai', items, hash };
+  return { mode: 'ai', items, hash, since, now: new Date(now).toISOString() };
 }
 
 export const markDone = ({ state, def, hash, text, now }) => { const key = `research:${def.name}`; state.set(key, { ...(state.get(key) ?? {}), doneHash: hash, text: String(text).slice(0, 200_000), lastRunAt: new Date(now).toISOString() }); };

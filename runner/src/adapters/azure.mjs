@@ -10,7 +10,7 @@ export const azureSpec = {
     return `https://${u.hostname}/openai/deployments/${model}/chat/completions?api-version=${encodeURIComponent(env.AZURE_AI_API_VERSION || '2024-10-21')}`;
   },
   headers: (key) => ({ 'api-key': key }),
-  body: ({ system, user }) => ({ max_completion_tokens: 4096, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+  body: ({ maxTokens = 4096, system, user }) => ({ max_completion_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
   parse: (j) => ({ text: j.choices[0].message.content, inTokens: j.usage?.prompt_tokens, outTokens: j.usage?.completion_tokens, id: j.id }),
 };
 export const azure = (opts) => createLlmAdapter(azureSpec, opts);

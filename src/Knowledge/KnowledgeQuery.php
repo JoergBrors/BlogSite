@@ -56,7 +56,7 @@ final class KnowledgeQuery
         $from = gmdate('Y-m-d H:i:s', $t === false ? time() - 7 * 86400 : $t);
         $limit = max(1, min(100, $limit));
         $out = [];
-        $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at,
+        $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id AS source, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at,
             (SELECT COUNT(*) FROM evidence_records e WHERE e.record_id = r.id) AS evidence FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id
             WHERE c.catalog_key = ? AND c.enabled = 1 AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 100');
         $fq = $this->pdo->prepare('SELECT t.name AS entity, f.predicate, f.value, f.origin FROM evidence_records e JOIN fact_evidence x ON x.evidence_id = e.id JOIN technical_facts f ON f.id = x.fact_id JOIN technical_entities t ON t.id = f.entity_id WHERE e.record_id = ? ORDER BY f.id LIMIT 5');

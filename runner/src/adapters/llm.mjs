@@ -109,7 +109,7 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
         const url = typeof spec.endpoint === 'function'
           ? spec.endpoint({ model: definition.model, env: credentials?.endpoint && spec.name === 'azure' ? { ...env, AZURE_AI_ENDPOINT: credentials.endpoint } : env })
           : (credentials?.endpoint ?? spec.endpoint);
-        res = await fetchImpl(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(spec.body({ model: definition.model, ...msg, webSearch })) });
+        res = await fetchImpl(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(spec.body({ model: definition.model, ...msg, webSearch, maxTokens: Number.isInteger(definition.max_output_tokens) ? Math.min(32000, Math.max(512, definition.max_output_tokens)) : 4096 })) });
       } catch (e) {
         if (signal?.aborted) throw signal.reason ?? e;
         throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar

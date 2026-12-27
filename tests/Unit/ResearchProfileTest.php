@@ -34,7 +34,9 @@ final class ResearchProfileTest extends TestCase
             $this->assertArrayHasKey($k, $t, $k);
             $this->assertNotSame(ResearchProfile::GENERIC_TASK, $t[$k]['task']);
             $this->assertLessThanOrEqual(200, mb_strlen($t[$k]['task']));
-            $this->assertStringContainsString('erfinde nichts', $t[$k]['instructions']);
+            $this->assertStringContainsStringIgnoringCase('erfinde', $t[$k]['instructions']);
+            $this->assertLessThanOrEqual(8000, mb_strlen($t[$k]['instructions']), $k);
+            $this->assertStringContainsString('Recherchequalität', $t[$k]['instructions']);
         }
     }
 }

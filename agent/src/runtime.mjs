@@ -49,8 +49,9 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
       if (plan.mode !== 'ai') { markDone({ state: st, def, hash: plan.hash, text: plan.text, now: now() }); return { text: plan.text, costCents: 0, aiMode: plan.mode, contextItems: plan.items.length }; }
       const exec = decideExecution(def.research.mode, def.provider);
       if (exec.via === 'error') throw fail(exec.code); // batch_only ohne geprüfte Batch-Unterstützung: kein stiller Live-Fallback (ADR-AI-003)
-      const ctx = buildContext(plan.items, { maxChars: 55_000 }); plan.ctx = ctx;
-      rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Fakten, Beleganzahl):\n' + ctx.text }];
+      const rs = def.research ?? {}; const ctx = buildContext(plan.items, { maxChars: 90_000, summaryChars: rs.depth === 'quick' ? 300 : rs.depth === 'standard' ? 600 : 1200, since: plan.since, now: plan.now });
+      rdef.max_output_tokens = { quick: 2048, standard: 4096, detail: 8192, deep: 12000 }[rs.depth] ?? 4096; plan.ctx = ctx;
+      rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Zusammenfassungen, Fakten, Beleganzahl):\n' + ctx.text }];
     } else if (def.catalogs?.length) rdef.catalog_docs = await catalogs.context(def.catalogs, { signal }); // aufbereitete Catalog-Einträge als untrusted Daten (ADR-CATALOG-008)
     const mcp = resolvedFromRegistry(gateway?.registry);
     if (!checkMcp(rdef, mcp).ok) throw fail('runner_error'); // Server oder Tool nicht (mehr) freigegeben

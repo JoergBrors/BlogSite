@@ -1,8 +1,22 @@
 // Context Builder (ADR-AI-002): nur so viele Einträge, wie in das Zeichenbudget passen; Token-Zahl ist eine SCHÄTZUNG (≈4 Zeichen je Token), nie ein Messwert.
+// Je Eintrag: Datum, Titel, Quelle, Einstufung, Vertrauen, Zusammenfassung, Link, Fakten, Belegzahl – ohne Zusammenfassung kann die KI keine Details berichten.
 export const estimateTokens = (chars) => Math.ceil(chars / 4);
-const line = (i) => `- [${String(i.published_at ?? '').slice(0, 10)}] ${i.title}${(i.url ?? i.canonical_url) ? ' ' + (i.url ?? i.canonical_url) : ''}${(i.facts ?? []).length ? ' | Fakten: ' + i.facts.map((f) => `${f.entity ? f.entity + ':' : ''}${f.predicate ?? f.type}=${f.value}`).join('; ') : ''}${(i.evidence ?? i.evidence_count) ? ` | Belege: ${i.evidence ?? i.evidence_count}` : ''}`;
-export function buildContext(items, { maxChars = 55_000 } = {}) {
-  const kept = []; let used = 0;
-  for (const i of items) { const n = line(i).length + 1; if (used + n > maxChars) break; kept.push(i); used += n; }
-  return { items: kept, text: kept.map(line).join('\n'), dropped: items.length - kept.length, chars: used, tokensEst: estimateTokens(used) };
+const clean = (v, n) => String(v ?? '').replace(/<[^>]*>/g, ' ').replace(/&#x?[0-9a-f]+;|&[a-z]+;/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+export const lineOf = (i, summaryChars = 600) => {
+  const url = i.url ?? i.canonical_url, ev = i.evidence ?? i.evidence_count;
+  const meta = [i.source ?? i.source_id, i.vendor, i.classification, i.trust_level ? `Vertrauen: ${i.trust_level}` : null].filter(Boolean).join(', ');
+  const sum = clean(i.summary, summaryChars);
+  return `- [${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'}] ${clean(i.title, 300)}${meta ? ` (${meta})` : ''}${url ? ' ' + url : ''}${sum ? `\n  Zusammenfassung: ${sum}` : ''}${(i.facts ?? []).length ? '\n  Fakten: ' + i.facts.map((f) => `${f.entity ? f.entity + ':' : ''}${f.predicate ?? f.type}=${f.value}`).join('; ') : ''}${ev ? `\n  Belege: ${ev}` : ''}`;
+};
+export function stats(items, { since = null, now = null } = {}) {
+  const by = {}; let newest = '', oldest = '';
+  for (const i of items) { const s = i.source ?? i.source_id ?? 'unbekannt'; by[s] = (by[s] ?? 0) + 1; const d = String(i.published_at ?? '').slice(0, 10); if (d) { if (!newest || d > newest) newest = d; if (!oldest || d < oldest) oldest = d; } }
+  const cves = [...new Set(items.flatMap((i) => (i.facts ?? []).filter((f) => /cve/i.test(f.predicate ?? f.type ?? '')).map((f) => f.value)))];
+  return `Recherchezeitraum: ${since ? String(since).slice(0, 16) + ' UTC' : 'unbekannt'} bis ${now ? String(now).slice(0, 16) + ' UTC' : 'jetzt'}. Ausgewertet: ${items.length} Einträge aus ${Object.keys(by).length} Quellen (${Object.entries(by).map(([k, v]) => `${k}: ${v}`).join(', ') || 'keine'}); älteste/neueste Veröffentlichung: ${oldest || 'unbekannt'} / ${newest || 'unbekannt'}; erkannte CVE-Kennungen: ${cves.length ? cves.join(', ') : 'keine'}. Diese Zahlen sind gezählt, nicht geschätzt.`;
+}
+export function buildContext(items, { maxChars = 55_000, summaryChars = 600, since = null, now = null } = {}) {
+  const head = stats(items, { since, now }); const kept = []; let used = head.length;
+  for (const i of items) { const n = lineOf(i, summaryChars).length + 1; if (used + n > maxChars) break; kept.push(i); used += n; }
+  const header = `${head}${kept.length < items.length ? ` Wegen der Kontextgrenze sind nur ${kept.length} von ${items.length} Einträgen enthalten.` : ''}`;
+  return { items: kept, header, text: header + '\n\n' + kept.map((i) => lineOf(i, summaryChars)).join('\n'), dropped: items.length - kept.length, chars: used, tokensEst: estimateTokens(used) };
 }

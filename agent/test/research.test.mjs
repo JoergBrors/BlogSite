@@ -43,3 +43,13 @@ test('Feldnamen der API (url, evidence, entity) landen im Kontext und im Regelbe
   const c = buildContext(it); assert.match(c.text, /https:\/\/x\.example\/a/); assert.match(c.text, /Belege: 3/); assert.match(c.text, /Prod:cve=CVE-1/);
   assert.match(ruleReport(it, { title: 'R', depth: 'quick' }), /x\.example\/a/);
 });
+
+import { stats } from '../src/research/context.mjs';
+test('Kontext enthält Zusammenfassung, Quelle, Einstufung und gezählte Kennzahlen (Regression: Details fehlten)', () => {
+  const it = [{ id: 1, title: 'Wireshark 5.0.1', source: 'sans-isc', summary: '<p>Fixes 17 vulnerabilities &amp; 8 bugs.</p>', published_at: '2026-12-27', classification: 'advisory', trust_level: 'community', facts: [{ predicate: 'cve', value: 'CVE-2026-9' }] },
+    { id: 2, title: 'CERT-Bund WID-1', source: 'cert-bund', summary: 'Hoch: RCE', published_at: '2026-12-24' }];
+  const c = buildContext(it, { since: '2026-12-26T00:00:00Z', now: '2026-12-27T10:00:00Z' });
+  assert.match(c.text, /Zusammenfassung: Fixes 17 vulnerabilities/); assert.doesNotMatch(c.text, /<p>|&amp;/);
+  assert.match(c.text, /sans-isc.*community/); assert.match(c.header, /2 Einträge aus 2 Quellen/); assert.match(c.header, /CVE-2026-9/);
+  assert.match(stats([], {}), /0 Einträge/);
+});
