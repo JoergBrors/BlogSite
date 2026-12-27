@@ -15,6 +15,10 @@ final class ResearchProfile
 
     public const ARTICLE_MODE = ['new' => 'Neuer Artikel – jedes Ergebnis ist ein eigener Entwurf', 'update' => 'Artikel aktualisieren – bisheriges Ergebnis einbeziehen, nur Neues einarbeiten', 'replace' => 'Artikel ersetzen – neu aus den aktuellen Einträgen, derselbe Artikel wird überschrieben'];
 
+    /** Platzhalter der Namensvorlage für die Artikeladresse (Slug). Bei „aktualisieren/ersetzen“ nur stabile Platzhalter, sonst entstünde bei jeder Änderung ein neuer Artikel. */
+    public const SLUG_VARS = ['komponente' => 'Kennung der Komponente', 'typ' => 'Recherchetyp', 'titel' => 'Titel des Ergebnisses', 'datum' => 'Datum (JJJJ-MM-TT)', 'monat' => 'Monat (JJJJ-MM)', 'jahr' => 'Jahr', 'kw' => 'Kalenderwoche (JJJJ-Wnn)'];
+    public const SLUG_STABLE = ['komponente', 'typ', 'jahr'];
+
     public const MODE = ['no_ai' => 'Ohne KI – regelbasierte Auswertung', 'batch_preferred' => 'Batch bevorzugen – kostenoptimiert', 'batch_only' => 'Ausschließlich Batch', 'adaptive' => 'Automatisch – nach Priorität und Budget', 'live' => 'Live – unmittelbare KI-Analyse'];
     public const OUTPUT = ['report' => 'Recherchebericht', 'draft' => 'Technischer Artikelentwurf', 'digest' => 'Security Digest', 'summary' => 'Management Summary', 'releases' => 'Release-Übersicht'];
 
@@ -50,7 +54,7 @@ final class ResearchProfile
     /** @return array{type:string,depth:string,period:string,mode:string,output:string,budgetEur:float,deepLinks:bool} */
     public static function defaults(): array
     {
-        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false, 'articleMode' => 'new'];
+        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false, 'articleMode' => 'new', 'slugTemplate' => ''];
     }
 
     /**
@@ -87,8 +91,40 @@ final class ResearchProfile
             }
             $d[$f] = ($r[$f] ?? false) === true;
         }
+        $tpl = trim((string) ($r['slugTemplate'] ?? ''));
+        if ($tpl !== '') {
+            if (strlen($tpl) > 80 || preg_match('/^(?:[a-z0-9-]|\{[a-z]+\})+$/', $tpl) !== 1) {
+                throw new \InvalidArgumentException('research.slugTemplate: nur a–z, 0–9, Bindestrich und Platzhalter wie {komponente}');
+            }
+            preg_match_all('/\{([a-z]+)\}/', $tpl, $m);
+            foreach ($m[1] as $v) {
+                if (!isset(self::SLUG_VARS[$v])) {
+                    throw new \InvalidArgumentException("research.slugTemplate: Platzhalter {{$v}} unbekannt");
+                }
+                if ($mode !== 'new' && !in_array($v, self::SLUG_STABLE, true)) {
+                    throw new \InvalidArgumentException("research.slugTemplate: {{$v}} ist bei „aktualisieren/ersetzen“ nicht erlaubt (Adresse muss stabil bleiben); erlaubt: {komponente}, {typ}, {jahr}");
+                }
+            }
+        }
+        $d['slugTemplate'] = $tpl;
         $d['update'] = $mode === 'update'; // der Agent kennt nur diesen Schalter; „ersetzen“ unterscheidet sich erst bei der Freigabe
         return $d;
+    }
+
+    /** Wirksame Vorlage: eigene oder Standard je Verhalten ({titel} bei neuen, {komponente} bei gleichbleibenden Artikeln). */
+    public static function slugTemplateOf(array $rp): string
+    {
+        $t = trim((string) ($rp['slugTemplate'] ?? ''));
+        return $t !== '' ? $t : (($rp['articleMode'] ?? 'new') === 'new' ? '{titel}' : '{komponente}');
+    }
+
+    /** Artikeladresse aus der Vorlage; leer, wenn nichts Brauchbares entsteht (z. B. {titel} ohne Titel). */
+    public static function slug(array $rp, string $component, string $title, \DateTimeImmutable $now): string
+    {
+        $s = fn(string $x): string => \BlogSite\Editorial\PlainReview::slugify($x);
+        $vals = ['komponente' => $s($component), 'typ' => $s((string) ($rp['type'] ?? '')), 'titel' => $s($title), 'datum' => $now->format('Y-m-d'), 'monat' => $now->format('Y-m'), 'jahr' => $now->format('Y'), 'kw' => $s($now->format('o-\WW'))];
+        $out = (string) preg_replace_callback('/\{([a-z]+)\}/', static fn($m) => $vals[$m[1]] ?? '', self::slugTemplateOf($rp));
+        return $s((string) preg_replace('/-+/', '-', $out));
     }
 
     /** Wie validate, fällt bei ungültigen Werten auf die Standardwerte zurück (nur Anzeige/Lesen). @return array<string,mixed> */
@@ -105,6 +141,6 @@ final class ResearchProfile
     public static function fromForm(array $p): array
     {
         return ['type' => (string) ($p['rs_type'] ?? 'custom'), 'depth' => (string) ($p['rs_depth'] ?? 'standard'), 'period' => (string) ($p['rs_period'] ?? 'since_last'), 'mode' => (string) ($p['rs_mode'] ?? 'adaptive'),
-            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'articleMode' => (string) ($p['rs_article_mode'] ?? 'new')];
+            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'articleMode' => (string) ($p['rs_article_mode'] ?? 'new'), 'slugTemplate' => (string) ($p['rs_slug'] ?? '')];
     }
 }

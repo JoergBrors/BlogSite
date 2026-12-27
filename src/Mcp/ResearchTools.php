@@ -33,9 +33,9 @@ final class ResearchTools
                 continue;
             }
             $rp = ResearchProfile::validateLenient(is_array($d['research'] ?? null) ? $d['research'] : []);
-            $slug = PlainReview::slugify((string) $r['k']);
+            $slug = ResearchProfile::slug($rp, (string) $r['k'], '', ($this->now)());
             $pub->execute([$slug]);
-            $out[] = ['component' => (string) $r['k'], 'name' => (string) ($d['name'] ?? $r['k']), 'catalogs' => array_values($d['catalogs']), 'type' => $rp['type'], 'articleMode' => $rp['articleMode'],
+            $out[] = ['component' => (string) $r['k'], 'name' => (string) ($d['name'] ?? $r['k']), 'catalogs' => array_values($d['catalogs']), 'type' => $rp['type'], 'articleMode' => $rp['articleMode'], 'slugTemplate' => ResearchProfile::slugTemplateOf($rp),
                 'target' => $rp['asResearch'] ? 'KI-Recherche' : 'Blog', 'articleSlug' => $rp['articleMode'] === 'new' ? null : $slug, 'articlePublished' => $rp['articleMode'] !== 'new' && (int) $pub->fetchColumn() > 0];
         }
         return $out;

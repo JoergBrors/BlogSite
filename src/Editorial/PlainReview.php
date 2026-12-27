@@ -96,8 +96,11 @@ final class PlainReview
             $rp = $this->researchProfile((string) ($task['agent_key'] ?? ''));
             $area = !empty($rp['asResearch']) ? 'recherche' : 'blog';
             $mode = (string) ($rp['articleMode'] ?? (!empty($rp['update']) ? 'update' : 'new'));
+            $tplSlug = \BlogSite\Connect\ResearchProfile::slug(\BlogSite\Connect\ResearchProfile::validateLenient($rp), (string) $task['agent_key'], $meta['title'], new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+            if ($tplSlug !== '' && ($mode !== 'new' || trim((string) ($rp['slugTemplate'] ?? '')) !== '')) { // Namensvorlage der Komponente bestimmt die Adresse (Standard „neu“: Vorschlag aus dem Titel)
+                $slug = $tplSlug;
+            }
             if ($mode === 'update' || $mode === 'replace') { // gleicher Artikel: aktualisieren oder ersetzen (Text selbst entsteht am Agent)
-                $slug = self::slugify((string) $task['agent_key']);
                 $e = $this->pdo->prepare("SELECT id FROM articles WHERE slug = ? AND lang = ? AND status = 'published'");
                 $e->execute([$slug, $lang]);
                 $existing = ($id = $e->fetchColumn()) === false ? null : (int) $id;

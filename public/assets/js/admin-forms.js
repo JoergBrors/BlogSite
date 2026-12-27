@@ -87,4 +87,31 @@
       if (isPreset(inf, 'instructions')) inf.value = t.instructions;
     });
   }
+  // Namensvorlage der Artikeladresse: Live-Vorschau mit Beispieldaten (gleiche Regeln wie ResearchProfile::slug), Platzhalter per Klick einfügen
+  var si = document.querySelector('input[data-slug-in]');
+  if (si) {
+    var out = document.querySelector('[data-slug-out]'), warn = document.querySelector('[data-slug-warn]');
+    var vars = []; var stable = []; try { vars = JSON.parse(si.dataset.vars); stable = JSON.parse(si.dataset.stable); } catch (e) { /* Standard */ }
+    var slugify = function (s) { s = String(s).trim().toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss'); return s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120); };
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var isoWeek = function (d) { var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); var day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); var y = t.getUTCFullYear(); var w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7); return y + '-W' + pad(w); };
+    var modeSel = document.querySelector('select[name="rs_article_mode"]'), typeSel = document.querySelector('select[name="rs_type"]');
+    var keyIn = document.querySelector('input[name="key"]'), nameIn = document.querySelector('input[name="name"], input[name="dname"]');
+    var render = function () {
+      var mode = modeSel ? modeSel.value : 'new'; var tpl = si.value.trim() || (mode === 'new' ? '{titel}' : '{komponente}');
+      var key = si.dataset.key || (keyIn && keyIn.value) || (nameIn && nameIn.value) || 'komponente'; var d = new Date();
+      var vals = { komponente: slugify(key), typ: slugify(typeSel ? typeSel.value : ''), titel: 'beispiel-titel', datum: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), monat: d.getFullYear() + '-' + pad(d.getMonth() + 1), jahr: String(d.getFullYear()), kw: slugify(isoWeek(d)) };
+      var bad = [];
+      var res = tpl.replace(/\{([a-z]+)\}/g, function (m, v) { if (vars.indexOf(v) < 0) { bad.push(m + ' unbekannt'); return ''; } if (mode !== 'new' && stable.indexOf(v) < 0) bad.push(m + ' nicht erlaubt bei aktualisieren/ersetzen'); return vals[v]; });
+      if (!/^(?:[a-z0-9-]|\{[a-z]+\})+$/.test(tpl)) bad.push('nur a–z, 0–9, Bindestrich und Platzhalter');
+      out.textContent = slugify(res.replace(/-+/g, '-')) || '(leer)';
+      if (warn) warn.textContent = bad.length ? '⚠ ' + bad.join('; ') : '';
+    };
+    si.addEventListener('input', render); if (modeSel) modeSel.addEventListener('change', render); if (typeSel) typeSel.addEventListener('change', render);
+    if (keyIn) keyIn.addEventListener('input', render); if (nameIn) nameIn.addEventListener('input', render);
+    [].forEach.call(document.querySelectorAll('[data-slug-add]'), function (b) {
+      b.addEventListener('click', function () { var a = si.selectionStart == null ? si.value.length : si.selectionStart, z = si.selectionEnd == null ? a : si.selectionEnd; si.value = si.value.slice(0, a) + b.dataset.slugAdd + si.value.slice(z); si.focus(); render(); });
+    });
+    render();
+  }
 })();

@@ -27,6 +27,26 @@ final class ResearchProfileTest extends TestCase
         $this->assertStringContainsString("\n", ResearchProfile::taskFor('security')['instructions']);
     }
 
+    public function testSlugTemplateRendersAndStaysStableForUpdateAndReplace(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-27 10:00:00', new \DateTimeZone('UTC'));
+        $new = ResearchProfile::validate(['slugTemplate' => 'radar-{datum}-{titel}', 'type' => 'security']);
+        $this->assertSame('radar-2026-12-27-cyber-security-radar', ResearchProfile::slug($new, 'security-check', 'Cyber Security Radar', $now));
+        $upd = ResearchProfile::validate(['articleMode' => 'update', 'type' => 'security']);
+        $this->assertSame('security-check', ResearchProfile::slug($upd, 'security-check', 'Egal', $now));
+        $rep = ResearchProfile::validate(['articleMode' => 'replace', 'slugTemplate' => '{typ}-radar-{jahr}', 'type' => 'security']);
+        $this->assertSame('security-radar-2026', ResearchProfile::slug($rep, 'security-check', '', $now));
+        $this->assertSame('security-radar-2026-w52', ResearchProfile::slug(ResearchProfile::validate(['slugTemplate' => '{typ}-radar-{kw}', 'type' => 'security']), 'x1', '', $now));
+        foreach ([['articleMode' => 'update', 'slugTemplate' => 'a-{datum}'], ['articleMode' => 'replace', 'slugTemplate' => '{titel}'], ['slugTemplate' => '{unbekannt}'], ['slugTemplate' => 'Gross Schreibung'], ['slugTemplate' => str_repeat('a', 81)]] as $bad) {
+            try {
+                ResearchProfile::validate($bad);
+                $this->fail('akzeptiert: ' . json_encode($bad));
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testRejectsUnknownValues(): void
     {
         $this->expectException(\InvalidArgumentException::class);

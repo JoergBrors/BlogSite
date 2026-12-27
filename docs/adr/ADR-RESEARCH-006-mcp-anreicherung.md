@@ -13,3 +13,8 @@ Status: angenommen (Erweiterung von ADR-RESEARCH-005)
 
 ## Tests
 `tests/Unit/ResearchToolsTest.php`, `tests/Unit/ResearchProfileTest.php`, `agent/test/research.test.mjs`.
+
+## Ergänzung: Namensvorlage der Artikeladresse
+- `slugTemplate` (leer = Standard: `{titel}` bei „neu“, `{komponente}` bei „aktualisieren/ersetzen“). Platzhalter: `{komponente}`, `{typ}`, `{titel}`, `{datum}`, `{monat}`, `{jahr}`, `{kw}`; erlaubt sind nur a–z, 0–9, Bindestrich und Platzhalter (max. 80 Zeichen).
+- Bei „aktualisieren/ersetzen“ sind nur die stabilen Platzhalter `{komponente}`, `{typ}`, `{jahr}` erlaubt, damit die Adresse beim nächsten Lauf denselben Artikel trifft. Die Prüfung erfolgt serverseitig (`ResearchProfile::validate`).
+- Die Oberfläche zeigt eine Live-Vorschau mit Beispieldaten (`admin-forms.js`, gleiche Regeln wie `ResearchProfile::slug`) und fügt Platzhalter per Klick ein. Die Freigabe übernimmt die Adresse vorbelegt und änderbar.
