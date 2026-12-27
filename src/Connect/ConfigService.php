@@ -519,7 +519,9 @@ final class ConfigService
         if ($r['agent_version'] === null) {
             return ['ok' => false, 'conn' => $conn, 'reason' => 'Der Agent hat die Komponente noch nicht gemeldet. Sie ist noch nicht auf dem Agent angekommen – nach der nächsten Synchronisation erneut versuchen.'];
         }
-        if ((int) $r['agent_version'] < $want) {
+        // Der Agent zaehlt lokale Versionen selbst; massgeblich ist bei zentraler Verwaltung das Konfigurationspaket.
+        $pkgDone = (string) $r['config_state'] === 'synced' && $r['desired_version'] !== null && (int) $r['applied_version'] >= (int) $r['desired_version'];
+        if (!$pkgDone && (int) $r['agent_version'] < $want) {
             $why = match ((string) $r['config_state']) {
                 'error' => ' Der Agent hat das neue Konfigurationspaket abgelehnt (Fehler: ' . ((string) $r['config_error'] ?: 'unbekannt') . '). Meist kennt das Agent-Programm neue Felder noch nicht – Agent-Paket aktualisieren.',
                 'pending_approval' => ' Das Paket wartet auf die lokale Freigabe am Agent (Agent-Oberfläche, Konfiguration übernehmen).',
