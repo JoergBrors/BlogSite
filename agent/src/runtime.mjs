@@ -52,6 +52,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
       const rs = def.research ?? {}; const ctx = buildContext(plan.items, { maxChars: 90_000, summaryChars: rs.depth === 'quick' ? 300 : rs.depth === 'standard' ? 600 : 1200, since: plan.since, now: plan.now, lowItems: rs.period === 'since_last' ? 0 : ({ quick: 3, standard: 5, detail: 8, deep: 10 }[rs.depth] ?? 5) });
       rdef.max_output_tokens = { quick: 2048, standard: 4096, detail: 8192, deep: 12000 }[rs.depth] ?? 4096; plan.ctx = ctx;
       rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Zusammenfassungen, Fakten, Beleganzahl):\n' + ctx.text }];
+      if (rs.webSearch === true && def.provider === 'openai') { rdef.web_search = true; rdef.web_search_max_calls = { quick: 2, standard: 4, detail: 6, deep: 8 }[rs.depth] ?? 4; } // KI-Websuche nur auf ausdrückliche Einstellung (ADR-RESEARCH-007), Aufrufe begrenzt
       applyPrevious(rdef, plan, def.name); // Aktualisierungsmodus: bisheriger Artikel als Arbeitsstand
     } else if (def.catalogs?.length) rdef.catalog_docs = await catalogs.context(def.catalogs, { signal }); // aufbereitete Catalog-Einträge als untrusted Daten (ADR-CATALOG-008)
     const mcp = resolvedFromRegistry(gateway?.registry);

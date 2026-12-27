@@ -129,6 +129,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-RESEARCH-004 – Komponenten-Vorlagen: Export, Import, Einreichung](ADR-RESEARCH-004-component-templates.md)
 - [ADR-RESEARCH-005 – Recherche-Ergebnis als fortlaufend aktualisierter Artikel](ADR-RESEARCH-005-fortlaufender-artikel.md)
 - [ADR-RESEARCH-006 – MCP-Anreicherung, Artikel-Verhalten neu/aktualisieren/ersetzen](ADR-RESEARCH-006-mcp-anreicherung.md)
+- [ADR-RESEARCH-007 – OpenAI Responses-Adapter und begrenzte KI-Websuche](ADR-RESEARCH-007-ki-websuche.md)
 - [ADR-AI-001 – Deterministic-first](ADR-AI-001-deterministic-first.md)
 - [ADR-AI-002 – Modell-Routing und Context Builder](ADR-AI-002-routing-context.md)
 - [ADR-AI-003 – Batch Processing](ADR-AI-003-batch.md)

@@ -33,14 +33,33 @@ test('Anthropic: Anfrage hat korrekte Form, Schlüssel nur im Header, Antwort wi
   assert.equal(out.costCents, 2); // (1000·300 + 500·1500)/1e6 = 1,05 ¢ → aufgerundet auf 2 ¢
 });
 
-test('OpenAI: Anfrage und Antwort', async () => {
-  const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : J({ id: 'chatcmpl-1', choices: [{ message: { content: '```markdown\n' + GOOD + '```' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } })));
+const RESP = (text, extra = {}) => J({ id: 'resp_1', status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text, annotations: extra.annotations ?? [] }] }], usage: { input_tokens: 10, output_tokens: 5 } });
+
+test('OpenAI: Responses-Anfrage (instructions/input, store:false, keine Werkzeuge) und Antwort', async () => {
+  const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : RESP('```markdown\n' + GOOD + '```')));
   const out = await openai({ env, fetchImpl: f, dir }).run({ definition: def(), signal: new AbortController().signal });
   const call = f.calls.find((c) => c.url.includes('openai.com'));
+  assert.equal(call.url, 'https://api.openai.com/v1/responses');
   assert.equal(call.o.headers.authorization, 'Bearer sk-TESTKEY');
-  const body = JSON.parse(call.o.body); assert.equal(body.messages[0].role, 'system'); assert.equal(body.messages[1].role, 'user');
+  const body = JSON.parse(call.o.body); assert.equal(typeof body.instructions, 'string'); assert.equal(typeof body.input, 'string'); assert.equal(body.store, false); assert.equal(body.tools, undefined); assert.ok(body.max_output_tokens > 0);
+  assert.ok(!call.o.body.includes('TESTKEY'), 'Schlüssel nie im Body');
   assert.match(out.text, /^---\ntitle:/); assert.equal(out.costCents, undefined, 'ohne Preisangaben bleiben Kosten unbekannt (nicht 0)');
-  assert.equal(out.providerRunId, 'chatcmpl-1');
+  assert.equal(out.providerRunId, 'resp_1');
+});
+
+test('OpenAI: Websuche nur auf Einstellung, begrenzt, mit Quellenliste und Hinweis; Gateway im Chat-Format lehnt sie ab', async () => {
+  const ann = [{ type: 'url_citation', url: 'https://www.heise.de/a', title: 'Heise [Meldung]' }, { type: 'url_citation', url: 'http://unsicher.example/x', title: 'x' }, { type: 'url_citation', url: 'https://www.heise.de/a', title: 'doppelt' }];
+  const f = fakeFetch(() => RESP(GOOD, { annotations: ann }));
+  const out = await openai({ env, fetchImpl: f, dir }).run({ definition: def({ web_search: true, web_search_max_calls: 3 }), signal: new AbortController().signal });
+  const body = JSON.parse(f.calls[0].o.body);
+  assert.deepEqual(body.tools, [{ type: 'web_search' }]); assert.equal(body.max_tool_calls, 3);
+  assert.match(body.instructions, /Websuche/); assert.match(out.text, /Hinweis: Teile dieses Berichts stammen aus einer KI-Websuche/); assert.match(out.text, /## Quellen der Websuche/);
+  assert.equal((out.text.match(/heise\.de\/a/g) ?? []).length, 1, 'Duplikate entfernt'); assert.ok(!out.text.includes('unsicher.example'), 'nur https');
+  const off = fakeFetch(() => RESP(GOOD)); await openai({ env, fetchImpl: off, dir }).run({ definition: def(), signal: new AbortController().signal });
+  assert.equal(JSON.parse(off.calls[0].o.body).tools, undefined, 'ohne Einstellung nie Websuche');
+  const g = fakeFetch(() => J({}));
+  await assert.rejects(() => openai({ env, fetchImpl: g, dir }).run({ definition: def({ web_search: true }), signal: new AbortController().signal, credentials: { key: 'k', endpoint: 'https://gateway.example.net/v1/chat/completions' } }), (e) => e.code === 'runner_error' && e.hint === 'websuche_nicht_unterstuetzt');
+  assert.equal(g.calls.length, 0, 'kein Aufruf ohne Unterstützung');
 });
 
 test('HTTP-Fehler werden auf Fehlercodes abgebildet (Rate-Limit mit Retry-After, 5xx wiederholbar, 4xx nicht)', async () => {
@@ -154,6 +173,7 @@ test('Lokaler Gateway: @tool wird über tools.call ausgeführt (nur wenn der Ser
 test('Zugangsdaten je Lauf (Providerprofil): Schlüssel und Endpunkt aus credentials haben Vorrang, die Umgebung bleibt unberührt', async () => {
   const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : J({ id: 'c1', choices: [{ message: { content: GOOD } }], usage: { prompt_tokens: 1, completion_tokens: 1 } })));
   await openai({ env, fetchImpl: f, dir }).run({ definition: def(), signal: new AbortController().signal, credentials: { key: 'sk-PROFIL', endpoint: 'https://gateway.example.net/v1/chat/completions' } });
+  assert.ok(Array.isArray(JSON.parse(f.calls.find((x) => x.url.includes('gateway.example.net')).o.body).messages), 'Gateway im Chat-Format bleibt Chat Completions');
   const c = f.calls.find((x) => x.url.includes('gateway.example.net'));
   assert.ok(c, 'Profil-Endpunkt wird verwendet'); assert.equal(c.o.headers.authorization, 'Bearer sk-PROFIL');
   assert.ok(!f.calls.some((x) => JSON.stringify(x.o.headers ?? {}).includes('sk-TESTKEY')), 'Schlüssel der Umgebung wird nicht mitgesendet');

@@ -70,7 +70,7 @@ final class ResearchProfile
     /** @return array{type:string,depth:string,period:string,mode:string,output:string,budgetEur:float,deepLinks:bool} */
     public static function defaults(): array
     {
-        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false, 'articleMode' => 'new', 'slugTemplate' => ''];
+        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false, 'articleMode' => 'new', 'slugTemplate' => '', 'webSearch' => false];
     }
 
     /**
@@ -101,7 +101,7 @@ final class ResearchProfile
             throw new \InvalidArgumentException('research.articleMode ungültig');
         }
         $d['articleMode'] = $mode;
-        foreach (['asResearch'] as $f) { // Veröffentlichungsziel „KI-Recherche“ und fortlaufende Aktualisierung (ADR-RESEARCH-005)
+        foreach (['asResearch', 'webSearch'] as $f) { // Veröffentlichungsziel „KI-Recherche“ und fortlaufende Aktualisierung (ADR-RESEARCH-005)
             if (isset($r[$f]) && !is_bool($r[$f])) {
                 throw new \InvalidArgumentException("research.{$f}: true oder false");
             }
@@ -157,6 +157,6 @@ final class ResearchProfile
     public static function fromForm(array $p): array
     {
         return ['type' => (string) ($p['rs_type'] ?? 'custom'), 'depth' => (string) ($p['rs_depth'] ?? 'standard'), 'period' => (string) ($p['rs_period'] ?? 'since_last'), 'mode' => (string) ($p['rs_mode'] ?? 'adaptive'),
-            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'articleMode' => (string) ($p['rs_article_mode'] ?? 'new'), 'slugTemplate' => (string) ($p['rs_slug'] ?? '')];
+            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'webSearch' => !empty($p['rs_web']), 'articleMode' => (string) ($p['rs_article_mode'] ?? 'new'), 'slugTemplate' => (string) ($p['rs_slug'] ?? '')];
     }
 }

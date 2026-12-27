@@ -57,6 +57,14 @@ final class ResearchProfileTest extends TestCase
         $this->assertNull(ResearchProfile::lowWarning(3, ['period' => '7d', 'depth' => 'quick']));
     }
 
+    public function testWebSearchFlagDefaultsOffAndIsBoolean(): void
+    {
+        $this->assertFalse(ResearchProfile::validate([])['webSearch']);
+        $this->assertTrue(ResearchProfile::validate(ResearchProfile::fromForm(['rs_web' => '1']))['webSearch']);
+        $this->expectException(\InvalidArgumentException::class);
+        ResearchProfile::validate(['webSearch' => 'ja']);
+    }
+
     public function testRejectsUnknownValues(): void
     {
         $this->expectException(\InvalidArgumentException::class);

@@ -146,6 +146,14 @@ final class ConfigServiceTest extends TestCase
         $this->assertNotContains($nm->fetchColumn(), $names);
     }
 
+    public function testWebSearchOnlyWithOpenai(): void
+    {
+        ConfigService::validateDefinition($this->def(['provider' => 'openai', 'research' => ['webSearch' => true]]));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Websuche');
+        ConfigService::validateDefinition($this->def(['provider' => 'mock', 'research' => ['webSearch' => true]]));
+    }
+
     public function testProviderProfileHoldsOnlySecretReference(): void
     {
         $this->cfg->saveProvider('tst-prov', 'openai', 'gpt-x', ['https://api.example.com/v1'], 'openai_main', 1.5);

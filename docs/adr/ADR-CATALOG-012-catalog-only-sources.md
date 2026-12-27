@@ -14,3 +14,7 @@ Status: vorgeschlagen (2026-12-27)
 Tests: `ConfigServiceTest::testLegacySourceFieldsAreRejectedOrStripped`, `::testResearchNeedsCatalogAndNoToolsAsSource`, `agent/test/catalog.test.mjs`, `runner/test/adapters.test.mjs`.
 
 Umsetzung: siehe [Plan Intelligence Platform](../INTELLIGENCE-PLATFORM-PLAN.md) (Slice-Zuordnung dort).
+
+## Ergänzung
+
+Ausnahme auf ausdrücklichen Wunsch des Betreibers: begrenzte, je Komponente einzuschaltende KI-Websuche mit OpenAI, siehe ADR-RESEARCH-007. Catalogs bleiben die Grundlage.

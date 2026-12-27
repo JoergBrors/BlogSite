@@ -66,7 +66,7 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
     <?php endif; ?>
   <?php endif; ?>
   <?php else: ?><p class="mc-help">Noch keine aktiven Catalogs. Unter <a href="/admin/catalogs">Catalogs</a> eine Vorlage übernehmen und aktivieren.</p><?php endif; ?>
-  <p class="mc-help">Externe Informationen kommen ausschließlich aus Catalogs (ADR-CATALOG-012). Einzelne Quellen und Websuche gibt es an der Komponente nicht mehr.</p>
+  <p class="mc-help">Externe Informationen kommen aus Catalogs (ADR-CATALOG-012). Einzelne Quellen gibt es an der Komponente nicht mehr; eine begrenzte KI-Websuche ist nur auf ausdrückliche Einstellung möglich (ADR-RESEARCH-007).</p>
 </section>
 
 <section class="mc-panel" data-panel="konfiguration" data-title="Aufgabe" aria-labelledby="pn-konfiguration">
@@ -84,6 +84,7 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
     <span class="mc-help">Platzhalter einfügen: <?php foreach (\BlogSite\Connect\ResearchProfile::SLUG_VARS as $pv => $pl): ?><button class="btn" type="button" data-slug-add="{<?= V::e($pv) ?>}" title="<?= V::e($pl) ?>">{<?= V::e($pv) ?>}</button> <?php endforeach; ?></span>
     <span class="mc-help" role="status" aria-live="polite">Vorschau der Adresse: <strong data-slug-out><?= V::e(\BlogSite\Connect\ResearchProfile::slug($rp, (string) ($wkey ?? 'komponente'), 'Beispiel-Titel', new \DateTimeImmutable('now', new \DateTimeZone('UTC')))) ?></strong> <span data-slug-warn></span></span>
     <span class="mc-help">Neuer Artikel: Standard ist der Titel. Aktualisieren/ersetzen: die Adresse muss stabil bleiben, erlaubt sind nur {komponente}, {typ} und {jahr}; Standard ist {komponente}.</span></p>
+    <p><label class="mc-check"><input type="checkbox" name="rs_web" value="1"<?= !empty($rp['webSearch']) ? ' checked' : '' ?>> Zusätzlich KI-Websuche erlauben (nur OpenAI; weicht von „nur Catalogs“ ab)</label><span class="mc-help">Die KI darf begrenzt (je nach Tiefe 2–8 Suchen) im Web recherchieren. Treffer sind unvertrauenswürdig, werden im Bericht mit Quellenliste und Hinweis gekennzeichnet und kosten zusätzlich (Kosten bleiben unbekannt, solange keine Preise hinterlegt sind). Den Bericht prüft weiterhin ein Mensch.</span></p>
   <?php endif; ?>
   <p><label>Anzeigename<br><input class="field" name="dname" maxlength="80" required value="<?= $val('name') ?>"></label></p>
   <p><label>Aufgabe (eine Zeile)<br><input class="field" name="task" maxlength="200" required value="<?= $taskVal ?>"></label></p>
