@@ -20,7 +20,7 @@ Options -Indexes
 </IfModule>
 <IfModule mod_headers.c>
   # HSTS wie in public/.htaccess (nur über HTTPS), damit auch Sperrseiten im Auffangnetz-Betrieb den Header tragen
-  Header always set Strict-Transport-Security "max-age=604800" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
+  Header always set Strict-Transport-Security "max-age=7776000" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
 </IfModule>
 <IfModule !mod_rewrite.c>
   Require all denied
