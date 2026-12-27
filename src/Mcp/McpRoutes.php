@@ -127,7 +127,7 @@ trait McpRoutes
         }
         $body = (string) file_get_contents('php://input', false, null, 0, McpServer::MAX_BODY + 1);
         $pdo = Db::pdo();
-        $srv = new McpServer(new ArticleRepository($pdo), new Jobs($pdo, $this->clock()), $this->mcpGranted(), fn() => $this->mcpGroup(), new McpMedia($pdo));
+        $srv = new McpServer(new ArticleRepository($pdo), new Jobs($pdo, $this->clock()), $this->mcpGranted(), fn() => $this->mcpGroup(), new McpMedia($pdo), new ResearchTools($pdo, $this->clock()));
         ob_start(); // verirrte Meldungen (Hinweise/Warnungen) dürfen die JSON-Antwort nie verfälschen
         [$status, $out] = $srv->handle($body, $auth);
         ob_end_clean();

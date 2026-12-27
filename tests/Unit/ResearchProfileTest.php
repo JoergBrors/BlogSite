@@ -19,7 +19,7 @@ final class ResearchProfileTest extends TestCase
 
     public function testArticleFlagsAndTaskTextHasRealNewlines(): void
     {
-        $r = ResearchProfile::validate(ResearchProfile::fromForm(['rs_article' => '1', 'rs_update' => '1']));
+        $r = ResearchProfile::validate(ResearchProfile::fromForm(['rs_article' => '1', 'rs_article_mode' => 'update']));
         $this->assertTrue($r['asResearch']);
         $this->assertTrue($r['update']);
         $this->assertFalse(ResearchProfile::validate([])['update']);

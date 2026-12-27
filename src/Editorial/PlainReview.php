@@ -95,7 +95,8 @@ final class PlainReview
         if (self::isResearch($task)) { // Recherche-Komponente: Ziel „KI-Recherche“ und fortlaufend aktualisierter Artikel (ADR-RESEARCH-005)
             $rp = $this->researchProfile((string) ($task['agent_key'] ?? ''));
             $area = !empty($rp['asResearch']) ? 'recherche' : 'blog';
-            if (!empty($rp['update'])) {
+            $mode = (string) ($rp['articleMode'] ?? (!empty($rp['update']) ? 'update' : 'new'));
+            if ($mode === 'update' || $mode === 'replace') { // gleicher Artikel: aktualisieren oder ersetzen (Text selbst entsteht am Agent)
                 $slug = self::slugify((string) $task['agent_key']);
                 $e = $this->pdo->prepare("SELECT id FROM articles WHERE slug = ? AND lang = ? AND status = 'published'");
                 $e->execute([$slug, $lang]);

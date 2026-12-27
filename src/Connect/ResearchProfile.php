@@ -13,6 +13,8 @@ final class ResearchProfile
     /** Anbieter mit geprüfter Batch-Unterstützung (spiegelt agent/src/batch/capabilities.mjs; echte Anbieter noch nicht geprüft, ADR-AI-003). */
     public const BATCH_PROVIDERS = ['mock'];
 
+    public const ARTICLE_MODE = ['new' => 'Neuer Artikel – jedes Ergebnis ist ein eigener Entwurf', 'update' => 'Artikel aktualisieren – bisheriges Ergebnis einbeziehen, nur Neues einarbeiten', 'replace' => 'Artikel ersetzen – neu aus den aktuellen Einträgen, derselbe Artikel wird überschrieben'];
+
     public const MODE = ['no_ai' => 'Ohne KI – regelbasierte Auswertung', 'batch_preferred' => 'Batch bevorzugen – kostenoptimiert', 'batch_only' => 'Ausschließlich Batch', 'adaptive' => 'Automatisch – nach Priorität und Budget', 'live' => 'Live – unmittelbare KI-Analyse'];
     public const OUTPUT = ['report' => 'Recherchebericht', 'draft' => 'Technischer Artikelentwurf', 'digest' => 'Security Digest', 'summary' => 'Management Summary', 'releases' => 'Release-Übersicht'];
 
@@ -48,7 +50,7 @@ final class ResearchProfile
     /** @return array{type:string,depth:string,period:string,mode:string,output:string,budgetEur:float,deepLinks:bool} */
     public static function defaults(): array
     {
-        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false];
+        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false, 'articleMode' => 'new'];
     }
 
     /**
@@ -74,19 +76,35 @@ final class ResearchProfile
             throw new \InvalidArgumentException('research.deepLinks: true oder false');
         }
         $d['deepLinks'] = ($r['deepLinks'] ?? false) === true;
-        foreach (['asResearch', 'update'] as $f) { // Veröffentlichungsziel „KI-Recherche“ und fortlaufende Aktualisierung (ADR-RESEARCH-005)
+        $mode = $r['articleMode'] ?? (($r['update'] ?? false) === true ? 'update' : 'new');
+        if (!is_string($mode) || !isset(self::ARTICLE_MODE[$mode])) {
+            throw new \InvalidArgumentException('research.articleMode ungültig');
+        }
+        $d['articleMode'] = $mode;
+        foreach (['asResearch'] as $f) { // Veröffentlichungsziel „KI-Recherche“ und fortlaufende Aktualisierung (ADR-RESEARCH-005)
             if (isset($r[$f]) && !is_bool($r[$f])) {
                 throw new \InvalidArgumentException("research.{$f}: true oder false");
             }
             $d[$f] = ($r[$f] ?? false) === true;
         }
+        $d['update'] = $mode === 'update'; // der Agent kennt nur diesen Schalter; „ersetzen“ unterscheidet sich erst bei der Freigabe
         return $d;
+    }
+
+    /** Wie validate, fällt bei ungültigen Werten auf die Standardwerte zurück (nur Anzeige/Lesen). @return array<string,mixed> */
+    public static function validateLenient(array $r): array
+    {
+        try {
+            return self::validate($r);
+        } catch (\InvalidArgumentException) {
+            return self::defaults();
+        }
     }
 
     /** @param array<string,mixed> $p Formularfelder rs_* @return array<string,mixed> */
     public static function fromForm(array $p): array
     {
         return ['type' => (string) ($p['rs_type'] ?? 'custom'), 'depth' => (string) ($p['rs_depth'] ?? 'standard'), 'period' => (string) ($p['rs_period'] ?? 'since_last'), 'mode' => (string) ($p['rs_mode'] ?? 'adaptive'),
-            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'update' => !empty($p['rs_update'])];
+            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'articleMode' => (string) ($p['rs_article_mode'] ?? 'new')];
     }
 }

@@ -45,15 +45,8 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
   <?php if (($def['component'] ?? '') === 'research' || $rpDef): ?>
     <?php $rp = ($rpDef ?? null) ?: \BlogSite\Connect\ResearchProfile::defaults(); if (isset($old['rs_depth'])) { try { $rp = \BlogSite\Connect\ResearchProfile::validate(\BlogSite\Connect\ResearchProfile::fromForm($old)); } catch (\InvalidArgumentException) { /* Standard behalten */ } } $sel = fn(string $name, array $opts, string $cur) => '<select class="field" name="' . $name . '">' . implode('', array_map(static fn($k, $l) => '<option value="' . V::e((string) $k) . '"' . ((string) $k === $cur ? ' selected' : '') . '>' . V::e($l) . '</option>', array_keys($opts), $opts)) . '</select>'; ?>
     <input type="hidden" name="research_form" value="1">
-    <p><label>Recherchetyp<br><?= str_replace('<select class="field" name="rs_type"', '<select class="field" data-rs-tasks="' . V::e((string) json_encode(\BlogSite\Connect\ResearchProfile::tasks(), JSON_UNESCAPED_UNICODE)) . '" name="rs_type"', $sel('rs_type', \BlogSite\Connect\ResearchProfile::TYPES, $rp['type'])) ?></label></p>
     <p><label>Analysezeitraum<br><?= $sel('rs_period', \BlogSite\Connect\ResearchProfile::PERIOD, $rp['period']) ?></label></p>
-    <p><label>Analysetiefe<br><?= $sel('rs_depth', \BlogSite\Connect\ResearchProfile::DEPTH, $rp['depth']) ?></label></p>
-    <p><label>Kosten- und Ausführungsmodus<br><?= str_replace('<option value="batch_only"', '<option value="batch_only" disabled', $sel('rs_mode', \BlogSite\Connect\ResearchProfile::MODE, $rp['mode'])) ?></label><span class="mc-help">„Ausschließlich Batch“ ist für echte KI-Anbieter noch nicht verfügbar (Batch-Unterstützung nicht geprüft) und deshalb gesperrt.</span></p>
-    <p><label>Höchstbudget je Lauf (€)<br><input class="field" name="rs_budget" inputmode="decimal" maxlength="6" value="<?= V::e((string) $rp['budgetEur']) ?>"></label></p>
-    <p><label>Ergebnis<br><?= $sel('rs_output', \BlogSite\Connect\ResearchProfile::OUTPUT, $rp['output']) ?></label></p>
     <p><label class="mc-check"><input type="checkbox" name="rs_deeplinks" value="1"<?= !empty($rp['deepLinks']) ? ' checked' : '' ?>> Technische Referenzlinks vertiefen (nur Hosts, die der Catalog freigibt)</label></p>
-    <p><label class="mc-check"><input type="checkbox" name="rs_article" value="1"<?= !empty($rp['asResearch']) ? ' checked' : '' ?>> Ergebnis als Artikel in „KI-Recherche“ verwenden (weiter nur nach manueller Freigabe)</label></p>
-    <p><label class="mc-check"><input type="checkbox" name="rs_update" value="1"<?= !empty($rp['update']) ? ' checked' : '' ?>> Artikel fortlaufend aktualisieren: bisheriges Ergebnis einbeziehen, nur Neues auswerten (spart Kosten)</label></p>
     <?php if (isset($modus)): ?>
     <p><button class="btn" type="submit" formaction="/admin/komponenten/vorschau" formnovalidate>Vorschau (Testlauf ohne KI)</button></p>
     <?php $pv = $preview ?? null; if (is_array($pv)): ?>
@@ -77,6 +70,16 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
 
 <section class="mc-panel" data-panel="konfiguration" data-title="Aufgabe" aria-labelledby="pn-konfiguration">
   <h3 id="pn-konfiguration">Aufgabe und Anbieter</h3>
+  <?php if (isset($rp, $sel)): ?>
+  <h4>Recherche-Aufgabe: Typ, Tiefe, Ausführung und Artikel</h4>
+    <p><label>Recherchetyp<br><?= str_replace('<select class="field" name="rs_type"', '<select class="field" data-rs-tasks="' . V::e((string) json_encode(\BlogSite\Connect\ResearchProfile::tasks(), JSON_UNESCAPED_UNICODE)) . '" name="rs_type"', $sel('rs_type', \BlogSite\Connect\ResearchProfile::TYPES, $rp['type'])) ?></label></p>
+    <p><label>Analysetiefe<br><?= $sel('rs_depth', \BlogSite\Connect\ResearchProfile::DEPTH, $rp['depth']) ?></label></p>
+    <p><label>Kosten- und Ausführungsmodus<br><?= str_replace('<option value="batch_only"', '<option value="batch_only" disabled', $sel('rs_mode', \BlogSite\Connect\ResearchProfile::MODE, $rp['mode'])) ?></label><span class="mc-help">„Ausschließlich Batch“ ist für echte KI-Anbieter noch nicht verfügbar (Batch-Unterstützung nicht geprüft) und deshalb gesperrt.</span></p>
+    <p><label>Höchstbudget je Lauf (€)<br><input class="field" name="rs_budget" inputmode="decimal" maxlength="6" value="<?= V::e((string) $rp['budgetEur']) ?>"></label></p>
+    <p><label>Ergebnis<br><?= $sel('rs_output', \BlogSite\Connect\ResearchProfile::OUTPUT, $rp['output']) ?></label></p>
+    <p><label class="mc-check"><input type="checkbox" name="rs_article" value="1"<?= !empty($rp['asResearch']) ? ' checked' : '' ?>> Ergebnis als Artikel in „KI-Recherche“ verwenden (weiter nur nach manueller Freigabe)</label></p>
+    <p><label>Artikel-Verhalten<br><?= $sel('rs_article_mode', \BlogSite\Connect\ResearchProfile::ARTICLE_MODE, $rp['articleMode'] ?? 'new') ?></label><span class="mc-help">Gilt für Zeitplan, „Jetzt ausführen“ und den MCP-Server. Veröffentlicht wird immer erst nach manueller Freigabe.</span></p>
+  <?php endif; ?>
   <p><label>Anzeigename<br><input class="field" name="dname" maxlength="80" required value="<?= $val('name') ?>"></label></p>
   <p><label>Aufgabe (eine Zeile)<br><input class="field" name="task" maxlength="200" required value="<?= $taskVal ?>"></label></p>
   <p><label>Anweisungen<br><textarea class="field" name="instructions" rows="6" maxlength="8000" required><?= $insVal ?></textarea></label></p>
