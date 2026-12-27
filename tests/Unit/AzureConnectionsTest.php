@@ -122,7 +122,7 @@ final class AzureConnectionsTest extends TestCase
         $c = $this->conn();
         $cmd = $pr->request($c, 'feed', ['url' => 'https://example.org/'], 'oid');
         $this->assertSame(26, strlen($cmd));
-        foreach ([['feed', ['url' => 'http://example.org']], ['secret', ['ref' => 'sk-live-abc']], ['zzz', []], ['mcp', ['server' => 'Bad Name']], ['schedule', ['kind' => 'x']]] as [$t, $in]) {
+        foreach ([['feed', ['url' => 'http://example.org']], ['secret', ['ref' => 'sk-live-abc']], ['zzz', []], ['mcp', ['server' => 'Bad Name']], ['mcp', ['url' => 'http://mcp.example.org/mcp', 'name' => 'cve']], ['mcp', ['url' => 'https://mcp.example.org/mcp', 'name' => 'Bad Name']], ['schedule', ['kind' => 'x']]] as [$t, $in]) {
             try {
                 $pr->request($c, $t, $in, 'oid');
                 $this->fail($t);
@@ -130,7 +130,8 @@ final class AzureConnectionsTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
-        $this->assertSame('feed', $pr->recent()[0]['type']);
+        $this->assertSame(26, strlen($pr->request($c, 'mcp', ['url' => 'https://mcp.example.org/mcp', 'name' => 'cve'], 'oid')));
+        $this->assertContains('feed', array_column($pr->recent(), 'type'));
         $this->assertStringContainsString('Message Processor', \BlogSite\Connect\Probes::hint('azure', 'queue_forbidden'));
     }
 }

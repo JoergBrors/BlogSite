@@ -1,6 +1,9 @@
 // Gemeinsames Prüfsystem der Runtime (ADR-PLATFORM-011): reine Lese-/Prüfaufrufe ohne fachliche Änderung. Gemeldet werden nur Statuscodes
 // und kurze, unkritische Angaben (nie Schlüssel, Tokens oder Inhalte). Befehl `probe` mit {type, ...}.
 import { discoverFeed } from './feed-discovery.mjs';
+import { HttpClient } from './gateway/mcp-client.mjs';
+import { safeFetch } from './gateway/ssrf.mjs';
+import { discoverOAuth } from './gateway/oauth.mjs';
 import { validateSchedule, nextFire, iso } from './schedule.mjs';
 
 export const PROBES = ['secret', 'feed', 'azure', 'mcp', 'schedule'];
@@ -16,6 +19,33 @@ export async function mcpInventory(gateway, budget = 1700) {
     }
   }
   return { code: ids.length ? 'ok' : 'no_servers', data: { t, f } };
+}
+
+/** MCP-Server per URL abfragen (nur initialize + tools/list, nie tools/call): Auth-Art erkennen (keine/OAuth mit Discovery/Bearer-Schlüssel) und, wenn ohne Anmeldung möglich, Werkzeuge listen. Keine Tokens, nur Kürzel. */
+export async function mcpUrlProbe(name, rawUrl, o = {}) {
+  let u; try { u = new URL(rawUrl); } catch { return { code: 'invalid' }; }
+  if (u.protocol !== 'https:' || u.username || u.password) return { code: 'blocked' };
+  const allowHosts = [u.hostname];
+  const opts = { allowHosts, ...o };
+  const client = new HttpClient({ url: rawUrl, ...opts });
+  try {
+    await client.start();
+    const t = []; let cursor;
+    for (let i = 0; i < 20 && t.length < 200; i++) {
+      const r = await client.request('tools/list', cursor ? { cursor } : {});
+      for (const x of Array.isArray(r?.tools) ? r.tools : []) { const k = `${name}/${x?.name}`; if (/^[a-z0-9_-]{1,40}\/[\w.\-]{1,64}$/.test(k) && t.length < 60) t.push(k); }
+      cursor = typeof r?.nextCursor === 'string' && r.nextCursor ? r.nextCursor : undefined; if (!cursor) break;
+    }
+    return { code: 'ok', data: { a: 'none', t } };
+  } catch (e) {
+    if (e?.code !== 'auth_required') return { code: /Erlaubnisliste|gesperrt|Nur HTTPS/.test(String(e?.message)) ? 'blocked' : 'network' };
+    try { // Anmeldung nötig: Discovery der OAuth-Metadaten (RFC 9728/8414)
+      const pr = await safeFetch(`${u.origin}/.well-known/oauth-protected-resource${u.pathname === '/' ? '' : u.pathname}`, { ...opts, headers: { accept: 'application/json' }, maxBytes: 200_000 });
+      const iss = new URL(JSON.parse(pr.text).authorization_servers?.[0]);
+      const m = await discoverOAuth(rawUrl, { ...opts, allowHosts: [u.hostname, iss.hostname] });
+      return { code: 'auth_required', data: { a: 'oauth', pkce: true, dcr: !!m.registration_endpoint, issuer: iss.hostname.slice(0, 80) } };
+    } catch { return { code: 'auth_required', data: { a: 'key' } }; }
+  }
 }
 
 /** @param {{type:string}} p @param {{central?:any, queueFor?:Function, gateway?:any, now?:()=>number, fetchOpts?:object}} ctx @returns {Promise<{code:string,data?:object}>} */
@@ -37,6 +67,7 @@ export async function runProbe(p, ctx = {}) {
       try { await q.peek(); return { code: 'ok', data: { account: az.account, queue: az.queue } }; } catch (e) { return { code: e.code ?? 'error' }; }
     }
     case 'mcp': {
+      if (p.url) return /^[a-z0-9][a-z0-9_-]{1,39}$/.test(String(p.name ?? '')) ? mcpUrlProbe(p.name, String(p.url), ctx.fetchOpts ?? {}) : { code: 'invalid' };
       if (ctx.gateway && !p.server) return mcpInventory(ctx.gateway); // ohne Kennung: alle lokalen Server abfragen (Auswahl-Metadaten)
       if (!ctx.gateway || !/^[a-z0-9_-]{1,40}$/.test(String(p.server ?? ''))) return { code: 'unsupported' };
       try { const r = await ctx.gateway.discover(p.server); return { code: 'ok', data: { added: r.added, relocked: r.relocked, tools: ctx.gateway.registry.list().filter((t) => t.server === p.server).length } }; } catch (e) { return { code: /Anmeldung/.test(String(e.message)) ? 'auth_required' : 'error' }; }

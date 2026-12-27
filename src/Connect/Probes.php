@@ -22,7 +22,7 @@ final class Probes
     public function request(int $conn, string $type, array $in, string $by): string
     {
         $p = ['type' => $type];
-        foreach (['ref', 'url', 'server'] as $k) { // Auswahl (…_pick) gilt, wenn nichts eingetippt wurde
+        foreach (($type === 'mcp' ? ['ref', 'server'] : ['ref', 'url', 'server']) as $k) { // Auswahl (…_pick) gilt, wenn nichts eingetippt wurde
             if (trim((string) ($in[$k] ?? '')) === '' && is_string($in[$k . '_pick'] ?? null)) {
                 $in[$k] = $in[$k . '_pick'];
             }
@@ -45,6 +45,16 @@ final class Probes
             case 'azure':
                 break;
             case 'mcp':
+                $u = trim((string) ($in['url'] ?? ''));
+                if ($u !== '') { // MCP-Server per URL abfragen (Auth erkennen, Werkzeuge listen)
+                    $n = trim((string) ($in['name'] ?? ''));
+                    if (preg_match('#^https://[^\s/@?\#]+(/[A-Za-z0-9._~/-]{0,200})?$#', $u) !== 1 || strlen($u) > 300 || preg_match('/^[a-z0-9][a-z0-9_-]{1,39}$/', $n) !== 1) {
+                        throw new \InvalidArgumentException('MCP-URL (https) und Name (a–z, 0–9, _ -) angeben.');
+                    }
+                    $p['url'] = $u;
+                    $p['name'] = $n;
+                    break;
+                }
                 $s = trim((string) ($in['server'] ?? ''));
                 if ($s === '') { // leer = alle lokalen Server der Runtime abfragen
                     break;
@@ -172,7 +182,7 @@ final class Probes
             'no_certificate' => 'Zertifikat fehlt: unter „Azure und Gruppen“ von der Runtime erzeugen lassen.',
             'blocked' => 'Ziel gesperrt (privat/lokal oder Host nicht erlaubt).',
             'no_feed' => 'Auf der Seite wurde kein RSS-/Atom-Feed gefunden. Feed-Adresse direkt angeben?',
-            'auth_required' => 'Der MCP-Server verlangt Anmeldung (OAuth) an der Runtime.',
+            'auth_required' => 'Der MCP-Server verlangt Anmeldung. OAuth: in der lokalen Oberfläche der Runtime anmelden (Tokens bleiben dort); Schlüssel: lokal an der Runtime hinterlegen. Danach Werkzeuge lokal abfragen.',
             'network' => 'Nicht erreichbar: Adresse, Netzwerk und Firewall der Runtime prüfen.',
             'unsupported' => 'Diese Runtime-Version kann das nicht.',
             default => 'Fehlercode ' . $code . ': Runtime-Log prüfen.',
