@@ -1,5 +1,5 @@
 {
- "checkedAt": "2026-12-27T11:51:26.097Z",
+ "checkedAt": "2026-12-27T14:36:49.541Z",
  "results": {
   "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json": {
    "code": "ok",
@@ -63,6 +63,202 @@
    "newest": null,
    "sample": null,
    "withUrl": 0
+  },
+  "https://cert.europa.eu/publications/security-advisories-rss": {
+   "code": "ok",
+   "count": 10,
+   "newest": null,
+   "sample": "2026-029: Critical Vulnerability in Keycloak",
+   "withUrl": 10
+  },
+  "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-12-16T12:00:00.000Z",
+   "sample": "Supporting the UK through the migration to post-quantum cryptography",
+   "withUrl": 20
+  },
+  "https://www.cert.at/cert-at.de.warnings.rss_2.0.xml": {
+   "code": "ok",
+   "count": 50,
+   "newest": "2026-12-10T22:01:17.000Z",
+   "sample": "Weitere kritische Sicherheitslücke in Microsoft Internet Information Services (I",
+   "withUrl": 50
+  },
+  "https://api.first.org/data/v1/epss?order=!epss&limit=100&envelope=true": {
+   "code": "ok",
+   "count": 100,
+   "newest": null,
+   "sample": "CVE-2027-20601",
+   "withUrl": 0
+  },
+  "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json": {
+   "code": "ok",
+   "count": 1,
+   "newest": null,
+   "sample": "CVE-2026-160588",
+   "withUrl": 1
+  },
+  "https://security.paloaltonetworks.com/rss.xml": {
+   "code": "ok",
+   "count": 25,
+   "newest": "2026-12-24T10:14:00.000Z",
+   "sample": "PAN-SA-2026-0006 Informational Bulletin: Impact assessment of OSS CVEs in PAN-OS",
+   "withUrl": 25
+  },
+  "https://ubuntu.com/security/notices/rss.xml": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-25T10:15:48.000Z",
+   "sample": "USN-9926-1: Anacron vulnerability",
+   "withUrl": 10
+  },
+  "https://www.debian.org/security/dsa": {
+   "code": "ok",
+   "count": 30,
+   "newest": "2026-12-24T00:00:00.000Z",
+   "sample": "DSA-6732-1 haproxy - security update",
+   "withUrl": 30
+  },
+  "https://aws.amazon.com/security/security-bulletins/feed/": {
+   "code": "ok",
+   "count": 26,
+   "newest": "2026-12-22T20:08:42.000Z",
+   "sample": "CVE-2026-158040 - Code execution via loading of bundled precompiled classes in A",
+   "withUrl": 26
+  },
+  "https://www.redhat.com/en/rss/blog/channel/security": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-17T00:00:00.000Z",
+   "sample": "Security starts before the CVE: Why Lightwell’s validated packages matter",
+   "withUrl": 10
+  },
+  "https://blog.cloudflare.com/tag/security/rss/": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-12-22T20:50:57.000Z",
+   "sample": "Introducing Autonomous WAF: The attack is in the pattern",
+   "withUrl": 20
+  },
+  "https://www.bleepingcomputer.com/feed/": {
+   "code": "ok",
+   "count": 15,
+   "newest": "2026-12-26T16:49:38.000Z",
+   "sample": "Orlando Health confirms disruption caused by AI-powered ARTEX cyberattack",
+   "withUrl": 15
+  },
+  "https://feeds.feedburner.com/TheHackersNews": {
+   "code": "ok",
+   "count": 50,
+   "newest": "2026-12-26T08:47:44.000Z",
+   "sample": "Nexi Breach Exposes Card Data From About 42,000 Transactions, Including Some CVV",
+   "withUrl": 50
+  },
+  "https://krebsonsecurity.com/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-21T23:05:56.000Z",
+   "sample": "Alleged ShinyHunters Members Indicted as Murder-for-Hire Details Emerge",
+   "withUrl": 10
+  },
+  "https://www.heise.de/security/feed.xml": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-12-27T09:48:00.000Z",
+   "sample": "Tanium Converge 2026: Dem KI-Wildwuchs begegnen",
+   "withUrl": 20
+  },
+  "https://www.securityweek.com/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-25T12:33:46.000Z",
+   "sample": "In Other News: RSA Quantum Research, Polish Energy Firms Hacked, Unpatched Windo",
+   "withUrl": 10
+  },
+  "https://therecord.media/feed": {
+   "code": "ok",
+   "count": 5,
+   "newest": "2026-12-24T15:00:00.000Z",
+   "sample": "Pentagon turns to private sector to bolster offensive cyber capabilities",
+   "withUrl": 5
+  },
+  "https://abuse.ch/blog/rss/": {
+   "code": "ok",
+   "count": 19,
+   "newest": "2026-07-28T11:00:00.000Z",
+   "sample": "Introducing the abuse.ch Community Hub: recognition matters",
+   "withUrl": 19
+  },
+  "https://www.labs.greynoise.io/grimoire/index.xml": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-03-23T00:00:00.000Z",
+   "sample": "Bucklog’s Machine: Inside a Kubernetes Scanning Fleet",
+   "withUrl": 20
+  },
+  "https://www.rapid7.com/blog/rss/": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-12-22T17:17:56.000Z",
+   "sample": "CVE-2026-113805, CVE-2026-113806, CVE-2026-113807: Cloud Inventory / ScanWorkX /",
+   "withUrl": 20
+  },
+  "https://www.tenable.com/blog/feed": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-25T08:58:32.000Z",
+   "sample": "CVE-2026-159651: Frequently asked questions about the anacron supply chain backd",
+   "withUrl": 10
+  },
+  "https://blog.qualys.com/feed": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-24T16:00:00.000Z",
+   "sample": "Strengthening UK Telecommunications Security Compliance with Qualys Policy Audit",
+   "withUrl": 10
+  },
+  "https://www.crowdstrike.com/blog/feed": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-23T05:00:00.000Z",
+   "sample": "ARTEX Has Called In Your Access Debt",
+   "withUrl": 10
+  },
+  "https://cloudblog.withgoogle.com/topics/threat-intelligence/rss/": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-12-10T10:00:00.000Z",
+   "sample": "From Edge Appliances to Fileless Windows Residency: PLUME CASTLE Deploys FLASHHI",
+   "withUrl": 20
+  },
+  "https://unit42.paloaltonetworks.com/feed/": {
+   "code": "ok",
+   "count": 15,
+   "newest": "2026-12-23T23:00:36.000Z",
+   "sample": "2026 Wrapped: Unit 42 Insights Edition",
+   "withUrl": 15
+  },
+  "https://blog.talosintelligence.com/rss/": {
+   "code": "ok",
+   "count": 15,
+   "newest": "2026-12-17T19:00:00.000Z",
+   "sample": "Pour one out for our incident response friends",
+   "withUrl": 15
+  },
+  "https://www.huntress.com/blog/rss.xml": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-23T14:00:00.000Z",
+   "sample": "When the Plan Becomes Real: An MSP's Incident Response Playbook",
+   "withUrl": 200
+  },
+  "https://www.wiz.io/feed/rss.xml": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-23T16:46:14.000Z",
+   "sample": "Cyber Incident Velocity in the Age of AI-Enabled Attackers",
+   "withUrl": 200
   },
   "https://www.microsoft.com/releasecommunications/api/v2/azure/rss": {
    "code": "ok",
@@ -193,8 +389,8 @@
   "https://eclecticlight.co/feed/": {
    "code": "ok",
    "count": 10,
-   "newest": "2026-12-27T08:00:00.000Z",
-   "sample": "Last Year on My Mac: The endangered craft of coding",
+   "newest": "2026-12-27T12:30:00.000Z",
+   "sample": "Christmas Paintings: Those less fortunate",
    "withUrl": 10
   },
   "https://mrmacintosh.com/feed/": {
@@ -291,8 +487,8 @@
   "https://news.ycombinator.com/rss": {
    "code": "ok",
    "count": 30,
-   "newest": "2026-12-27T11:10:56.000Z",
-   "sample": "New Collision Attacks on SHA-512 (37- and 38-step practical collisions)",
+   "newest": "2026-12-27T14:08:15.000Z",
+   "sample": "Ask HN: What software is made by humans?",
    "withUrl": 30
   },
   "https://serverfault.com/feeds": {
@@ -368,8 +564,8 @@
   "https://docs.cloud.google.com/feeds/gcp-release-notes.xml": {
    "code": "ok",
    "count": 30,
-   "newest": "2026-12-24T08:00:00.000Z",
-   "sample": "December 24, 2026",
+   "newest": "2026-12-26T08:00:00.000Z",
+   "sample": "December 26, 2026",
    "withUrl": 30
   },
   "https://aws.amazon.com/blogs/security/feed/": {

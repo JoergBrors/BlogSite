@@ -14,8 +14,42 @@ Nur Quellen mit Status **ok** und mindestens einem Eintrag sind in die Templates
 | [BSI CERT-Bund Sicherheitshinweise](https://wid.cert-bund.de/content/public/securityAdvisory/rss) | rss | ✔ übernommen | 200 | 2026-12-24 |
 | [Cisco Security Advisories](https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml) | rss | ✔ übernommen | 50 | 2026-12-21 |
 | [Fortinet PSIRT](https://filestore.fortinet.com/fortiguard/rss/ir.xml) | rss | ✔ übernommen | 50 | 2026-12-14 |
+| [CERT-EU Security Advisories](https://cert.europa.eu/publications/security-advisories-rss) | rss | ✔ übernommen | 10 | – |
+| [UK NCSC](https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml) | rss | ✔ übernommen | 20 | 2026-12-16 |
+| [CERT.at Warnungen](https://www.cert.at/cert-at.de.warnings.rss_2.0.xml) | rss | ✔ übernommen | 50 | 2026-12-10 |
+| [FIRST EPSS (höchste Ausnutzungswahrscheinlichkeit)](https://api.first.org/data/v1/epss?order=!epss&limit=100&envelope=true) | json | ✔ übernommen | 100 | – |
+| [CVE Program – neu veröffentlichte CVEs (cvelistV5)](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json) | json | ✔ übernommen | 1 | – |
+| [CVE Program – aktualisierte CVEs (cvelistV5)](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json) | json | ✔ übernommen | 1 | – |
+| [Palo Alto Networks Security Advisories](https://security.paloaltonetworks.com/rss.xml) | rss | ✔ übernommen | 25 | 2026-12-24 |
+| [Ubuntu Security Notices](https://ubuntu.com/security/notices/rss.xml) | rss | ✔ übernommen | 10 | 2026-12-25 |
+| [Debian Security Advisories](https://www.debian.org/security/dsa) | rss | ✔ übernommen | 30 | 2026-12-24 |
+| [AWS Security Bulletins](https://aws.amazon.com/security/security-bulletins/feed/) | rss | ✔ übernommen | 26 | 2026-12-22 |
+| [Red Hat Security (Blog-Kanal)](https://www.redhat.com/en/rss/blog/channel/security) | rss | ✔ übernommen | 10 | 2026-12-17 |
+| [Cloudflare Security Blog](https://blog.cloudflare.com/tag/security/rss/) | rss | ✔ übernommen | 20 | 2026-12-22 |
 | [BSI Kurzinformationen](https://www.bsi.bund.de/SiteGlobals/Functions/RSSFeed/RSSNewsfeed/RSSNewsfeed_Kurzinformationen.xml) | rss | ✖ http_404 – Adresse existiert nicht (mehr) – Feed-Adresse beim Anbieter prüfen | 0 | – |
 | [ENISA News](https://www.enisa.europa.eu/news/rss) | rss | ✖ http_404 – Adresse existiert nicht (mehr) – Feed-Adresse beim Anbieter prüfen | 0 | – |
+
+## Security Community & Threat Intelligence (`blogsite.security-community`)
+
+| Quelle | Typ | Status | Einträge | Neuester Eintrag |
+|---|---|---|---|---|
+| [BleepingComputer](https://www.bleepingcomputer.com/feed/) | rss | ✔ übernommen | 15 | 2026-12-26 |
+| [The Hacker News](https://feeds.feedburner.com/TheHackersNews) | rss | ✔ übernommen | 50 | 2026-12-26 |
+| [KrebsOnSecurity](https://krebsonsecurity.com/feed/) | rss | ✔ übernommen | 10 | 2026-12-21 |
+| [Heise Security](https://www.heise.de/security/feed.xml) | rss | ✔ übernommen | 20 | 2026-12-27 |
+| [SecurityWeek](https://www.securityweek.com/feed/) | rss | ✔ übernommen | 10 | 2026-12-25 |
+| [The Record](https://therecord.media/feed) | rss | ✔ übernommen | 5 | 2026-12-24 |
+| [abuse.ch Blog](https://abuse.ch/blog/rss/) | rss | ✔ übernommen | 19 | 2026-07-28 |
+| [GreyNoise Labs](https://www.labs.greynoise.io/grimoire/index.xml) | rss | ✔ übernommen | 20 | 2026-03-23 |
+| [Rapid7 Blog](https://www.rapid7.com/blog/rss/) | rss | ✔ übernommen | 20 | 2026-12-22 |
+| [Tenable Blog](https://www.tenable.com/blog/feed) | rss | ✔ übernommen | 10 | 2026-12-25 |
+| [Qualys Blog](https://blog.qualys.com/feed) | rss | ✔ übernommen | 10 | 2026-12-24 |
+| [CrowdStrike Blog](https://www.crowdstrike.com/blog/feed) | rss | ✔ übernommen | 10 | 2026-12-23 |
+| [Google Threat Intelligence / Mandiant](https://cloudblog.withgoogle.com/topics/threat-intelligence/rss/) | rss | ✔ übernommen | 20 | 2026-12-10 |
+| [Unit 42 (Palo Alto Networks)](https://unit42.paloaltonetworks.com/feed/) | rss | ✔ übernommen | 15 | 2026-12-23 |
+| [Cisco Talos Intelligence](https://blog.talosintelligence.com/rss/) | rss | ✔ übernommen | 15 | 2026-12-17 |
+| [Huntress Blog](https://www.huntress.com/blog/rss.xml) | rss | ✔ übernommen | 200 | 2026-12-23 |
+| [Wiz Research](https://www.wiz.io/feed/rss.xml) | rss | ✔ übernommen | 200 | 2026-12-23 |
 
 ## Microsoft Azure (`blogsite.microsoft-azure`)
 
@@ -100,7 +134,7 @@ Nur Quellen mit Status **ok** und mindestens einem Eintrag sind in die Templates
 | Quelle | Typ | Status | Einträge | Neuester Eintrag |
 |---|---|---|---|---|
 | [AWS What's New](https://aws.amazon.com/about-aws/whats-new/recent/feed/) | rss | ✔ übernommen | 100 | 2026-12-24 |
-| [Google Cloud Release Notes](https://docs.cloud.google.com/feeds/gcp-release-notes.xml) | rss | ✔ übernommen | 30 | 2026-12-24 |
+| [Google Cloud Release Notes](https://docs.cloud.google.com/feeds/gcp-release-notes.xml) | rss | ✔ übernommen | 30 | 2026-12-26 |
 | [AWS Security Blog](https://aws.amazon.com/blogs/security/feed/) | rss | ✔ übernommen | 20 | 2026-12-22 |
 
 ## Compliance & Datenschutz (`blogsite.compliance-privacy`)
@@ -139,6 +173,7 @@ Nur Quellen mit Status **ok** und mindestens einem Eintrag sind in die Templates
 
 - **Microsoft 365 Message Center** (Graph API, mandantenspezifisch): ausschließlich ein *privater* Catalog; Ergebnisse dürfen nie auf den Server oder in externe KI-Anfragen gelangen.
 - **NIST NVD**: die API liefert ohne Datumsfenster die ältesten CVE zuerst; dynamische Zeitfenster (`pubStartDate`) sind mit festen Quell-URLs nicht abbildbar.
-- **FIRST EPSS, OSV, CVE.org**: Abfrage-APIs (Einzelabfragen/POST) bzw. Bulk-Dateien – gehören zur Anreicherung (Rule Builder), nicht zu festen Feeds.
+- **FIRST EPSS und CVE Program**: nur als Listen der *Top-100* (EPSS) bzw. des *letzten Deltas* (cvelistV5) enthalten – keine Abfrage einzelner CVEs und keine vollständige Historie; OSV bleibt außen vor (Abfrage-API).
+- **Nicht abrufbar oder ohne Feed (geprüft)**: Google Project Zero und Google Cloud Security Bulletins (Weiterleitung auf nicht erlaubten Host), OpenSSL, Apache, SAP, Apple Security Releases und Broadcom/VMware Advisories (kein öffentlicher Feed gefunden), Shadowserver, Reddit (r/netsec, r/cybersecurity), ENISA, BSI-Kurzinformationen (HTTP 404). Diese brauchen Rule-Builder-Regeln für HTML-Seiten oder eine Freigabe des Hosts.
 - **Reddit, Anthropic, ENISA, BSI, Proxmox, Microsoft Tech Community (Boards)**: bei der Prüfung nicht abrufbar (siehe Tabellen); Adressen müssen beim Anbieter erfragt werden.
 - **Azure Architecture Center, Microsoft Adoption, Cisco/Fortinet-Webseiten**: kein Feed – HTML-Adapter folgt.

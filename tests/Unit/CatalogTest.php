@@ -164,9 +164,9 @@ final class CatalogTest extends TestCase
     {
         $dir = dirname(__DIR__, 2) . '/catalogs/templates';
         $files = glob($dir . '/*.catalog.json') ?: [];
-        $this->assertCount(12, $files);
+        $this->assertCount(13, $files);
         $tpl = CatalogRepository::templates();
-        $this->assertCount(12, $tpl, 'Jede Vorlage muss das Schema erfüllen');
+        $this->assertCount(13, $tpl, 'Jede Vorlage muss das Schema erfüllen');
         foreach ($tpl as $t) {
             $this->assertSame('public', $t['visibility']);
             $this->assertNotEmpty($t['sources'], $t['id']);

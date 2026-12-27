@@ -91,6 +91,135 @@
       "trust": "official",
       "enabled": false,
       "rules": {}
+    },
+    {
+      "id": "cert-eu",
+      "name": "CERT-EU Security Advisories",
+      "type": "rss",
+      "url": "https://cert.europa.eu/publications/security-advisories-rss",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "ncsc-uk",
+      "name": "UK NCSC",
+      "type": "rss",
+      "url": "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "cert-at",
+      "name": "CERT.at Warnungen",
+      "type": "rss",
+      "url": "https://www.cert.at/cert-at.de.warnings.rss_2.0.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "epss-top",
+      "name": "FIRST EPSS (höchste Ausnutzungswahrscheinlichkeit)",
+      "type": "json",
+      "url": "https://api.first.org/data/v1/epss?order=!epss&limit=100&envelope=true",
+      "trust": "official",
+      "rules": {
+        "items": "data",
+        "map": {
+          "external_id": "cve",
+          "title": "cve",
+          "summary": "epss"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "cvelist-new",
+      "name": "CVE Program – neu veröffentlichte CVEs (cvelistV5)",
+      "type": "json",
+      "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json",
+      "trust": "official",
+      "rules": {
+        "items": "new",
+        "map": {
+          "external_id": "cveId",
+          "title": "cveId",
+          "canonical_url": "githubLink"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "cvelist-updated",
+      "name": "CVE Program – aktualisierte CVEs (cvelistV5)",
+      "type": "json",
+      "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json",
+      "trust": "official",
+      "rules": {
+        "items": "updated",
+        "map": {
+          "external_id": "cveId",
+          "title": "cveId",
+          "canonical_url": "githubLink"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "paloalto-psirt",
+      "name": "Palo Alto Networks Security Advisories",
+      "type": "rss",
+      "url": "https://security.paloaltonetworks.com/rss.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "ubuntu-usn",
+      "name": "Ubuntu Security Notices",
+      "type": "rss",
+      "url": "https://ubuntu.com/security/notices/rss.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "debian-dsa",
+      "name": "Debian Security Advisories",
+      "type": "rss",
+      "url": "https://www.debian.org/security/dsa",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "aws-security",
+      "name": "AWS Security Bulletins",
+      "type": "rss",
+      "url": "https://aws.amazon.com/security/security-bulletins/feed/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "redhat-security",
+      "name": "Red Hat Security (Blog-Kanal)",
+      "type": "rss",
+      "url": "https://www.redhat.com/en/rss/blog/channel/security",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "cloudflare-security",
+      "name": "Cloudflare Security Blog",
+      "type": "rss",
+      "url": "https://blog.cloudflare.com/tag/security/rss/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
     }
   ],
   "processing": [
