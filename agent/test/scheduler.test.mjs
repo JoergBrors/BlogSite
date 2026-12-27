@@ -240,6 +240,19 @@ test('Einrichtung erforderlich (ADR-UX-005): ohne Empfängerschlüssel entstehen
   assert.equal(runs(e).length, 2); assert.equal(e.calls.length, 2);
 });
 
+test('Komponente mit delivery=plain braucht keinen Empfänger und liefert Klartext; ohne delivery bleibt es verschlüsselt', async () => {
+  const e = env(); e.repo.save('p-1', { ...base, recipients: [], delivery: 'plain' });
+  e.repo.save('e-1', base);
+  assert.equal(e.sched.runNow('p-1', 'x').ok, true, 'kein setup_required ohne Empfänger bei Klartext');
+  assert.equal(e.sched.runNow('e-1', 'y').ok, true);
+  e.sched.pump(); await e.sched.idle(); e.sched.pump(); await e.sched.idle();
+  const res = e.db.all("SELECT payload FROM outbox WHERE kind='result'").map((x) => JSON.parse(x.payload));
+  const plain = res.find((p) => p.agent_key === 'p-1'), enc = res.find((p) => p.agent_key === 'e-1');
+  assert.equal(Buffer.from(plain.plaintext_b64, 'base64').toString(), '---\ntitle: x\n---\nbody');
+  assert.equal(plain.ciphertext_b64, undefined);
+  assert.ok(enc.ciphertext_b64 && enc.plaintext_b64 === undefined);
+});
+
 test('Auftrag mit Zustellart plain: Klartext statt Chiffrat; encrypted bleibt verschlüsselt (ADR-CONNECT-013)', async () => {
   const e = env(); e.repo.save('a-1', base);
   e.db.run("INSERT INTO job_inbox (job_id, op, state, input, received_ms, updated_ms, delivery) VALUES ('P'||'0000000000000000000000000','article.review.request','received','{}',1,1,'plain')");

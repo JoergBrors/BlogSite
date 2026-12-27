@@ -14,6 +14,7 @@
       "request": "launch",
       "program": "${workspaceFolder}/agent/src/main.mjs",
       "cwd": "${workspaceFolder}/agent",
+      "envFile": "${workspaceFolder}/.dev/agent.env",
       "env": {
         "AGENT_DATA_DIR": "${workspaceFolder}/.dev/agent-data",
         "AGENT_UI_PORT": "8788",

@@ -242,7 +242,7 @@ final class AgentPush
         if ($v < 1 || $raw === false || $raw === '') {
             throw new \InvalidArgumentException('shape');
         }
-        if ($plain && (!$this->plainAllowed($conn, $tid) || !mb_check_encoding($raw, 'UTF-8'))) {
+        if ($plain && (!$this->plainAllowed($conn, $tid, $key) || !mb_check_encoding($raw, 'UTF-8'))) {
             return [422, ['error' => 'plaintext_not_allowed']]; // Klartext nur für öffentliche MCP-Aufträge, wenn die Gruppe es erlaubt (ADR-CONNECT-013)
         }
         if (strlen($raw) > self::MAX_RESULT_BYTES || (!$plain && !DraftRepository::isAge($raw))) {
@@ -291,15 +291,27 @@ final class AgentPush
     }
 
     /** Klartext-Ergebnis nur für einen eigenen, angenommenen MCP-Auftrag einer Gruppe mit mcp_plain = 1 (ADR-CONNECT-013). */
-    private function plainAllowed(int $conn, string $tid): bool
+    private function plainAllowed(int $conn, string $tid, string $key = ''): bool
     {
         if (preg_match('/^job-([0-9A-Z]{26})$/', $tid, $m) !== 1) {
-            return false;
+            return $this->componentPlain($key);
         }
         $st = $this->pdo->prepare("SELECT g.mcp_plain FROM mcp_jobs j JOIN processing_groups g ON g.id = j.group_id WHERE j.id = ? AND j.claimed_by = ? AND j.operation IN ('article.draft.request','article.revise.request','article.review.request') AND j.state IN ('claimed','running','result_received')");
         $st->execute([$m[1], $conn]);
         $g = $st->fetchColumn();
         return $g !== false && (new \BlogSite\Editorial\EncryptionPolicy($this->pdo))->mcpPlain((int) $g === 1);
+    }
+
+    /** Komponenten mit Ergebnis-Zustellung „Klartext“ (delivery=plain): nur solange die Richtlinie „Agent-Ergebnis übernehmen“ Klartext erlaubt (ADR-CONNECT-015). */
+    private function componentPlain(string $key): bool
+    {
+        if ($key === '') {
+            return false;
+        }
+        $st = $this->pdo->prepare('SELECT v.definition FROM workloads w JOIN workload_versions v ON v.workload_id = w.id AND v.version_no = w.current_version WHERE w.workload_key = ?');
+        $st->execute([$key]);
+        $def = json_decode((string) $st->fetchColumn(), true);
+        return is_array($def) && ($def['delivery'] ?? '') === 'plain' && (new \BlogSite\Editorial\EncryptionPolicy($this->pdo))->isPlain('result_import');
     }
 
     /** Befehlsbestätigungen (idempotent, nur eigene Befehle). @param array<string,mixed> $in @return array<string,mixed> */

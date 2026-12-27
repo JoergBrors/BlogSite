@@ -734,7 +734,7 @@ final class ProtectedRoutes
             $old = $_SESSION['old_form'] ?? [];
             unset($_SESSION['old_form']);
             $typ = (string) ($_GET['typ'] ?? '');
-            $this->render('komponente-neu', 'Neue Komponente', $common + ['modus' => ($_GET['modus'] ?? '') === 'experte' ? 'experte' : 'assistent', 'typ' => isset(\BlogSite\Connect\ComponentPresets::all()[$typ]) ? $typ : '', 'old' => $old]);
+            $this->render('komponente-neu', 'Neue Komponente', $common + ['plainDefault' => $this->encPolicy()->isPlain('result_import'), 'modus' => ($_GET['modus'] ?? '') === 'experte' ? 'experte' : 'assistent', 'typ' => isset(\BlogSite\Connect\ComponentPresets::all()[$typ]) ? $typ : '', 'old' => $old]);
             return;
         }
         if ($key !== '') {

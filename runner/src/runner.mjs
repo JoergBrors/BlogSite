@@ -6,7 +6,8 @@ const RECIPIENT = /^age1[02-9ac-hj-np-z]{58}$/;
 export const MAX_OUTPUT = 1024 * 1024;
 
 export class ProviderError extends Error {
-  constructor(code, retryable, retryAfter) { super(code); this.code = code; this.retryable = retryable; this.retryAfter = retryAfter; }
+  /** hint: festes, bereinigtes Ursachenkürzel für das Protokoll (nie Antwortinhalt, Schlüssel oder URLs). */
+  constructor(code, retryable, retryAfter, hint) { super(code); this.code = code; this.retryable = retryable; this.retryAfter = retryAfter; this.hint = hint; }
 }
 
 /** sign(method, url, bodyString) liefert die Connect-Signaturheader (ADR-CONNECT-002). */

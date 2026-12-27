@@ -65,7 +65,7 @@ final class ComponentPresets
     public static function problems(array $def, array $providers, array $knownTools): array
     {
         $p = [];
-        if (($def['recipients'] ?? []) === [] && ($def['component'] ?? '') !== 'mcp-worker') {
+        if (($def['recipients'] ?? []) === [] && ($def['component'] ?? '') !== 'mcp-worker' && ($def['delivery'] ?? '') !== 'plain') {
             $p[] = 'Es ist kein Empfängerschlüssel gewählt. Ohne Empfänger kann die Runtime Ergebnisse nicht verschlüsseln und führt die Komponente nie aus.';
         }
         if (!in_array($def['provider'] ?? 'mock', ['mock', 'direct'], true)) {

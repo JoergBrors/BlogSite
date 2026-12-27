@@ -21,6 +21,7 @@ test('health: MCP-Redaktionsworker braucht keinen Empfänger, andere Komponenten
   const { health } = await import('../src/health.mjs');
   assert.deepEqual(health({ component: 'mcp-worker', recipients: [] }).issues, []);
   assert.deepEqual(health({ component: 'research', recipients: [] }).issues, ['no_recipients']);
+  assert.deepEqual(health({ component: 'research', recipients: [], delivery: 'plain' }).issues, [], 'Klartext-Komponente braucht keinen Empfänger');
 });
 
 test('Definition: MCP-Redaktionsworker ohne Werkzeuge und ohne Empfänger ist gültig, MCP-Workflow ohne Werkzeuge nicht', async () => {

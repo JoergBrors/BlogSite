@@ -131,11 +131,12 @@ export class Scheduler {
   async #execute(r, def, ac) {
     const timer = setTimeout(() => ac.abort(Object.assign(new Error('timeout'), { code: 'provider_timeout', retryable: true })), def.maxRuntimeSeconds * 1000);
     try {
-      const plain = String(r.trigger_id ?? '').startsWith('job-') && this.db.get('SELECT delivery FROM job_inbox WHERE job_id = ?', String(r.trigger_id).slice(4))?.delivery === 'plain'; // ADR-CONNECT-013
+      const jobPlain = String(r.trigger_id ?? '').startsWith('job-') && this.db.get('SELECT delivery FROM job_inbox WHERE job_id = ?', String(r.trigger_id).slice(4))?.delivery === 'plain'; // ADR-CONNECT-013
+      const plain = jobPlain || def.delivery === 'plain'; // Komponente liefert Klartext (ADR-CONNECT-015), nur wenn die Zentrale es so konfiguriert hat
       if (!plain && !def.recipients?.length) throw nonRetry('no_recipients');
       const out = await this.runAdapter(def, r, ac.signal);
       if (ac.signal.aborted) throw ac.signal.reason;
-      if (typeof out?.text !== 'string' || !out.text.trim()) throw nonRetry('invalid_output');
+      if (typeof out?.text !== 'string' || !out.text.trim()) throw Object.assign(nonRetry('invalid_output'), { hint: 'antwort_leer' });
       const cost = Number.isInteger(out.costCents) && out.costCents >= 0 ? out.costCents : null;
       if (def.maxCostEur > 0 && cost !== null && cost > Math.round(def.maxCostEur * 100)) throw nonRetry('budget_exceeded');
       const cipher = plain ? Buffer.from(out.text, 'utf8') : await this.encrypt(def.recipients, out.text);
@@ -148,6 +149,7 @@ export class Scheduler {
       if (e.code === 'cancelled') return; // bereits als abgebrochen gebucht
       const reason = ac.signal.aborted && ac.signal.reason ? ac.signal.reason : e;
       const code = typeof reason.code === 'string' ? reason.code.slice(0, 40) : 'runner_error';
+      if (typeof reason.hint === 'string' && /^[a-z_:A-Z]{1,60}$/.test(reason.hint)) this.log(`Lauf ${r.agent_key} fehlgeschlagen: ${code} (Ursache: ${reason.hint}, Versuch ${r.attempts}/${r.max_attempts})`);
       const retryable = reason.retryable === true || (reason.retryable === undefined && code === 'runner_error');
       const cur = this.db.get('SELECT * FROM runs WHERE id = ?', r.id);
       if (cur?.state !== 'running') return;

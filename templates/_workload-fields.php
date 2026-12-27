@@ -102,7 +102,12 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
 </section>
 
 <section class="mc-panel" data-panel="sicherheit" data-title="Sicherheit und Limits" aria-labelledby="pn-sicherheit">
-  <h3 id="pn-sicherheit">Verschlüsselungsempfänger</h3>
+  <h3 id="pn-sicherheit">Ergebnisse verschlüsseln</h3>
+  <?php $delivery = (string) ($def['delivery'] ?? (($plainDefault ?? false) ? 'plain' : 'encrypted')); ?>
+  <input type="hidden" name="delivery_form" value="1">
+  <p><label class="mc-check"><input type="checkbox" name="encrypt_results" value="1"<?= $delivery === 'encrypted' ? ' checked' : '' ?>> Ergebnisse mit age verschlüsseln (Empfänger nötig)</label></p>
+  <p class="mc-help">Standard „aus“, wenn die Verschlüsselungs-Richtlinie Klartext erlaubt (wie bei normalen Blog-Einträgen, Einstellungen → Verschlüsselung). Klartext-Ergebnisse gehen weiter nur in die Prüfung und werden nie veröffentlicht; ist die Verschlüsselung in der Richtlinie wieder an, lehnt BlogSite Klartext-Ergebnisse ab. Private Inhalte gehören nur in verschlüsselte Komponenten.</p>
+  <h3>Verschlüsselungsempfänger</h3>
   <?php if ($recipientList): ?>
   <fieldset><legend>Empfänger auswählen</legend>
     <?php foreach ($recipientList as $r): if ($r['status'] !== 'active' && !in_array($r['public_key'], $have, true)) { continue; } ?>

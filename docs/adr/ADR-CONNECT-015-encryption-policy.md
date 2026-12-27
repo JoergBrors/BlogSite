@@ -16,3 +16,10 @@ Status: angenommen (ausdrücklich vom Betreiber beauftragt: „global ausschaltb
 
 ## Tests
 `EncryptionPolicyTest` (Standards, globaler Schalter, Methodenabweichung, Klartext-Workflow Upload→Einreichen→Prüfen→Freigabe→Veröffentlichen, falsche Prüfsumme, Rückfall auf verschlüsselt), Seiten-Render per synthetischer Sitzung.
+
+## Nachtrag 2026-12-27: Komponenten (Agent-Läufe) folgen der Richtlinie
+Jede Komponente hat die Einstellung `delivery` (`plain` | `encrypted`). Fehlt sie (ältere Komponenten), gilt `encrypted`. Neue Komponenten (Assistent und Experten-Formular) bekommen das Häkchen „Ergebnisse mit age verschlüsseln“ **standardmäßig aus, wenn die Richtlinie „Agent-Ergebnis übernehmen“ Klartext erlaubt** (wie bei normalen Blog-Einträgen), sonst an.
+- Klartext-Komponenten brauchen keinen Empfängerschlüssel; Gesundheitsprüfung und Assistent verlangen ihn dann nicht.
+- Der Agent liefert bei `delivery=plain` den Text unverschlüsselt (`plaintext_b64`). BlogSite nimmt ihn **nur an, solange die Richtlinie Klartext erlaubt** und die aktuelle Version der Komponente `delivery=plain` hat; sonst `422 plaintext_not_allowed`. Wird die Verschlüsselung in der Richtlinie wieder eingeschaltet, endet die Klartext-Zustellung sofort serverseitig.
+- Klartext-Ergebnisse gehen weiter nur in die Prüfung, Komponenten veröffentlichen nie. Private Inhalte gehören nur in verschlüsselte Komponenten.
+- Tests: `AgentPushTest::testComponentPlainDeliveryFollowsEncryptionPolicy`, `ConfigServiceTest::testDeliveryOptionFromFormAndValidation`, Agent `scheduler.test.mjs` und `probe-mcp-inventory.test.mjs`.

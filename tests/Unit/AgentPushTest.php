@@ -161,6 +161,37 @@ final class AgentPushTest extends TestCase
         $this->assertSame('01HZZZZZZZZZZZZZZZZZZZZZZZ', $st->fetchColumn(), 'Ergebnis zeigt auf den MCP-Auftrag');
     }
 
+    /** Komponenten mit delivery=plain liefern Klartext, aber nur solange die Richtlinie "Agent-Ergebnis übernehmen" Klartext erlaubt. */
+    public function testComponentPlainDeliveryFollowsEncryptionPolicy(): void
+    {
+        $c = $this->connection();
+        $policy = new \BlogSite\Editorial\EncryptionPolicy($this->pdo);
+        $mk = function (string $key): array {
+            $txt = "---\ntitle: T\n---\nText";
+            return ['agent_key' => $key, 'config_version' => 1, 'trigger' => 'manual', 'trigger_id' => 'ui-' . bin2hex(random_bytes(4)), 'plaintext_b64' => base64_encode($txt), 'cipher_sha256' => hash('sha256', $txt), 'cost_cents' => 0, 'finished_at' => gmdate('Y-m-d\TH:i:s\Z')];
+        };
+        $add = function (string $key, array $def): void {
+            $this->pdo->prepare("INSERT INTO workloads (workload_key, kind, name, enabled, current_version, created_by, created_at) VALUES (?, 'agent', ?, 1, 1, 'test', UTC_TIMESTAMP())")->execute([$key, $key]);
+            $id = (int) $this->pdo->lastInsertId();
+            $json = json_encode($def);
+            $this->pdo->prepare('INSERT INTO workload_versions (workload_id, version_no, definition, checksum, created_by, created_at) VALUES (?, 1, ?, ?, ?, UTC_TIMESTAMP())')->execute([$id, $json, hash('sha256', $json), 'test']);
+        };
+        try {
+            $add('tst-delivery-plain', ['delivery' => 'plain']);
+            $add('tst-delivery-enc', ['delivery' => 'encrypted']);
+            $policy->save(['global' => 'on'], 'test');
+            $this->assertSame(422, $this->call($c, 'results', $mk('tst-delivery-plain'))[0], 'Richtlinie verlangt Verschlüsselung: Klartext abgelehnt');
+            $policy->save(['global' => 'off'], 'test');
+            $this->assertSame(201, $this->call($c, 'results', $mk('tst-delivery-plain'))[0], 'Richtlinie erlaubt Klartext und die Komponente liefert Klartext');
+            $this->assertSame(422, $this->call($c, 'results', $mk('tst-delivery-enc'))[0], 'Komponente mit Verschlüsselung liefert nie Klartext');
+            $this->assertSame(422, $this->call($c, 'results', $mk('tst-delivery-unknown'))[0], 'unbekannte Komponente: kein Klartext');
+        } finally {
+            $this->pdo->exec("DELETE v FROM workload_versions v JOIN workloads w ON w.id = v.workload_id WHERE w.workload_key LIKE 'tst-delivery-%'");
+            $this->pdo->exec("DELETE FROM workloads WHERE workload_key LIKE 'tst-delivery-%'");
+            $this->pdo->exec("DELETE FROM app_settings WHERE k LIKE 'enctest.%'");
+        }
+    }
+
     public function testPlaintextResultOnlyForClaimedPublicMcpJobOfPlainGroup(): void
     {
         $c = $this->connection();

@@ -418,4 +418,16 @@ final class ConfigServiceTest extends TestCase
         $this->assertNull($this->cfg->workload('tst-del'));
         $this->assertSame([], $this->cfg->current($c)['workloads'] ?? [], 'nicht mehr im Paket der Runtime');
     }
+
+    public function testDeliveryOptionFromFormAndValidation(): void
+    {
+        $form = ['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'skind' => 'manual'];
+        $this->assertArrayNotHasKey('delivery', ConfigService::definitionFromForm($form), 'Formular ohne Option: unverändert (verschlüsselt)');
+        $this->assertSame('plain', ConfigService::definitionFromForm($form + ['delivery_form' => '1'])['delivery'], 'Häkchen aus = Klartext');
+        $this->assertSame('encrypted', ConfigService::definitionFromForm($form + ['delivery_form' => '1', 'encrypt_results' => '1'])['delivery']);
+        $plain = ConfigService::validateDefinition(ConfigService::definitionFromForm($form + ['delivery_form' => '1']));
+        $this->assertSame('plain', $plain['delivery']);
+        $this->expectException(\InvalidArgumentException::class);
+        ConfigService::validateDefinition(ConfigService::definitionFromForm($form) + ['delivery' => 'bogus']);
+    }
 }

@@ -83,6 +83,17 @@ test('Ausgabeprüfung: Frontmatter Pflicht, Titel Pflicht, Skripte abgelehnt, KI
   assert.match(ok, /ai_generated: true\n---/); assert.equal((ok.match(/ai_generated/g) || []).length, 1);
 });
 
+test('Ausgabeprüfung nennt die Ursache als festes Kürzel (für das Agent-Protokoll, nie Inhalt)', () => {
+  const hint = (t) => { try { normalizeOutput(t); } catch (e) { return e.hint; } return null; };
+  assert.equal(hint(''), 'antwort_leer');
+  assert.equal(hint('Nur Text ohne Frontmatter'), 'frontmatter_fehlt');
+  assert.equal(hint('---\ntitle: T\nText'), 'frontmatter_nicht_geschlossen');
+  assert.equal(hint('---\nsummary: x\n---\nText'), 'title_fehlt');
+  assert.equal(hint('---\ntitle: T\n---\n'), 'text_fehlt');
+  assert.equal(hint('---\ntitle: T\n---\nText <script>x</script>'), 'skript_inhalt_gesperrt');
+  assert.equal(hint('---\ntitle: T\n---\nText'), null);
+});
+
 test('Anweisungsdatei: @source-Zeilen werden getrennt, nur https, Obergrenze', () => {
   const l = loadInstructions('a.md', dir); assert.deepEqual(l.sources, ['https://example.org/q1']); assert.ok(!l.system.includes('@source'));
   writeFileSync(join(dir, 'c.md'), '@source http://example.org/x\nText\n'); assert.deepEqual(loadInstructions('c.md', dir).sources, []);
