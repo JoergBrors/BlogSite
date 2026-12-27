@@ -1,4 +1,17 @@
 // Administration: Sidebar einklappen, mobiles Menü, Erscheinungsbild (Hell/Dunkel/System). Speichert nur Auswahlwerte, keine Daten.
+// Automatisches Neuladen, solange ein Abruf wartet oder läuft (Marker data-autoreload="Sekunden"); nicht beim Tippen und nicht im Hintergrund-Tab.
+(() => {
+  const m = document.querySelector('[data-autoreload]');
+  if (!m) return;
+  const sec = Math.min(60, Math.max(5, Number(m.dataset.autoreload) || 10));
+  let typed = false;
+  document.addEventListener('input', () => { typed = true; });
+  setTimeout(function tick() {
+    if (!typed && !document.hidden && !document.querySelector('dialog[open]') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) location.reload();
+    else setTimeout(tick, sec * 1000);
+  }, sec * 1000);
+})();
+
 (() => {
   const shell = document.querySelector('.mc-shell');
   if (!shell) return;

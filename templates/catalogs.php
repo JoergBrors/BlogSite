@@ -7,6 +7,8 @@ use BlogSite\View as V;
 <?= V::render('_agent-offline', ['offline' => $offline ?? []]) ?>
 <details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Ein Catalog beschreibt, woher Informationen kommen, wie sie verarbeitet werden und wie lange Ergebnisse aufbewahrt werden. Er enthält weder Zugangsdaten noch Code. Neue Catalogs und ihre Quellen sind zunächst deaktiviert. Abruf und Verarbeitung laufen am Agent; auf dem Server liegen Definition, Ergebnisse und Historie. Ergebnisse werden nie automatisch veröffentlicht.</p></div></details>
 <?php if (empty($catalogs)): ?><p class="meta">Noch keine Catalogs angelegt.</p><?php else: ?>
+<?php $busy = false; foreach ($processing as $pp) { if (!empty($pp['queued']) || !empty($pp['running'])) { $busy = true; } } ?>
+<?php if ($busy): ?><p class="meta" role="status" data-autoreload="8">Ein Abruf wartet oder läuft – die Seite aktualisiert sich automatisch alle 8 Sekunden.</p><?php endif; ?>
 <table class="checks">
   <thead><tr><th>Name</th><th>Kategorie</th><th>Sichtbarkeit</th><th>Version</th><th>Aufbewahrung</th><th>Ergebnisse</th><th>Verarbeitungen</th><th>Status</th><?php if (!empty($canManage)): ?><th>Abruf</th><?php endif; ?></tr></thead>
   <tbody>
