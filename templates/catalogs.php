@@ -20,7 +20,15 @@ use BlogSite\View as V;
       <td><?= (int) $c['records'] ?></td>
       <?php $ps = $processing[$c['catalog_key']] ?? null; ?>
       <td><?php if ($ps && $ps['runs'] > 0): ?><a href="/admin/catalogs/<?= V::e($c['catalog_key']) ?>?tab=status"><?= (int) $ps['runs'] ?> Läufe</a> (<?= (int) $ps['runs24'] ?> in 24 h)<br><span class="meta">zuletzt <?= V::e(substr((string) $ps['last_at'], 0, 16)) ?> UTC<?= $ps['next_at'] ? ' · nächster ' . V::e(substr((string) $ps['next_at'], 0, 16)) . ' UTC' : '' ?><?= $ps['failing'] ? ' · ' . (int) $ps['failing'] . ' Quelle(n) mit Fehler' : '' ?></span><?php else: ?><span class="meta"><?= $c['enabled'] ? 'noch kein Lauf gemeldet' : '–' ?></span><?php endif; ?></td>
-      <td><?= $c['enabled'] ? 'aktiv' : 'deaktiviert' ?></td>
+      <?php
+      if (!$c['enabled']) { $st = ['deaktiviert', 'Catalog ist ausgeschaltet.']; }
+      elseif (!$ps || $ps['runs'] < 1) { $st = ['wartet auf Agent', 'Noch kein Lauf gemeldet – Agent läuft nicht oder Catalog noch nicht abgerufen.']; }
+      elseif ($ps['failing'] > 0) { $st = ['Fehler (' . (int) $ps['failing'] . ')', 'Mindestens eine Quelle meldete beim letzten Lauf einen Fehler; Details im Reiter Status.']; }
+      elseif ($ps['next_at'] && strtotime((string) $ps['next_at'] . ' UTC') < time() - 900) { $st = ['überfällig', 'Der geplante Abruf ist seit über 15 Minuten fällig – Agent prüfen.']; }
+      elseif ($ps['runs24'] < 1) { $st = ['ruhig', 'Seit 24 Stunden kein Lauf.']; }
+      else { $st = ['läuft', 'Letzter Lauf ohne Fehler, nächster Abruf geplant.']; }
+      ?>
+      <td><span title="<?= V::e($st[1]) ?>"><?= V::e($st[0]) ?></span></td>
       <?php if (!empty($canManage)): ?><td><?php if ($c['enabled']): ?><form method="post" action="/admin/catalogs/ausfuehren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="key" value="<?= V::e($c['catalog_key']) ?>"><button class="btn" type="submit">Jetzt ausführen</button></form><?php else: ?><span class="meta">–</span><?php endif; ?></td><?php endif; ?>
     </tr>
   <?php endforeach; ?>
