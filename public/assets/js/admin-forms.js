@@ -71,4 +71,20 @@
     form.addEventListener('submit', function () { dirty = false; });
     window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
   }
+
+  // Recherchetyp bestimmt Aufgabe und Anweisungen, solange der Text noch eine Vorgabe ist (nicht vom Nutzer geändert)
+  var rt = document.querySelector('select[name="rs_type"][data-rs-tasks]');
+  if (rt) {
+    var tasks = {}; try { tasks = JSON.parse(rt.dataset.rsTasks); } catch (e) { tasks = {}; }
+    var tf = document.querySelector('input[name="task"]'), inf = document.querySelector('textarea[name="instructions"]');
+    var isPreset = function (el, key) {
+      var v = el.value.trim(); if (!v || v.indexOf('Zu einem Thema recherchieren') === 0 || v.indexOf('Recherchiere ausschließlich in den freigegebenen Quellen.') === 0) return true;
+      return Object.keys(tasks).some(function (k) { return tasks[k][key] === v; });
+    };
+    rt.addEventListener('change', function () {
+      var t = tasks[rt.value]; if (!t || !tf || !inf) return;
+      if (isPreset(tf, 'task')) tf.value = t.task;
+      if (isPreset(inf, 'instructions')) inf.value = t.instructions;
+    });
+  }
 })();

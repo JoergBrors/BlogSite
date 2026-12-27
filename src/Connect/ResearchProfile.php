@@ -13,6 +13,36 @@ final class ResearchProfile
     public const MODE = ['no_ai' => 'Ohne KI – regelbasierte Auswertung', 'batch_preferred' => 'Batch bevorzugen – kostenoptimiert', 'batch_only' => 'Ausschließlich Batch', 'adaptive' => 'Automatisch – nach Priorität und Budget', 'live' => 'Live – unmittelbare KI-Analyse'];
     public const OUTPUT = ['report' => 'Recherchebericht', 'draft' => 'Technischer Artikelentwurf', 'digest' => 'Security Digest', 'summary' => 'Management Summary', 'releases' => 'Release-Übersicht'];
 
+    public const GENERIC_TASK = 'Zu einem Thema recherchieren und zusammenfassen';
+    private const RULES = ' Nenne zu jeder Aussage die Quelle (Catalog-Eintrag), kennzeichne Unsicheres als solches und erfinde nichts. Nutze ausschließlich die bereitgestellten Catalog-Daten.';
+
+    /** @return array<string,array{task:string,instructions:string}> Aufgabe und Anweisungen passend zum Recherchetyp. */
+    public static function tasks(): array
+    {
+        $t = [
+            'security' => ['Sicherheitslage aus dem Security Radar zusammenfassen', 'Fasse neue Schwachstellen, Sicherheitsmeldungen und Patches des Zeitraums zusammen. Ordne nach Schweregrad, nenne betroffene Produkte und Versionen sowie empfohlene Maßnahmen.'],
+            'azure' => ['Azure-Änderungen und Retirements zusammenfassen', 'Fasse neue Azure-Funktionen, Änderungen und Abkündigungen (Retirements) des Zeitraums zusammen. Nenne Termine, betroffene Dienste und notwendige Maßnahmen.'],
+            'm365' => ['Microsoft-365-Neuerungen und Änderungen zusammenfassen', 'Fasse Roadmap-Einträge, Message-Center-Hinweise und Änderungen für Microsoft 365 des Zeitraums zusammen. Nenne Termine, Auswirkungen auf Administratoren und Anwender sowie Maßnahmen.'],
+            'apple' => ['Apple-Enterprise-Neuerungen zusammenfassen', 'Fasse Neuerungen, Sicherheitsupdates und Änderungen für Apple-Geräte im Unternehmenseinsatz (Verwaltung, MDM, Releases) des Zeitraums zusammen.'],
+            'community' => ['Community-Themen und Diskussionen zusammenfassen', 'Fasse die wichtigsten Themen, Trends und Praxiserfahrungen aus den Community-Quellen des Zeitraums zusammen. Trenne belegte Fakten von Meinungen.'],
+            'trend' => ['Trends im Zeitraum analysieren', 'Analysiere wiederkehrende Themen, Häufungen und Veränderungen im Zeitraum. Beschreibe Trends mit Belegen und trenne Beobachtung von Interpretation.'],
+            'detail' => ['Technische Detailanalyse erstellen', 'Erstelle eine technische Detailanalyse zu den ausgewählten Einträgen: Versionen, Abhängigkeiten, Fakten und Belege. Weise auf Widersprüche zwischen Quellen hin.'],
+            'compare' => ['Produkte vergleichen', 'Vergleiche die betroffenen Produkte oder Versionen anhand der Fakten der Catalogs (Funktionen, Versionen, Termine). Stelle Unterschiede tabellarisch dar.'],
+            'release' => ['Releases und Versionen analysieren', 'Fasse neue Releases und Versionsänderungen des Zeitraums zusammen: Neuerungen, Breaking Changes, Fehlerbehebungen und Update-Empfehlung.'],
+        ];
+        $o = [];
+        foreach ($t as $k => [$task, $ins]) {
+            $o[$k] = ['task' => $task, 'instructions' => $ins . self::RULES];
+        }
+        return $o;
+    }
+
+    /** @return array{task:string,instructions:string}|null null = Typ „custom“ behält die Vorgabe */
+    public static function taskFor(string $type): ?array
+    {
+        return self::tasks()[$type] ?? null;
+    }
+
     /** @return array{type:string,depth:string,period:string,mode:string,output:string,budgetEur:float,deepLinks:bool} */
     public static function defaults(): array
     {

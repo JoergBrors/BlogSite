@@ -22,4 +22,19 @@ final class ResearchProfileTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         ResearchProfile::validate(['depth' => 'unbegrenzt']);
     }
+
+    public function testEveryTypeExceptCustomHasItsOwnTask(): void
+    {
+        $t = ResearchProfile::tasks();
+        foreach (array_keys(ResearchProfile::TYPES) as $k) {
+            if ($k === 'custom') {
+                $this->assertNull(ResearchProfile::taskFor($k));
+                continue;
+            }
+            $this->assertArrayHasKey($k, $t, $k);
+            $this->assertNotSame(ResearchProfile::GENERIC_TASK, $t[$k]['task']);
+            $this->assertLessThanOrEqual(200, mb_strlen($t[$k]['task']));
+            $this->assertStringContainsString('erfinde nichts', $t[$k]['instructions']);
+        }
+    }
 }
