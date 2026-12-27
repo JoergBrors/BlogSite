@@ -453,6 +453,7 @@ final class CatalogRepository
             return;
         }
         if ($running) {
+            $this->pdo->prepare('DELETE FROM catalog_activity WHERE started_at < ?')->execute([gmdate('Y-m-d H:i:s', ($this->now)()->getTimestamp() - 86400)]); // verfallene Meldungen aufräumen
             $this->pdo->prepare('INSERT INTO catalog_activity (catalog_id, source_id, runtime, started_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE runtime = VALUES(runtime), started_at = VALUES(started_at)')
                 ->execute([$c['id'], $source, mb_substr($runtime, 0, 80), gmdate('Y-m-d H:i:s', ($this->now)()->getTimestamp())]);
             return;

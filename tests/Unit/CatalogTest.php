@@ -36,6 +36,7 @@ final class CatalogTest extends TestCase
 
     private function clean(): void
     {
+        $this->pdo->exec("DELETE a FROM catalog_activity a JOIN catalogs c ON c.id = a.catalog_id WHERE c.catalog_key LIKE 'tst-%'");
         $this->pdo->exec("DELETE FROM catalogs WHERE catalog_key LIKE 'tst-%'");
     }
 
@@ -368,8 +369,9 @@ final class CatalogTest extends TestCase
         $this->repo->activity('tst-run', 'feed-a', 'rt', false);
         $this->assertSame([], $this->repo->statusAll()['tst-run']['running'], 'Ende meldet ab');
         $this->repo->activity('tst-run', 'feed-a', 'rt', true);
-        $this->pdo->exec("UPDATE catalog_activity SET started_at = '2020-01-01 00:00:00'");
-        $this->assertSame([], $this->repo->running(), 'abgestürzter Agent: Meldung verfällt');
+        $this->pdo->exec("UPDATE catalog_activity SET started_at = '2020-01-01 00:00:00' WHERE catalog_id = " . (int) $this->repo->get('tst-run')['id']);
+        $this->assertSame([], $this->repo->running()['tst-run'] ?? [], 'abgestürzter Agent: Meldung verfällt');
+        $this->repo->activity('tst-run', 'feed-a', 'rt', false);
     }
 
     public function testProcessingStatusAndQueuePerSource(): void
