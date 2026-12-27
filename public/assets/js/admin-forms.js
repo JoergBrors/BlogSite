@@ -135,4 +135,11 @@
       }
     }
   } catch (err) { /* Speicher gesperrt: nur manuelles Nachfragen */ }
+  // Seiten mit offenem Befehl aktualisieren sich selbst (data-autoreload = Sekunden, höchstens 60 Wiederholungen)
+  var ar = document.querySelector('[data-autoreload]');
+  if (ar) {
+    var secs = Math.max(5, parseInt(ar.dataset.autoreload, 10) || 10), n = 0;
+    try { n = parseInt(sessionStorage.getItem('autoreload:' + location.pathname) || '0', 10); } catch (e) { n = 0; }
+    if (n < 60) setTimeout(function () { try { sessionStorage.setItem('autoreload:' + location.pathname, String(n + 1)); } catch (e) { /* ignorieren */ } location.reload(); }, secs * 1000);
+  } else { try { sessionStorage.removeItem('autoreload:' + location.pathname); } catch (e) { /* ignorieren */ } }
 })();

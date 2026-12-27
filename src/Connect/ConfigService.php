@@ -545,7 +545,9 @@ final class ConfigService
         $st = $this->pdo->prepare('SELECT j.id, j.state, j.trigger_kind, j.created_at, j.finished_at, j.error_code, j.cost_cents FROM agent_jobs j JOIN agents a ON a.id = j.agent_id WHERE a.local_key = ? ORDER BY j.id DESC LIMIT 50');
         $st->execute([$key]);
         $jobs = $st->fetchAll();
-        return ['jobs' => $jobs, 'cost' => [
+        $rq = $this->pdo->prepare("SELECT id, status, result_code, created_at, delivered_at, acked_at, created_by FROM connect_commands WHERE kind = 'run_now' AND agent_key = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 10");
+        $rq->execute([$key, gmdate('Y-m-d H:i:s', time() - 86400)]);
+        return ['jobs' => $jobs, 'requests' => $rq->fetchAll(), 'cost' => [
             'today' => $this->costSummary($key, '', gmdate('Y-m-d') . ' 00:00:00'),
             'month' => $this->costSummary($key, '', gmdate('Y-m') . '-01 00:00:00'),
             'all' => $this->costSummary($key, '', '1970-01-01 00:00:00'),

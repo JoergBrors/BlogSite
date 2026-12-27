@@ -119,6 +119,18 @@ final class ConfigServiceTest extends TestCase
         ConfigService::validateDefinition($this->def(['provider' => 'openai', 'research' => ['mode' => 'batch_only']]));
     }
 
+    public function testHistoryShowsRequestedRunsWithStatus(): void
+    {
+        $conn = $this->conn();
+        $this->cfg->saveWorkload('tst-hist', 'custom', 'H', $this->def(), 'admin');
+        $this->assertSame([], $this->cfg->history('tst-hist')['requests']);
+        $id = $this->push->enqueueCommand($conn, 'tst-hist', 'run_now', 'admin');
+        $rq = $this->cfg->history('tst-hist')['requests'];
+        $this->assertCount(1, $rq);
+        $this->assertSame($id, $rq[0]['id']);
+        $this->assertSame('pending', $rq[0]['status']);
+    }
+
     public function testProviderProfileHoldsOnlySecretReference(): void
     {
         $this->cfg->saveProvider('tst-prov', 'openai', 'gpt-x', ['https://api.example.com/v1'], 'openai_main', 1.5);

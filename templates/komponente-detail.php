@@ -66,6 +66,17 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <?php $eur = static fn(int $c): string => number_format($c / 100, 2, ',', '.') . ' €'; $stL = ['queued' => 'wartet', 'leased' => 'läuft', 'running' => 'läuft', 'retry_wait' => 'wartet auf Wiederholung', 'succeeded' => 'erfolgreich', 'failed' => 'fehlgeschlagen', 'cancelled' => 'abgebrochen']; ?>
 <section class="mc-panel" data-panel="historie" data-title="Laufhistorie">
 <h2>Laufhistorie</h2>
+<?php $rqL = ['pending' => 'Angefordert – wartet auf den Agent (holt Befehle etwa alle 20 Sekunden ab)', 'delivered' => 'Vom Agent abgeholt – wird gestartet', 'expired' => 'Nicht abgeholt und abgelaufen – ist der Agent aktiv?']; $rqOpen = false; ?>
+<?php if (!empty($hist['requests'])): ?>
+<h3>Angeforderte Läufe (letzte 24 Stunden)</h3>
+<div class="table-scroll"><table class="checks"><thead><tr><th>Angefordert</th><th>Status</th><th>Abgeholt</th><th>Bestätigt</th></tr></thead><tbody>
+<?php foreach ($hist['requests'] as $q): $open = in_array($q['status'], ['pending', 'delivered'], true); $rqOpen = $rqOpen || $open;
+  $txt = $rqL[$q['status']] ?? ((string) $q['result_code'] === 'ok' ? 'Vom Agent angenommen – der Lauf erscheint unten' : 'Vom Agent abgelehnt: ' . (\BlogSite\Connect\Hints::label((string) $q['result_code']) ?: (string) $q['result_code'])); ?>
+  <tr><td><?= V::e(V::dateTime($q['created_at'])) ?></td><td><?= $open ? '<strong>' . V::e($txt) . '</strong>' : V::e($txt) ?></td><td><?= $q['delivered_at'] ? V::e(V::dateTime($q['delivered_at'])) : '–' ?></td><td><?= $q['acked_at'] ? V::e(V::dateTime($q['acked_at'])) : '–' ?></td></tr>
+<?php endforeach; ?></tbody></table></div>
+<?php if ($rqOpen): ?><p class="meta" role="status" data-autoreload="10">Die Seite aktualisiert sich automatisch, solange ein Lauf angefordert ist.</p><?php endif; ?>
+<h3>Läufe</h3>
+<?php endif; ?>
 <?php if (!$hist['jobs']): ?><p class="meta">Noch keine gemeldeten Läufe.</p><?php else: ?>
 <div class="table-scroll"><table class="checks"><thead><tr><th>Start</th><th>Auslöser</th><th>Ergebnis</th><th>Fehlercode</th><th>Kosten</th></tr></thead><tbody>
 <?php foreach ($hist['jobs'] as $j): ?><tr><td><?= V::e(V::dateTime($j['created_at'])) ?></td><td><?= $j['trigger_kind'] === 'manual' ? 'manuell' : 'Zeitplan' ?></td><td><?= V::e($stL[$j['state']] ?? $j['state']) ?></td><td><?= V::e(\BlogSite\Connect\Hints::label((string) ($j['error_code'] ?? '')) ?: '–') ?></td><td><?= $j['cost_cents'] === null ? 'unbekannt' : V::e($eur((int) $j['cost_cents'])) ?></td></tr><?php endforeach; ?>
