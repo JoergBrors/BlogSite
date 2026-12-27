@@ -32,7 +32,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|synchronisieren|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -102,7 +102,7 @@ final class ProtectedRoutes
             $path === '/admin/komponenten/vorschau' && $method === 'POST' => $this->componentsAdmin('vorschau', '', $method),
             $path === '/admin/komponenten' && $method === 'POST' => $this->componentsAdmin('neu', '', $method),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})$#', $path, $m) && $method === 'GET' => $this->componentsAdmin('detail', $m[1], $method),
-            (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
+            (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren|synchronisieren|duplizieren|archivieren|wiederherstellen|loeschen)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
             $path === '/mcp' => $this->mcpEndpoint($method),
             (bool) preg_match('#^/\.well-known/oauth-protected-resource(/mcp)?$#', $path) && $method === 'GET' => $this->mcpWellKnown('resource'),
             $path === '/.well-known/oauth-authorization-server' && $method === 'GET' => $this->mcpWellKnown('as'),
@@ -621,7 +621,7 @@ final class ProtectedRoutes
             $this->redirect('/auth/login');
             return;
         }
-        if (!$id->can($method === 'POST' ? (in_array($verb, ['aktiv', 'ausfuehren'], true) ? 'workload.operate' : 'workload.manage') : 'control.view')) {
+        if (!$id->can($method === 'POST' ? (in_array($verb, ['aktiv', 'ausfuehren', 'synchronisieren'], true) ? 'workload.operate' : 'workload.manage') : 'control.view')) {
             $this->audit()->log('access.components', 'denied', $id->oid, null, 'no_role');
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;
@@ -711,6 +711,15 @@ final class ProtectedRoutes
                         $cfg->unassign($wid, ($_POST['force'] ?? '') === '1');
                         $this->audit()->log('workload.unassign', 'success', $id->oid, $key);
                         $_SESSION['flash'] = ['message' => 'Die Runtime beendet die Komponente nach dem laufenden Lauf.', 'ok' => true];
+                    } elseif ($verb === 'synchronisieren') { // Agent soll sofort synchronisieren (Befehl wird mit der nächsten Abfrage zugestellt)
+                        $ds = $cfg->deployState($key);
+                        if ($ds['conn'] <= 0) {
+                            throw new \InvalidArgumentException($ds['reason']);
+                        }
+                        (new \BlogSite\Connect\AgentPush(Db::pdo(), $this->clock()))->enqueueCommand($ds['conn'], null, 'refresh_status', $id->oid);
+                        $this->audit()->log('workload.sync_request', 'success', $id->oid, $key);
+                        $_SESSION['flash'] = ['message' => 'Synchronisation angefordert. Der Agent holt das neue Paket bei seiner nächsten Abfrage (meist innerhalb weniger Sekunden); danach Seite neu laden.', 'ok' => true];
+                        $to = '/admin/komponenten';
                     } elseif ($verb === 'ausfuehren') {
                         $ds = $cfg->deployState($key);
                         if (!$ds['ok']) { // nie einen Lauf mit veralteter Konfiguration anfordern

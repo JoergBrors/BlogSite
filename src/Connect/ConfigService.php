@@ -499,13 +499,14 @@ final class ConfigService
 
     /**
      * Ist die aktuelle Version der Komponente beim Agent angekommen? Nur dann ist ein sofortiger Lauf sinnvoll.
-     * @return array{ok:bool,conn:int,reason:string}
+     * @return array{ok:bool,conn:int,reason:string,state?:string}
      */
     public function deployState(string $key): array
     {
-        $st = $this->pdo->prepare("SELECT w.current_version, a.connection_id, rt.reported_at, ag.current_version AS agent_version
+        $st = $this->pdo->prepare("SELECT w.current_version, a.connection_id, rt.reported_at, rt.config_state, rt.config_error, rt.applied_version, rd.version AS desired_version, ag.current_version AS agent_version
             FROM workloads w JOIN workload_assignments a ON a.workload_id = w.id AND a.state = 'active'
             LEFT JOIN connect_runtime rt ON rt.connection_id = a.connection_id
+            LEFT JOIN runtime_desired rd ON rd.connection_id = a.connection_id
             LEFT JOIN agents ag ON ag.connection_id = a.connection_id AND ag.local_key = w.workload_key
             WHERE w.workload_key = ? LIMIT 1");
         $st->execute([$key]);
@@ -519,7 +520,12 @@ final class ConfigService
             return ['ok' => false, 'conn' => $conn, 'reason' => 'Der Agent hat die Komponente noch nicht gemeldet. Sie ist noch nicht auf dem Agent angekommen – nach der nächsten Synchronisation erneut versuchen.'];
         }
         if ((int) $r['agent_version'] < $want) {
-            return ['ok' => false, 'conn' => $conn, 'reason' => 'Die aktuelle Version ' . $want . ' ist noch nicht auf dem Agent (dort läuft Version ' . (int) $r['agent_version'] . '). Nach der nächsten Synchronisation erneut versuchen.'];
+            $why = match ((string) $r['config_state']) {
+                'error' => ' Der Agent hat das neue Konfigurationspaket abgelehnt (Fehler: ' . ((string) $r['config_error'] ?: 'unbekannt') . '). Meist kennt das Agent-Programm neue Felder noch nicht – Agent-Paket aktualisieren.',
+                'pending_approval' => ' Das Paket wartet auf die lokale Freigabe am Agent (Agent-Oberfläche, Konfiguration übernehmen).',
+                default => ' Der Agent übernimmt es bei der nächsten Synchronisation (gewünscht: Paket ' . (int) $r['desired_version'] . ', angewendet: ' . (int) $r['applied_version'] . ').',
+            };
+            return ['ok' => false, 'conn' => $conn, 'state' => (string) $r['config_state'], 'reason' => 'Die aktuelle Version ' . $want . ' ist noch nicht auf dem Agent (dort läuft Version ' . (int) $r['agent_version'] . ').' . $why];
         }
         $seen = $r['reported_at'] !== null ? strtotime((string) $r['reported_at'] . ' UTC') : false;
         if ($seen === false || ($this->now)()->getTimestamp() - $seen > 900) {
