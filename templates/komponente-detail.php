@@ -41,6 +41,10 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <?php endif; ?>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/aktiv" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="on" value="<?= (int) $w['enabled'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= (int) $w['enabled'] ? 'Deaktivieren (pausiert auf der Runtime)' : 'Aktivieren' ?></button></form>
 
+<?php if (($def['component'] ?? '') === 'research'): ?>
+<a class="btn" href="/admin/komponenten/<?= V::e($key) ?>/vorlage.json" download>Als Vorlage exportieren (JSON)</a>
+<form method="post" action="/admin/komponenten/<?= V::e($key) ?>/einreichen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Zur Veröffentlichung einreichen</button></form>
+<?php endif; ?>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/ausfuehren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit"<?= $open ? '' : ' disabled' ?>>Jetzt ausführen</button></form>
 <details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">„Jetzt ausführen“ veranlasst nur die Runtime zu einem Lauf; veröffentlicht wird nie automatisch.</p></div></details>
 </section>

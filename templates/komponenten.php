@@ -11,7 +11,7 @@ $kinds = ['openai' => 'OpenAI', 'anthropic' => 'Anthropic', 'google' => 'Google'
 <p class="lead">Eine Komponente ist eine fachliche Aufgabe (z. B. Recherche mit einem KI-Anbieter). Sie braucht kein eigenes Zertifikat: Du legst sie hier an und weist sie einer Runtime zu. Die Runtime führt sie lokal aus; BlogSite plant und startet nichts.</p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 
-<p><a class="btn btn-primary" href="/admin/komponenten/neu">Neue Komponente (Assistent)</a></p>
+<p><a class="btn btn-primary" href="/admin/komponenten/neu">Neue Komponente (Assistent)</a> <a class="btn" href="/admin/komponenten/vorlagen">Vorlagen: Import, Export, Einreichungen</a></p>
 
 <h2><?= !empty($archive) ? 'Archivierte Komponenten' : 'Komponenten' ?></h2>
 <p><?= !empty($archive) ? '<a href="/admin/komponenten">← Aktive Komponenten</a>' : '<a href="/admin/komponenten?archiv=1">Archivierte anzeigen</a>' ?></p>
