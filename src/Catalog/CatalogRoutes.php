@@ -95,7 +95,7 @@ trait CatalogRoutes
         }
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
-        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage')];
+        $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'offline' => (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->offlineRuntimes()];
         if ($key === '') {
             $have = array_column($repo->all(), 'catalog_key');
             $this->render('catalogs', 'Catalogs', $common + ['registry' => $repo->registry(), 'catalogs' => $repo->all(), 'templates' => array_values(array_filter(CatalogRepository::templates(), static fn($t) => !in_array($t['id'], $have, true)))]);

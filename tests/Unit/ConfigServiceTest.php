@@ -131,6 +131,21 @@ final class ConfigServiceTest extends TestCase
         $this->assertSame('pending', $rq[0]['status']);
     }
 
+    public function testOfflineRuntimesListsOnlyStaleActiveOnes(): void
+    {
+        $stale = $this->conn();
+        $fresh = $this->conn();
+        $rep = $this->pdo->prepare("INSERT INTO connect_runtime (connection_id, applied_version, config_state, scheduler_state, reported_at) VALUES (?, 1, ?, 'running', ?) ON DUPLICATE KEY UPDATE reported_at = VALUES(reported_at)");
+        $rep->execute([$stale, 'synced', gmdate('Y-m-d H:i:s', time() - 3600)]);
+        $rep->execute([$fresh, 'synced', gmdate('Y-m-d H:i:s')]);
+        $names = array_column($this->cfg->offlineRuntimes(), 'name');
+        $nm = $this->pdo->prepare('SELECT name FROM connect_connections WHERE id = ?');
+        $nm->execute([$stale]);
+        $this->assertContains($nm->fetchColumn(), $names);
+        $nm->execute([$fresh]);
+        $this->assertNotContains($nm->fetchColumn(), $names);
+    }
+
     public function testProviderProfileHoldsOnlySecretReference(): void
     {
         $this->cfg->saveProvider('tst-prov', 'openai', 'gpt-x', ['https://api.example.com/v1'], 'openai_main', 1.5);

@@ -9,6 +9,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
 <h1><?= V::e($def['name'] ?? $key) ?></h1>
 <?= V::render('_admin-nav', ['active' => 'catalogs']) ?>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_agent-offline', ['offline' => $offline ?? []]) ?>
 <p class="meta"><code><?= V::e($key) ?></code> · Version <?= (int) $c['version_no'] ?> · <?= ($def['visibility'] ?? 'public') === 'public' ? 'öffentlich' : 'privat' ?> · <?= $c['enabled'] ? 'aktiv' : 'deaktiviert' ?></p>
 <nav class="tabs" aria-label="Catalog-Bereiche">
   <?php foreach ($tabs as $t => $label): ?><a class="btn<?= $tab === $t ? ' btn-primary' : '' ?>" href="<?= $base ?>?tab=<?= V::e($t) ?>"<?= $tab === $t ? ' aria-current="page"' : '' ?>><?= V::e($label) ?></a> <?php endforeach; ?>

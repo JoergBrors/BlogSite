@@ -633,6 +633,26 @@ final class ConfigService
         return ['w' => $w, 'def' => $cur ? (json_decode((string) $cur['definition'], true) ?: []) : [], 'versions' => $versions, 'assignments' => $a->fetchAll()];
     }
 
+    /**
+     * Aktive Runtimes, die sich länger als die Schwelle nicht gemeldet haben (der Agent synchronisiert etwa alle 20 Sekunden).
+     * @return list<array{name:string,since:?string,minutes:?int}>
+     */
+    public function offlineRuntimes(int $thresholdSeconds = 180): array
+    {
+        $out = [];
+        $now = ($this->now)()->getTimestamp();
+        foreach ($this->runtimes() as $r) {
+            if ($r['status'] !== 'active') {
+                continue;
+            }
+            $t = $r['reported_at'] !== null ? strtotime((string) $r['reported_at'] . ' UTC') : false;
+            if ($t === false || $now - $t > $thresholdSeconds) {
+                $out[] = ['name' => (string) $r['name'], 'since' => $t === false ? null : (string) $r['reported_at'], 'minutes' => $t === false ? null : intdiv($now - $t, 60)];
+            }
+        }
+        return $out;
+    }
+
     /** @return list<array<string,mixed>> Runtimes (Verbindungen mit Funktion agent.sync) mit gewünschter und angewendeter Version. */
     public function runtimes(): array
     {
