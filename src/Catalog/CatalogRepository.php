@@ -360,4 +360,27 @@ final class CatalogRepository
         }
         return $out;
     }
+
+    /**
+     * Für das Monitoring: aktive Catalogs mit Agent-Status je Runtime (ein Eintrag je Catalog und Runtime; ohne Abruf ein Eintrag ohne Runtime).
+     * @return list<array{key:string,name:string,runtime:?string,last_at:?string,next_at:?string,reported:bool,sources:int,failing:int,drift:bool}>
+     */
+    public function monitorOverview(): array
+    {
+        $out = [];
+        foreach ($this->all() as $row) {
+            if (!$row['enabled']) {
+                continue;
+            }
+            $k = (string) $row['catalog_key'];
+            $st = $this->agentStatus($k);
+            if (!$st) {
+                $out[] = ['key' => $k, 'name' => (string) $row['name'], 'runtime' => null, 'last_at' => null, 'next_at' => null, 'reported' => false, 'sources' => 0, 'failing' => 0, 'drift' => false];
+            }
+            foreach ($st as $s) {
+                $out[] = ['key' => $k, 'name' => (string) $row['name'], 'runtime' => $s['runtime'], 'last_at' => $s['last_at'], 'next_at' => $s['next_at'], 'reported' => $s['reported'], 'sources' => $s['sources'], 'failing' => $s['failing'], 'drift' => $s['drift']];
+            }
+        }
+        return $out;
+    }
 }

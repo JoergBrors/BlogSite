@@ -83,6 +83,13 @@ $now = V::dateTime($d['generated_at']);
 </tbody></table></div>
 <p class="mc-help">Gemessen = von der Runtime gemeldet. Geschätzt = Läufe ohne Angabe × Durchschnitt der gemessenen Läufe; nie Teil der gemessenen Summe.</p>
 <?php endif; ?>
+<h2>Catalogs</h2>
+<?php if (empty($catalogStatus)): ?><div class="mc-empty">Keine aktiven Catalogs. <a href="/admin/catalogs">Catalogs verwalten</a></div><?php else: ?>
+<div class="mc-scroll"><table class="mc-table"><thead><tr><th>Catalog</th><th>Runtime</th><th>Letzter Abruf (UTC)</th><th>Nächster Abruf (UTC)</th><th>Quellen</th><th>Status</th></tr></thead><tbody>
+<?php foreach ($catalogStatus as $cs): ?><tr><td><a href="/admin/catalogs/<?= V::e($cs['key']) ?>"><?= V::e($cs['name']) ?></a></td><td><?= V::e($cs['runtime'] ?? 'nicht verfügbar') ?></td><td><?= V::e($cs['last_at'] ?? 'noch kein Abruf') ?></td><td><?= $cs['next_at'] ? ($cs['reported'] ? 'frühestens ' : 'ca. ') . V::e($cs['next_at']) : '–' ?></td><td><?= (int) $cs['sources'] ?></td><td><?= $cs['runtime'] === null ? 'wartet auf Agent' : ($cs['failing'] > 0 ? (int) $cs['failing'] . ' Quelle(n) mit Fehler' : 'in Ordnung') . ($cs['drift'] ? ', Schemaänderung' : '') ?></td></tr><?php endforeach; ?>
+</tbody></table></div>
+<p class="mc-help">Aus den Abrufen der Agenten (nur öffentliche Catalogs melden Ergebnisse). Der nächste Abruf wird vom Agent gemeldet, bei älteren Agenten geschätzt.</p>
+<?php endif; ?>
 <?php if (!$d['runtimes']): ?><div class="mc-empty">Noch keine Runtime gekoppelt.</div><?php endif; ?>
 <?php foreach ($d['runtimes'] as $r): if ($only !== 0 && $only !== $r['id']) { continue; } [$l, $cl, $ic] = $hl[$r['health']] ?? [$r['health'], 'warn', '!']; $pts = $series[$r['id']] ?? []; $last = $pts ? $pts[count($pts) - 1] : null; ?>
 <section class="mc-card" aria-labelledby="rt-<?= (int) $r['id'] ?>">
