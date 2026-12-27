@@ -114,4 +114,25 @@
     });
     render();
   }
+  // MCP-Quellen: „Alle auswählen“ und automatisches Nachfragen, solange der Agent noch angemeldet werden muss
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!t || !t.matches || !t.matches('[data-check-all]')) return;
+    var fs = t.closest('fieldset'); if (!fs) return;
+    [].forEach.call(fs.querySelectorAll('input[type=checkbox]:not([data-check-all])'), function (c) { c.checked = t.checked; });
+  });
+  var wait = document.getElementById('mcp-wait');
+  try {
+    if (!wait) { sessionStorage.removeItem('mcpPoll'); }
+    else {
+      var cycles = parseInt(sessionStorage.getItem('mcpPoll') || '0', 10);
+      if (cycles < 20) {
+        setTimeout(function () {
+          sessionStorage.setItem('mcpPoll', String(cycles + 1));
+          var fd = new FormData(); fd.append('csrf', wait.dataset.csrf); fd.append('type', 'mcp'); fd.append('connection', wait.dataset.poll); fd.append('back', 'mcp');
+          fetch('/admin/pruefungen', { method: 'POST', body: fd, credentials: 'same-origin' }).catch(function () { /* nächster Versuch */ });
+          setTimeout(function () { location.reload(); }, 25000);
+        }, 30000);
+      }
+    }
+  } catch (err) { /* Speicher gesperrt: nur manuelles Nachfragen */ }
 })();

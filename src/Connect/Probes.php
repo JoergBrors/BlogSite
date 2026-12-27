@@ -178,7 +178,7 @@ final class Probes
     /** @return list<array{runtime:string,type:string,target:string,code:?string,at:string,done:bool,data:array<string,mixed>,hint:string}> */
     public function recent(int $limit = 30): array
     {
-        $rows = $this->pdo->query("SELECT m.params, m.status, m.result_code, m.result_data, m.created_at, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'probe' ORDER BY m.created_at DESC LIMIT " . (int) $limit)->fetchAll();
+        $rows = $this->pdo->query("SELECT m.connection_id, m.params, m.status, m.result_code, m.result_data, m.created_at, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'probe' ORDER BY m.created_at DESC LIMIT " . (int) $limit)->fetchAll();
         $out = [];
         foreach ($rows as $r) {
             $p = json_decode((string) $r['params'], true) ?: [];
@@ -186,7 +186,7 @@ final class Probes
             $type = (string) ($p['type'] ?? '?');
             $code = $r['result_code'] !== null ? (string) $r['result_code'] : null;
             $out[] = ['runtime' => (string) $r['runtime'], 'type' => $type, 'target' => (string) ($p['ref'] ?? $p['url'] ?? $p['server'] ?? $p['catalog'] ?? ($p['schedule']['kind'] ?? '')), 'code' => $code, 'at' => (string) $r['created_at'],
-                'done' => $r['status'] === 'acknowledged', 'data' => $d, 'hint' => self::hint($type, $code, $r['status'] === 'expired')];
+                'name' => (string) ($p['name'] ?? ''), 'conn' => (int) $r['connection_id'], 'done' => $r['status'] === 'acknowledged', 'data' => $d, 'hint' => self::hint($type, $code, $r['status'] === 'expired')];
         }
         return $out;
     }
