@@ -7,7 +7,8 @@ use BlogSite\View as V;
 /** @var array<string,mixed> $task @var array<string,mixed> $d @var list<string> $topics @var bool $canPublish */
 $op = (string) $task['job_op'];
 $isReview = $op === 'article.review.request';
-$kind = PlainReview::OPS[$op] ?? 'Review';
+$isResearch = PlainReview::isResearch($task);
+$kind = $isResearch ? 'KI-Recherche' : (PlainReview::OPS[$op] ?? 'Review');
 $open = $task['state'] === 'open';
 $tid = (int) $task['id'];
 $topicSet = array_values(array_unique(array_merge($topics, $d['topics'])));
@@ -18,9 +19,10 @@ $text = (string) ($task['plain_text'] ?? '');
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'freigabe']) ?>
 <p><a href="/workspace/freigabe">← Alle zu prüfenden Texte</a></p>
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
-<p class="meta"><span class="rv-badge rv-<?= $isReview ? 'review' : 'text' ?>"><?= V::e($kind) ?></span>
+<p class="meta"><span class="rv-badge rv-<?= $isReview ? 'review' : ($isResearch ? 'research' : 'text') ?>"><?= V::e($kind) ?></span>
   <?= isset($p['slug']) ? ' Artikel <code>' . V::e((string) $p['slug']) . '</code>' : '' ?>
   <?= $task['mcp_job_id'] ? ' · Auftrag <code>' . V::e(substr((string) $task['mcp_job_id'], 0, 10)) . '</code>' : '' ?> · <?= V::e(V::dateTime($task['created_at'])) ?></p>
+<?php if ($isResearch): ?><p class="notice" role="status"><strong>KI-Recherche.</strong> Dieser Text wurde automatisch von der Komponente <code><?= V::e((string) $task['agent_key']) ?></code> aus Catalog-Daten erstellt (oder, im Modus „ohne KI“, regelbasiert zusammengestellt). Prüfe Aussagen und Quellen, bevor du freigibst; er wird beim Veröffentlichen als KI-gestützt gekennzeichnet.</p><?php endif; ?>
 <?php if (!$open): ?><p class="notice" role="status">Diese Aufgabe ist erledigt (<?= V::e(match ((string) $task['dismiss_code']) { 'veroeffentlicht' => 'veröffentlicht', 'geprueft' => 'abgearbeitet', 'archiviert' => 'archiviert', default => $task['state'] === 'adopted' ? 'übernommen' : 'zurückgewiesen' }) ?>).</p><?php endif; ?>
 
 <?php if ($isReview): ?>

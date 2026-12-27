@@ -81,7 +81,7 @@ final class ReviewTasks
     public function list(Identity $actor, int $limit = 50): array
     {
         $this->guardFreigabe($actor);
-        return $this->pdo->query('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, r.cipher_sha256, r.is_plain,
+        return $this->pdo->query('SELECT t.id, t.result_id, t.state, t.assigned_to, t.assigned_at, t.draft_id, t.dismiss_code, t.created_at, t.resolved_at, t.mcp_job_id, a.agent_key, LENGTH(r.ciphertext) AS bytes, IF(r.is_plain = 1, SUBSTRING(r.ciphertext, 1, 400), NULL) AS head, r.cipher_sha256, r.is_plain,
             j.operation AS job_op, j.payload AS job_payload
             FROM review_tasks t JOIN agent_results r ON r.id = t.result_id JOIN agents a ON a.id = t.agent_id LEFT JOIN mcp_jobs j ON j.id = t.mcp_job_id ORDER BY t.state = \'open\' DESC, t.id DESC LIMIT ' . (int) $limit)->fetchAll();
     }

@@ -18,6 +18,18 @@ final class PlainReview
     /** Kennzeichen des Testadapters (runner/src/adapters/mock.mjs): solcher Platzhaltertext wird nie veröffentlicht. */
     public const MOCK_MARKER = 'Synthetischer Entwurf (Testadapter';
 
+    /** Aufgaben ohne MCP-Auftrag stammen aus einer geplanten KI-Recherche-Komponente (Ergebnis im Klartext, Freigabe wie bei KI-Texten). */
+    public static function isResearch(array $task): bool
+    {
+        return (string) ($task['job_op'] ?? '') === '' && empty($task['mcp_job_id']);
+    }
+
+    /** Freigabefähig: bestellter KI-Text oder Recherche-Ergebnis (Überprüfungsnotizen 'article.review.request' sind kein Text). */
+    public static function reviewable(array $task): bool
+    {
+        return isset(self::OPS[(string) ($task['job_op'] ?? '')]) || self::isResearch($task);
+    }
+
     public static function isMockText(string $text): bool
     {
         return str_contains($text, self::MOCK_MARKER);
@@ -111,7 +123,7 @@ final class PlainReview
     public function toDraft(Identity $actor, int $taskId): string
     {
         $task = $this->tasks->find($actor, $taskId);
-        if ($task === null || (int) ($task['is_plain'] ?? 0) !== 1 || !isset(self::OPS[(string) ($task['job_op'] ?? '')]) || $task['state'] !== 'open') {
+        if ($task === null || (int) ($task['is_plain'] ?? 0) !== 1 || !self::reviewable($task) || $task['state'] !== 'open') {
             throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen oder kein bearbeitbarer KI-Text.');
         }
         $d = $this->defaults($task);
@@ -140,7 +152,7 @@ final class PlainReview
     public function publish(Identity $actor, int $taskId, array $in): array
     {
         $task = $this->tasks->find($actor, $taskId);
-        if ($task === null || (int) ($task['is_plain'] ?? 0) !== 1 || !isset(self::OPS[(string) ($task['job_op'] ?? '')]) || $task['state'] !== 'open') {
+        if ($task === null || (int) ($task['is_plain'] ?? 0) !== 1 || !self::reviewable($task) || $task['state'] !== 'open') {
             throw new DraftRejected('Diese Aufgabe ist nicht (mehr) offen oder kein veröffentlichungsfähiger KI-Text.');
         }
         if (!$actor->can('publish')) {

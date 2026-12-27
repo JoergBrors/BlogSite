@@ -86,6 +86,19 @@ final class PlainReviewTest extends TestCase
         self::assertFalse($d['revise']);
     }
 
+    public function testResearchResultWithoutMcpJobIsReviewableAndPublishedAsAi(): void
+    {
+        $text = "---\ntitle: \"Security Radar Woche 52\"\narea: recherche\nai_generated: true\n---\n# Security Radar\n\nDies ist ein ausreichend langer Absatz über die Sicherheitslage der Woche mit Belegen.\n";
+        $seed = AgentSeed::result($this->pdo, 'test-pr-research', $text);
+        $this->pdo->prepare('UPDATE agent_results SET is_plain = 1 WHERE id = ?')->execute([$seed['result']]);
+        $t = $this->tasks->find($this->editor, $seed['task']);
+        self::assertTrue(PlainReview::isResearch($t));
+        self::assertTrue(PlainReview::reviewable($t));
+        $r = $this->review->publish($this->publisher, $seed['task'], ['title' => 'Security Radar Woche 52', 'slug' => 'test-pr-research', 'lang' => 'de', 'summary' => 'Wochenüberblick']);
+        self::assertSame('test-pr-research', $r['slug']);
+        self::assertSame(1, (int) $this->pdo->query("SELECT ai_assisted FROM articles WHERE slug = 'test-pr-research'")->fetchColumn());
+    }
+
     public function testOnlyPublisherPublishesAndTaskStaysOpenOtherwise(): void
     {
         $id = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);

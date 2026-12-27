@@ -265,6 +265,7 @@ form.inline { display: inline; }
 .rv-title { overflow-wrap: anywhere; font-size: 1.05rem; }
 .rv-go, .rv-main { min-height: var(--touch-min); display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .rv-badge { align-self: flex-start; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); font-size: .8125rem; font-weight: 600; background: var(--accent-soft); color: var(--accent-ink); }
+.rv-badge.rv-research { background: var(--accent-soft, var(--warn-soft)); color: var(--ink); }
 .rv-badge.rv-review { background: var(--warn-soft); color: var(--ink); }
 .rv-preview { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); padding: var(--space-4); margin: var(--space-3) 0; min-width: 0; }
 .rv-flag { margin: 0 0 var(--space-3); font-size: .8125rem; color: var(--ink-muted); }
