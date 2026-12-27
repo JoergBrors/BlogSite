@@ -704,11 +704,11 @@ final class ProtectedRoutes
                         $this->audit()->log('workload.unassign', 'success', $id->oid, $key);
                         $_SESSION['flash'] = ['message' => 'Die Runtime beendet die Komponente nach dem laufenden Lauf.', 'ok' => true];
                     } elseif ($verb === 'ausfuehren') {
-                        $open = array_values(array_filter($cfg->workload($key)['assignments'] ?? [], static fn($a) => $a['state'] === 'active'));
-                        if ($open === []) {
-                            throw new \InvalidArgumentException('Die Komponente ist keiner Runtime zugewiesen.');
+                        $ds = $cfg->deployState($key);
+                        if (!$ds['ok']) { // nie einen Lauf mit veralteter Konfiguration anfordern
+                            throw new \InvalidArgumentException($ds['reason']);
                         }
-                        (new \BlogSite\Connect\AgentPush(Db::pdo(), $this->clock()))->enqueueCommand((int) $open[0]['connection_id'], $key, 'run_now', $id->oid);
+                        (new \BlogSite\Connect\AgentPush(Db::pdo(), $this->clock()))->enqueueCommand($ds['conn'], $key, 'run_now', $id->oid);
                         $this->audit()->log('workload.run_now', 'success', $id->oid, $key);
                         $_SESSION['flash'] = ['message' => 'Lauf angefordert. Die Runtime startet ihn bei der nächsten Synchronisation.', 'ok' => true];
                     } elseif ($verb === 'duplizieren') {
@@ -769,7 +769,14 @@ final class ProtectedRoutes
             return;
         }
         $arch = ($_GET['archiv'] ?? '') === '1';
-        $this->render('komponenten', 'Komponenten', $common + ['items' => $cfg->listWorkloads($arch), 'archive' => $arch]);
+        $items = $cfg->listWorkloads($arch);
+        $deploy = [];
+        foreach ($arch ? [] : $items as $it) {
+            if ($it['active_conn']) {
+                $deploy[$it['workload_key']] = $cfg->deployState((string) $it['workload_key']);
+            }
+        }
+        $this->render('komponenten', 'Komponenten', $common + ['items' => $items, 'archive' => $arch, 'deploy' => $deploy]);
     }
 
     /** Monitoring und Vollbild-Monitormodus (ADR-UX-006): nur lesend, nur gemeldete technische Zahlen. */

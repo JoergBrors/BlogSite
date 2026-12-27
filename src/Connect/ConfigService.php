@@ -497,6 +497,37 @@ final class ConfigService
         return $st->fetchAll();
     }
 
+    /**
+     * Ist die aktuelle Version der Komponente beim Agent angekommen? Nur dann ist ein sofortiger Lauf sinnvoll.
+     * @return array{ok:bool,conn:int,reason:string}
+     */
+    public function deployState(string $key): array
+    {
+        $st = $this->pdo->prepare("SELECT w.current_version, a.connection_id, rt.reported_at, ag.current_version AS agent_version
+            FROM workloads w JOIN workload_assignments a ON a.workload_id = w.id AND a.state = 'active'
+            LEFT JOIN connect_runtime rt ON rt.connection_id = a.connection_id
+            LEFT JOIN agents ag ON ag.connection_id = a.connection_id AND ag.local_key = w.workload_key
+            WHERE w.workload_key = ? LIMIT 1");
+        $st->execute([$key]);
+        $r = $st->fetch();
+        if (!$r) {
+            return ['ok' => false, 'conn' => 0, 'reason' => 'Die Komponente ist keiner Runtime zugewiesen.'];
+        }
+        $conn = (int) $r['connection_id'];
+        $want = (int) $r['current_version'];
+        if ($r['agent_version'] === null) {
+            return ['ok' => false, 'conn' => $conn, 'reason' => 'Der Agent hat die Komponente noch nicht gemeldet. Sie ist noch nicht auf dem Agent angekommen – nach der nächsten Synchronisation erneut versuchen.'];
+        }
+        if ((int) $r['agent_version'] < $want) {
+            return ['ok' => false, 'conn' => $conn, 'reason' => 'Die aktuelle Version ' . $want . ' ist noch nicht auf dem Agent (dort läuft Version ' . (int) $r['agent_version'] . '). Nach der nächsten Synchronisation erneut versuchen.'];
+        }
+        $seen = $r['reported_at'] !== null ? strtotime((string) $r['reported_at'] . ' UTC') : false;
+        if ($seen === false || ($this->now)()->getTimestamp() - $seen > 900) {
+            return ['ok' => false, 'conn' => $conn, 'reason' => 'Die Runtime hat sich seit über 15 Minuten nicht gemeldet; ob die Änderung angekommen ist, ist unbekannt.'];
+        }
+        return ['ok' => true, 'conn' => $conn, 'reason' => ''];
+    }
+
     /** Verlauf und Kosten einer Komponente (nur gemeldete Läufe). @return array{jobs:list<array<string,mixed>>,cost:array<string,mixed>} */
     public function history(string $key): array
     {
