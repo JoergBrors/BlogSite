@@ -66,17 +66,18 @@ export class CatalogWorker {
         const k = `${c.key}/${s.id}`;
         if (this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
         st.last[k] = this.now(); out.ran++;
-        const res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo });
+        const res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond: st.http?.[k] ?? null });
         if (res.shape) st.shapes[k] = res.shape;
         this.cache.set(k, { at: this.now(), records: res.records, code: res.code });
-        let up = 0;
+        let up = 0, sent = true;
         if (c.visibility === 'public') {
           const chunks = res.records.length ? Array.from({ length: Math.ceil(res.records.length / 50) }, (_, i) => res.records.slice(i * 50, i * 50 + 50)) : [[]];
           for (const [i, chunk] of chunks.entries()) {
-            try { const r = await this.api('/api/connect/agent/catalogs', { op: 'ingest', catalog: c.key, source: s.id, records: chunk, drift: res.drift && i === 0, code: res.code, next: new Date(this.now() + this.sourceEveryMs).toISOString() }); if (r.status === 200) up += chunk.length; else break; } catch { break; }
+            try { const r = await this.api('/api/connect/agent/catalogs', { op: 'ingest', catalog: c.key, source: s.id, records: chunk, drift: res.drift && i === 0, code: res.code === 'not_modified' ? 'ok' : res.code, next: new Date(this.now() + this.sourceEveryMs).toISOString() }); if (r.status === 200) up += chunk.length; else { sent = false; break; } } catch { sent = false; break; }
           }
           out.uploaded += up;
         }
+        if (sent && ['ok', 'not_modified'].includes(res.code) && (res.etag || res.lm)) (st.http ??= {})[k] = { etag: res.etag, lm: res.lm }; // Bedingte Abrufe erst nach erfolgreicher Übertragung
         this.log(`Catalog ${k}: ${res.code}, ${res.records.length} Datensätze${res.drift ? ', Schemaänderung' : ''}${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
       }
     }

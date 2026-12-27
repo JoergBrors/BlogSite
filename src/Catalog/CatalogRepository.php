@@ -191,8 +191,9 @@ final class CatalogRepository
         }
         $n = ['new' => 0, 'changed' => 0, 'same' => 0, 'dropped' => 0, 'purged' => 0];
         $sel = $this->pdo->prepare('SELECT id, content_hash, revisions FROM catalog_records WHERE catalog_id = ? AND source_id = ? AND external_id = ?');
-        foreach ($records as $r) {
-            $r = $this->cleanRecord(is_array($r) ? $r : []);
+        foreach ($records as $raw) {
+            $rawFacts = is_array($raw) && is_array($raw['facts'] ?? null) ? array_slice(array_values($raw['facts']), 0, 10) : [];
+            $r = $this->cleanRecord(is_array($raw) ? $raw : []);
             if ($r === null) {
                 $n['dropped']++;
                 continue;
@@ -204,6 +205,7 @@ final class CatalogRepository
                     ->execute([$cid, $sourceId, $r['external_id'], (int) $c['current_version'], $r['title'], $r['summary'], $r['canonical_url'], $r['published_at'], $r['updated_at'], $r['effective_at'], $now, $now, $r['vendor'], $r['products'], $r['classification'], $r['trust_level'], $r['relevance_score'], $r['content_hash'], $r['evidence'], $r['attributes']]);
                 $rid = (int) $this->pdo->lastInsertId();
                 $this->revision($rid, $cid, 1, $r, $now);
+                $this->storeFacts($cid, $rid, $r, $rawFacts);
                 $n['new']++;
             } elseif ($ex['content_hash'] === $r['content_hash']) {
                 $this->pdo->prepare('UPDATE catalog_records SET retrieved_at = ? WHERE id = ?')->execute([$now, (int) $ex['id']]);
@@ -213,14 +215,37 @@ final class CatalogRepository
                 $this->pdo->prepare('UPDATE catalog_records SET catalog_version = ?, title = ?, summary = ?, canonical_url = ?, published_at = ?, updated_at = ?, effective_at = ?, retrieved_at = ?, vendor = ?, products = ?, classification = ?, trust_level = ?, relevance_score = ?, content_hash = ?, evidence = ?, attributes = ?, revisions = ? WHERE id = ?')
                     ->execute([(int) $c['current_version'], $r['title'], $r['summary'], $r['canonical_url'], $r['published_at'], $r['updated_at'], $r['effective_at'], $now, $r['vendor'], $r['products'], $r['classification'], $r['trust_level'], $r['relevance_score'], $r['content_hash'], $r['evidence'], $r['attributes'], $rev, (int) $ex['id']]);
                 $this->revision((int) $ex['id'], $cid, $rev, $r, $now);
+                $this->storeFacts($cid, (int) $ex['id'], $r, $rawFacts);
                 $n['changed']++;
             }
         }
         $this->pdo->prepare('INSERT INTO catalog_runs (catalog_id, source_id, runtime, n_new, n_changed, n_same, n_dropped, code, drift, created_at, next_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
             ->execute([$cid, $sourceId, mb_substr($runtime, 0, 80), $n['new'], $n['changed'], $n['same'], $n['dropped'], mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($code)) ?: 'ok', 0, 40), $drift ? 1 : 0, $now, $nextAt]);
+        $ok = preg_replace('/[^a-z0-9_]/', '', strtolower($code)) === 'ok';
+        $this->pdo->prepare('UPDATE source_definitions d JOIN catalog_sources s ON s.source_def_id = d.id SET d.check_status = ?, d.checked_at = ? WHERE s.catalog_id = ? AND s.source_id = ?')
+            ->execute([$ok && ($n['new'] + $n['changed'] + $n['same']) > 0 ? 'verified' : ($ok ? 'unverified' : 'failed'), $now, $cid, $sourceId]); // Prüfstatus der Registry aus echten Abrufen
         $p = $this->purge($cid);
         $n['purged'] = $p['records'] + $p['revisions'];
         return $n;
+    }
+
+    /** Deterministisch extrahierte Fakten (Herkunft „extracted“) mit Beleg speichern; ungültige werden übersprungen. @param array<string,mixed> $r @param list<mixed> $facts */
+    private function storeFacts(int $cid, int $rid, array $r, array $facts): void
+    {
+        if (!$facts) {
+            return;
+        }
+        $kn = new \BlogSite\Knowledge\KnowledgeRepository($this->pdo, $this->now);
+        $ev = null;
+        foreach ($facts as $f) {
+            try {
+                $e = is_array($f) && is_array($f['e'] ?? null) ? $f['e'] : [];
+                $ev ??= $kn->evidence($cid, $rid, (string) $r['canonical_url'], (string) $r['content_hash'], (string) $r['title']);
+                $kn->addFact($kn->entity((string) ($e['t'] ?? ''), (string) ($e['n'] ?? '')), (string) ($f['p'] ?? ''), (string) ($f['v'] ?? ''), 'extracted', $ev);
+            } catch (\InvalidArgumentException) {
+                continue;
+            }
+        }
     }
 
     /** @param array<string,mixed> $r */

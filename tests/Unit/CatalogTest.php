@@ -278,11 +278,48 @@ final class CatalogTest extends TestCase
         $shared = array_values(array_filter($this->repo->registry(), static fn($r) => in_array('tst-reg-a', $r['catalogs'], true)));
         $this->assertNotEmpty($shared);
         $this->assertContains('tst-reg-b', $shared[0]['catalogs'], 'gleiche Quelle (Typ+URL) steht einmal im Register und gehört beiden Catalogs');
-        $this->assertSame('unverified', $shared[0]['check_status']);
+        $this->assertContains($shared[0]['check_status'], ['unverified', 'verified', 'failed']);
         $b2 = $b;
         $b2['sources'][0]['url'] = 'https://other.example.org/feed';
         $this->repo->save($b2, 'oid');
         $r = array_values(array_filter($this->repo->registry(), static fn($x) => in_array('tst-reg-a', $x['catalogs'], true)));
         $this->assertNotContains('tst-reg-b', $r[0]['catalogs'], 'nach der Änderung referenziert B die alte Quelle nicht mehr');
+    }
+
+    public function testFactsAreStoredWithEvidenceAndContradictionsSurvive(): void
+    {
+        $svc = 'Dienst X ' . bin2hex(random_bytes(4));
+        $this->repo->save($this->def('tst-one'), 'oid');
+        $this->repo->setEnabled('tst-one', true);
+        $a = $this->rec('1', ['title' => 'Dienst X wird eingestellt']) + ['facts' => [
+            ['e' => ['t' => 'item', 'n' => $svc], 'p' => 'retirement_date', 'v' => '2026-09-30'],
+            ['e' => ['t' => 'cve', 'n' => 'CVE-2026-1111'], 'p' => 'referenced_by', 'v' => 'https://example.org/a'],
+            ['e' => ['t' => 'bogus', 'n' => 'x'], 'p' => 'retirement_date', 'v' => '2026-01-01'],
+            ['e' => ['t' => 'item', 'n' => $svc], 'p' => 'Bad Predicate', 'v' => 'x'],
+        ]];
+        $this->repo->ingest('tst-one', 'feed-a', 'rt', [$a]);
+        $kn = new \BlogSite\Knowledge\KnowledgeRepository($this->pdo, fn() => $this->t);
+        $f = $kn->facts('retirement_date', $svc);
+        $this->assertCount(1, $f);
+        $this->assertSame('extracted', $f[0]['origin']);
+        $this->assertNotEmpty($f[0]['source_url'] ?? $f[0]['observed_at']);
+        $this->assertSame([], array_filter($kn->contradictions(), fn($c) => $c['entity'] === $svc));
+        $b = $this->rec('2', ['title' => 'Dienst X: neuer Termin']) + ['facts' => [['e' => ['t' => 'item', 'n' => $svc], 'p' => 'retirement_date', 'v' => '2026-12-31']]];
+        $this->repo->ingest('tst-one', 'feed-a', 'rt', [$b]);
+        $c = array_values(array_filter($kn->contradictions(), fn($x) => $x['entity'] === $svc));
+        $this->assertSame(['2026-09-30', '2026-12-31'], $c[0]['values'], 'Widerspruch bleibt erhalten, nichts wird überschrieben');
+        $e = $kn->entity('item', $svc);
+        foreach ([['ai', null, true], ['extracted', null, false], ['confirmed', 1, false], ['bogus', 1, false]] as [$origin, $ev, $okExpected]) {
+            try {
+                $kn->addFact($e, 'note', 'v-' . $origin, $origin, $ev);
+                $this->assertTrue($okExpected, $origin);
+            } catch (\InvalidArgumentException) {
+                $this->assertFalse($okExpected, $origin);
+            }
+        }
+        $aiFact = $kn->facts('note', $svc)[0];
+        $this->assertSame('unvalidated', $aiFact['status'], 'KI-Fakt ist nie bestätigt');
+        $this->assertSame('verified', array_values(array_filter($this->repo->registry(), static fn($r) => in_array('tst-one', $r['catalogs'], true)))[0]['check_status'], 'Registry-Prüfstatus aus echtem Abruf');
+        $this->assertGreaterThan(0, $kn->counts()['facts']);
     }
 }

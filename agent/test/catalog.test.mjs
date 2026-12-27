@@ -144,7 +144,27 @@ test('Source Registry am Agent: dieselbe Quelle in zwei Catalogs wird pro Zyklus
   const src = { id: 'feed-a', name: 'A', type: 'rss', url: 'https://example.org/same.xml', enabled: true };
   const mk = (key) => ({ key, version: 1, visibility: 'public', definition: { name: key, visibility: 'public', sources: [src] } });
   const calls = [];
-  const w = new CatalogWorker({ api: async (p, b) => { if (b.op === 'list') return { status: 200, body: { catalogs: [mk('cat-one'), mk('cat-two')] } }; calls.push(b); return { status: 200, body: { result: {} } }; }, dir: tmpdir(), now: () => 10_000_000, fetchOpts: { fetchImpl, resolve: pub } });
+  const w = new CatalogWorker({ api: async (p, b) => { if (b.op === 'list') return { status: 200, body: { catalogs: [mk('cat-one'), mk('cat-two')] } }; calls.push(b); return { status: 200, body: { result: {} } }; }, dir: mkdtempSync(join(tmpdir(), 'reg-')), now: () => 10_000_000, fetchOpts: { fetchImpl, resolve: pub } });
   const out = await w.tick();
   assert.equal(out.ran, 2); assert.equal(hits, 1, 'ein Abruf für beide Catalogs'); assert.equal(calls.filter((c) => c.op === 'ingest').length, 2, 'beide Catalogs bekommen die Einträge');
+});
+
+test('Fakten (deterministisch), bedingte Abrufe (ETag/304) und Retry mit Backoff', async () => {
+  const { extractFacts } = await import('../src/catalog/facts.mjs'); const { runSource } = await import('../src/catalog/engine.mjs');
+  const f = extractFacts({ title: 'Dienst X will be retired on 30 September 2026', summary: 'Behebt CVE-2026-12345 in macOS 15.2 und cve-2026-12345', canonical_url: 'https://example.org/a' });
+  assert.deepEqual(f.map((x) => `${x.e.t}:${x.p}:${x.v}`), ['cve:referenced_by:https://example.org/a', 'item:retirement_date:2026-09-30', 'product:version_mentioned:15.2']);
+  assert.deepEqual(extractFacts({ title: 'Nichts Besonderes', summary: '' }), []);
+  const body = '<?xml version="1.0"?><rss><channel><item><title>T</title><link>https://example.org/a</link><guid>1</guid></item></channel></rss>';
+  const src = { id: 's', type: 'rss', url: 'https://example.org/f.xml', enabled: true };
+  const seen = []; const fi1 = async (u, o) => { seen.push(o.headers); return { status: 200, headers: new Headers({ etag: '"v1"', 'last-modified': 'Sat, 20 Dec 2026 10:00:00 GMT' }), arrayBuffer: async () => Buffer.from(body) }; };
+  const r1 = await runSource(src, { fetchOpts: { fetchImpl: fi1, resolve: pub }, sleep: async () => {} });
+  assert.equal(r1.code, 'ok'); assert.equal(r1.etag, '"v1"'); assert.equal(r1.records.length, 1);
+  const fi2 = async (u, o) => { seen.push(o.headers); return { status: 304, headers: new Headers(), arrayBuffer: async () => Buffer.from('') }; };
+  const r2 = await runSource(src, { fetchOpts: { fetchImpl: fi2, resolve: pub }, cond: { etag: r1.etag, lm: r1.lm }, sleep: async () => {} });
+  assert.equal(r2.code, 'not_modified'); assert.equal(seen[1]['if-none-match'], '"v1"'); assert.ok(seen[1]['if-modified-since']);
+  let n = 0; const sleeps = []; const flaky = async () => { n++; return n < 3 ? { status: 503, headers: new Headers(), arrayBuffer: async () => Buffer.from('') } : { status: 200, headers: new Headers(), arrayBuffer: async () => Buffer.from(body) }; };
+  const r3 = await runSource(src, { fetchOpts: { fetchImpl: flaky, resolve: pub }, sleep: async (ms) => sleeps.push(ms) });
+  assert.equal(r3.code, 'ok'); assert.equal(n, 3); assert.equal(sleeps.length, 2); assert.ok(sleeps[1] >= 500, 'Backoff wächst');
+  n = 0; const down = async () => { n++; throw new Error('ECONNRESET'); }; const r4 = await runSource(src, { fetchOpts: { fetchImpl: down, resolve: pub }, sleep: async () => {}, retries: 2 });
+  assert.equal(r4.code, 'network'); assert.equal(n, 3, 'nach 2 Wiederholungen aufgegeben');
 });

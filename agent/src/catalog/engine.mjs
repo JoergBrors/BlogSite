@@ -1,4 +1,5 @@
 // Catalog-Engine (ADR-CATALOG-003/004): Abruf (SSRF-geschützt) → Parse → Map → Filter → Normalize → Dedupe. Ergebnisse sind unvertrauenswürdige Daten.
+import { extractFacts } from './facts.mjs';
 import { createHash } from 'node:crypto';
 import { safeFetch } from '../gateway/ssrf.mjs';
 import { parseSource, normalizeItem, applyFilters } from './adapters.mjs';
@@ -13,15 +14,20 @@ const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
  * @returns {Promise<{code:string, records:object[], shape:string|null, drift:boolean, dropped:number}>}
  */
 /** `memo` (Map je Zyklus): dieselbe Quelle (Typ+URL) in mehreren Catalogs wird nur einmal abgerufen (ADR-CATALOG-013). */
-export async function runSource(source, { fetchOpts: fo = {}, prevShape = null, memo = null } = {}) {
+export async function runSource(source, { fetchOpts: fo = {}, prevShape = null, memo = null, cond = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retries = 2 } = {}) {
   const { memo: _m, ...fetchOpts } = fo;
   const t0 = Date.now(); const res = { code: 'ok', records: [], shape: null, drift: false, dropped: 0, total: 0, dups: 0, filtered: 0, invalid: 0, ms: 0 };
   let u; try { u = new URL(source.url); } catch { return { ...res, code: 'invalid' }; }
   let r;
-  const mk = `${source.type}|${source.url}`;
-  try { const call = () => safeFetch(source.url, { allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'accept-encoding': 'gzip, br', 'user-agent': 'BlogSite-Agent/1 (+catalog)' }, ...fetchOpts });
+  const mk = `${source.type}|${source.url}|${cond?.etag ?? ''}|${cond?.lm ?? ''}`; // Bedingungen gehören zum Schlüssel: ein neuer Catalog ohne Stand bekommt nie ein fremdes 304
+  try { const once = () => safeFetch(source.url, { allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'accept-encoding': 'gzip, br', 'user-agent': 'BlogSite-Agent/1 (+catalog)', ...(cond?.etag ? { 'if-none-match': cond.etag } : {}), ...(cond?.lm ? { 'if-modified-since': cond.lm } : {}) }, ...fetchOpts });
+    const backoff = (i) => Math.round(500 * 2 ** i * (0.5 + Math.random())); // Backoff mit Jitter
+    const call = async () => { for (let i = 0; ; i++) { try { const x = await once(); if ((x.status === 429 || x.status >= 500) && i < retries) { await sleep(backoff(i)); continue; } return x; } catch (e) { if (i >= retries || /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten|zu groß|too large|maxBytes/i.test(String(e.message))) throw e; await sleep(backoff(i)); } } };
     if (memo) { if (!memo.has(mk)) memo.set(mk, call()); r = await memo.get(mk); } else r = await call(); }
   catch (e) { return { ...res, code: /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß|too large|maxBytes/i.test(String(e.message)) ? 'too_large' : 'network' }; }
+  const hv = (n) => { try { return r.headers?.get?.(n) ?? null; } catch { return null; } };
+  res.etag = hv('etag'); res.lm = hv('last-modified');
+  if (r.status === 304) return { ...res, code: 'not_modified', ms: Date.now() - t0 };
   if (r.status === 429) return { ...res, code: 'rate_limited' };
   if (r.status >= 400) return { ...res, code: `http_${r.status}` };
   let parsed;
@@ -32,6 +38,7 @@ export async function runSource(source, { fetchOpts: fo = {}, prevShape = null, 
   for (const it of parsed.items) {
     const rec = normalizeItem(it, source, source.rules?.map ?? {}, { feed });
     if (!rec) { res.dropped++; res.invalid++; continue; }
+    const fx = extractFacts(rec); if (fx.length) rec.facts = fx;
     if (!applyFilters(rec, source.rules?.filter ?? [])) { res.dropped++; res.filtered++; continue; }
     if (seen.has(rec.external_id)) { res.dropped++; res.dups++; continue; } seen.add(rec.external_id); out.push(rec);
   }
