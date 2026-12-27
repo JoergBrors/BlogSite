@@ -13,3 +13,7 @@ Wizard/Expertenform mit Auswahlwerten (`ResearchProfile`), Agent-Orchestrator `a
 ## Ergaenzung: Testlauf-Vorschau
 
 `ResearchPreview` (POST `/admin/komponenten/vorschau`, nur lesend, keine KI, nichts gespeichert) zeigt Eintraege/Fakten/Belege im Zeitraum, erwartetes Ergebnis (keins/regelbasiert/KI), geschaetzte Token (Schaetzung) und Kosten nur aus gemessenen frueheren KI-Laeufen; ohne solche Laeufe „nicht verfuegbar“ (keine Preise im Code, keine Hochrechnung). Tests: `ResearchPreviewTest`. Korrigiert: Agent las API-Felder `url`/`evidence` falsch (`canonical_url`/`evidence_count`).
+
+## Ergänzung: Warnung bei dünner Datenbasis
+
+`ResearchProfile::lowWarning` meldet im Testlauf (Vorschau) und im Kontext für das Modell, wenn ein fester Zeitraum weniger Einträge enthält als sinnvoll (Schwelle je Tiefe: 3/5/8/10). Bei „seit dem letzten Lauf“ gibt es keine Warnung, dort ist wenig Neues normal. Das Modell wird angewiesen, auf die dünne Datenlage hinzuweisen und nichts zu ergänzen.

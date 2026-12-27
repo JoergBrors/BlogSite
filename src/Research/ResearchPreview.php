@@ -48,7 +48,7 @@ final class ResearchPreview
             'titles' => array_map(static fn($i) => (string) $i['title'], array_slice($items, 0, 5)),
             'outcome' => $items === [] ? 'none' : ($needsAi ? 'ai' : 'rules'),
             'measuredRuns' => $n, 'measuredAvgCents' => $n > 0 ? (int) round((float) $hist['avg_c']) : null, 'measuredMaxCents' => $n > 0 ? (int) $hist['max_c'] : null,
-            'budgetEur' => $profile['budgetEur'],
+            'budgetEur' => $profile['budgetEur'], 'warning' => ResearchProfile::lowWarning(count($items), $profile),
         ];
     }
 }

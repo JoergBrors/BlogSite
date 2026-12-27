@@ -47,6 +47,7 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
     <?php $pv = $preview ?? null; if (is_array($pv)): ?>
     <div class="mc-panel" id="wiz-vorschau" role="status"><h4>Vorschau</h4>
       <ul>
+        <?php if (!empty($pv['warning'])): ?><li role="alert"><strong>Achtung, wenig Daten:</strong> <?= V::e((string) $pv['warning']) ?></li><?php endif; ?>
         <li><strong><?= (int) $pv['items'] ?></strong> Einträge im Zeitraum (<?= (int) $pv['facts'] ?> Fakten, <?= (int) $pv['evidence'] ?> Belege)<?= $pv['titles'] ? ': ' . V::e(implode(' · ', array_map(static fn($t) => mb_substr($t, 0, 60), $pv['titles']))) : '' ?></li>
         <li>Ergebnis: <?= ['none' => 'keine neuen Einträge – es würde nichts erzeugt und keine KI aufgerufen', 'rules' => 'regelbasierter Bericht ohne KI', 'ai' => 'KI-Analyse nötig (Modus laut Auswahl)'][$pv['outcome']] ?></li>
         <li>Geschätzte Eingabe-Token: <?= (int) $pv['tokensEst'] ?> <span class="mc-help">(Schätzung, ca. 4 Zeichen je Token; kein Messwert)</span></li>

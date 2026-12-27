@@ -61,3 +61,9 @@ test('Aktualisierungsmodus gibt den bisherigen Artikel als Arbeitsstand mit; ohn
   const b = await planResearch({ def: off, api: api(items), state: st, now: 3 }); assert.equal(b.mode, 'ai'); assert.equal(b.previous, undefined);
   assert.equal(normalizeResearch({ update: true, asResearch: true }).asResearch, true);
 });
+
+test('Kontext warnt bei dünner Datenlage, aber nicht ohne Schwelle', () => {
+  const one = [{ id: 1, title: 'Wireshark 5.0.1', published_at: '2026-12-27T09:00:00Z', source: 'sans-isc' }];
+  assert.match(buildContext(one, { lowItems: 10 }).header, /nur 1 Eintrag.*dünne Datenlage/);
+  assert.doesNotMatch(buildContext(one, { lowItems: 0 }).header, /Datenbasis/);
+});

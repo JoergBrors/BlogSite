@@ -19,6 +19,22 @@ final class ResearchProfile
     public const SLUG_VARS = ['komponente' => 'Kennung der Komponente', 'typ' => 'Recherchetyp', 'titel' => 'Titel des Ergebnisses', 'datum' => 'Datum (JJJJ-MM-TT)', 'monat' => 'Monat (JJJJ-MM)', 'jahr' => 'Jahr', 'kw' => 'Kalenderwoche (JJJJ-Wnn)'];
     public const SLUG_STABLE = ['komponente', 'typ', 'jahr'];
 
+    /** Unter dieser Zahl an Einträgen im festen Zeitraum gilt die Datenbasis als dünn (je Tiefe). Gilt nicht für „seit dem letzten Lauf“. */
+    public const LOW_ITEMS = ['quick' => 3, 'standard' => 5, 'detail' => 8, 'deep' => 10];
+
+    /** Warnung bei wenigen Einträgen im Zeitraum; null, wenn ausreichend oder bei „seit dem letzten Lauf“ (dort ist wenig Neues normal). */
+    public static function lowWarning(int $items, array $rp): ?string
+    {
+        $period = (string) ($rp['period'] ?? 'since_last');
+        $min = self::LOW_ITEMS[(string) ($rp['depth'] ?? 'standard')] ?? 5;
+        if ($period === 'since_last' || $items >= $min) {
+            return null;
+        }
+        $label = self::PERIOD[$period] ?? $period;
+        return ($items === 0 ? 'Im Zeitraum „' . $label . '“ gibt es keine Einträge.' : 'Im Zeitraum „' . $label . '“ gibt es nur ' . $items . ' Eintrag' . ($items === 1 ? '' : 'e') . ' (für diese Analysetiefe sind mindestens ' . $min . ' sinnvoll).')
+            . ' Der Bericht wäre sehr dünn – einen längeren Zeitraum (z. B. 7 oder 30 Tage) oder „Seit dem letzten erfolgreichen Lauf“ wählen.';
+    }
+
     public const MODE = ['no_ai' => 'Ohne KI – regelbasierte Auswertung', 'batch_preferred' => 'Batch bevorzugen – kostenoptimiert', 'batch_only' => 'Ausschließlich Batch', 'adaptive' => 'Automatisch – nach Priorität und Budget', 'live' => 'Live – unmittelbare KI-Analyse'];
     public const OUTPUT = ['report' => 'Recherchebericht', 'draft' => 'Technischer Artikelentwurf', 'digest' => 'Security Digest', 'summary' => 'Management Summary', 'releases' => 'Release-Übersicht'];
 

@@ -47,6 +47,16 @@ final class ResearchProfileTest extends TestCase
         }
     }
 
+    public function testLowDataWarning(): void
+    {
+        $deep24 = ['period' => '24h', 'depth' => 'deep'];
+        $this->assertStringContainsString('nur 1 Eintrag', (string) ResearchProfile::lowWarning(1, $deep24));
+        $this->assertStringContainsString('keine Einträge', (string) ResearchProfile::lowWarning(0, $deep24));
+        $this->assertNull(ResearchProfile::lowWarning(10, $deep24));
+        $this->assertNull(ResearchProfile::lowWarning(1, ['period' => 'since_last', 'depth' => 'deep']));
+        $this->assertNull(ResearchProfile::lowWarning(3, ['period' => '7d', 'depth' => 'quick']));
+    }
+
     public function testRejectsUnknownValues(): void
     {
         $this->expectException(\InvalidArgumentException::class);

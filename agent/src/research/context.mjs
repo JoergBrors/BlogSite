@@ -14,9 +14,10 @@ export function stats(items, { since = null, now = null } = {}) {
   const cves = [...new Set(items.flatMap((i) => (i.facts ?? []).filter((f) => /cve/i.test(f.predicate ?? f.type ?? '')).map((f) => f.value)))];
   return `Recherchezeitraum: ${since ? String(since).slice(0, 16) + ' UTC' : 'unbekannt'} bis ${now ? String(now).slice(0, 16) + ' UTC' : 'jetzt'}. Ausgewertet: ${items.length} Einträge aus ${Object.keys(by).length} Quellen (${Object.entries(by).map(([k, v]) => `${k}: ${v}`).join(', ') || 'keine'}); älteste/neueste Veröffentlichung: ${oldest || 'unbekannt'} / ${newest || 'unbekannt'}; erkannte CVE-Kennungen: ${cves.length ? cves.join(', ') : 'keine'}. Diese Zahlen sind gezählt, nicht geschätzt.`;
 }
-export function buildContext(items, { maxChars = 55_000, summaryChars = 600, since = null, now = null } = {}) {
+export function buildContext(items, { maxChars = 55_000, summaryChars = 600, since = null, now = null, lowItems = 0 } = {}) {
   const head = stats(items, { since, now }); const kept = []; let used = head.length;
   for (const i of items) { const n = lineOf(i, summaryChars).length + 1; if (used + n > maxChars) break; kept.push(i); used += n; }
-  const header = `${head}${kept.length < items.length ? ` Wegen der Kontextgrenze sind nur ${kept.length} von ${items.length} Einträgen enthalten.` : ''}`;
+  const low = lowItems > 0 && items.length < lowItems ? ` Hinweis zur Datenbasis: Im Zeitraum gibt es nur ${items.length} Eintrag${items.length === 1 ? '' : 'e'} (erwartet mindestens ${lowItems}). Weise im Bericht ausdrücklich auf die dünne Datenlage hin und ergänze nichts, was nicht in den Daten steht.` : '';
+  const header = `${head}${kept.length < items.length ? ` Wegen der Kontextgrenze sind nur ${kept.length} von ${items.length} Einträgen enthalten.` : ''}${low}`;
   return { items: kept, header, text: header + '\n\n' + kept.map((i) => lineOf(i, summaryChars)).join('\n'), dropped: items.length - kept.length, chars: used, tokensEst: estimateTokens(used) };
 }
