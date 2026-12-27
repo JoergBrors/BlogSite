@@ -342,6 +342,23 @@ final class CatalogRepository
         return $st->fetchAll();
     }
 
+    /** Ein Datensatz so, wie ihn der Agent geliefert hat (normalisiertes JSON; Attribute entpackt). @return ?string JSON */
+    public function recordJson(string $key, int $id): ?string
+    {
+        $st = $this->pdo->prepare("SELECT r.source_id, r.external_id, r.title, r.summary, r.canonical_url, r.published_at, r.updated_at, r.effective_at, r.retrieved_at, r.vendor, r.products, r.classification, r.trust_level, r.relevance_score, r.revisions, r.content_hash, r.attributes
+            FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE r.id = ? AND c.catalog_key = ? AND c.visibility = 'public'");
+        $st->execute([$id, $key]);
+        $r = $st->fetch();
+        if (!$r) {
+            return null;
+        }
+        foreach (['attributes', 'products'] as $f) {
+            $d = $r[$f] !== null && $r[$f] !== '' ? json_decode((string) $r[$f], true) : null;
+            $r[$f] = is_array($d) ? $d : $r[$f];
+        }
+        return json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE) ?: null;
+    }
+
     /** @return list<array<string,mixed>> Revisionsverlauf einer Meldung */
     public function history(int $recordId): array
     {

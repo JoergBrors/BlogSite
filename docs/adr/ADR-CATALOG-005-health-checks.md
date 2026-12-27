@@ -13,3 +13,7 @@ Tests: `agent/test/catalog.test.mjs` (Health-Check), `CatalogTest::testCatalogHe
 ## Nachtrag: Agent-Status
 - Catalog-Übersicht und Agenten-Seite zeigen je Runtime den letzten Abruf (aus `catalog_runs`), Zahl fehlerhafter Quellen, Schemaänderung und den voraussichtlich nächsten Abruf (letzter Abruf + 1 Stunde, `CatalogRepository::FETCH_INTERVAL_SECONDS` = `sourceEveryMs` des Workers; bei deaktiviertem Catalog keiner). Die Agenten-Seite listet je Agent die in der Komponente zugewiesenen Catalogs. Der Zeitpunkt ist eine Schätzung, der Agent meldet ihn nicht selbst; Test: `CatalogTest::testAgentStatusAndNextFetchPerRuntime`.
 - Der Agent meldet den nächsten Abruf selbst (`next` im `ingest`, Migration 037 `catalog_runs.next_at`; nur plausible Zeiten bis +7 Tage werden übernommen); die Anzeige kennzeichnet „frühestens … (vom Agent gemeldet)“ bzw. „ca. … (geschätzt)“ bei älteren Agenten. Tab „Quellen“ zeigt je Quelle das Ergebnis des letzten Health-Checks statt „ungeprüft“.
+
+## Ergaenzung: Sofortabruf und JSON-Ansicht
+
+Befehl `catalog.fetch` (POST `/admin/catalogs/ausfuehren`, Rolle workload.manage, Audit) geht an alle gekoppelten Runtimes; der Agent ruft die Quellen beim naechsten tick() ausserhalb des Stundentakts ab (`CatalogWorker.requestFetch`). Das Ergebnis erscheint nach der Synchronisation. Ergebnisse: je Datensatz „JSON“ zeigt den Datensatz mit entpackten Attributen (nur oeffentliche Catalogs). Wirkt erst mit neuem Agent-Paket.

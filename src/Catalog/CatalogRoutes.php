@@ -113,7 +113,7 @@ trait CatalogRoutes
         $rbForm = isset($_SESSION['rb_form']) && ($_SESSION['rb_form']['src'] ?? '') === $src ? $_SESSION['rb_form']['rules'] : null;
         unset($_SESSION['rb_form']);
         $this->render('catalog', (string) ($c['definition']['name'] ?? 'Catalog'), $common + ['key' => $key, 'c' => $c, 'tab' => $tab, 'filters' => $filters,
-            'records' => $tab === 'ergebnisse' ? $repo->records($key, $filters) : [], 'history' => $tab === 'ergebnisse' && $rec > 0 ? $repo->history($rec) : [], 'rec' => $rec,
+            'records' => $tab === 'ergebnisse' ? $repo->records($key, $filters) : [], 'history' => $tab === 'ergebnisse' && $rec > 0 ? $repo->history($rec) : [], 'recJson' => $tab === 'ergebnisse' && $rec > 0 ? $repo->recordJson($key, $rec) : null, 'rec' => $rec,
             'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => in_array($tab, ['pruefung', 'quellen'], true) ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key, 15) : [],
             'src' => $src, 'rbForm' => $rbForm, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
             'runtimes' => in_array($tab, ['pruefung', 'regeln'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
@@ -133,6 +133,23 @@ trait CatalogRoutes
                 }
             }
             throw new \InvalidArgumentException('Vorlage unbekannt.');
+        }
+        if ($verb === 'ausfuehren') { // Sofortabruf: Befehl an alle gekoppelten Runtimes; der Agent holt die Quellen außerhalb des Stundentakts
+            if (!$keyOk || !$repo->get($key)) {
+                throw new \InvalidArgumentException('Catalog unbekannt.');
+            }
+            $cfg = new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock());
+            $push = new \BlogSite\Connect\AgentPush(Db::pdo(), $this->clock());
+            $n = 0;
+            foreach ($cfg->runtimes() as $rt) {
+                $push->enqueueCommand((int) $rt['id'], null, 'catalog.fetch', $oid, ['catalog' => $key]);
+                $n++;
+            }
+            if ($n === 0) {
+                throw new \InvalidArgumentException('Keine gekoppelte Runtime vorhanden.');
+            }
+            $_SESSION['flash'] = ['message' => 'Abruf angefordert (' . $n . ' Runtime' . ($n === 1 ? '' : 's') . '). Der Agent führt ihn bei der nächsten Synchronisation aus; danach Seite neu laden.', 'ok' => true];
+            return ($_POST['back'] ?? '') === 'detail' ? '/admin/catalogs/' . $key : '/admin/catalogs';
         }
         if ($verb === 'pruefen') {
             $ck = new \BlogSite\Connect\Probes(Db::pdo(), $this->clock());

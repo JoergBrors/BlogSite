@@ -73,6 +73,9 @@ test('Worker: öffentlicher Catalog wird übertragen, privater nie; Zustand verh
     const r = await w.tick(); assert.equal(r.ran, 2); assert.equal(r.uploaded, 2);
     const ing = calls.filter((c) => c.op === 'ingest'); assert.equal(ing.length, 1); assert.equal(ing[0].catalog, 'pub-cat'); assert.match(ing[0].next, /^\d{4}-\d\d-\d\dT/);
     assert.equal((await w.tick()).ran, 0); // gleiche Zeit: nichts erneut
+    w.requestFetch('pub-cat'); assert.equal((await w.tick()).ran, 1, 'Sofortabruf nur des gewählten Catalogs');
+    assert.equal((await w.tick()).ran, 0, 'Anforderung ist verbraucht');
+    w.requestFetch(); assert.equal((await w.tick()).ran, 2, 'ohne Angabe: alle');
     t += 3_700_000; assert.equal((await w.tick()).ran, 2);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

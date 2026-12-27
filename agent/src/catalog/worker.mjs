@@ -73,15 +73,19 @@ export class CatalogWorker {
   }
 
   /** @returns {Promise<{ran:number, uploaded:number}>} */
+  /** Sofortabruf angefordert (Befehl catalog.fetch): betroffene Catalogs beim nächsten tick() unabhängig vom Takt abrufen. */
+  requestFetch(key = null) { (this.forced ??= new Set()).add(key ?? '*'); }
+
   async tick() {
     const out = { ran: 0, uploaded: 0 };
+    const forced = this.forced ?? new Set(); this.forced = new Set();
     if (this.now() - this.lastList >= this.listEveryMs) { if (!(await this.#refreshList())) return out; }
     const st = this.#load(); const memo = new Map(); // gleiche Quelle in mehreren Catalogs: ein Abruf je Zyklus
     for (const c of this.catalogs) {
       for (const s of c.definition?.sources ?? []) {
         if (!s.enabled) continue;
         const k = `${c.key}/${s.id}`;
-        if (this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
+        if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
         st.last[k] = this.now(); out.ran++;
         const res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond: st.http?.[k] ?? null });
         if (res.shape) st.shapes[k] = res.shape;

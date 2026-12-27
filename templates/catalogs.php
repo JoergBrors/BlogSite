@@ -7,7 +7,7 @@ use BlogSite\View as V;
 <details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Ein Catalog beschreibt, woher Informationen kommen, wie sie verarbeitet werden und wie lange Ergebnisse aufbewahrt werden. Er enthält weder Zugangsdaten noch Code. Neue Catalogs und ihre Quellen sind zunächst deaktiviert. Abruf und Verarbeitung laufen am Agent; auf dem Server liegen Definition, Ergebnisse und Historie. Ergebnisse werden nie automatisch veröffentlicht.</p></div></details>
 <?php if (empty($catalogs)): ?><p class="meta">Noch keine Catalogs angelegt.</p><?php else: ?>
 <table class="checks">
-  <thead><tr><th>Name</th><th>Kategorie</th><th>Sichtbarkeit</th><th>Version</th><th>Aufbewahrung</th><th>Ergebnisse</th><th>Status</th></tr></thead>
+  <thead><tr><th>Name</th><th>Kategorie</th><th>Sichtbarkeit</th><th>Version</th><th>Aufbewahrung</th><th>Ergebnisse</th><th>Status</th><?php if (!empty($canManage)): ?><th>Abruf</th><?php endif; ?></tr></thead>
   <tbody>
   <?php foreach ($catalogs as $c): ?>
     <tr>
@@ -18,6 +18,7 @@ use BlogSite\View as V;
       <td><?= (int) $c['retention_days'] ?> Tage</td>
       <td><?= (int) $c['records'] ?></td>
       <td><?= $c['enabled'] ? 'aktiv' : 'deaktiviert' ?></td>
+      <?php if (!empty($canManage)): ?><td><?php if ($c['enabled']): ?><form method="post" action="/admin/catalogs/ausfuehren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="key" value="<?= V::e($c['catalog_key']) ?>"><button class="btn" type="submit">Jetzt ausführen</button></form><?php else: ?><span class="meta">–</span><?php endif; ?></td><?php endif; ?>
     </tr>
   <?php endforeach; ?>
   </tbody>

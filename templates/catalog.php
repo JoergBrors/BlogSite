@@ -19,6 +19,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <ul>
     <li>Quellen: <?= count($def['sources'] ?? []) ?> (aktiv: <?= count(array_filter($def['sources'] ?? [], static fn($s) => !empty($s['enabled']))) ?>)</li>
     <li>Verarbeitung: <?= V::e(implode(' → ', array_map(static fn($p) => $p['type'], $def['processing'] ?? [])) ?: 'keine Schritte') ?></li>
+    <?php if (!empty($canManage) && $c['enabled']): ?><li><form method="post" action="/admin/catalogs/ausfuehren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="key" value="<?= V::e($c['catalog_key']) ?>"><input type="hidden" name="back" value="detail"><button class="btn" type="submit">Jetzt ausführen</button> <span class="meta">Der Agent ruft alle aktiven Quellen sofort ab (bei der nächsten Synchronisation).</span></form></li><?php endif; ?>
     <li>Agent-Status: <?php if (empty($agentStatus)): ?>noch kein Abruf eines Agenten<?= $c['enabled'] ? '' : ' (Catalog ist deaktiviert)' ?>. Details im Tab „Prüfung“.<?php else: ?>
       <ul><?php foreach ($agentStatus as $a): ?><li><strong><?= V::e($a['runtime']) ?></strong>: letzter Abruf <?= V::e($a['last_at']) ?> UTC · <?= (int) $a['sources'] ?> Quelle(n)<?= $a['failing'] > 0 ? ', <strong>' . (int) $a['failing'] . ' mit Fehler</strong>' : ', alle in Ordnung' ?><?= $a['drift'] ? ', Schemaänderung erkannt' : '' ?> · nächster Abruf <?= $a['next_at'] ? ($a['reported'] ? 'frühestens ' : 'ca. ') . V::e($a['next_at']) . ' UTC' . ($a['reported'] ? ' (vom Agent gemeldet)' : ' (geschätzt)') : 'nicht geplant (Catalog deaktiviert)' ?></li><?php endforeach; ?></ul><?php endif; ?></li>
     <li>Freigabe: manuell – nie automatische Veröffentlichung</li>
@@ -142,10 +143,14 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
     <?php foreach ($records as $r): ?>
       <tr><td><?php if ($r['canonical_url'] !== ''): ?><a href="<?= V::e($r['canonical_url']) ?>" rel="noopener noreferrer"><?= V::e($r['title']) ?></a><?php else: ?><?= V::e($r['title']) ?><?php endif; ?><br><span class="meta"><?= V::e(mb_substr((string) $r['summary'], 0, 160)) ?></span></td>
         <td><?= V::e($r['source_id']) ?></td><td><?= V::e((string) $r['published_at']) ?></td><td><?= V::e($r['retrieved_at']) ?></td>
-        <td><a href="<?= $base ?>?tab=ergebnisse&amp;rec=<?= (int) $r['id'] ?>"><?= (int) $r['revisions'] ?></a></td></tr>
+        <td><a href="<?= $base ?>?tab=ergebnisse&amp;rec=<?= (int) $r['id'] ?>"><?= (int) $r['revisions'] ?></a> · <a href="<?= $base ?>?tab=ergebnisse&amp;rec=<?= (int) $r['id'] ?>#json">JSON</a></td></tr>
     <?php endforeach; ?>
     </tbody>
   </table>
+  <?php endif; ?>
+  <?php if (!empty($recJson)): ?>
+  <h2 id="json">Datensatz als JSON</h2>
+  <pre class="mc-json" tabindex="0"><?= V::e($recJson) ?></pre>
   <?php endif; ?>
   <?php if (!empty($history)): ?>
   <h2>Historie der Meldung</h2>
