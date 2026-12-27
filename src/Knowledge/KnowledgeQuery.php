@@ -58,14 +58,18 @@ final class KnowledgeQuery
         $out = [];
         $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id AS source, r.external_id, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at,
             (SELECT COUNT(*) FROM evidence_records e WHERE e.record_id = r.id) AS evidence FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id
-            WHERE c.catalog_key = ? AND c.enabled = 1 AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 100');
+            WHERE c.catalog_key = ? AND c.enabled = 1 AND r.source_id = ? AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 30');
+        $sq = $this->pdo->prepare('SELECT DISTINCT r.source_id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND c.enabled = 1 AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ?');
         $fq = $this->pdo->prepare('SELECT t.name AS entity, f.predicate, f.value, f.origin FROM evidence_records e JOIN fact_evidence x ON x.evidence_id = e.id JOIN technical_facts f ON f.id = x.fact_id JOIN technical_entities t ON t.id = f.entity_id WHERE e.record_id = ? ORDER BY f.id LIMIT 5');
         foreach (array_slice(array_values(array_unique($keys)), 0, 10) as $k) {
-            $st->execute([$k, $from]);
-            foreach ($st->fetchAll() as $r) {
-                $fq->execute([$r['id']]);
-                $r['facts'] = $fq->fetchAll();
-                $out[] = $r;
+            $sq->execute([$k, $from]);
+            foreach ($sq->fetchAll(PDO::FETCH_COLUMN) as $src) { // je Quelle die jüngsten Einträge: eine große Quelle verdrängt die anderen nicht schon in der Abfrage
+                $st->execute([$k, (string) $src, $from]);
+                foreach ($st->fetchAll() as $r) {
+                    $fq->execute([$r['id']]);
+                    $r['facts'] = $fq->fetchAll();
+                    $out[] = $r;
+                }
             }
         }
         usort($out, static fn($a, $b) => strcmp((string) $b['published_at'], (string) $a['published_at']));
