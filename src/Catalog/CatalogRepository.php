@@ -419,6 +419,31 @@ final class CatalogRepository
      */
     public const ACTIVITY_TTL = 300;
 
+    /**
+     * Angeforderte Sofortabrufe („Jetzt ausführen“), die der Agent noch nicht bestätigt hat.
+     * @return array<string,array{n:int,since:string,state:string}> je Catalog-Schlüssel; state = pending (Agent hat es noch nicht abgeholt) oder delivered (abgeholt, wird ausgeführt)
+     */
+    public function queuedFetches(): array
+    {
+        $st = $this->pdo->prepare("SELECT params, status, created_at FROM connect_commands WHERE kind = 'catalog.fetch' AND status IN ('pending','delivered') AND created_at >= ? AND expires_at >= ? ORDER BY id LIMIT 300");
+        $now = ($this->now)()->getTimestamp();
+        $st->execute([gmdate('Y-m-d H:i:s', $now - 3600), gmdate('Y-m-d H:i:s', $now)]);
+        $out = [];
+        foreach ($st->fetchAll() as $r) {
+            $p = json_decode((string) $r['params'], true);
+            $k = is_array($p) ? (string) ($p['catalog'] ?? '') : '';
+            if ($k === '') {
+                continue;
+            }
+            $out[$k] ??= ['n' => 0, 'since' => (string) $r['created_at'], 'state' => 'delivered'];
+            $out[$k]['n']++;
+            if ($r['status'] === 'pending') {
+                $out[$k]['state'] = 'pending';
+            }
+        }
+        return $out;
+    }
+
     /** Agent meldet Start (running=true) oder Ende eines Abrufs. Alte Meldungen verfallen nach ACTIVITY_TTL (Agent abgestürzt). */
     public function activity(string $key, string $source, string $runtime, bool $running): void
     {
@@ -453,7 +478,7 @@ final class CatalogRepository
         $st->execute([$since]);
         $out = [];
         foreach ($st->fetchAll() as $r) {
-            $out[(string) $r['catalog_key']] = ['runs' => (int) $r['runs'], 'runs24' => (int) $r['runs24'], 'last_at' => $r['last_at'] === null ? null : (string) $r['last_at'], 'next_at' => null, 'failing' => 0, 'running' => [], 'enabled' => (bool) $r['enabled']];
+            $out[(string) $r['catalog_key']] = ['runs' => (int) $r['runs'], 'runs24' => (int) $r['runs24'], 'last_at' => $r['last_at'] === null ? null : (string) $r['last_at'], 'next_at' => null, 'failing' => 0, 'running' => [], 'queued' => null, 'enabled' => (bool) $r['enabled']];
         }
         $lt = $this->pdo->query("SELECT c.catalog_key, MIN(u.next_at) AS next_at, SUM(u.code <> 'ok') AS failing FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id GROUP BY c.id, c.catalog_key");
         foreach ($lt->fetchAll() as $r) {
@@ -465,6 +490,11 @@ final class CatalogRepository
         foreach ($this->running() as $k => $list) {
             if (isset($out[$k])) {
                 $out[$k]['running'] = $list;
+            }
+        }
+        foreach ($this->queuedFetches() as $k => $q) {
+            if (isset($out[$k])) {
+                $out[$k]['queued'] = $q;
             }
         }
         return $out;

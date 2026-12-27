@@ -315,6 +315,28 @@ final class CatalogTest extends TestCase
         }
     }
 
+    public function testQueuedFetchIsVisibleUntilAgentAcknowledges(): void
+    {
+        $rt = (new \BlogSite\Connect\ConfigService($this->pdo, $this->clock ?? static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))))->runtimes();
+        if (!$rt) {
+            $this->markTestSkipped('Keine Runtime in der Datenbank.');
+        }
+        $this->repo->save($this->def('tst-q', ['sources' => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/feed.xml', 'trust' => 'official', 'enabled' => true]]]), 'x');
+        $this->repo->setEnabled('tst-q', true);
+        $push = new \BlogSite\Connect\AgentPush($this->pdo, static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $this->assertNull($this->repo->statusAll()['tst-q']['queued']);
+        $push->enqueueCommand((int) $rt[0]['id'], null, 'catalog.fetch', 'tst-oid', ['catalog' => 'tst-q']);
+        try {
+            $q = $this->repo->statusAll()['tst-q']['queued'];
+            $this->assertSame(1, $q['n']);
+            $this->assertSame('pending', $q['state']);
+            $this->pdo->exec("UPDATE connect_commands SET status = 'acknowledged' WHERE created_by = 'tst-oid'");
+            $this->assertNull($this->repo->statusAll()['tst-q']['queued'], 'nach Bestätigung nicht mehr wartend');
+        } finally {
+            $this->pdo->exec("DELETE FROM connect_commands WHERE created_by = 'tst-oid'");
+        }
+    }
+
     public function testRunningStatusFromStartAndEndReports(): void
     {
         $this->repo->save($this->def('tst-run', ['sources' => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/feed.xml', 'trust' => 'official', 'enabled' => true]]]), 'x');

@@ -22,6 +22,7 @@ use BlogSite\View as V;
       <td><?php if ($ps && $ps['runs'] > 0): ?><a href="/admin/catalogs/<?= V::e($c['catalog_key']) ?>?tab=status"><?= (int) $ps['runs'] ?> Läufe</a> (<?= (int) $ps['runs24'] ?> in 24 h)<br><span class="meta">zuletzt <?= V::e(substr((string) $ps['last_at'], 0, 16)) ?> UTC<?= $ps['next_at'] ? ' · nächster ' . V::e(substr((string) $ps['next_at'], 0, 16)) . ' UTC' : '' ?><?= $ps['failing'] ? ' · ' . (int) $ps['failing'] . ' Quelle(n) mit Fehler' : '' ?></span><?php else: ?><span class="meta"><?= $c['enabled'] ? 'noch kein Lauf gemeldet' : '–' ?></span><?php endif; ?></td>
       <?php
       if (!$c['enabled']) { $st = ['deaktiviert', 'Catalog ist ausgeschaltet.']; }
+      elseif (!empty($ps['queued']) && empty($ps['running'])) { $st = [$ps['queued']['state'] === 'pending' ? 'in Warteschlange' : 'wird gestartet', 'Sofortabruf angefordert um ' . substr((string) $ps['queued']['since'], 11, 8) . ' UTC' . ($ps['queued']['state'] === 'pending' ? '; der Agent holt ihn bei der nächsten Synchronisation (ca. 20 s).' : '; der Agent hat ihn übernommen.') . (!empty($offline) ? ' Achtung: ein Agent ist offline, der Abruf wartet.' : '')]; }
       elseif (!$ps || $ps['runs'] < 1) { $st = ['wartet auf Agent', 'Noch kein Lauf gemeldet – Agent läuft nicht oder Catalog noch nicht abgerufen.']; }
       elseif (!empty($ps['running'])) { $st = ['läuft gerade', 'Abruf läuft: ' . implode(', ', array_column($ps['running'], 'source')) . ' (seit ' . substr((string) $ps['running'][0]['since'], 11, 8) . ' UTC, Runtime ' . $ps['running'][0]['runtime'] . ').']; }
       elseif (!empty($offline)) { $st = ['Agent offline', 'Die Runtime ' . implode(', ', array_column($offline, 'name')) . ' meldet sich nicht mehr; der Abruf ruht, bis der Agent wieder läuft.']; }
@@ -31,7 +32,7 @@ use BlogSite\View as V;
       else { $st = ['läuft', 'Letzter Lauf ohne Fehler, nächster Abruf geplant.']; }
       ?>
       <td><span title="<?= V::e($st[1]) ?>"><?= V::e($st[0]) ?></span></td>
-      <?php if (!empty($canManage)): ?><td><?php if ($c['enabled']): ?><form method="post" action="/admin/catalogs/ausfuehren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="key" value="<?= V::e($c['catalog_key']) ?>"><button class="btn" type="submit">Jetzt ausführen</button></form><?php else: ?><span class="meta">–</span><?php endif; ?></td><?php endif; ?>
+      <?php if (!empty($canManage)): ?><td><?php if ($c['enabled'] && !empty($ps['queued'])): ?><span class="meta">angefordert …</span><?php elseif ($c['enabled']): ?><form method="post" action="/admin/catalogs/ausfuehren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="key" value="<?= V::e($c['catalog_key']) ?>"><button class="btn" type="submit">Jetzt ausführen</button></form><?php else: ?><span class="meta">–</span><?php endif; ?></td><?php endif; ?>
     </tr>
   <?php endforeach; ?>
   </tbody>
