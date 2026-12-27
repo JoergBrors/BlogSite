@@ -24,6 +24,26 @@ final class CatalogRepository
         return ($t ?? ($this->now)())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 
+    /**
+     * Mitgelieferte Vorlagen (catalogs/templates/*.catalog.json), geprüft gegen das Schema; Vorlagen werden nie automatisch aktiviert.
+     * @return list<array<string,mixed>> validierte Definitionen
+     */
+    public static function templates(?string $dir = null): array
+    {
+        $dir ??= dirname(__DIR__, 2) . '/catalogs/templates';
+        $out = [];
+        foreach (glob($dir . '/*.catalog.json') ?: [] as $f) {
+            $d = json_decode((string) file_get_contents($f), true);
+            try {
+                $out[] = CatalogSchema::validate(is_array($d) ? $d : []);
+            } catch (\InvalidArgumentException) {
+                continue; // ungültige Vorlage wird nicht angeboten
+            }
+        }
+        usort($out, static fn($a, $b) => strcmp((string) $a['name'], (string) $b['name']));
+        return $out;
+    }
+
     /** @param array<string,mixed> $def Rohdefinition @return array{id:int,version:int,changed:bool} @throws \InvalidArgumentException */
     public function save(array $def, ?string $by, bool $template = false): array
     {

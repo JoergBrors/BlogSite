@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.tech-communities",
+  "name": "Tech Communities",
+  "version": "1.0.0",
+  "category": "community",
+  "visibility": "public",
+  "description": "Diskussionen, Erfahrungen, technische Probleme und Trends. Meldungen sind Hinweise und Erfahrungsberichte, keine bestätigten Fakten.",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "hacker-news",
+      "name": "Hacker News (Front Page)",
+      "type": "rss",
+      "url": "https://news.ycombinator.com/rss",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "serverfault",
+      "name": "Server Fault",
+      "type": "rss",
+      "url": "https://serverfault.com/feeds",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "security-se",
+      "name": "Information Security Stack Exchange",
+      "type": "rss",
+      "url": "https://security.stackexchange.com/feeds",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

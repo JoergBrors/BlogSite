@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.apple-macos",
+  "name": "Apple & macOS",
+  "version": "1.0.0",
+  "category": "endpoint",
+  "visibility": "public",
+  "description": "Betriebssysteme, Sicherheitsupdates und Mac Administration.",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "apple-dev-news",
+      "name": "Apple Developer News",
+      "type": "rss",
+      "url": "https://developer.apple.com/news/rss/news.rss",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "apple-dev-releases",
+      "name": "Apple Developer Releases",
+      "type": "rss",
+      "url": "https://developer.apple.com/news/releases/rss/releases.rss",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "apple-newsroom",
+      "name": "Apple Newsroom",
+      "type": "rss",
+      "url": "https://www.apple.com/newsroom/rss-feed.rss",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "sofa-macos",
+      "name": "MacAdmins SOFA (macOS-Versionen)",
+      "type": "json",
+      "url": "https://sofafeed.macadmins.io/v2/macos_data_feed.json",
+      "trust": "community",
+      "rules": {
+        "items": "OSVersions",
+        "map": {
+          "external_id": "Latest.ProductVersion",
+          "title": "OSVersion",
+          "summary": "Latest.ProductVersion",
+          "published_at": "Latest.ReleaseDate"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "derflounder",
+      "name": "Der Flounder",
+      "type": "rss",
+      "url": "https://derflounder.wordpress.com/feed/",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "eclectic-light",
+      "name": "The Eclectic Light Company",
+      "type": "rss",
+      "url": "https://eclecticlight.co/feed/",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "mr-macintosh",
+      "name": "Mr. Macintosh",
+      "type": "rss",
+      "url": "https://mrmacintosh.com/feed/",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "macrumors",
+      "name": "MacRumors",
+      "type": "rss",
+      "url": "https://feeds.macrumors.com/MacRumors-All",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

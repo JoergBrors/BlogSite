@@ -1,0 +1,481 @@
+{
+ "checkedAt": "2026-12-27T11:51:26.097Z",
+ "results": {
+  "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-23T00:00:00.000Z",
+   "sample": "Quantum CatDV Server Improper Neutralization of Special Elements used in an SQL ",
+   "withUrl": 0
+  },
+  "https://api.github.com/advisories?per_page=40": {
+   "code": "ok",
+   "count": 40,
+   "newest": "2026-12-23T22:00:01.000Z",
+   "sample": "WsgiDAV: Intermediate-symlink escape bypasses FilesystemProvider containment",
+   "withUrl": 40
+  },
+  "https://isc.sans.edu/rssfeed.xml": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-27T09:37:43.000Z",
+   "sample": "Wireshark 5.0.1 Released, (Sun, Dec 27th)",
+   "withUrl": 10
+  },
+  "https://api.msrc.microsoft.com/update-guide/rss": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-23T16:00:00.000Z",
+   "sample": "CVE-2026-142748 .NET Framework Remote Code Execution Vulnerability",
+   "withUrl": 200
+  },
+  "https://wid.cert-bund.de/content/public/securityAdvisory/rss": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-24T12:30:46.000Z",
+   "sample": "[NEU] [hoch] MongoDB Ops Manager, MCP Server und Compass: Mehrere Schwachstellen",
+   "withUrl": 200
+  },
+  "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml": {
+   "code": "ok",
+   "count": 50,
+   "newest": "2026-12-21T20:31:42.000Z",
+   "sample": "Vulnerabilities in nginx Affecting Cisco Products: November 2026",
+   "withUrl": 50
+  },
+  "https://filestore.fortinet.com/fortiguard/rss/ir.xml": {
+   "code": "ok",
+   "count": 50,
+   "newest": "2026-12-14T07:00:00.000Z",
+   "sample": "SSHole password authentication bypass (CVE-2026-123158)",
+   "withUrl": 50
+  },
+  "https://www.bsi.bund.de/SiteGlobals/Functions/RSSFeed/RSSNewsfeed/RSSNewsfeed_Kurzinformationen.xml": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://www.enisa.europa.eu/news/rss": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://www.microsoft.com/releasecommunications/api/v2/azure/rss": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-21T17:59:04.000Z",
+   "sample": "[Launched] Generally Available: Vector data type support in mssql-python",
+   "withUrl": 200
+  },
+  "https://azure.microsoft.com/en-us/blog/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-21T14:00:00.000Z",
+   "sample": "GPT-Ada joins 6.3 Astra in Microsoft Foundry: Frontier intelligence for the worl",
+   "withUrl": 10
+  },
+  "https://azure.microsoft.com/en-us/blog/content-type/announcements/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-21T14:00:00.000Z",
+   "sample": "GPT-Ada joins 6.3 Astra in Microsoft Foundry: Frontier intelligence for the worl",
+   "withUrl": 10
+  },
+  "https://devblogs.microsoft.com/devops/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-11T15:19:49.000Z",
+   "sample": "Reduce PAT usage in Azure DevOps: 2026 refresh",
+   "withUrl": 10
+  },
+  "https://rssfeed.azure.status.microsoft/en-us/status/feed/": {
+   "code": "ok",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://azure.github.io/azure-sdk/feed.xml": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2020-06-02T07:00:00.000Z",
+   "sample": "Async Iterators in the Azure SDK for JavaScript &amp; TypeScript",
+   "withUrl": 10
+  },
+  "https://devblogs.microsoft.com/azure-sdk/feed/": {
+   "code": "ok",
+   "count": 25,
+   "newest": "2026-12-01T21:55:37.000Z",
+   "sample": "Azure SDK Release (November 2026)",
+   "withUrl": 25
+  },
+  "https://www.microsoft.com/releasecommunications/api/v2/m365/rss": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-24T00:00:52.000Z",
+   "sample": "Microsoft Edge: Modernized network error pages",
+   "withUrl": 200
+  },
+  "https://devblogs.microsoft.com/microsoft365dev/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-21T18:00:26.000Z",
+   "sample": "Secure by design: Share smart, govern with confidence with SharePoint Embedded –",
+   "withUrl": 10
+  },
+  "https://www.microsoft.com/en-us/security/blog/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-23T22:22:29.000Z",
+   "sample": "Behind the prompts: What agentic attackers’ own conversations reveal",
+   "withUrl": 10
+  },
+  "https://techcommunity.microsoft.com/gxcuf89792/rss/board?board.id=Microsoft365Blog": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://techcommunity.microsoft.com/gxcuf89792/rss/board?board.id=MicrosoftTeamsBlog": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://techcommunity.microsoft.com/gxcuf89792/rss/board?board.id=Exchange": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://developer.apple.com/news/rss/news.rss": {
+   "code": "ok",
+   "count": 151,
+   "newest": "2026-12-23T17:00:45.000Z",
+   "sample": "Age assurance frameworks and updates",
+   "withUrl": 151
+  },
+  "https://developer.apple.com/news/releases/rss/releases.rss": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-22T18:00:00.000Z",
+   "sample": "iOS 27.4 beta 1 v2 (24D5036l)",
+   "withUrl": 200
+  },
+  "https://www.apple.com/newsroom/rss-feed.rss": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-12-17T14:59:13.771Z",
+   "sample": "Watch the 2026 MLS Cup live on Apple TV",
+   "withUrl": 20
+  },
+  "https://sofafeed.macadmins.io/v2/macos_data_feed.json": {
+   "code": "ok",
+   "count": 6,
+   "newest": "2026-12-21T00:00:00.000Z",
+   "sample": "Golden Gate 27",
+   "withUrl": 0
+  },
+  "https://derflounder.wordpress.com/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-16T22:41:02.000Z",
+   "sample": "Enrolling macOS Golden Gate virtual machines with MDM servers now works as of 27",
+   "withUrl": 10
+  },
+  "https://eclecticlight.co/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-27T08:00:00.000Z",
+   "sample": "Last Year on My Mac: The endangered craft of coding",
+   "withUrl": 10
+  },
+  "https://mrmacintosh.com/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-21T19:17:21.000Z",
+   "sample": "macOS Golden Gate 27.3.1 Update! Everything you need to know.",
+   "withUrl": 10
+  },
+  "https://feeds.macrumors.com/MacRumors-All": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-12-27T09:00:12.000Z",
+   "sample": "What the Original iPhone Rumors Got Right and Wrong 20 Years Ago",
+   "withUrl": 20
+  },
+  "https://techcommunity.microsoft.com/gxcuf89792/rss/board?board.id=IntuneCustomerSuccess": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://techcommunity.microsoft.com/gxcuf89792/rss/board?board.id=Identity": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://techcommunity.microsoft.com/gxcuf89792/rss/board?board.id=MicrosoftDefenderXDRBlog": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://learn.microsoft.com/api/search/rss?search=entra&locale=en-us": {
+   "code": "ok",
+   "count": 100,
+   "newest": "2026-12-22T23:34:00.000Z",
+   "sample": "Configure Windows connectors for Microsoft Entra Private Access - Global Secure ",
+   "withUrl": 100
+  },
+  "https://openai.com/news/rss.xml": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-23T00:00:00.000Z",
+   "sample": "Animating worlds",
+   "withUrl": 200
+  },
+  "https://blog.google/technology/ai/rss/": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-12-21T16:00:00.000Z",
+   "sample": "70 of our most helpful tips and prompts of 2026",
+   "withUrl": 20
+  },
+  "https://deepmind.google/blog/rss.xml": {
+   "code": "ok",
+   "count": 100,
+   "newest": "2026-12-22T14:02:46.000Z",
+   "sample": "Bringing real-time security oversight to AI agents",
+   "withUrl": 100
+  },
+  "https://www.anthropic.com/news/rss.xml": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://huggingface.co/blog/feed.xml": {
+   "code": "ok",
+   "count": 100,
+   "newest": "2026-12-21T18:12:39.000Z",
+   "sample": "Up to 4.5x faster LFM3 on laptops and phones with DFlash2 drafters",
+   "withUrl": 100
+  },
+  "https://github.com/anthropics/claude-code/releases.atom": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-24T03:55:01.000Z",
+   "sample": "v2.1.358",
+   "withUrl": 10
+  },
+  "https://github.com/anthropics/anthropic-sdk-python/releases.atom": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-22T18:33:11.000Z",
+   "sample": "v2.25.0",
+   "withUrl": 10
+  },
+  "https://news.ycombinator.com/rss": {
+   "code": "ok",
+   "count": 30,
+   "newest": "2026-12-27T11:10:56.000Z",
+   "sample": "New Collision Attacks on SHA-512 (37- and 38-step practical collisions)",
+   "withUrl": 30
+  },
+  "https://serverfault.com/feeds": {
+   "code": "ok",
+   "count": 30,
+   "newest": "2026-12-25T17:41:16.000Z",
+   "sample": "How can I obtain access to a directory that not even the local Administrator can",
+   "withUrl": 30
+  },
+  "https://security.stackexchange.com/feeds": {
+   "code": "ok",
+   "count": 30,
+   "newest": "2026-12-26T14:19:27.000Z",
+   "sample": "Is Windows DPAPI (machine scope) a reliable place to keep a password pepper on a",
+   "withUrl": 30
+  },
+  "https://www.reddit.com/r/sysadmin/.rss": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://www.reddit.com/r/AZURE/.rss": {
+   "code": "rate_limited",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://www.cncf.io/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-25T12:30:00.000Z",
+   "sample": "When can you retire a signing algorithm?",
+   "withUrl": 10
+  },
+  "https://kubernetes.io/feed.xml": {
+   "code": "ok",
+   "count": 50,
+   "newest": "2026-12-23T18:30:00.000Z",
+   "sample": "Kubernetes v1.38: Per-Pod PID Limits in Alpha",
+   "withUrl": 50
+  },
+  "https://github.com/kubernetes/kubernetes/releases.atom": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-16T16:26:03.000Z",
+   "sample": "v1.38.0",
+   "withUrl": 10
+  },
+  "https://github.com/moby/moby/releases.atom": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-11T09:29:25.000Z",
+   "sample": "v29.10.2",
+   "withUrl": 10
+  },
+  "https://blog.github.com/changelog/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-26T20:43:11.000Z",
+   "sample": "Secret scanning adds Anthropic and Baseten detectors",
+   "withUrl": 10
+  },
+  "https://aws.amazon.com/about-aws/whats-new/recent/feed/": {
+   "code": "ok",
+   "count": 100,
+   "newest": "2026-12-24T18:09:00.000Z",
+   "sample": "Amazon EC2 M8a instances now available in the Europe (London) Region",
+   "withUrl": 100
+  },
+  "https://docs.cloud.google.com/feeds/gcp-release-notes.xml": {
+   "code": "ok",
+   "count": 30,
+   "newest": "2026-12-24T08:00:00.000Z",
+   "sample": "December 24, 2026",
+   "withUrl": 30
+  },
+  "https://aws.amazon.com/blogs/security/feed/": {
+   "code": "ok",
+   "count": 20,
+   "newest": "2026-12-22T21:01:44.000Z",
+   "sample": "Inside the new architecture behind AWS Continuum for Penetration Testing",
+   "withUrl": 20
+  },
+  "https://www.edpb.europa.eu/feed/news_en": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-18T12:00:00.000Z",
+   "sample": "End of year message from EDPB Chair Anu Talus",
+   "withUrl": 10
+  },
+  "https://www.bsi.bund.de/SiteGlobals/Functions/RSSFeed/RSSNewsfeed/RSSNewsfeed_Presse.xml": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://eur-lex.europa.eu/EN/display-feed.rss?myRssId=Rv8ZNkRk2jQ6SqLPH8Wq3A%3D%3D": {
+   "code": "xml_invalid",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://www.proxmox.com/en/news/press-releases/rss": {
+   "code": "http_404",
+   "count": 0,
+   "newest": null,
+   "sample": null,
+   "withUrl": 0
+  },
+  "https://blogs.vmware.com/feed": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-24T01:33:39.000Z",
+   "sample": "【2026年総括】VCF 9.1.2 / ネイティブ S3 / 耐量子暗号まで — VMware Japan Blog で振り返る次世代プライベートクラウドの進",
+   "withUrl": 10
+  },
+  "https://feeds.packetpushers.net/packetpushersfullfeed/": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-17T16:11:56.000Z",
+   "sample": "HN855: Enabling The Software Defined Vehicle",
+   "withUrl": 200
+  },
+  "https://www.servethehome.com/feed/": {
+   "code": "ok",
+   "count": 6,
+   "newest": "2026-12-26T15:34:48.000Z",
+   "sample": "Dell Pro 7 Rechargeable Compact Keyboard & Mouse Quick Look",
+   "withUrl": 6
+  },
+  "https://www.php.net/releases/feed.php": {
+   "code": "ok",
+   "count": 5,
+   "newest": "2026-12-17T00:00:00.000Z",
+   "sample": "PHP 8.6.1 released!",
+   "withUrl": 0
+  },
+  "https://www.php.net/feed.atom": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-17T14:00:00.000Z",
+   "sample": "PHP 8.2.37, PHP 8.3.38, PHP 8.4.29, PHP 8.5.14, and PHP 8.6.1 Released!",
+   "withUrl": 200
+  },
+  "https://blog.python.org/feeds/posts/default?alt=rss": {
+   "code": "ok",
+   "count": 50,
+   "newest": "2026-12-15T00:00:00.000Z",
+   "sample": "Python 3.16.0 alpha 3 is now available",
+   "withUrl": 50
+  },
+  "https://peps.python.org/peps.rss": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-07T00:00:00.000Z",
+   "sample": "PEP 853: An API for JIT compilers in CPython",
+   "withUrl": 10
+  },
+  "https://nodejs.org/en/feed/blog.xml": {
+   "code": "ok",
+   "count": 200,
+   "newest": "2026-12-23T16:19:39.000Z",
+   "sample": "Node.js 27.0.0-alpha.0.5.0 (Alpha)",
+   "withUrl": 200
+  },
+  "https://devblogs.microsoft.com/dotnet/feed/": {
+   "code": "ok",
+   "count": 10,
+   "newest": "2026-12-21T18:05:00.000Z",
+   "sample": "QR scanning, photo effects, and live filters in CameraView v9",
+   "withUrl": 10
+  },
+  "https://code.visualstudio.com/feed.xml": {
+   "code": "ok",
+   "count": 50,
+   "newest": "2027-01-06T17:00:00.000Z",
+   "sample": "Visual Studio Code 1.152 (Insiders)",
+   "withUrl": 50
+  }
+ }
+}

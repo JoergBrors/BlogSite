@@ -23,6 +23,19 @@ use BlogSite\View as V;
   </tbody>
 </table>
 <?php endif; ?>
+<?php if (!empty($canManage) && !empty($templates)): ?>
+<h2>Template-Bibliothek</h2>
+<p class="meta">Mitgelieferte Vorlagen mit real geprüften Quellen (Stand siehe <code>docs/CATALOG-SOURCES.md</code>). Beim Übernehmen bleiben Catalog und alle Quellen deaktiviert; Nutzungsbedingungen und Abruflimits der Anbieter prüfst du vor dem Aktivieren.</p>
+<table class="checks">
+  <thead><tr><th>Vorlage</th><th>Quellen</th><th></th></tr></thead>
+  <tbody>
+  <?php foreach ($templates as $t): ?>
+    <tr><td><strong><?= V::e($t['name']) ?></strong><br><span class="meta"><?= V::e($t['description']) ?></span></td><td><?= count($t['sources']) ?></td>
+      <td><form method="post" action="/admin/catalogs/vorlage" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="key" value="<?= V::e($t['id']) ?>"><button class="btn" type="submit">Übernehmen</button></form></td></tr>
+  <?php endforeach; ?>
+  </tbody>
+</table>
+<?php endif; ?>
 <?php if (!empty($canManage)): ?>
 <h2>Catalog importieren oder anlegen</h2>
 <form method="post" action="/admin/catalogs/import" class="stack">

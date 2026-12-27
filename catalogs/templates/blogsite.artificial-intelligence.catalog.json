@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.artificial-intelligence",
+  "name": "Artificial Intelligence",
+  "version": "1.0.0",
+  "category": "ai",
+  "visibility": "public",
+  "description": "Neue Modelle, APIs, Agenten und Frameworks.",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "openai-news",
+      "name": "OpenAI News",
+      "type": "rss",
+      "url": "https://openai.com/news/rss.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "google-ai",
+      "name": "Google AI Blog",
+      "type": "rss",
+      "url": "https://blog.google/technology/ai/rss/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "deepmind",
+      "name": "Google DeepMind",
+      "type": "rss",
+      "url": "https://deepmind.google/blog/rss.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "huggingface",
+      "name": "Hugging Face Blog",
+      "type": "rss",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code Releases",
+      "type": "atom",
+      "url": "https://github.com/anthropics/claude-code/releases.atom",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "anthropic-sdk",
+      "name": "Anthropic SDK (Python) Releases",
+      "type": "atom",
+      "url": "https://github.com/anthropics/anthropic-sdk-python/releases.atom",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

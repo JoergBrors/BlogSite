@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.compliance-privacy",
+  "name": "Compliance & Datenschutz",
+  "version": "1.0.0",
+  "category": "compliance",
+  "visibility": "public",
+  "description": "IT-Regulierung, Datenschutz und Sicherheitsanforderungen.",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "edpb-news",
+      "name": "EDPB News",
+      "type": "rss",
+      "url": "https://www.edpb.europa.eu/feed/news_en",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

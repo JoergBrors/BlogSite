@@ -12,8 +12,8 @@ const tmp = () => mkdtempSync(join(tmpdir(), 'gw-'));
 const TOOL = { name: 'search', description: 'sucht', inputSchema: { type: 'object' } };
 
 test('SSRF: private, lokale, Link-Local- und Metadaten-Adressen sind gesperrt', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '0.0.0.0', '100.64.0.1', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:7f00:1', 'kein-ip']) assert.equal(isBlockedIp(ip), true, ip);
-  for (const ip of ['93.184.216.34', '2606:4700:4700::1111']) assert.equal(isBlockedIp(ip), false, ip);
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '0.0.0.0', '100.64.0.1', '::1', 'fd00::1', 'fe80::1', '192.0.0.8', '192.0.2.5', '::ffff:127.0.0.1', '::ffff:7f00:1', 'kein-ip']) assert.equal(isBlockedIp(ip), true, ip);
+  for (const ip of ['93.184.216.34', '192.0.78.25', '2606:4700:4700::1111']) assert.equal(isBlockedIp(ip), false, ip);
 });
 
 test('SSRF: Erlaubnisliste, HTTPS, DNS-Auflösung auf private Adresse, Zugangsdaten in URL', async () => {
@@ -258,4 +258,14 @@ test('Ausgehendes MCP: OAuth-Discovery, PKCE S256, Token-Tausch, Refresh, Bearer
   await assert.rejects(discoverOAuth('https://mcp.example.org/mcp', o), /PKCE S256/);
   pages['https://auth.example.org/.well-known/oauth-authorization-server'] = { ...as, issuer: 'https://evil.example' };
   await assert.rejects(discoverOAuth('https://mcp.example.org/mcp', o), /Issuer/);
+});
+
+test('pinnedFetch: gzip-Antwort wird dekomprimiert, Bomben werden begrenzt', async () => {
+  const http = await import('node:http'); const { gzipSync } = await import('node:zlib'); const { pinnedFetch } = await import('../src/gateway/ssrf.mjs');
+  const srv = http.createServer((q, r) => { const big = q.url === '/bomb'; const body = gzipSync(big ? Buffer.alloc(20_000_000, 97) : 'hallo gzip'); r.writeHead(200, { 'content-encoding': 'gzip' }); r.end(body); });
+  await new Promise((res) => srv.listen(0, '127.0.0.1', res)); const port = srv.address().port;
+  try {
+    const ok = await pinnedFetch(`http://127.0.0.1:${port}/ok`, { address: '127.0.0.1' }); assert.equal(await ok.text(), 'hallo gzip');
+    await assert.rejects(() => pinnedFetch(`http://127.0.0.1:${port}/bomb`, { address: '127.0.0.1' }), /Kompression/);
+  } finally { srv.close(); }
 });

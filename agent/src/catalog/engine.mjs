@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { safeFetch } from '../gateway/ssrf.mjs';
 import { parseSource, normalizeItem, applyFilters } from './adapters.mjs';
 
-export const MAX_BODY = 2 * 1024 * 1024, MAX_RECORDS = 200;
+export const MAX_BODY = 5_000_000, MAX_RECORDS = 200;
 const ACCEPT = { rss: 'application/rss+xml, application/xml, text/xml', atom: 'application/atom+xml, application/xml, text/xml', json: 'application/json', csv: 'text/csv, text/plain' };
 const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
@@ -16,7 +16,7 @@ export async function runSource(source, { fetchOpts = {}, prevShape = null } = {
   const res = { code: 'ok', records: [], shape: null, drift: false, dropped: 0 };
   let u; try { u = new URL(source.url); } catch { return { ...res, code: 'invalid' }; }
   let r;
-  try { r = await safeFetch(source.url, { allowHosts: [u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'user-agent': 'BlogSite-Agent/1 (+catalog)' }, ...fetchOpts }); }
+  try { r = await safeFetch(source.url, { allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'accept-encoding': 'gzip, br', 'user-agent': 'BlogSite-Agent/1 (+catalog)' }, ...fetchOpts }); }
   catch (e) { return { ...res, code: /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß|too large|maxBytes/i.test(String(e.message)) ? 'too_large' : 'network' }; }
   if (r.status === 429) return { ...res, code: 'rate_limited' };
   if (r.status >= 400) return { ...res, code: `http_${r.status}` };

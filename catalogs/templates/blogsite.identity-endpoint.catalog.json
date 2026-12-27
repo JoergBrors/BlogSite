@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.identity-endpoint",
+  "name": "Identity & Endpoint Management",
+  "version": "1.0.0",
+  "category": "endpoint",
+  "visibility": "public",
+  "description": "Entra ID, Intune, Defender und Conditional Access.",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "ms-security-blog",
+      "name": "Microsoft Security Blog",
+      "type": "rss",
+      "url": "https://www.microsoft.com/en-us/security/blog/feed/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "ms-learn-entra",
+      "name": "Microsoft Learn – Entra Neuigkeiten",
+      "type": "atom",
+      "url": "https://learn.microsoft.com/api/search/rss?search=entra&locale=en-us",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

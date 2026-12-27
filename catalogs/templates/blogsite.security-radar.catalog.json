@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.security-radar",
+  "name": "Security Radar",
+  "version": "1.0.0",
+  "category": "security",
+  "visibility": "public",
+  "description": "CVE, Schwachstellen, Bedrohungen und Sicherheitsupdates.",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "cisa-kev",
+      "name": "CISA Known Exploited Vulnerabilities",
+      "type": "json",
+      "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+      "trust": "official",
+      "rules": {
+        "items": "vulnerabilities",
+        "map": {
+          "external_id": "cveID",
+          "title": "vulnerabilityName",
+          "summary": "shortDescription",
+          "published_at": "dateAdded",
+          "vendor": "vendorProject",
+          "products": "product"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "github-advisories",
+      "name": "GitHub Advisory Database",
+      "type": "json",
+      "url": "https://api.github.com/advisories?per_page=40",
+      "trust": "official",
+      "rules": {
+        "map": {
+          "external_id": "ghsa_id",
+          "title": "summary",
+          "summary": "description",
+          "canonical_url": "html_url",
+          "published_at": "published_at",
+          "updated_at": "updated_at",
+          "classification": "severity"
+        }
+      },
+      "enabled": false
+    },
+    {
+      "id": "sans-isc",
+      "name": "SANS Internet Storm Center",
+      "type": "rss",
+      "url": "https://isc.sans.edu/rssfeed.xml",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "msrc",
+      "name": "Microsoft Security Response Center",
+      "type": "rss",
+      "url": "https://api.msrc.microsoft.com/update-guide/rss",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "cert-bund",
+      "name": "BSI CERT-Bund Sicherheitshinweise",
+      "type": "rss",
+      "url": "https://wid.cert-bund.de/content/public/securityAdvisory/rss",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "cisco-psirt",
+      "name": "Cisco Security Advisories",
+      "type": "rss",
+      "url": "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "fortinet-psirt",
+      "name": "Fortinet PSIRT",
+      "type": "rss",
+      "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

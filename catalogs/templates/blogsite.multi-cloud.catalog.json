@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.multi-cloud",
+  "name": "Multi-Cloud",
+  "version": "1.0.0",
+  "category": "cloud",
+  "visibility": "public",
+  "description": "Neuerungen bei AWS und Google Cloud.",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "aws-whats-new",
+      "name": "AWS What's New",
+      "type": "rss",
+      "url": "https://aws.amazon.com/about-aws/whats-new/recent/feed/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "gcp-release-notes",
+      "name": "Google Cloud Release Notes",
+      "type": "rss",
+      "url": "https://docs.cloud.google.com/feeds/gcp-release-notes.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "aws-security-blog",
+      "name": "AWS Security Blog",
+      "type": "rss",
+      "url": "https://aws.amazon.com/blogs/security/feed/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

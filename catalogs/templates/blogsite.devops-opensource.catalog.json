@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.devops-opensource",
+  "name": "DevOps & Open Source",
+  "version": "1.0.0",
+  "category": "development",
+  "visibility": "public",
+  "description": "Container, Kubernetes, GitHub und Software-Releases.",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "cncf-blog",
+      "name": "CNCF Blog",
+      "type": "rss",
+      "url": "https://www.cncf.io/feed/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "kubernetes-blog",
+      "name": "Kubernetes Blog",
+      "type": "rss",
+      "url": "https://kubernetes.io/feed.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "kubernetes-releases",
+      "name": "Kubernetes Releases (GitHub)",
+      "type": "atom",
+      "url": "https://github.com/kubernetes/kubernetes/releases.atom",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "docker-releases",
+      "name": "Moby/Docker Engine Releases (GitHub)",
+      "type": "atom",
+      "url": "https://github.com/moby/moby/releases.atom",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "github-changelog",
+      "name": "GitHub Changelog",
+      "type": "atom",
+      "url": "https://blog.github.com/changelog/feed/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

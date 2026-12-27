@@ -65,7 +65,8 @@ trait CatalogRoutes
         unset($_SESSION['flash']);
         $common = ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage')];
         if ($key === '') {
-            $this->render('catalogs', 'Catalogs', $common + ['catalogs' => $repo->all()]);
+            $have = array_column($repo->all(), 'catalog_key');
+            $this->render('catalogs', 'Catalogs', $common + ['catalogs' => $repo->all(), 'templates' => array_values(array_filter(CatalogRepository::templates(), static fn($t) => !in_array($t['id'], $have, true)))]);
             return;
         }
         $c = $repo->get($key);
@@ -86,6 +87,16 @@ trait CatalogRoutes
     private function catalogAction(CatalogRepository $repo, string $verb, string $key, string $oid): string
     {
         $keyOk = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $key) === 1;
+        if ($verb === 'vorlage') {
+            foreach (CatalogRepository::templates() as $t) {
+                if ($t['id'] === $key) {
+                    $repo->save($t, $oid, true);
+                    $_SESSION['flash'] = ['message' => 'Vorlage übernommen. Catalog und Quellen sind deaktiviert; prüfe die Quellen und aktiviere sie bewusst.', 'ok' => true];
+                    return '/admin/catalogs/' . $key;
+                }
+            }
+            throw new \InvalidArgumentException('Vorlage unbekannt.');
+        }
         if ($verb === 'import') {
             $raw = (string) ($_POST['json'] ?? '');
             if (strlen($raw) > 300000) {

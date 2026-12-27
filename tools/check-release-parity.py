@@ -19,7 +19,7 @@ def sh_dirs():
     return set(m.group(1).split())
 
 def ps_dirs():
-    d = set(re.findall(r"'(src|templates|migrations)'", ps.split("\n")[16]))
+    d = set(re.findall(r"'(src|templates|migrations|catalogs)'", ps.split("\n")[16]))
     return d | ({"public"} if "'public'" in ps else set())
 
 def sh_files():

@@ -4,6 +4,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import http from 'node:http';
 import https from 'node:https';
+import { gunzipSync, inflateSync, brotliDecompressSync } from 'node:zlib';
 
 export function isBlockedIp(ip) {
   let a = String(ip).toLowerCase().replace(/^\[|\]$/g, '');
@@ -11,9 +12,9 @@ export function isBlockedIp(ip) {
   const h = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(a); // IPv4-mapped in Hex-Schreibweise
   if (h) { const x = parseInt(h[1], 16), y = parseInt(h[2], 16); a = `${x >> 8}.${x & 255}.${y >> 8}.${y & 255}`; }
   if (isIP(a) === 4) {
-    const [p, q] = a.split('.').map(Number);
+    const [p, q, r] = a.split('.').map(Number);
     return p === 0 || p === 10 || p === 127 || (p === 100 && q >= 64 && q <= 127) || (p === 169 && q === 254) || (p === 172 && q >= 16 && q <= 31) ||
-      (p === 192 && q === 168) || (p === 192 && q === 0) || (p === 198 && (q === 18 || q === 19)) || p >= 224;
+      (p === 192 && q === 168) || (p === 192 && q === 0 && (r === 0 || r === 2)) || (p === 198 && (q === 18 || q === 19)) || p >= 224;
   }
   if (isIP(a) === 6) return a === '::' || a === '::1' || /^f[cd]/.test(a) || /^fe[89ab]/.test(a) || /^ff/.test(a) || a.startsWith('64:ff9b') || a.startsWith('2001:db8');
   return true; // unbekanntes Format: sperren
@@ -48,7 +49,15 @@ export function pinnedFetch(url, { address, method = 'GET', headers = {}, body, 
       servername: isIP(u.hostname) ? undefined : u.hostname, lookup: (_h, o, cb) => (o?.all ? cb(null, [{ address, family: isIP(address) }]) : cb(null, address, isIP(address))) }, (r) => {
       const chunks = []; let n = 0;
       r.on('data', (c) => { n += c.length; if (n > 5_000_000) { r.destroy(new Error('Antwort zu groß')); } else chunks.push(c); });
-      r.on('end', () => { const h = new Headers(); for (const [k, v] of Object.entries(r.headers)) if (v !== undefined) h.set(k, Array.isArray(v) ? v.join(', ') : String(v)); res(new Response([204, 205, 304].includes(r.statusCode) || (r.statusCode >= 300 && r.statusCode < 400) ? null : Buffer.concat(chunks), { status: r.statusCode, headers: h })); });
+      r.on('end', () => {
+        const h = new Headers(); for (const [k, v] of Object.entries(r.headers)) if (v !== undefined) h.set(k, Array.isArray(v) ? v.join(', ') : String(v));
+        let buf = Buffer.concat(chunks); const enc = String(r.headers['content-encoding'] ?? '').toLowerCase();
+        if (enc && enc !== 'identity' && buf.length) { // manche Server komprimieren ungefragt; Ausgabe ist gegen Dekompressionsbomben begrenzt
+          try { const o = { maxOutputLength: 5_000_000 }; buf = enc === 'gzip' || enc === 'x-gzip' ? gunzipSync(buf, o) : enc === 'deflate' ? inflateSync(buf, o) : enc === 'br' ? brotliDecompressSync(buf, o) : (() => { throw new Error('x'); })(); h.delete('content-encoding'); h.delete('content-length'); }
+          catch { return rej(new Error('Antwort nicht lesbar (Kompression)')); }
+        }
+        res(new Response([204, 205, 304].includes(r.statusCode) || (r.statusCode >= 300 && r.statusCode < 400) ? null : buf, { status: r.statusCode, headers: h }));
+      });
       r.on('error', rej);
     });
     req.on('error', rej); if (body) req.write(body); req.end();

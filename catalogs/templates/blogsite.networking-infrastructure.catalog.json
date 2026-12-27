@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.networking-infrastructure",
+  "name": "Networking & Infrastructure",
+  "version": "1.0.0",
+  "category": "infrastructure",
+  "visibility": "public",
+  "description": "Netzwerke, Firewalls, Virtualisierung und Storage.",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "cisco-psirt",
+      "name": "Cisco Security Advisories",
+      "type": "rss",
+      "url": "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "fortinet-psirt",
+      "name": "Fortinet PSIRT",
+      "type": "rss",
+      "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "vmware-blog",
+      "name": "VMware / Broadcom Blog",
+      "type": "rss",
+      "url": "https://blogs.vmware.com/feed",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "packet-pushers",
+      "name": "Packet Pushers",
+      "type": "rss",
+      "url": "https://feeds.packetpushers.net/packetpushersfullfeed/",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "servethehome",
+      "name": "ServeTheHome",
+      "type": "rss",
+      "url": "https://www.servethehome.com/feed/",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

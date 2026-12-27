@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "blogsite.microsoft-365",
+  "name": "Microsoft 365 / Office 365",
+  "version": "1.0.0",
+  "category": "cloud",
+  "visibility": "public",
+  "description": "Roadmap, Teams, Exchange, SharePoint und Copilot (öffentliche Quellen; das Message Center ist privat und nicht enthalten).",
+  "retention_days": 90,
+  "history_days": 90,
+  "sources": [
+    {
+      "id": "m365-roadmap",
+      "name": "Microsoft 365 Roadmap",
+      "type": "rss",
+      "url": "https://www.microsoft.com/releasecommunications/api/v2/m365/rss",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "m365-dev-blog",
+      "name": "Microsoft 365 Developer Blog",
+      "type": "rss",
+      "url": "https://devblogs.microsoft.com/microsoft365dev/feed/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "ms-security-blog",
+      "name": "Microsoft Security Blog",
+      "type": "rss",
+      "url": "https://www.microsoft.com/en-us/security/blog/feed/",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

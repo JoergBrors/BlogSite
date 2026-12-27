@@ -14,7 +14,7 @@ $dirty = [bool](git -C $root status --porcelain)
 $outDir = Join-Path $root $Out; $stage = Join-Path $outDir "blogsite-$stamp"
 if (Test-Path $stage) { throw "Zielordner existiert bereits: $stage" }
 New-Item -ItemType Directory -Force "$stage\config" | Out-Null
-foreach ($d in 'src', 'templates', 'migrations') { Copy-Item (Join-Path $root $d) "$stage\$d" -Recurse }
+foreach ($d in 'src', 'templates', 'migrations', 'catalogs') { Copy-Item (Join-Path $root $d) "$stage\$d" -Recurse }
 Copy-Item (Join-Path $root 'public') "$stage\public" -Recurse
 Remove-Item "$stage\public\router.php" -Force   # nur für den PHP-Entwicklungsserver
 Copy-Item (Join-Path $root '.htaccess') "$stage\.htaccess"   # Absicherung bei falscher Dokumentenwurzel

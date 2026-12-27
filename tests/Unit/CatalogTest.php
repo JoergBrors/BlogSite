@@ -159,4 +159,26 @@ final class CatalogTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $push->catalogs(1, ['op' => 'ingest', 'catalog' => 'Bad Key', 'records' => []]);
     }
+
+    public function testShippedTemplatesAreValidInactiveAndFree(): void
+    {
+        $dir = dirname(__DIR__, 2) . '/catalogs/templates';
+        $files = glob($dir . '/*.catalog.json') ?: [];
+        $this->assertCount(12, $files);
+        $tpl = CatalogRepository::templates();
+        $this->assertCount(12, $tpl, 'Jede Vorlage muss das Schema erfüllen');
+        foreach ($tpl as $t) {
+            $this->assertSame('public', $t['visibility']);
+            $this->assertNotEmpty($t['sources'], $t['id']);
+            foreach ($t['sources'] as $s) {
+                $this->assertFalse($s['enabled'], $t['id'] . '/' . $s['id'] . ' muss deaktiviert starten');
+                $this->assertStringStartsWith('https://', $s['url']);
+            }
+            $ids = array_column($t['sources'], 'id');
+            $this->assertSame($ids, array_values(array_unique($ids)));
+        }
+        $copy = array_merge($tpl[0], ['id' => 'tst-tpl']);
+        $r = $this->repo->save($copy, 'oid', true);
+        $this->assertSame(1, $r['version']);
+    }
 }
