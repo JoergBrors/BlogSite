@@ -1438,7 +1438,7 @@ final class ProtectedRoutes
                     $this->audit()->log('agent.command', 'success', $id->oid, (string) $cid, $kind . ',' . substr($cmdId, 0, 12));
                     $flash = ['message' => 'Befehl hinterlegt. Der Agent holt ihn bei der nächsten Synchronisation ab; bis zur Bestätigung gilt er als ausstehend.', 'ok' => true];
                 } elseif ($verb === 'mcp') {
-                    $sid = (new \BlogSite\Agents\McpServers($pdo, $now))->save((string) ($_POST['name'] ?? ''), (string) ($_POST['url'] ?? ''), (string) ($_POST['description'] ?? ''), (string) ($_POST['tools'] ?? ''), $id->oid);
+                    $sid = (new \BlogSite\Agents\McpServers($pdo, $now))->save((string) ($_POST['name'] ?? ''), (string) ($_POST['url'] ?? ''), (string) ($_POST['description'] ?? ''), $this->mcpToolsInput((string) ($_POST['name'] ?? ''), (string) ($_POST['tools'] ?? ''), $_POST['tools_pick'] ?? []), $id->oid);
                     $this->audit()->log('mcp.save', 'success', $id->oid, (string) $sid);
                     $flash = ['message' => 'MCP-Server gespeichert.', 'ok' => true];
                 } elseif ($verb === 'mcpaktiv') {
@@ -1460,11 +1460,23 @@ final class ProtectedRoutes
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         if ($action === 'mcpseite') {
-            $this->render('mcp-quellen', 'MCP-Quellen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all()]);
+            $this->render('mcp-quellen', 'MCP-Quellen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'reported' => (new \BlogSite\Connect\Probes($pdo, $now))->reportedTools()]);
             return;
         }
         $mon = new \BlogSite\Agents\Monitor($pdo, $now, $this->tz());
         $this->render('agenten-admin', 'Agenten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'runtime' => (new \BlogSite\Connect\AgentPush($pdo, $now))->overview(), 'jobs' => $mon->recentJobs(), 'review' => $mon->reviewSummary()]);
+    }
+
+    /** Angehakte Werkzeuge (nur die des genannten Servers) plus Freitext zu einer kommagetrennten Liste. @param mixed $pick */
+    private function mcpToolsInput(string $name, string $csv, mixed $pick): string
+    {
+        $out = [];
+        foreach (is_array($pick) ? $pick : [] as $v) {
+            if (is_string($v) && str_starts_with($v, $name . '/')) {
+                $out[] = substr($v, strlen($name) + 1);
+            }
+        }
+        return implode(',', array_merge($out, [$csv]));
     }
 
     /** Existiert die Verbindung (kein Autoren-Typ)? */

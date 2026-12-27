@@ -25,7 +25,18 @@ use BlogSite\View as V;
   <p><label>Name<br><input class="field" name="name" required pattern="[a-z0-9][a-z0-9-]{1,39}" size="24"></label></p>
   <p><label>URL (https, öffentlicher Hostname)<br><input class="field" name="url" type="url" required size="50" placeholder="https://mcp.example.org/v1"></label></p>
   <p><label>Beschreibung<br><input class="field" name="description" maxlength="200" size="50"></label></p>
-  <p><label>Erlaubte Werkzeuge (kommagetrennt, Pflicht)<br><input class="field" name="tools" required size="50" placeholder="search, fetch_page"></label></p>
+  <?php $byServer = []; foreach (($reported ?? []) as $k => $rts) { [$sv, $tl] = explode('/', $k, 2); $byServer[$sv][$tl] = $rts; } ?>
+  <?php if ($byServer): ?>
+  <fieldset><legend>Werkzeuge aus der Runtime-Abfrage</legend>
+    <p class="meta">Von einer Runtime gemeldet. Es zählen nur Werkzeuge des Servers, dessen Name oben steht (Name = Server-Kennung der Runtime). Standard: nichts erlaubt.</p>
+    <?php foreach ($byServer as $sv => $tls): ?>
+      <p><strong><?= V::e($sv) ?></strong><br>
+      <?php foreach ($tls as $tl => $rts): ?><label><input type="checkbox" name="tools_pick[]" value="<?= V::e($sv . '/' . $tl) ?>"> <?= V::e($tl) ?></label> <?php endforeach; ?></p>
+    <?php endforeach; ?>
+  </fieldset>
+  <?php endif; ?>
+  <p><label>Weitere Werkzeuge (kommagetrennt<?= $byServer ? ', optional' : ', Pflicht' ?>)<br><input class="field" name="tools" <?= $byServer ? '' : 'required' ?> size="50" placeholder="search, fetch_page"></label></p>
+  <p class="meta">Anmeldung: Zugangsdaten und OAuth-Anmeldung (Discovery, PKCE) erledigt immer der Agent lokal – hier werden nie Tokens oder Schlüssel eingetragen. Eine Anmeldung an der Runtime ist nötig, bevor Werkzeuge gemeldet werden können; „Prüfungen“ → „MCP-Server und Werkzeuge erkennen“ fragt sie ab.</p>
   <button class="btn btn-primary" type="submit">Server freigeben</button>
 </form>
 
