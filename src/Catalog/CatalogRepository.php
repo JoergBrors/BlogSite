@@ -441,4 +441,25 @@ final class CatalogRepository
         }
         return $out;
     }
+
+    /**
+     * Auswahl für den Recherche-Assistenten: aktive Catalogs mit Datensatzzahl, neuestem Eintrag und Health (ok/fehler/unbekannt aus den letzten Abrufen).
+     * @return list<array<string,mixed>>
+     */
+    public function choices(): array
+    {
+        $out = [];
+        foreach ($this->all() as $c) {
+            if (!$c['enabled']) {
+                continue;
+            }
+            $q = $this->pdo->prepare('SELECT MAX(COALESCE(r.updated_at, r.published_at, r.retrieved_at)) FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ?');
+            $q->execute([$c['catalog_key']]);
+            $st = $this->agentStatus((string) $c['catalog_key']);
+            $c['newest'] = $q->fetchColumn() ?: null;
+            $c['health'] = !$st ? 'unknown' : (array_sum(array_column($st, 'failing')) > 0 ? 'failing' : 'ok');
+            $out[] = $c;
+        }
+        return $out;
+    }
 }

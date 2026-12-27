@@ -347,6 +347,9 @@ final class AgentPush
         switch ($op) { // Wissensbasis-Abfragen für Recherche-Werkzeuge (catalog.*) – nur öffentliche, aktive Catalogs
             case 'search':
                 return ['results' => $kq->search((string) ($in['q'] ?? ''), preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $ckey) === 1 ? $ckey : '', $int($in['limit'] ?? 10) ?: 10)];
+            case 'select':
+                $keys = array_values(array_filter((array) ($in['catalogs'] ?? []), static fn($x) => is_string($x) && preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $x) === 1));
+                return ['items' => $kq->select($keys, (string) ($in['since'] ?? ''), $int($in['limit'] ?? 25) ?: 25)];
             case 'get_item':
                 return ['item' => $kq->getItem($int($in['id'] ?? 0))];
             case 'get_evidence':

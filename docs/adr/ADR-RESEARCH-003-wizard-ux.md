@@ -5,3 +5,7 @@ Status: vorgeschlagen (2026-12-27)
 - Schritte: Typ → Catalogs (Datensatzzahl, Aktualität, Health) → Ziel/Analyseprofil → Zeitraum → Tiefe → Kosten/Ausführung → Ergebnisform → Vorschau/Testlauf mit Budget. Expertenmodus nur mit Auswahl aus Provider-Profilen; keine Freitext-Modellnamen, URLs oder MCP-Tool-Namen. Designsystem und Abnahme unverändert verbindlich (Tastatur, Mobile).
 
 Umsetzung: siehe [Plan Intelligence Platform](../INTELLIGENCE-PLATFORM-PLAN.md) (Slice-Zuordnung dort).
+
+## Umsetzung (Slice E)
+
+Wizard/Expertenform mit Auswahlwerten (`ResearchProfile`), Agent-Orchestrator `agent/src/research/orchestrator.mjs`: Auswahl über API-Op `select`, Änderungserkennung per Inhalts-Hash, Wiederverwendung des letzten Berichts, `no_ai` als regelbasierter Bericht (ai_generated: false); KI nur bei Neuem. Batch/Kostenschätzung folgen (Slices F/G). Tests: `agent/test/research.test.mjs`, `ResearchProfileTest`.

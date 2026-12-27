@@ -10,7 +10,7 @@ export function validateDefinition(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return { ok: false, errors: ['Definition muss ein Objekt sein'] };
   d = { ...d }; for (const k of ['webSearch', 'catalogMode']) delete d[k]; // entfallen (ADR-CATALOG-012); alte zentrale Definitionen bleiben ladbar
   if ((d.component ?? 'custom') === 'research') delete d.sources;
-  const allowed = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'intervalMinutes', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'webSearch', 'catalogs', 'catalogMode'];
+  const allowed = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'intervalMinutes', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'webSearch', 'catalogs', 'catalogMode', 'research'];
   for (const k of Object.keys(d)) if (!allowed.includes(k)) e.push(`Unbekanntes Feld: ${k}`); // u. a. kein „publish“, kein „code“, keine Schlüssel
   const str = (k, max, req = true) => { if (d[k] == null || d[k] === '') { if (req) e.push(`${k} fehlt`); } else if (typeof d[k] !== 'string' || d[k].length > max) e.push(`${k} ungültig`); };
   str('name', 80); str('task', 200); str('instructions', 8000); str('description', 500, false); str('model', 80, false);
@@ -23,6 +23,7 @@ export function validateDefinition(d) {
   let schedule = { kind: 'manual' };
   if (d.schedule != null) { const sv = validateSchedule(d.schedule); if (!sv.ok) e.push(...sv.errors.map((m) => 'Zeitplan: ' + m)); else schedule = sv.schedule; }
   if (d.catalogs != null && (!Array.isArray(d.catalogs) || d.catalogs.length > 10 || d.catalogs.some((c) => typeof c !== 'string' || !/^[a-z0-9][a-z0-9.-]{2,59}$/.test(c)))) e.push('catalogs ungültig (höchstens 10 Catalog-IDs)');
+  if (d.research != null) { const r = d.research; const inn = (v, a) => typeof v === 'string' && a.includes(v); if (!r || typeof r !== 'object' || !inn(r.depth, ['quick', 'standard', 'detail', 'deep']) || !inn(r.period, ['since_last', '24h', '7d', '30d']) || !inn(r.mode, ['no_ai', 'batch_preferred', 'batch_only', 'adaptive', 'live']) || !(Number.isFinite(r.budgetEur) && r.budgetEur >= 0 && r.budgetEur <= 100)) e.push('research ungültig'); }
   if (d.delivery != null && !['plain', 'encrypted'].includes(d.delivery)) e.push('delivery: plain oder encrypted');
   if (d.recipients != null && (!Array.isArray(d.recipients) || d.recipients.length > 10 || d.recipients.some((r) => typeof r !== 'string' || !/^age1[02-9ac-hj-np-z]{58}$/.test(r)))) e.push('recipients: öffentliche age-Schlüssel (age1…) erwartet');
   const comp = d.component ?? 'custom';

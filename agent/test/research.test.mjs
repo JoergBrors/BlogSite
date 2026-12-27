@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { planResearch, markDone, ruleReport, normalizeResearch } from '../src/research/orchestrator.mjs';
+import { validateDefinition } from '../src/definition.mjs';
+
+const mkState = () => { const m = new Map(); return { get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, v) }; };
+const items = [{ id: 1, title: 'CVE-2026-1 Patch', published_at: '2026-05-01T00:00:00Z', facts: [{ predicate: 'cve', value: 'CVE-2026-1' }], evidence_count: 2 }];
+const api = (list) => async (_p, body) => { api.calls.push(body); return { status: 200, body: { items: list } }; };
+
+test('no_ai erzeugt Regelbericht ohne KI, ai_generated false', async () => {
+  api.calls = []; const def = { name: 'r1', catalogs: ['sec.cat'], research: { depth: 'quick', period: '7d', mode: 'no_ai', budgetEur: 1 } };
+  const p = await planResearch({ def, api: api(items), state: mkState(), now: Date.parse('2026-05-02T00:00:00Z') });
+  assert.equal(p.mode, 'rules'); assert.match(p.text, /ai_generated: false/); assert.match(p.text, /CVE-2026-1/); assert.equal(api.calls[0].limit, 10);
+});
+test('unveränderte Daten: Wiederverwendung statt KI', async () => {
+  api.calls = []; const st = mkState(); const def = { name: 'r2', catalogs: ['sec.cat'], research: { mode: 'live' } };
+  const a = await planResearch({ def, api: api(items), state: st, now: 1 }); assert.equal(a.mode, 'ai');
+  markDone({ state: st, def, hash: a.hash, text: 'bericht', now: 2 });
+  const b = await planResearch({ def, api: api(items), state: st, now: 3 }); assert.equal(b.mode, 'reuse'); assert.equal(b.text, 'bericht');
+  const c = await planResearch({ def, api: api([{ ...items[0], title: 'Neu' }]), state: st, now: 4 }); assert.equal(c.mode, 'ai');
+});
+test('keine Einträge: keine KI', async () => {
+  const p = await planResearch({ def: { name: 'r3', catalogs: ['a.bc'], research: { mode: 'live' } }, api: api([]), state: mkState(), now: 1 });
+  assert.equal(p.mode, 'reuse');
+});
+test('Normalisierung verwirft Unbekanntes; Definition validiert research', () => {
+  assert.equal(normalizeResearch({ depth: 'x', mode: 'y' }).depth, 'standard');
+  const base = { name: 'x', task: 'Aufgabe', instructions: 'Anweisung', component: 'research', catalogs: ['sec.cat'], provider: 'mock', review: true };
+  assert.equal(validateDefinition({ ...base, research: { depth: 'deep', period: '7d', mode: 'no_ai', budgetEur: 1 } }).ok, true);
+  assert.equal(validateDefinition({ ...base, research: { depth: 'boom', period: '7d', mode: 'no_ai', budgetEur: 1 } }).ok, false);
+});

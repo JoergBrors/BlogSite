@@ -32,13 +32,23 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
   </fieldset>
   <?php elseif ($needs === 'sources'): ?>
   <?php $catChoices = $catalogChoices ?? []; $haveCats = []; ?>
-  <?php if ($catChoices || $haveCats): ?>
-  <fieldset><legend>Catalogs (gepflegte Quellensammlungen)</legend>
+  <?php if ($catChoices): ?>
+  <fieldset><legend>Wissensbasis (Catalogs)</legend>
     <input type="hidden" name="catalogs_form" value="1">
-    <?php foreach ($catChoices as $cc): ?><label class="mc-check"><input type="checkbox" name="catalogs_pick[]" value="<?= V::e($cc['catalog_key']) ?>"<?= in_array($cc['catalog_key'], $haveCats, true) ? ' checked' : '' ?>> <?= V::e($cc['name']) ?> <span class="mc-help"><?= $cc['visibility'] === 'public' ? 'öffentlich' : 'privat – nur lokal verarbeitet' ?></span></label><?php endforeach; ?>
-    <p class="mc-help">Der Agent holt die Einträge der aktiven Quellen und gibt sie als unvertrauenswürdige Daten an die Recherche. Verwaltung unter <a href="/admin/catalogs">Catalogs</a>.</p>
+    <?php foreach ($catChoices as $cc): ?><label class="mc-check"><input type="checkbox" name="catalogs_pick[]" value="<?= V::e($cc['catalog_key']) ?>"<?= in_array($cc['catalog_key'], $haveCats, true) ? ' checked' : '' ?>> <?= V::e($cc['name']) ?> <span class="mc-help"><?= (int) $cc['records'] ?> Datensätze · neuester Eintrag <?= V::e($cc['newest'] ? substr((string) $cc['newest'], 0, 10) : 'keiner') ?> · <?= ['ok' => 'Abrufe in Ordnung', 'failing' => 'Quellen mit Fehler', 'unknown' => 'noch nicht abgerufen'][$cc['health']] ?? '' ?> · <?= $cc['visibility'] === 'public' ? 'öffentlich' : 'privat – nur lokal verarbeitet' ?></span></label><?php endforeach; ?>
+    <p class="mc-help">Die Recherche nutzt ausschließlich diese Catalogs. Verwaltung unter <a href="/admin/catalogs">Catalogs</a>.</p>
   </fieldset>
-  <?php else: ?><p class="mc-help">Noch keine aktiven Catalogs. Unter <a href="/admin/catalogs">Catalogs</a> eine Vorlage übernehmen und aktivieren.</p><?php endif; ?>
+    <?php $rp = $rpDef ?? \BlogSite\Connect\ResearchProfile::defaults(); $sel = fn(string $name, array $opts, string $cur) => '<select class="field" name="' . $name . '">' . implode('', array_map(static fn($k, $l) => '<option value="' . V::e((string) $k) . '"' . ((string) $k === $cur ? ' selected' : '') . '>' . V::e($l) . '</option>', array_keys($opts), $opts)) . '</select>'; ?>
+    <input type="hidden" name="research_form" value="1">
+    <p><label>Recherchetyp<br><?= $sel('rs_type', \BlogSite\Connect\ResearchProfile::TYPES, $rp['type']) ?></label></p>
+    <p><label>Analysezeitraum<br><?= $sel('rs_period', \BlogSite\Connect\ResearchProfile::PERIOD, $rp['period']) ?></label></p>
+    <p><label>Analysetiefe<br><?= $sel('rs_depth', \BlogSite\Connect\ResearchProfile::DEPTH, $rp['depth']) ?></label></p>
+    <p><label>Kosten- und Ausführungsmodus<br><?= $sel('rs_mode', \BlogSite\Connect\ResearchProfile::MODE, $rp['mode']) ?></label></p>
+    <p><label>Höchstbudget je Lauf (€)<br><input class="field" name="rs_budget" inputmode="decimal" maxlength="6" value="<?= V::e((string) $rp['budgetEur']) ?>"></label></p>
+    <p><label>Ergebnis<br><?= $sel('rs_output', \BlogSite\Connect\ResearchProfile::OUTPUT, $rp['output']) ?></label></p>
+    <p><label class="mc-check"><input type="checkbox" name="rs_deeplinks" value="1"<?= !empty($rp['deepLinks']) ? ' checked' : '' ?>> Technische Referenzlinks vertiefen (nur Hosts, die der Catalog freigibt)</label></p>
+    <p class="mc-help">Vorschau: Die Recherche liest nur gespeicherte Einträge, Fakten und Belege der gewählten Catalogs aus der Wissensbasis – kein erneutes Abrufen. Kostenschätzung: <strong>nicht verfügbar</strong> (Preisversionen folgen); das Höchstbudget begrenzt die Ausführung.</p>
+  <?php else: ?><p class="notice" role="alert">Noch keine aktiven Catalogs. Unter <a href="/admin/catalogs">Catalogs</a> eine Vorlage übernehmen und aktivieren.</p><?php endif; ?>
   <?php endif; ?>
 
   <p><label>Wie oft?<br><select class="field" name="schedule_preset">

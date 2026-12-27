@@ -46,6 +46,32 @@ final class KnowledgeQuery
         return array_merge($out, array_slice($sec->fetchAll(), 0, max(0, $limit - count($out) > 0 ? 5 : 0)));
     }
 
+    /**
+     * Auswahl für eine Recherche (Orchestrator, Phase „SQL-Selektion“): Einträge der Catalogs seit einem Zeitpunkt, wichtigste zuerst, mit wenigen Fakten und der Zahl der Belege.
+     * @param list<string> $keys @return list<array<string,mixed>>
+     */
+    public function select(array $keys, string $since, int $limit): array
+    {
+        $t = strtotime($since);
+        $from = gmdate('Y-m-d H:i:s', $t === false ? time() - 7 * 86400 : $t);
+        $limit = max(1, min(100, $limit));
+        $out = [];
+        $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at,
+            (SELECT COUNT(*) FROM evidence_records e WHERE e.record_id = r.id) AS evidence FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id
+            WHERE c.catalog_key = ? AND c.enabled = 1 AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 100');
+        $fq = $this->pdo->prepare('SELECT t.name AS entity, f.predicate, f.value, f.origin FROM evidence_records e JOIN fact_evidence x ON x.evidence_id = e.id JOIN technical_facts f ON f.id = x.fact_id JOIN technical_entities t ON t.id = f.entity_id WHERE e.record_id = ? ORDER BY f.id LIMIT 5');
+        foreach (array_slice(array_values(array_unique($keys)), 0, 10) as $k) {
+            $st->execute([$k, $from]);
+            foreach (array_slice($st->fetchAll(), 0, $limit) as $r) {
+                $fq->execute([$r['id']]);
+                $r['facts'] = $fq->fetchAll();
+                $out[] = $r;
+            }
+        }
+        usort($out, static fn($a, $b) => strcmp((string) $b['published_at'], (string) $a['published_at']));
+        return array_slice($out, 0, $limit);
+    }
+
     /** @return ?array<string,mixed> */
     public function getItem(int $id): ?array
     {

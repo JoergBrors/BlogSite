@@ -6,3 +6,7 @@ Status: vorgeschlagen (2026-12-27)
 - Keine erneute Übertragung des gesamten Catalog-Bestands an ein Modell; Schritte, Kosten und Laufzeit sind begrenzt; iterative Nachforderung nur über erlaubte Catalog-Tools.
 
 Umsetzung: siehe [Plan Intelligence Platform](../INTELLIGENCE-PLATFORM-PLAN.md) (Slice-Zuordnung dort).
+
+## Umsetzung (Slice E)
+
+Wizard/Expertenform mit Auswahlwerten (`ResearchProfile`), Agent-Orchestrator `agent/src/research/orchestrator.mjs`: Auswahl über API-Op `select`, Änderungserkennung per Inhalts-Hash, Wiederverwendung des letzten Berichts, `no_ai` als regelbasierter Bericht (ai_generated: false); KI nur bei Neuem. Batch/Kostenschätzung folgen (Slices F/G). Tests: `agent/test/research.test.mjs`, `ResearchProfileTest`.

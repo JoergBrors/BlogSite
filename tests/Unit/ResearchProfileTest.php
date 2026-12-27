@@ -1,0 +1,25 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests\Unit;
+
+use BlogSite\Connect\ResearchProfile;
+use PHPUnit\Framework\TestCase;
+
+final class ResearchProfileTest extends TestCase
+{
+    public function testDefaultsAndValidation(): void
+    {
+        $d = ResearchProfile::defaults();
+        $this->assertSame('adaptive', $d['mode']);
+        $v = ResearchProfile::validate(['depth' => 'deep', 'mode' => 'no_ai', 'period' => '7d', 'budgetEur' => 2.5]);
+        $this->assertSame('deep', $v['depth']);
+        $this->assertSame('no_ai', $v['mode']);
+    }
+
+    public function testRejectsUnknownValues(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        ResearchProfile::validate(['depth' => 'unbegrenzt']);
+    }
+}

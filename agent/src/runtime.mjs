@@ -12,6 +12,7 @@ import { Metrics } from './metrics.mjs';
 import { Central } from './central.mjs';
 import { toRunnerDefinition, resolvedFromRegistry } from './localdef.mjs';
 import { QueueWorker } from './queue-worker.mjs';
+import { planResearch, markDone } from './research/orchestrator.mjs';
 import { jobPrompt } from './job-prompt.mjs';
 import { AzureTokens, QueueApi, thumbprint } from './azure.mjs';
 import { existsSync, readFileSync } from 'node:fs';
@@ -38,11 +39,20 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
       const job = db.get('SELECT op, input FROM job_inbox WHERE job_id = ?', String(run.trigger_id).slice(4));
       if (job) { rdef.instructions_text += jobPrompt(job.op, job.input); try { jobInput = JSON.parse(job.input); } catch { /* abgeschnitten/ungültig: kein Direkttext */ } }
     }
-    if (def.catalogs?.length) rdef.catalog_docs = await catalogs.context(def.catalogs, { signal }); // aufbereitete Catalog-Einträge als untrusted Daten (ADR-CATALOG-008)
+    let plan = null;
+    if (def.component === 'research' && def.research && def.catalogs?.length) { // Wissensbasis zuerst; KI nur bei Neuem und erlaubtem Modus (ADR-RESEARCH-002)
+      const st = { get: (k) => { try { return JSON.parse(db.get('SELECT value FROM meta WHERE key = ?', k)?.value ?? 'null'); } catch { return null; } }, set: (k, v) => db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, JSON.stringify(v)) };
+      plan = await planResearch({ def, api: async (p, b) => makeApi()(p, b), state: st, now: now() });
+      plan.st = st;
+      if (plan.mode !== 'ai') { markDone({ state: st, def, hash: plan.hash, text: plan.text, now: now() }); return { text: plan.text, costCents: 0 }; }
+      rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Fakten, Beleganzahl):\n' + plan.items.map((i) => `- [${String(i.published_at ?? '').slice(0, 10)}] ${i.title}${i.canonical_url ? ' ' + i.canonical_url : ''}${(i.facts ?? []).length ? ' | Fakten: ' + i.facts.map((f) => `${f.predicate ?? f.type}=${f.value}`).join('; ') : ''}${i.evidence_count ? ` | Belege: ${i.evidence_count}` : ''}`).join('\n').slice(0, 55_000) }];
+    } else if (def.catalogs?.length) rdef.catalog_docs = await catalogs.context(def.catalogs, { signal }); // aufbereitete Catalog-Einträge als untrusted Daten (ADR-CATALOG-008)
     const mcp = resolvedFromRegistry(gateway?.registry);
     if (!checkMcp(rdef, mcp).ok) throw fail('runner_error'); // Server oder Tool nicht (mehr) freigegeben
     const tools = gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw fail('runner_error'); return r.text; } } : undefined;
-    return adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools, input: jobInput, ...(prof.credentials ? { credentials: prof.credentials } : {}) });
+    const res = await adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools, input: jobInput, ...(prof.credentials ? { credentials: prof.credentials } : {}) });
+    if (plan?.st && res?.text) markDone({ state: plan.st, def, hash: plan.hash, text: res.text, now: now() });
+    return res;
   };
   const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log });
   const makeApi = apiFactory ?? (() => createApi({ baseUrl: conn.store.state().baseUrl, sign: conn.signer() }));

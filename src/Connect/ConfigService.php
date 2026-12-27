@@ -17,7 +17,7 @@ final class ConfigService
     public const USER_ROLES = ['admin', 'operator', 'viewer'];
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,26}$/';
     private const SCHEDULE_KINDS = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
-    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'catalogs'];
+    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'catalogs', 'research'];
 
     /** Entfallene Quellenfelder (ADR-CATALOG-012): externe Informationen kommen nur noch über Catalogs. */
     public const LEGACY_SOURCE_KEYS = ['sources', 'webSearch', 'catalogMode'];
@@ -135,6 +135,13 @@ final class ConfigService
             $e[] = 'delivery: plain oder encrypted';
         }
         $comp = $d['component'] ?? 'custom';
+        if (isset($d['research'])) {
+            try {
+                $d['research'] = ResearchProfile::validate(is_array($d['research']) ? $d['research'] : []);
+            } catch (\InvalidArgumentException $x) {
+                $e[] = $x->getMessage();
+            }
+        }
         if ($comp === 'research') { // Recherche: Informationen nur aus Catalogs, keine Werkzeuge als Quelle
             if (empty($d['catalogs'])) {
                 $e[] = 'Eine KI-Recherche braucht mindestens einen Catalog';
@@ -756,6 +763,9 @@ final class ConfigService
         }
         if (array_key_exists('catalogs_form', $p)) { // Catalog-Auswahl (ADR-CATALOG-008): ersetzt oder ergänzt die einzelnen Quellen
             $d['catalogs'] = array_values(array_unique(array_filter((array) ($p['catalogs_pick'] ?? []), static fn($x) => is_string($x) && preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $x) === 1)));
+        }
+        if (array_key_exists('research_form', $p)) { // Recherche-Assistent (ADR-RESEARCH-003): nur Auswahlwerte
+            $d['research'] = ResearchProfile::fromForm($p);
         }
         if (array_key_exists('delivery_form', $p)) { // Formular mit Verschlüsselungsoption: Häkchen = verschlüsselt, sonst Klartext (ADR-CONNECT-015)
             $d['delivery'] = !empty($p['encrypt_results']) ? 'encrypted' : 'plain';
