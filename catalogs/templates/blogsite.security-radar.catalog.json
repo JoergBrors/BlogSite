@@ -130,7 +130,9 @@
         "map": {
           "external_id": "cve",
           "title": "cve",
-          "summary": "epss"
+          "summary": "epss",
+          "published_at": "date",
+          "classification": "percentile"
         }
       },
       "enabled": false
@@ -146,7 +148,8 @@
         "map": {
           "external_id": "cveId",
           "title": "cveId",
-          "canonical_url": "githubLink"
+          "canonical_url": "githubLink",
+          "published_at": "dateUpdated"
         }
       },
       "enabled": false
@@ -162,7 +165,8 @@
         "map": {
           "external_id": "cveId",
           "title": "cveId",
-          "canonical_url": "githubLink"
+          "canonical_url": "githubLink",
+          "published_at": "dateUpdated"
         }
       },
       "enabled": false

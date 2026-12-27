@@ -46,7 +46,7 @@ test('Feldnamen der API (url, evidence, entity) landen im Kontext und im Regelbe
 
 import { stats } from '../src/research/context.mjs';
 test('Kontext enthält Zusammenfassung, Quelle, Einstufung und gezählte Kennzahlen (Regression: Details fehlten)', () => {
-  const it = [{ id: 1, title: 'Wireshark 5.0.1', source: 'sans-isc', summary: '<p>Fixes 17 vulnerabilities &amp; 8 bugs.</p>', published_at: '2026-12-27', classification: 'advisory', trust_level: 'community', facts: [{ predicate: 'cve', value: 'CVE-2026-9' }] },
+  const it = [{ id: 1, title: 'Wireshark 5.0.1', source: 'sans-isc', summary: '<p>Fixes 17 vulnerabilities &amp; 8 bugs.</p>', published_at: '2026-12-27', classification: 'advisory', trust_level: 'community', facts: [{ predicate: 'cve', value: 'CVE-2026-9999' }] },
     { id: 2, title: 'CERT-Bund WID-1', source: 'cert-bund', summary: 'Hoch: RCE', published_at: '2026-12-24' }];
   const c = buildContext(it, { since: '2026-12-26T00:00:00Z', now: '2026-12-27T10:00:00Z' });
   assert.match(c.text, /Zusammenfassung: Fixes 17 vulnerabilities/); assert.doesNotMatch(c.text, /<p>|&amp;/);
@@ -91,4 +91,10 @@ test('Kontext nennt CVE-Kennungen aus external_id und markiert CISA-KEV; Kopf z�
   assert.match(c.text, /CVE-2026-1111 – Apple AirDrop Vulnerability \[CISA KEV: aktiv ausgenutzt\]/);
   assert.match(c.text, /CVE-2026-2222 – PaperCut/); assert.equal((c.text.match(/CVE-2026-2222/g) ?? []).length, 3, 'einmal je Zeile, Zusammenfassung, Kopf – ohne Duplikat in der Kennungsliste');
   assert.match(c.header, /erkannte CVE-Kennungen: 2 \(CVE-2026-1111, CVE-2026-2222\)/);
+});
+
+test('Kontext macht EPSS-Werte lesbar (Prozent statt nackter Zahl)', () => {
+  const c = buildContext([{ source: 'epss-top', external_id: 'CVE-2026-9999', title: 'CVE-2026-9999', summary: '0.973000000', classification: '0.998', published_at: '2026-12-27' }]);
+  assert.match(c.text, /\] CVE-2026-9999 \(epss-top\)/); assert.match(c.text, /EPSS \(Wahrscheinlichkeit der Ausnutzung in 30 Tagen\): 97,3 %, Perzentil 99,8 %/);
+  assert.ok(!/epss-top, ?,/.test(c.text));
 });

@@ -8,9 +8,10 @@ export const cvesOf = (i) => [...new Set(`${i.external_id ?? ''} ${i.title ?? ''
 export const lineOf = (i, summaryChars = 600) => {
   const url = i.url ?? i.canonical_url, ev = i.evidence ?? i.evidence_count;
   const cves = cvesOf(i), kev = (i.source ?? i.source_id) === 'cisa-kev';
-  const meta = [i.source ?? i.source_id, i.vendor, i.classification, i.trust_level ? `Vertrauen: ${i.trust_level}` : null].filter(Boolean).join(', ');
-  const sum = clean(i.summary, summaryChars);
-  return `- [${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'}] ${cves.length ? cves.join(', ') + ' – ' : ''}${clean(i.title, 300)}${kev ? ' [CISA KEV: aktiv ausgenutzt]' : ''}${meta ? ` (${meta})` : ''}${url ? ' ' + url : ''}${sum ? `\n  Zusammenfassung: ${sum}` : ''}${(i.facts ?? []).length ? '\n  Fakten: ' + i.facts.map((f) => `${f.entity ? f.entity + ':' : ''}${f.predicate ?? f.type}=${f.value}`).join('; ') : ''}${ev ? `\n  Belege: ${ev}` : ''}`;
+  const epss = (i.source ?? i.source_id) === 'epss-top' && Number.isFinite(Number(i.summary)) && i.summary !== '', pct = (v) => `${(Number(v) * 100).toFixed(1).replace('.', ',')} %`; // EPSS: Zahl 0–1 lesbar machen
+  const meta = [i.source ?? i.source_id, i.vendor, epss ? null : i.classification, i.trust_level ? `Vertrauen: ${i.trust_level}` : null].filter(Boolean).join(', ');
+  const sum = epss ? `EPSS (Wahrscheinlichkeit der Ausnutzung in 30 Tagen): ${pct(i.summary)}${Number.isFinite(Number(i.classification)) && i.classification !== '' ? `, Perzentil ${pct(i.classification)}` : ''}` : clean(i.summary, summaryChars);
+  return `- [${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'}] ${cves.length && !(cves.length === 1 && clean(i.title, 300).toUpperCase() === cves[0]) ? cves.join(', ') + ' – ' : ''}${clean(i.title, 300)}${kev ? ' [CISA KEV: aktiv ausgenutzt]' : ''}${meta ? ` (${meta})` : ''}${url ? ' ' + url : ''}${sum ? `\n  Zusammenfassung: ${sum}` : ''}${(i.facts ?? []).length ? '\n  Fakten: ' + i.facts.map((f) => `${f.entity ? f.entity + ':' : ''}${f.predicate ?? f.type}=${f.value}`).join('; ') : ''}${ev ? `\n  Belege: ${ev}` : ''}`;
 };
 export function stats(items, { since = null, now = null } = {}) {
   const by = {}; let newest = '', oldest = '';
