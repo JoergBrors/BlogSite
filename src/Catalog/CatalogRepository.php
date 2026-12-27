@@ -1,0 +1,278 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Catalog;
+
+use PDO;
+
+/**
+ * Registry, Versionen, Ergebnisse, Historie und Aufbewahrung der Catalogs (ADR-CATALOG-001/011).
+ * Klartext-Ergebnisse nur für öffentliche Catalogs; Bereinigung ohne Dauerprozess (opportunistisch + Button).
+ */
+final class CatalogRepository
+{
+    private const BATCH = 500;
+    private const MAX_RECORDS = 200;
+
+    /** @param \Closure():\DateTimeImmutable $now */
+    public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
+    {
+    }
+
+    private function ts(?\DateTimeImmutable $t = null): string
+    {
+        return ($t ?? ($this->now)())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
+    /** @param array<string,mixed> $def Rohdefinition @return array{id:int,version:int,changed:bool} @throws \InvalidArgumentException */
+    public function save(array $def, ?string $by, bool $template = false): array
+    {
+        $v = CatalogSchema::validate($def);
+        $json = json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $sum = hash('sha256', $json);
+        $now = $this->ts();
+        $st = $this->pdo->prepare('SELECT id, current_version FROM catalogs WHERE catalog_key = ?');
+        $st->execute([$v['id']]);
+        $row = $st->fetch();
+        if (!$row) {
+            $this->pdo->prepare('INSERT INTO catalogs (catalog_key, name, category, visibility, is_template, enabled, current_version, retention_days, history_days, created_by, created_at, updated_at) VALUES (?,?,?,?,?,0,1,?,?,?,?,?)')
+                ->execute([$v['id'], $v['name'], $v['category'], $v['visibility'], $template ? 1 : 0, $v['retention_days'], $v['history_days'], $by, $now, $now]);
+            $id = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO catalog_versions (catalog_id, version_no, definition, checksum, created_by, created_at) VALUES (?,?,?,?,?,?)')->execute([$id, 1, $json, $sum, $by, $now]);
+            return ['id' => $id, 'version' => 1, 'changed' => true];
+        }
+        $id = (int) $row['id'];
+        $cur = $this->pdo->prepare('SELECT checksum FROM catalog_versions WHERE catalog_id = ? AND version_no = ?');
+        $cur->execute([$id, (int) $row['current_version']]);
+        if ($cur->fetchColumn() === $sum) {
+            return ['id' => $id, 'version' => (int) $row['current_version'], 'changed' => false];
+        }
+        $n = (int) $row['current_version'] + 1;
+        $this->pdo->prepare('INSERT INTO catalog_versions (catalog_id, version_no, definition, checksum, created_by, created_at) VALUES (?,?,?,?,?,?)')->execute([$id, $n, $json, $sum, $by, $now]);
+        $this->applyHead($id, $n, $v, $now);
+        return ['id' => $id, 'version' => $n, 'changed' => true];
+    }
+
+    /** @param array<string,mixed> $v */
+    private function applyHead(int $id, int $n, array $v, string $now): void
+    {
+        $this->pdo->prepare('UPDATE catalogs SET name = ?, category = ?, visibility = ?, retention_days = ?, history_days = ?, current_version = ?, updated_at = ? WHERE id = ?')
+            ->execute([$v['name'], $v['category'], $v['visibility'], $v['retention_days'], $v['history_days'], $n, $now, $id]);
+    }
+
+    /** Frühere Version wieder in Kraft setzen (als neue Version, Historie bleibt). */
+    public function rollback(string $key, int $versionNo, ?string $by): array
+    {
+        $st = $this->pdo->prepare('SELECT v.definition FROM catalog_versions v JOIN catalogs c ON c.id = v.catalog_id WHERE c.catalog_key = ? AND v.version_no = ?');
+        $st->execute([$key, $versionNo]);
+        $def = $st->fetchColumn();
+        if (!is_string($def)) {
+            throw new \InvalidArgumentException('Version unbekannt.');
+        }
+        return $this->save(json_decode($def, true) ?: [], $by);
+    }
+
+    public function setEnabled(string $key, bool $on): void
+    {
+        $this->pdo->prepare('UPDATE catalogs SET enabled = ?, updated_at = ? WHERE catalog_key = ?')->execute([$on ? 1 : 0, $this->ts(), $key]);
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function all(): array
+    {
+        return $this->pdo->query('SELECT c.catalog_key, c.name, c.category, c.visibility, c.is_template, c.enabled, c.current_version, c.retention_days, c.history_days, c.updated_at,
+            (SELECT COUNT(*) FROM catalog_records r WHERE r.catalog_id = c.id) AS records FROM catalogs c ORDER BY c.name')->fetchAll();
+    }
+
+    /** @return array<string,mixed>|null Definition der aktuellen Version samt Kopfdaten */
+    public function get(string $key, ?int $version = null): ?array
+    {
+        $st = $this->pdo->prepare('SELECT id, enabled, current_version, is_template FROM catalogs WHERE catalog_key = ?');
+        $st->execute([$key]);
+        $c = $st->fetch();
+        if (!$c) {
+            return null;
+        }
+        $v = $this->pdo->prepare('SELECT definition FROM catalog_versions WHERE catalog_id = ? AND version_no = ?');
+        $v->execute([(int) $c['id'], $version ?? (int) $c['current_version']]);
+        $def = $v->fetchColumn();
+        if (!is_string($def)) {
+            return null;
+        }
+        return ['id' => (int) $c['id'], 'enabled' => (bool) $c['enabled'], 'version_no' => $version ?? (int) $c['current_version'], 'is_template' => (bool) $c['is_template'], 'definition' => json_decode($def, true) ?: []];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function versions(string $key): array
+    {
+        $st = $this->pdo->prepare('SELECT v.version_no, v.checksum, v.created_by, v.created_at FROM catalog_versions v JOIN catalogs c ON c.id = v.catalog_id WHERE c.catalog_key = ? ORDER BY v.version_no DESC');
+        $st->execute([$key]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Ergebnisse einer Quelle übernehmen (vom Agent). Idempotent über (Catalog, Quelle, external_id); Revision nur bei geändertem content_hash.
+     * @param list<array<string,mixed>> $records
+     * @return array{new:int,changed:int,same:int,dropped:int,purged:int}
+     * @throws \InvalidArgumentException
+     */
+    public function ingest(string $key, string $sourceId, string $runtime, array $records, bool $drift = false, string $code = 'ok'): array
+    {
+        $st = $this->pdo->prepare('SELECT id, visibility, current_version, retention_days FROM catalogs WHERE catalog_key = ? AND enabled = 1');
+        $st->execute([$key]);
+        $c = $st->fetch();
+        if (!$c) {
+            throw new \InvalidArgumentException('Catalog unbekannt oder nicht aktiv.');
+        }
+        if ($c['visibility'] !== 'public') {
+            throw new \InvalidArgumentException('Private Catalogs speichern keine Klartext-Ergebnisse auf dem Server.');
+        }
+        if (preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', $sourceId) !== 1 || count($records) > self::MAX_RECORDS) {
+            throw new \InvalidArgumentException('Quelle oder Anzahl ungültig.');
+        }
+        $cid = (int) $c['id'];
+        $now = $this->ts();
+        $n = ['new' => 0, 'changed' => 0, 'same' => 0, 'dropped' => 0, 'purged' => 0];
+        $sel = $this->pdo->prepare('SELECT id, content_hash, revisions FROM catalog_records WHERE catalog_id = ? AND source_id = ? AND external_id = ?');
+        foreach ($records as $r) {
+            $r = $this->cleanRecord(is_array($r) ? $r : []);
+            if ($r === null) {
+                $n['dropped']++;
+                continue;
+            }
+            $sel->execute([$cid, $sourceId, $r['external_id']]);
+            $ex = $sel->fetch();
+            if (!$ex) {
+                $this->pdo->prepare('INSERT INTO catalog_records (catalog_id, source_id, external_id, catalog_version, title, summary, canonical_url, published_at, updated_at, effective_at, retrieved_at, first_seen_at, vendor, products, classification, trust_level, relevance_score, content_hash, evidence, attributes, revisions) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)')
+                    ->execute([$cid, $sourceId, $r['external_id'], (int) $c['current_version'], $r['title'], $r['summary'], $r['canonical_url'], $r['published_at'], $r['updated_at'], $r['effective_at'], $now, $now, $r['vendor'], $r['products'], $r['classification'], $r['trust_level'], $r['relevance_score'], $r['content_hash'], $r['evidence'], $r['attributes']]);
+                $rid = (int) $this->pdo->lastInsertId();
+                $this->revision($rid, $cid, 1, $r, $now);
+                $n['new']++;
+            } elseif ($ex['content_hash'] === $r['content_hash']) {
+                $this->pdo->prepare('UPDATE catalog_records SET retrieved_at = ? WHERE id = ?')->execute([$now, (int) $ex['id']]);
+                $n['same']++;
+            } else {
+                $rev = (int) $ex['revisions'] + 1;
+                $this->pdo->prepare('UPDATE catalog_records SET catalog_version = ?, title = ?, summary = ?, canonical_url = ?, published_at = ?, updated_at = ?, effective_at = ?, retrieved_at = ?, vendor = ?, products = ?, classification = ?, trust_level = ?, relevance_score = ?, content_hash = ?, evidence = ?, attributes = ?, revisions = ? WHERE id = ?')
+                    ->execute([(int) $c['current_version'], $r['title'], $r['summary'], $r['canonical_url'], $r['published_at'], $r['updated_at'], $r['effective_at'], $now, $r['vendor'], $r['products'], $r['classification'], $r['trust_level'], $r['relevance_score'], $r['content_hash'], $r['evidence'], $r['attributes'], $rev, (int) $ex['id']]);
+                $this->revision((int) $ex['id'], $cid, $rev, $r, $now);
+                $n['changed']++;
+            }
+        }
+        $this->pdo->prepare('INSERT INTO catalog_runs (catalog_id, source_id, runtime, n_new, n_changed, n_same, n_dropped, code, drift, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$cid, $sourceId, mb_substr($runtime, 0, 80), $n['new'], $n['changed'], $n['same'], $n['dropped'], mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($code)) ?: 'ok', 0, 40), $drift ? 1 : 0, $now]);
+        $p = $this->purge($cid);
+        $n['purged'] = $p['records'] + $p['revisions'];
+        return $n;
+    }
+
+    /** @param array<string,mixed> $r */
+    private function revision(int $rid, int $cid, int $no, array $r, string $now): void
+    {
+        $this->pdo->prepare('INSERT INTO catalog_record_revisions (record_id, catalog_id, revision_no, title, summary, content_hash, snapshot, retrieved_at) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$rid, $cid, $no, $r['title'], $r['summary'], $r['content_hash'], $r['attributes'], $now]);
+    }
+
+    /** @param array<string,mixed> $r @return array<string,mixed>|null */
+    private function cleanRecord(array $r): ?array
+    {
+        $str = static fn(mixed $v, int $max): string => mb_substr(preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', '', (string) $v) ?? '', 0, $max);
+        $eid = $str($r['external_id'] ?? '', 190);
+        $title = $str($r['title'] ?? '', 300);
+        $url = (string) ($r['canonical_url'] ?? '');
+        if ($eid === '' || $title === '' || ($url !== '' && (preg_match('#^https://[^\s<>"]{4,490}$#', $url) !== 1))) {
+            return null;
+        }
+        $date = static function (mixed $v): ?string {
+            if (!is_string($v) || $v === '') {
+                return null;
+            }
+            try {
+                return (new \DateTimeImmutable($v))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+        $trust = in_array($r['trust_level'] ?? '', CatalogSchema::TRUST, true) ? (string) $r['trust_level'] : 'unknown';
+        $attrs = isset($r['attributes']) && is_array($r['attributes']) ? json_encode($r['attributes'], JSON_UNESCAPED_UNICODE) : null;
+        $evid = isset($r['evidence']) && is_array($r['evidence']) ? json_encode(array_slice(array_values(array_filter($r['evidence'], 'is_string')), 0, 20), JSON_UNESCAPED_UNICODE) : null;
+        $summary = $str($r['summary'] ?? '', 4000);
+        $hash = hash('sha256', $title . "\n" . $summary . "\n" . $url . "\n" . ($attrs ?? ''));
+        return ['external_id' => $eid, 'title' => $title, 'summary' => $summary === '' ? null : $summary, 'canonical_url' => $url,
+            'published_at' => $date($r['published_at'] ?? null), 'updated_at' => $date($r['updated_at'] ?? null), 'effective_at' => $date($r['effective_at'] ?? null),
+            'vendor' => $str($r['vendor'] ?? '', 80), 'products' => $str(is_array($r['products'] ?? null) ? implode(', ', array_filter($r['products'], 'is_string')) : ($r['products'] ?? ''), 300),
+            'classification' => $str($r['classification'] ?? '', 40), 'trust_level' => $trust, 'relevance_score' => max(0, min(100, (int) ($r['relevance_score'] ?? 0))),
+            'content_hash' => $hash, 'evidence' => $evid, 'attributes' => $attrs !== null && strlen($attrs) <= 20000 ? $attrs : null];
+    }
+
+    /** Anzahl, die bei dieser Frist entfiele (Vorschau vor dem Verkürzen). @return array{records:int,revisions:int} */
+    public function purgeable(int $catalogId, ?int $retention = null, ?int $history = null): array
+    {
+        $c = $this->pdo->prepare('SELECT retention_days, history_days FROM catalogs WHERE id = ?');
+        $c->execute([$catalogId]);
+        $h = $c->fetch() ?: ['retention_days' => 90, 'history_days' => 90];
+        $r = $this->pdo->prepare('SELECT COUNT(*) FROM catalog_records WHERE catalog_id = ? AND retrieved_at < ?');
+        $r->execute([$catalogId, $this->cutoff($retention ?? (int) $h['retention_days'])]);
+        $v = $this->pdo->prepare('SELECT COUNT(*) FROM catalog_record_revisions WHERE catalog_id = ? AND retrieved_at < ?');
+        $v->execute([$catalogId, $this->cutoff($history ?? (int) $h['history_days'])]);
+        return ['records' => (int) $r->fetchColumn(), 'revisions' => (int) $v->fetchColumn()];
+    }
+
+    private function cutoff(int $days): string
+    {
+        return $this->ts(($this->now)()->modify('-' . max(1, $days) . ' days'));
+    }
+
+    /** Bereinigung in begrenzten Paketen (nur dieser Catalog). @return array{records:int,revisions:int} */
+    public function purge(int $catalogId): array
+    {
+        $c = $this->pdo->prepare('SELECT retention_days, history_days FROM catalogs WHERE id = ?');
+        $c->execute([$catalogId]);
+        $h = $c->fetch();
+        if (!$h) {
+            return ['records' => 0, 'revisions' => 0];
+        }
+        $dr = $this->pdo->prepare('DELETE FROM catalog_records WHERE catalog_id = ? AND retrieved_at < ? LIMIT 500');
+        $dr->execute([$catalogId, $this->cutoff((int) $h['retention_days'])]);
+        $dv = $this->pdo->prepare('DELETE FROM catalog_record_revisions WHERE catalog_id = ? AND retrieved_at < ? LIMIT 500');
+        $dv->execute([$catalogId, $this->cutoff((int) $h['history_days'])]);
+        $dd = $this->pdo->prepare('DELETE FROM catalog_runs WHERE catalog_id = ? AND created_at < ? LIMIT 500');
+        $dd->execute([$catalogId, $this->cutoff(max((int) $h['retention_days'], (int) $h['history_days']))]);
+        return ['records' => $dr->rowCount(), 'revisions' => $dv->rowCount()];
+    }
+
+    /**
+     * Ergebnisse lesen (Filter, begrenzt).
+     * @param array{source?:string,class?:string,q?:string,since?:string,limit?:int} $f
+     * @return list<array<string,mixed>>
+     */
+    public function records(string $key, array $f = []): array
+    {
+        $st = $this->pdo->prepare('SELECT r.id, r.source_id, r.external_id, r.title, r.summary, r.canonical_url, r.published_at, r.updated_at, r.effective_at, r.retrieved_at, r.vendor, r.products, r.classification, r.trust_level, r.relevance_score, r.revisions
+            FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id
+            WHERE c.catalog_key = :k AND c.visibility = \'public\' AND (:s = \'\' OR r.source_id = :s2) AND (:cl = \'\' OR r.classification = :cl2)
+              AND (:q = \'\' OR r.title LIKE :q2 OR r.summary LIKE :q3) AND r.retrieved_at >= :since
+            ORDER BY COALESCE(r.published_at, r.retrieved_at) DESC LIMIT 200');
+        $q = trim((string) ($f['q'] ?? ''));
+        $like = '%' . addcslashes($q, '%_\\') . '%';
+        $st->execute([':k' => $key, ':s' => (string) ($f['source'] ?? ''), ':s2' => (string) ($f['source'] ?? ''), ':cl' => (string) ($f['class'] ?? ''), ':cl2' => (string) ($f['class'] ?? ''),
+            ':q' => $q, ':q2' => $like, ':q3' => $like, ':since' => (string) ($f['since'] ?? '1970-01-01 00:00:00')]);
+        return $st->fetchAll();
+    }
+
+    /** @return list<array<string,mixed>> Revisionsverlauf einer Meldung */
+    public function history(int $recordId): array
+    {
+        $st = $this->pdo->prepare('SELECT revision_no, title, summary, content_hash, retrieved_at FROM catalog_record_revisions WHERE record_id = ? ORDER BY revision_no DESC LIMIT 100');
+        $st->execute([$recordId]);
+        return $st->fetchAll();
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function runs(string $key, int $limit = 30): array
+    {
+        $st = $this->pdo->prepare('SELECT u.source_id, u.runtime, u.n_new, u.n_changed, u.n_same, u.n_dropped, u.code, u.drift, u.created_at FROM catalog_runs u JOIN catalogs c ON c.id = u.catalog_id WHERE c.catalog_key = ? ORDER BY u.id DESC LIMIT 100');
+        $st->execute([$key]);
+        return array_slice($st->fetchAll(), 0, max(1, min(100, $limit)));
+    }
+}

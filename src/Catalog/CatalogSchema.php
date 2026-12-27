@@ -1,0 +1,164 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Catalog;
+
+/**
+ * Catalog-Definition (Schema v1, ADR-CATALOG-001/007): reine Daten, kein Code, keine Zugangsdaten.
+ * Verarbeitung nur aus fester Bausteinliste; Veröffentlichung nie automatisch.
+ */
+final class CatalogSchema
+{
+    public const SOURCE_TYPES = ['rss', 'atom', 'json', 'csv', 'html', 'opml'];
+    public const STEPS = ['fetch', 'parse', 'validate', 'map', 'filter', 'normalize', 'deduplicate', 'enrich', 'score', 'ai', 'output', 'classify'];
+    public const FILTER_OPS = ['contains', 'not_contains', 'equals', 'word'];
+    public const TRUST = ['official', 'community', 'unknown'];
+    public const MAP_TARGETS = ['external_id', 'title', 'summary', 'canonical_url', 'published_at', 'updated_at', 'effective_at', 'vendor', 'products', 'classification'];
+    public const DEFAULT_RETENTION = 90;
+    private const FORBIDDEN_KEY = '/secret|passw|credential|api[-_]?key|^(.*[_-])?(token|authorization|bearer|scripts?|exec|command|eval|shell)([_-].*)?$/i';
+
+    /**
+     * @param array<string,mixed> $d
+     * @return array<string,mixed> bereinigte Definition
+     * @throws \InvalidArgumentException
+     */
+    public static function validate(array $d): array
+    {
+        self::rejectForbidden($d);
+        $id = (string) ($d['id'] ?? '');
+        if (preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $id) !== 1) {
+            throw new \InvalidArgumentException('Catalog-ID: 3–60 Zeichen a–z, 0–9, Punkt, Bindestrich.');
+        }
+        $name = trim((string) ($d['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 80 || preg_match('/[\x00-\x1f\x7f<>]/', $name)) {
+            throw new \InvalidArgumentException('Name: 1–80 Zeichen ohne Steuerzeichen und spitze Klammern.');
+        }
+        $version = (string) ($d['version'] ?? '1.0.0');
+        if (preg_match('/^\d{1,3}\.\d{1,3}\.\d{1,3}$/', $version) !== 1) {
+            throw new \InvalidArgumentException('Version: Format x.y.z.');
+        }
+        $category = (string) ($d['category'] ?? 'other');
+        if (preg_match('/^[a-z0-9-]{1,30}$/', $category) !== 1) {
+            throw new \InvalidArgumentException('Kategorie: a–z, 0–9, Bindestrich.');
+        }
+        $vis = (string) ($d['visibility'] ?? 'public');
+        if (!in_array($vis, ['public', 'private'], true)) {
+            throw new \InvalidArgumentException('Sichtbarkeit: public oder private.');
+        }
+        $ret = self::days($d['retention_days'] ?? self::DEFAULT_RETENTION, 'Aufbewahrung (Tage)');
+        $hist = self::days($d['history_days'] ?? $ret, 'Historie (Tage)');
+        $policy = (array) ($d['policy'] ?? []);
+        if (($policy['reviewRequired'] ?? true) !== true || ($policy['autoPublish'] ?? false) !== false) {
+            throw new \InvalidArgumentException('Richtlinie: Prüfung ist Pflicht, automatische Veröffentlichung ist ausgeschlossen.');
+        }
+        $sources = [];
+        $seen = [];
+        $rawSources = $d['sources'] ?? [];
+        if (!is_array($rawSources) || count($rawSources) > 50) {
+            throw new \InvalidArgumentException('Quellen: höchstens 50.');
+        }
+        foreach ($rawSources as $s) {
+            $sources[] = self::source(is_array($s) ? $s : [], $ret, $seen);
+        }
+        $steps = [];
+        foreach ((array) ($d['processing'] ?? []) as $p) {
+            $t = is_array($p) ? (string) ($p['type'] ?? '') : (string) $p;
+            if (!in_array($t, self::STEPS, true)) {
+                throw new \InvalidArgumentException('Unbekannter Verarbeitungsschritt (nur feste Bausteine erlaubt).');
+            }
+            $steps[] = ['type' => $t];
+        }
+        if (count($steps) > 20) {
+            throw new \InvalidArgumentException('Verarbeitung: höchstens 20 Schritte.');
+        }
+        return ['schemaVersion' => 1, 'id' => $id, 'name' => $name, 'version' => $version, 'category' => $category, 'visibility' => $vis,
+            'description' => mb_substr(trim((string) ($d['description'] ?? '')), 0, 300), 'retention_days' => $ret, 'history_days' => $hist,
+            'sources' => $sources, 'processing' => $steps, 'policy' => ['reviewRequired' => true, 'autoPublish' => false]];
+    }
+
+    /** @param array<string,mixed> $s @param array<string,bool> $seen @return array<string,mixed> */
+    private static function source(array $s, int $catalogDays, array &$seen): array
+    {
+        $id = (string) ($s['id'] ?? '');
+        if (preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', $id) !== 1 || isset($seen[$id])) {
+            throw new \InvalidArgumentException('Quellen-ID ungültig oder doppelt: ' . mb_substr($id, 0, 40));
+        }
+        $seen[$id] = true;
+        $type = (string) ($s['type'] ?? '');
+        if (!in_array($type, self::SOURCE_TYPES, true)) {
+            throw new \InvalidArgumentException('Quellentyp ungültig: ' . $id);
+        }
+        $url = (string) ($s['url'] ?? '');
+        $u = parse_url($url);
+        $host = strtolower((string) ($u['host'] ?? ''));
+        if (
+            strlen($url) > 400 || $u === false || ($u['scheme'] ?? '') !== 'https' || isset($u['user']) || isset($u['pass']) || isset($u['fragment'])
+            || (isset($u['port']) && $u['port'] !== 443) || !preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/', $host)
+            || preg_match('/(^|\.)(localhost|local|internal|lan|home|corp|intranet)$/', $host)
+        ) {
+            throw new \InvalidArgumentException('Quellen-URL: nur https, Port 443, öffentlicher Hostname: ' . $id);
+        }
+        $trust = (string) ($s['trust'] ?? 'unknown');
+        if (!in_array($trust, self::TRUST, true)) {
+            throw new \InvalidArgumentException('Vertrauensstufe ungültig: ' . $id);
+        }
+        $days = isset($s['retention_days']) ? self::days($s['retention_days'], 'Aufbewahrung der Quelle') : null;
+        if ($days !== null && $days > $catalogDays) {
+            throw new \InvalidArgumentException('Aufbewahrung der Quelle darf die des Catalogs nicht überschreiten: ' . $id);
+        }
+        $rules = (array) ($s['rules'] ?? []);
+        $map = [];
+        foreach ((array) ($rules['map'] ?? []) as $target => $path) {
+            if (!in_array($target, self::MAP_TARGETS, true) || !is_string($path) || preg_match('/^[A-Za-z0-9_:.\[\]-]{1,100}$/', $path) !== 1) {
+                throw new \InvalidArgumentException('Feldzuordnung ungültig (nur Feldpfade): ' . $id);
+            }
+            $map[$target] = $path;
+        }
+        $filters = [];
+        foreach ((array) ($rules['filter'] ?? []) as $f) {
+            $f = (array) $f;
+            if (!in_array($f['op'] ?? '', self::FILTER_OPS, true) || !in_array($f['field'] ?? '', ['title', 'summary', 'products', 'classification'], true) || !is_string($f['value'] ?? null) || mb_strlen($f['value']) > 100 || $f['value'] === '') {
+                throw new \InvalidArgumentException('Filterregel ungültig: ' . $id);
+            }
+            $filters[] = ['field' => $f['field'], 'op' => $f['op'], 'value' => $f['value']];
+        }
+        if (count($filters) > 20 || count($map) > 20) {
+            throw new \InvalidArgumentException('Zu viele Regeln: ' . $id);
+        }
+        $out = ['id' => $id, 'name' => mb_substr(trim((string) ($s['name'] ?? $id)), 0, 80), 'type' => $type, 'url' => $url, 'trust' => $trust,
+            'enabled' => ($s['enabled'] ?? false) === true, 'rules' => ['map' => $map, 'filter' => $filters]];
+        if ($days !== null) {
+            $out['retention_days'] = $days;
+        }
+        return $out;
+    }
+
+    private static function days(mixed $v, string $label): int
+    {
+        if (!is_int($v) && !(is_string($v) && ctype_digit($v))) {
+            throw new \InvalidArgumentException($label . ': ganze Zahl 1–730.');
+        }
+        $n = (int) $v;
+        if ($n < 1 || $n > 730) {
+            throw new \InvalidArgumentException($label . ': 1–730 Tage.');
+        }
+        return $n;
+    }
+
+    /** Zugangsdaten, Code und Ausführung haben in Catalogs nichts verloren (auch nicht in Unterstrukturen). */
+    private static function rejectForbidden(mixed $v, int $depth = 0): void
+    {
+        if ($depth > 8) {
+            throw new \InvalidArgumentException('Struktur zu tief.');
+        }
+        if (!is_array($v)) {
+            return;
+        }
+        foreach ($v as $k => $x) {
+            if (is_string($k) && preg_match(self::FORBIDDEN_KEY, $k) === 1) {
+                throw new \InvalidArgumentException('Nicht erlaubtes Feld in Catalog: ' . mb_substr($k, 0, 30));
+            }
+            self::rejectForbidden($x, $depth + 1);
+        }
+    }
+}

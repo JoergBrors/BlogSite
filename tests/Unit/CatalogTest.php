@@ -1,0 +1,146 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests\Unit;
+
+use BlogSite\Catalog\{CatalogRepository, CatalogSchema};
+use BlogSite\{Db, Env};
+use PHPUnit\Framework\TestCase;
+
+final class CatalogTest extends TestCase
+{
+    private \PDO $pdo;
+    private \DateTimeImmutable $t;
+    private CatalogRepository $repo;
+
+    protected function setUp(): void
+    {
+        Env::load(dirname(__DIR__, 2) . '/config');
+        try {
+            $this->pdo = Db::pdo();
+            $this->pdo->query('SELECT 1 FROM catalogs LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Datenbank mit Migration 036.');
+        }
+        $this->t = new \DateTimeImmutable('2026-12-27 10:00:00', new \DateTimeZone('UTC'));
+        $this->repo = new CatalogRepository($this->pdo, fn() => $this->t);
+        $this->clean();
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->pdo)) {
+            $this->clean();
+        }
+    }
+
+    private function clean(): void
+    {
+        $this->pdo->exec("DELETE FROM catalogs WHERE catalog_key LIKE 'tst-%'");
+    }
+
+    /** @return array<string,mixed> */
+    private function def(string $id = 'tst-one', array $over = []): array
+    {
+        return array_merge(['id' => $id, 'name' => 'Test', 'visibility' => 'public', 'retention_days' => 30, 'sources' => [
+            ['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/feed.xml', 'trust' => 'official'],
+        ], 'processing' => [['type' => 'normalize'], ['type' => 'deduplicate']]], $over);
+    }
+
+    /** @param array<string,mixed> $over @return array<string,mixed> */
+    private function rec(string $id, array $over = []): array
+    {
+        return array_merge(['external_id' => $id, 'title' => 'Titel ' . $id, 'summary' => 'Text', 'canonical_url' => 'https://example.org/' . $id, 'published_at' => '2026-12-26T08:00:00Z'], $over);
+    }
+
+    public function testSchemaRejectsCodeCredentialsAndUnsafeValues(): void
+    {
+        $bad = [
+            $this->def('tst-a', ['apiKey' => 'x']),
+            $this->def('tst-b', ['sources' => [['id' => 'x1', 'type' => 'rss', 'url' => 'http://example.org/f', 'trust' => 'official']]]),
+            $this->def('tst-c', ['sources' => [['id' => 'x1', 'type' => 'rss', 'url' => 'https://127.0.0.1/f']]]),
+            $this->def('tst-d', ['processing' => [['type' => 'shell']]]),
+            $this->def('tst-e', ['policy' => ['autoPublish' => true]]),
+            $this->def('tst-f', ['retention_days' => 0]),
+            $this->def('tst-g', ['retention_days' => 731]),
+            $this->def('tst-h', ['sources' => [['id' => 'x1', 'type' => 'rss', 'url' => 'https://example.org/f', 'retention_days' => 60]]]),
+            $this->def('tst-i', ['sources' => [['id' => 'x1', 'type' => 'json', 'url' => 'https://example.org/f', 'rules' => ['map' => ['title' => '$(rm -rf)']]]]]),
+            $this->def('tst-j', ['sources' => [['id' => 'x1', 'type' => 'rss', 'url' => 'https://example.org/f', 'script' => 'alert(1)']]]),
+        ];
+        foreach ($bad as $i => $d) {
+            try {
+                CatalogSchema::validate($d);
+                $this->fail('Definition ' . $i . ' wurde akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $ok = CatalogSchema::validate($this->def('tst-ok', ['description' => 'Beschreibung']));
+        $this->assertSame(30, $ok['history_days']);
+        $this->assertFalse($ok['sources'][0]['enabled']);
+    }
+
+    public function testVersionsAndRollback(): void
+    {
+        $a = $this->repo->save($this->def(), 'oid');
+        $this->assertSame(1, $a['version']);
+        $this->assertFalse($this->repo->save($this->def(), 'oid')['changed']);
+        $b = $this->repo->save($this->def('tst-one', ['name' => 'Neu', 'retention_days' => 45]), 'oid');
+        $this->assertSame(2, $b['version']);
+        $this->assertSame(2, count($this->repo->versions('tst-one')));
+        $r = $this->repo->rollback('tst-one', 1, 'oid');
+        $this->assertSame(3, $r['version']);
+        $this->assertSame('Test', $this->repo->get('tst-one')['definition']['name']);
+    }
+
+    public function testIngestIsIdempotentAndKeepsHistory(): void
+    {
+        $this->repo->save($this->def(), 'oid');
+        $this->repo->setEnabled('tst-one', true);
+        $n = $this->repo->ingest('tst-one', 'feed-a', 'rt', [$this->rec('1'), $this->rec('2'), ['title' => 'ohne id']]);
+        $this->assertSame(['new' => 2, 'changed' => 0, 'same' => 0, 'dropped' => 1, 'purged' => 0], $n);
+        $this->assertSame(2, $this->repo->ingest('tst-one', 'feed-a', 'rt', [$this->rec('1'), $this->rec('2')])['same']);
+        $c = $this->repo->ingest('tst-one', 'feed-a', 'rt', [$this->rec('1', ['summary' => 'Geändert'])]);
+        $this->assertSame(1, $c['changed']);
+        $rows = $this->repo->records('tst-one');
+        $this->assertCount(2, $rows);
+        $one = array_values(array_filter($rows, fn($r) => $r['external_id'] === '1'))[0];
+        $this->assertSame(2, (int) $one['revisions']);
+        $this->assertCount(2, $this->repo->history((int) $one['id']));
+        $this->assertCount(1, $this->repo->records('tst-one', ['q' => 'Titel 2']));
+        $this->assertNotEmpty($this->repo->runs('tst-one'));
+    }
+
+    public function testPrivateOrDisabledCatalogsStoreNothing(): void
+    {
+        $this->repo->save($this->def('tst-priv', ['visibility' => 'private']), 'oid');
+        $this->repo->setEnabled('tst-priv', true);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->repo->ingest('tst-priv', 'feed-a', 'rt', [$this->rec('1')]);
+    }
+
+    public function testDisabledCatalogRejectsIngest(): void
+    {
+        $this->repo->save($this->def(), 'oid');
+        $this->expectException(\InvalidArgumentException::class);
+        $this->repo->ingest('tst-one', 'feed-a', 'rt', [$this->rec('1')]);
+    }
+
+    public function testRetentionIsPerCatalog(): void
+    {
+        $this->repo->save($this->def('tst-short', ['retention_days' => 10, 'history_days' => 10]), 'oid');
+        $this->repo->save($this->def('tst-long', ['retention_days' => 400, 'history_days' => 400]), 'oid');
+        foreach (['tst-short', 'tst-long'] as $k) {
+            $this->repo->setEnabled($k, true);
+            $this->repo->ingest($k, 'feed-a', 'rt', [$this->rec('1')]);
+        }
+        $this->t = $this->t->modify('+30 days'); // Zeit läuft weiter
+        $this->repo->ingest('tst-short', 'feed-a', 'rt', [$this->rec('9')]); // löst Bereinigung des kurzen Catalogs aus
+        $this->assertCount(1, $this->repo->records('tst-short', ['q' => 'Titel 9']));
+        $this->assertCount(0, $this->repo->records('tst-short', ['q' => 'Titel 1']));
+        $long = (int) $this->pdo->query("SELECT id FROM catalogs WHERE catalog_key = 'tst-long'")->fetchColumn();
+        $this->assertSame(['records' => 0, 'revisions' => 0], $this->repo->purgeable($long));
+        $this->assertSame(1, $this->repo->purgeable($long, 10, 10)['records']); // Vorschau einer kürzeren Frist
+        $this->assertCount(1, $this->repo->records('tst-long'));
+    }
+}
