@@ -240,6 +240,17 @@ test('Einrichtung erforderlich (ADR-UX-005): ohne Empfängerschlüssel entstehen
   assert.equal(runs(e).length, 2); assert.equal(e.calls.length, 2);
 });
 
+test('Anzeige „letzter Fehler“: nur solange er neuer ist als der letzte Erfolg', () => {
+  const e = env(); e.repo.save('a-1', base);
+  const ins = (st, code) => e.db.run("INSERT INTO runs (agent_key, run_key, config_version, trigger, state, attempts, max_attempts, available_ms, started_ms, finished_ms, error_code, created_ms) VALUES ('a-1', ?, 1, 'manual', ?, 1, 3, 1, 1, 2, ?, 1)", 'k' + Math.random(), st, code);
+  ins('failed', 'invalid_output');
+  assert.equal(e.sched.snapshot()[0].last_error, 'invalid_output');
+  ins('succeeded', null);
+  assert.equal(e.sched.snapshot()[0].last_error, null, 'späterer Erfolg löst die Störung');
+  ins('failed', 'provider_timeout');
+  assert.equal(e.sched.snapshot()[0].last_error, 'provider_timeout', 'neuer Fehler nach dem Erfolg wird wieder gezeigt');
+});
+
 test('Komponente mit delivery=plain braucht keinen Empfänger und liefert Klartext; ohne delivery bleibt es verschlüsselt', async () => {
   const e = env(); e.repo.save('p-1', { ...base, recipients: [], delivery: 'plain' });
   e.repo.save('e-1', base);

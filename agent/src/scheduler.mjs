@@ -171,7 +171,8 @@ export class Scheduler {
       const q = (sql, ...p) => this.db.get(sql, a.id, ...p);
       const s = a.def.schedule, timed = ['interval', 'daily', 'weekly', 'cron'].includes(s.kind);
       const last = (st) => q('SELECT MAX(finished_ms) AS t FROM runs WHERE agent_key = ? AND state = ?', st).t;
-      const err = q('SELECT error_code AS c FROM runs WHERE agent_key = ? AND state = \'failed\' ORDER BY id DESC LIMIT 1');
+      // letzter Fehler nur, wenn er neuer ist als der letzte Erfolg (ein späterer erfolgreicher Lauf löst die Störung)
+      const err = q('SELECT error_code AS c FROM runs WHERE agent_key = ? AND state = \'failed\' AND id > COALESCE((SELECT MAX(id) FROM runs WHERE agent_key = ? AND state = \'succeeded\'), 0) ORDER BY id DESC LIMIT 1', a.id);
       return { key: a.id, version: a.version, paused: a.paused, schedule: s.kind, provider: a.def.provider, model: a.def.model ?? null,
         next_run_utc: timed && !a.paused ? iso(nextFire(s, t)) : null, last_started_utc: q('SELECT MAX(started_ms) AS t FROM runs WHERE agent_key = ?').t ? iso(q('SELECT MAX(started_ms) AS t FROM runs WHERE agent_key = ?').t) : null,
         last_success_utc: last('succeeded') ? iso(last('succeeded')) : null, last_error: err?.c ?? null, running: q('SELECT COUNT(*) AS n FROM runs WHERE agent_key = ? AND state = \'running\'').n,
