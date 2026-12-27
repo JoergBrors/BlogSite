@@ -251,6 +251,21 @@ final class CatalogTest extends TestCase
             'rules' => ['items' => 'vulnerabilities', 'map' => ['external_id' => 'cve.id', 'title' => 'cve.id', 'references' => 'cve.references[].url', 'attr:cvss' => 'cve.metrics.cvssMetricV31[0].cvssData.baseScore']]], $over);
     }
 
+    public function testMapPathAlternativesAreValidatedStrictly(): void
+    {
+        $mk = static fn(string $path) => ['sources' => [['id' => 'feed-j', 'name' => 'J', 'type' => 'json', 'url' => 'https://example.org/a.json', 'trust' => 'official', 'enabled' => false, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'id', 'attr:cvss' => $path]]]]];
+        $ok = CatalogSchema::validate($this->def('tst-alt', $mk('a.b|c.d[0].e|f')));
+        $this->assertSame('a.b|c.d[0].e|f', $ok['sources'][0]['rules']['map']['attr:cvss']);
+        foreach (['a|b|c|d|e', 'a| b', 'a||', 'a;b', '|'] as $bad) {
+            try {
+                CatalogSchema::validate($this->def('tst-alt', $mk($bad)));
+                $this->fail('muss abgelehnt werden: ' . $bad);
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testLookupSourceSchemaIsStrict(): void
     {
         $ok = CatalogSchema::validate($this->def('tst-lk', ['sources' => [$this->lookupSource()]]));

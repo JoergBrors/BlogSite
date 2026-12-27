@@ -67,7 +67,8 @@ const FEED_MAP = { external_id: 'id', title: 'title', summary: 'summary', canoni
 /** Eintrag → normalisierter Datensatz (Datenmodell ADR-CATALOG-011); null = unbrauchbar. */
 export function normalizeItem(item, source, map = {}, { feed = false, detectLinks = false } = {}) {
   const m = { ...(feed ? FEED_MAP : {}), ...map };
-  const get = (t) => { const v = m[t] ? getPath(item, m[t]) : undefined; return Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : typeof v === 'object' ? '' : String(v); };
+  const pick = (p) => { for (const a of String(p).split('|')) { const v = getPath(item, a); if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) return v; } return undefined; }; // „a|b|c“: erster nichtleerer Pfad
+  const get = (t) => { const v = m[t] ? pick(m[t]) : undefined; return Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : typeof v === 'object' ? '' : String(v); };
   const title = clean(get('title'), 300); if (!title) return null;
   let url = get('canonical_url').trim(); if (!/^https:\/\/[^\s<>"]{4,490}$/.test(url)) url = '';
   const date = (v) => { const t = Date.parse(v); return v && Number.isFinite(t) ? new Date(t).toISOString() : null; };

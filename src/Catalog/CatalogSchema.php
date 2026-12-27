@@ -198,6 +198,21 @@ final class CatalogSchema
      * @param array<string,mixed> $rules @return array{map:array<string,string>,filter:list<array<string,string>>,items?:string}
      * @throws \InvalidArgumentException
      */
+    /** Feldpfad oder bis zu vier Ersatzpfade mit „|“ (erster nichtleerer Wert gilt, z. B. CVSS 3.1 | 4.0 | 3.0 | 2.0). */
+    private static function pathOk(string $path): bool
+    {
+        $alts = explode('|', $path);
+        if (count($alts) > 4) {
+            return false;
+        }
+        foreach ($alts as $a) {
+            if (preg_match('/^[A-Za-z0-9_:.\[\]-]{1,100}$/', $a) !== 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static function rules(array $rules, string $id = ''): array
     {
         $items = (string) ($rules['items'] ?? '');
@@ -206,7 +221,7 @@ final class CatalogSchema
         }
         $map = [];
         foreach ((array) ($rules['map'] ?? []) as $target => $path) {
-            if ((!in_array($target, self::MAP_TARGETS, true) && $target !== 'references' && preg_match('/^attr:[a-z][a-z0-9_]{0,19}$/', (string) $target) !== 1) || !is_string($path) || preg_match('/^[A-Za-z0-9_:.\[\]-]{1,100}$/', $path) !== 1) {
+            if ((!in_array($target, self::MAP_TARGETS, true) && $target !== 'references' && preg_match('/^attr:[a-z][a-z0-9_]{0,19}$/', (string) $target) !== 1) || !is_string($path) || !self::pathOk($path)) {
                 throw new \InvalidArgumentException('Feldzuordnung ungültig (nur Feldpfade): ' . $id);
             }
             $map[$target] = $path;

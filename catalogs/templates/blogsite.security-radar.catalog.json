@@ -147,7 +147,7 @@
       "lookup": {
         "keyType": "cve",
         "batch": 1,
-        "maxPerRun": 10,
+        "maxPerRun": 60,
         "minIntervalMs": 7000,
         "cacheDays": 14
       },
@@ -160,9 +160,10 @@
           "published_at": "cve.published",
           "updated_at": "cve.lastModified",
           "references": "cve.references[].url",
-          "attr:cvss": "cve.metrics.cvssMetricV31[0].cvssData.baseScore",
-          "attr:severity": "cve.metrics.cvssMetricV31[0].cvssData.baseSeverity",
-          "attr:vector": "cve.metrics.cvssMetricV31[0].cvssData.vectorString",
+          "canonical_url": "cve.references[0].url",
+          "attr:cvss": "cve.metrics.cvssMetricV31[0].cvssData.baseScore|cve.metrics.cvssMetricV40[0].cvssData.baseScore|cve.metrics.cvssMetricV30[0].cvssData.baseScore|cve.metrics.cvssMetricV2[0].cvssData.baseScore",
+          "attr:severity": "cve.metrics.cvssMetricV31[0].cvssData.baseSeverity|cve.metrics.cvssMetricV40[0].cvssData.baseSeverity|cve.metrics.cvssMetricV30[0].cvssData.baseSeverity|cve.metrics.cvssMetricV2[0].baseSeverity",
+          "attr:vector": "cve.metrics.cvssMetricV31[0].cvssData.vectorString|cve.metrics.cvssMetricV40[0].cvssData.vectorString|cve.metrics.cvssMetricV30[0].cvssData.vectorString|cve.metrics.cvssMetricV2[0].cvssData.vectorString",
           "attr:cwe": "cve.weaknesses[0].description[0].value",
           "attr:status": "cve.vulnStatus"
         }

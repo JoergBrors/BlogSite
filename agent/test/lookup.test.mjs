@@ -125,3 +125,16 @@ test('Worker meldet die Lookup-Warteschlange (Kennungen, abgerufen, offen) beim 
     assert.deepEqual(lk.info, { k: 5, t: 2, ok: 2, f: 0, p: 3 }); assert.equal(ingests.find((x) => x.source === 'kev').info, undefined);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Ersatzpfade „a|b|c“: NVD-Antwort nur mit CVSS 4.0 liefert trotzdem Kennzahlen, Adresse und Beschreibung', () => {
+  const nvd = { cve: { id: 'CVE-2026-160641', published: '2026-12-27T23:18:03.560', vulnStatus: 'Received', descriptions: [{ lang: 'en', value: 'Vim is an open source editor.' }],
+    metrics: { cvssMetricV40: [{ cvssData: { baseScore: 5.7, baseSeverity: 'MEDIUM', vectorString: 'CVSS:4.0/AV:L' } }] }, weaknesses: [{ description: [{ value: 'CWE-78' }] }],
+    references: [{ url: 'https://github.com/vim/vim/commit/e1995bc9' }, { url: 'https://github.com/vim/vim/security/advisories/GHSA-5q3g-mrj2-w34q' }] } };
+  const v = (m) => `cve.metrics.cvssMetricV31[0].cvssData.${m}|cve.metrics.cvssMetricV40[0].cvssData.${m}|cve.metrics.cvssMetricV2[0].cvssData.${m}`;
+  const map = { external_id: 'cve.id', title: 'cve.id', summary: 'cve.descriptions[0].value', canonical_url: 'cve.references[0].url', references: 'cve.references[].url', 'attr:cvss': v('baseScore'), 'attr:severity': v('baseSeverity'), 'attr:vector': v('vectorString'), 'attr:cwe': 'cve.weaknesses[0].description[0].value', 'attr:status': 'cve.vulnStatus' };
+  const r = normalizeItem(nvd, { trust: 'official' }, map);
+  assert.deepEqual(r.attributes, { cvss: '5.7', severity: 'MEDIUM', vector: 'CVSS:4.0/AV:L', cwe: 'CWE-78', status: 'Received' });
+  assert.equal(r.canonical_url, 'https://github.com/vim/vim/commit/e1995bc9'); assert.equal(r.summary, 'Vim is an open source editor.'); assert.equal(r.evidence.length, 2);
+  const v31 = structuredClone(nvd); v31.cve.metrics.cvssMetricV31 = [{ cvssData: { baseScore: 9.8, baseSeverity: 'CRITICAL', vectorString: 'CVSS:3.1/x' } }];
+  assert.equal(normalizeItem(v31, { trust: 'official' }, map).attributes.cvss, '9.8', 'der erste vorhandene Pfad gewinnt');
+});
