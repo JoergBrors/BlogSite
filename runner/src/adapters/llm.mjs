@@ -4,7 +4,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchSource } from '../sources.mjs';
 import { ProviderError } from '../runner.mjs';
 import { callTool } from '../mcp-client.mjs';
 import { isToolAllowed } from '../mcp.mjs';
@@ -28,13 +27,14 @@ export function loadInstructions(ref, dir = AGENTS_DIR) {
 
 /** Anweisungstext mit @source-/@tool-Zeilen (aus Datei oder – bei lokalen Agenten – aus der lokalen Definition). */
 export function parseInstructions(text) {
-  const sources = [];
+  const sources = []; // bleibt leer (Kompatibilität der Rückgabe)
   const tools = [];
   const body = text.split('\n').filter((l) => {
     const t = /^@tool\s+([a-z0-9][a-z0-9-]{0,62})\s+([A-Za-z0-9_.-]{1,64})(?:\s+(\{.*\}))?\s*$/.exec(l);
     if (t) { let args = {}; try { if (t[3]) args = JSON.parse(t[3]); } catch { throw new ProviderError('runner_error', false); } tools.push({ server: t[1], tool: t[2], args }); return false; }
-    const m = /^@source\s+(https:\/\/\S+)\s*$/.exec(l); if (m) { sources.push(m[1]); return false; } return true; }).join('\n').trim();
-  if (!body || sources.length > MAX_SOURCES || tools.length > MAX_TOOLCALLS) throw new ProviderError('runner_error', false);
+    if (/^@source\b/.test(l)) return false; // entfallen (ADR-CATALOG-012): externe Quellen nur über Catalogs; Zeile wird ignoriert
+    return true; }).join('\n').trim();
+  if (!body || tools.length > MAX_TOOLCALLS) throw new ProviderError('runner_error', false);
   return { system: body, sources, tools };
 }
 
@@ -94,7 +94,6 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       if (!key) throw new ProviderError('runner_error', false); // Zugangsdaten fehlen in der Runner-Umgebung
       const { system, sources, tools } = typeof definition.instructions_text === 'string' ? parseInstructions(definition.instructions_text) : loadInstructions(definition.instructions_ref, dir);
       const docs = [];
-      for (const url of sources) docs.push({ url, text: (await fetchSource(url, definition.sources_allowlist, { fetchImpl, signal })).slice(0, 60_000) });
       // MCP-Werkzeuge: nur vom Betreiber in der Anweisungsdatei festgelegt (@tool), nie vom Modell gewählt; nur Freigabeliste des Servers.
       for (const t of tools) {
         if (!(definition.mcp_servers ?? []).includes(t.server) || !isToolAllowed(mcp, t.server, t.tool)) throw new ProviderError('runner_error', false);
@@ -103,7 +102,7 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
         docs.push({ url: `mcp:${t.server}/${t.tool}`, text: String(text).slice(0, 60_000) });
       }
       for (const c of Array.isArray(definition.catalog_docs) ? definition.catalog_docs.slice(0, 10) : []) docs.push({ url: String(c.url).slice(0, 120), text: String(c.text).slice(0, 60_000) }); // Catalog-Einträge: nur Daten
-      const webSearch = definition.web_search === true && spec.name === 'google'; // Websuche nur beim Google-Adapter (Option der Komponente)
+      const webSearch = false; // Provider-Websuche entfallen (ADR-CATALOG-012): nur Catalog-Daten
       const msg = buildMessages({ system, docs, now: now(), webSearch });
       let res;
       try {

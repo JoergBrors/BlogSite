@@ -59,6 +59,7 @@ final class CatalogRepository
                 ->execute([$v['id'], $v['name'], $v['category'], $v['visibility'], $template ? 1 : 0, $v['retention_days'], $v['history_days'], $by, $now, $now]);
             $id = (int) $this->pdo->lastInsertId();
             $this->pdo->prepare('INSERT INTO catalog_versions (catalog_id, version_no, definition, checksum, created_by, created_at) VALUES (?,?,?,?,?,?)')->execute([$id, 1, $json, $sum, $by, $now]);
+            $this->syncRegistry($id, $v, $now);
             return ['id' => $id, 'version' => 1, 'changed' => true];
         }
         $id = (int) $row['id'];
@@ -78,6 +79,38 @@ final class CatalogRepository
     {
         $this->pdo->prepare('UPDATE catalogs SET name = ?, category = ?, visibility = ?, retention_days = ?, history_days = ?, current_version = ?, updated_at = ? WHERE id = ?')
             ->execute([$v['name'], $v['category'], $v['visibility'], $v['retention_days'], $v['history_days'], $n, $now, $id]);
+        $this->syncRegistry($id, $v, $now);
+    }
+
+    /** Source Registry (ADR-CATALOG-013): jede Quelle (Typ+URL) einmal, Catalogs referenzieren sie. */
+    private function syncRegistry(int $catalogId, array $v, string $now): void
+    {
+        $this->pdo->prepare('DELETE FROM catalog_sources WHERE catalog_id = ?')->execute([$catalogId]);
+        foreach ((array) ($v['sources'] ?? []) as $s) {
+            $key = hash('sha256', $s['type'] . '|' . $s['url']);
+            $this->pdo->prepare('INSERT INTO source_definitions (source_key, type, url, trust, created_at, updated_at) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)')
+                ->execute([$key, $s['type'], mb_substr((string) $s['url'], 0, 500), in_array($s['trust'] ?? '', ['official', 'community'], true) ? $s['trust'] : 'official', $now, $now]);
+            $q = $this->pdo->prepare('SELECT id FROM source_definitions WHERE source_key = ?');
+            $q->execute([$key]);
+            $this->pdo->prepare('INSERT INTO catalog_sources (catalog_id, source_id, source_def_id) VALUES (?,?,?) ON DUPLICATE KEY UPDATE source_def_id = VALUES(source_def_id)')->execute([$catalogId, $s['id'], (int) $q->fetchColumn()]);
+        }
+        $this->pdo->exec('DELETE d FROM source_definitions d LEFT JOIN catalog_sources c ON c.source_def_id = d.id WHERE c.source_def_id IS NULL');
+    }
+
+    /**
+     * Source Registry: jede Quelle mit den Catalogs, die sie nutzen.
+     * @return list<array{type:string,url:string,trust:string,check_status:string,catalogs:list<string>}>
+     */
+    public function registry(): array
+    {
+        $out = [];
+        foreach ($this->pdo->query('SELECT d.id, d.type, d.url, d.trust, d.check_status, c.catalog_key FROM source_definitions d JOIN catalog_sources s ON s.source_def_id = d.id JOIN catalogs c ON c.id = s.catalog_id ORDER BY d.url, c.catalog_key')->fetchAll() as $r) {
+            $x = &$out[$r['id']];
+            $x ??= ['type' => (string) $r['type'], 'url' => (string) $r['url'], 'trust' => (string) $r['trust'], 'check_status' => (string) $r['check_status'], 'catalogs' => []];
+            $x['catalogs'][] = (string) $r['catalog_key'];
+            unset($x);
+        }
+        return array_values($out);
     }
 
     /** Frühere Version wieder in Kraft setzen (als neue Version, Historie bleibt). */

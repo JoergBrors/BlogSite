@@ -36,14 +36,9 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
   <fieldset><legend>Catalogs (gepflegte Quellensammlungen)</legend>
     <input type="hidden" name="catalogs_form" value="1">
     <?php foreach ($catChoices as $cc): ?><label class="mc-check"><input type="checkbox" name="catalogs_pick[]" value="<?= V::e($cc['catalog_key']) ?>"<?= in_array($cc['catalog_key'], $haveCats, true) ? ' checked' : '' ?>> <?= V::e($cc['name']) ?> <span class="mc-help"><?= $cc['visibility'] === 'public' ? 'öffentlich' : 'privat – nur lokal verarbeitet' ?></span></label><?php endforeach; ?>
-    <p><label><input type="radio" name="catalog_mode" value="combine"<?= true ? ' checked' : '' ?>> Mit den einzelnen Quellen kombinieren</label>
-       <label><input type="radio" name="catalog_mode" value="replace"<?= false ? ' checked' : '' ?>> Einzelne Quellen durch Catalogs ersetzen</label></p>
     <p class="mc-help">Der Agent holt die Einträge der aktiven Quellen und gibt sie als unvertrauenswürdige Daten an die Recherche. Verwaltung unter <a href="/admin/catalogs">Catalogs</a>.</p>
   </fieldset>
   <?php else: ?><p class="mc-help">Noch keine aktiven Catalogs. Unter <a href="/admin/catalogs">Catalogs</a> eine Vorlage übernehmen und aktivieren.</p><?php endif; ?>
-  <?php if ($knownSources): ?><fieldset><legend>Quellen</legend>
-    <?php foreach ($knownSources as $su): ?><label class="mc-check"><input type="checkbox" name="sources_pick[]" value="<?= V::e($su) ?>"> <code><?= V::e($su) ?></code></label><?php endforeach; ?></fieldset><?php endif; ?>
-  <p><label>Neue Quelle (https://…, optional)<br><input class="field" name="sources" maxlength="300" inputmode="url"></label></p>
   <?php endif; ?>
 
   <p><label>Wie oft?<br><select class="field" name="schedule_preset">
@@ -58,9 +53,7 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
   <?php if ($modelChecks): ?><p><label>Modell<br><select class="field" name="model_pick"><option value="">– Standard des Anbieters –</option>
     <?php foreach ($modelChecks as $pn => $mc): if (empty($mc['models'])) { continue; } ?><optgroup label="<?= V::e($pn) ?>"><?php foreach ($mc['models'] as $mn): ?><option value="<?= V::e($mn) ?>"><?= V::e($mn) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select></label></p><?php endif; ?>
 
-  <input type="hidden" name="web_search_form" value="1">
-  <p><label class="mc-check"><input type="checkbox" name="web_search" value="1"> Google-Websuche für aktuelle Informationen nutzen</label>
-    <span class="mc-help">Nur bei Provider Google wirksam: Das Modell sucht selbst im Web, der Entwurf bekommt ein Quellenverzeichnis. Suchanfragen werden zusätzlich berechnet.</span></p>
+
   <input type="hidden" name="delivery_form" value="1">
   <p><label class="mc-check"><input type="checkbox" name="encrypt_results" value="1"<?= $plainDefault ? '' : ' checked' ?>> Ergebnisse mit age verschlüsseln</label>
     <span class="mc-help">Standard „aus“, wenn die Verschlüsselungs-Richtlinie Klartext erlaubt (wie bei normalen Blog-Einträgen). Klartext-Ergebnisse gehen nur in die Prüfung und werden nie veröffentlicht.</span></p>

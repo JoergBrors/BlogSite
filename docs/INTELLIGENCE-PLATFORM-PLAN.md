@@ -28,7 +28,7 @@ CATALOG-012..015, DATA-001..004, RESEARCH-001..003, AI-001..005, MONITOR-001..00
 | Slice | Inhalt | Stand |
 |---|---|---|
 | A | Bestandsaufnahme, ADRs | erledigt (Dokumentation) |
-| B | Catalog-first, Source Registry | offen |
+| B | Catalog-first, Source Registry | erledigt (lokal; Ausnahme Monitor-Komponenten, Prüfstatus noch manuell) |
 | C | Collection, Knowledge Store | offen |
 | D | Deep Research | offen |
 | E | Research UX, Orchestrator | offen |

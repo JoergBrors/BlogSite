@@ -31,7 +31,7 @@ $q = static fn(string $m, string $t = ''): string => '/admin/komponenten/neu?mod
   <?php endforeach; ?>
 </div>
 <?php elseif ($modus === 'assistent'): ?>
-<?= V::render('_komponente-assistent', [ 'catalogChoices' => $catalogChoices ?? [],'plainDefault' => $plainDefault ?? false, 'typ' => $typ, 'pre' => $pre, 'old' => $old, 'csrf' => $csrf, 'providers' => $providers, 'recipientList' => $recipientList, 'mcpChoices' => $mcpChoices ?? [], 'mcpReported' => $mcpReported ?? [], 'knownSources' => $knownSources ?? [], 'modelChecks' => $modelChecks ?? [], 'feeds' => $knownFeeds ?? []]) ?>
+<?= V::render('_komponente-assistent', [ 'catalogChoices' => $catalogChoices ?? [],'plainDefault' => $plainDefault ?? false, 'typ' => $typ, 'pre' => $pre, 'old' => $old, 'csrf' => $csrf, 'providers' => $providers, 'recipientList' => $recipientList, 'mcpChoices' => $mcpChoices ?? [], 'mcpReported' => $mcpReported ?? [],  'modelChecks' => $modelChecks ?? [], 'feeds' => $knownFeeds ?? []]) ?>
 <?php else:
     $sp = P::schedulePreset($pre['schedule']);
     $def = ['provider' => 'mock', 'component' => $typ, 'name' => $old['name'] ?? '', 'task' => $old['task'] ?? $pre['task'], 'instructions' => $old['instructions'] ?? $pre['instructions'],
@@ -43,7 +43,7 @@ $q = static fn(string $m, string $t = ''): string => '/admin/komponenten/neu?mod
     <p><label>Name <input class="field" name="name" maxlength="80" required value="<?= V::e($old['name'] ?? '') ?>"></label></p>
     <p><label>Kennung (leer = aus dem Namen) <input class="field" name="key" maxlength="27" pattern="[a-z0-9][a-z0-9\-]{1,26}"></label></p>
   </section>
-  <?= V::render('_workload-fields', [ 'catalogChoices' => $catalogChoices ?? [],'plainDefault' => $plainDefault ?? false, 'def' => $def, 'providers' => $providers, 'recipientList' => $recipientList, 'mcpChoices' => $mcpChoices ?? [], 'mcpReported' => $mcpReported ?? [], 'knownSources' => $knownSources ?? [], 'modelChecks' => $modelChecks ?? []]) ?>
+  <?= V::render('_workload-fields', [ 'catalogChoices' => $catalogChoices ?? [],'plainDefault' => $plainDefault ?? false, 'def' => $def, 'providers' => $providers, 'recipientList' => $recipientList, 'mcpChoices' => $mcpChoices ?? [], 'mcpReported' => $mcpReported ?? [],  'modelChecks' => $modelChecks ?? []]) ?>
   <p class="mc-sticky"><button class="btn btn-primary" type="submit">Komponente anlegen</button> <a class="btn" href="/admin/komponenten">Abbrechen</a></p>
 </form>
 <?php endif; ?>

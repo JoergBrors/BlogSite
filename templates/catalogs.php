@@ -52,4 +52,11 @@ use BlogSite\View as V;
   <button class="btn btn-primary" type="submit">Vorschau</button> <a class="btn" href="/admin/catalogs/export">Alle exportieren (Bundle)</a>
 </form>
 <?php endif; ?>
+<h2>Quellenregister</h2>
+<p class="meta">Jede Quelle (Typ + Adresse) steht einmal im Register und kann von mehreren Catalogs genutzt werden; der Agent ruft sie je Zyklus nur einmal ab. Externe Informationen kommen ausschließlich über Catalogs.</p>
+<?php if (empty($registry)): ?><p class="meta">Noch keine Quellen.</p><?php else: ?>
+<table class="checks"><thead><tr><th>Quelle</th><th>Typ</th><th>Vertrauen</th><th>Prüfstatus</th><th>Catalogs</th></tr></thead><tbody>
+<?php foreach ($registry as $q): ?><tr><td><code><?= V::e($q['url']) ?></code></td><td><?= V::e($q['type']) ?></td><td><?= V::e($q['trust']) ?></td><td><?= V::e(['verified' => 'geprüft', 'failed' => 'fehlgeschlagen'][$q['check_status']] ?? 'ungeprüft') ?></td><td><?= V::e(implode(', ', $q['catalogs'])) ?></td></tr><?php endforeach; ?>
+</tbody></table>
+<?php endif; ?>
 <p><a href="/admin">← Administration</a></p>

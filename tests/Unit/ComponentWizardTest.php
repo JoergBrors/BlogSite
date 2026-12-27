@@ -46,7 +46,7 @@ final class ComponentWizardTest extends TestCase
         foreach (ComponentPresets::all() as $typ => $p) {
             $sp = ComponentPresets::schedulePreset($p['schedule']);
             $post = ['dname' => 'X', 'task' => $p['task'], 'instructions' => $p['instructions'], 'provider' => 'mock', 'component' => $typ, 'recipient_keys' => ['age1' . str_repeat('q', 58)],
-                'monitor_url' => 'https://a.example/feed', 'tools_pick' => ['blog/article_search']] + $sp;
+                'monitor_url' => 'https://a.example/feed', 'tools_pick' => ['blog/article_search'], 'catalogs_form' => '1', 'catalogs_pick' => ['blogsite.security-radar']] + $sp;
             $def = ConfigService::validateDefinition(ConfigService::definitionFromForm($post));
             self::assertSame([], ComponentPresets::problems($def, [], ['blog/article_search']), $typ);
         }

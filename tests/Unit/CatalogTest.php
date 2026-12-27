@@ -268,4 +268,21 @@ final class CatalogTest extends TestCase
         $this->assertNull($this->repo->agentStatus('tst-one')[0]['next_at'], 'deaktiviert: kein nächster Abruf');
         $this->assertNull($this->repo->forAgent(['tst-one'], 'rt-none')[0]['last_at']);
     }
+
+    public function testSourceRegistrySharesOneSourceAcrossCatalogs(): void
+    {
+        $a = $this->def('tst-reg-a');
+        $b = $this->def('tst-reg-b');
+        $this->repo->save($a, 'oid');
+        $this->repo->save($b, 'oid');
+        $shared = array_values(array_filter($this->repo->registry(), static fn($r) => in_array('tst-reg-a', $r['catalogs'], true)));
+        $this->assertNotEmpty($shared);
+        $this->assertContains('tst-reg-b', $shared[0]['catalogs'], 'gleiche Quelle (Typ+URL) steht einmal im Register und gehört beiden Catalogs');
+        $this->assertSame('unverified', $shared[0]['check_status']);
+        $b2 = $b;
+        $b2['sources'][0]['url'] = 'https://other.example.org/feed';
+        $this->repo->save($b2, 'oid');
+        $r = array_values(array_filter($this->repo->registry(), static fn($x) => in_array('tst-reg-a', $x['catalogs'], true)));
+        $this->assertNotContains('tst-reg-b', $r[0]['catalogs'], 'nach der Änderung referenziert B die alte Quelle nicht mehr');
+    }
 }

@@ -59,14 +59,14 @@ export class CatalogWorker {
   async tick() {
     const out = { ran: 0, uploaded: 0 };
     if (this.now() - this.lastList >= this.listEveryMs) { if (!(await this.#refreshList())) return out; }
-    const st = this.#load();
+    const st = this.#load(); const memo = new Map(); // gleiche Quelle in mehreren Catalogs: ein Abruf je Zyklus
     for (const c of this.catalogs) {
       for (const s of c.definition?.sources ?? []) {
         if (!s.enabled) continue;
         const k = `${c.key}/${s.id}`;
         if (this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
         st.last[k] = this.now(); out.ran++;
-        const res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null });
+        const res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo });
         if (res.shape) st.shapes[k] = res.shape;
         this.cache.set(k, { at: this.now(), records: res.records, code: res.code });
         let up = 0;

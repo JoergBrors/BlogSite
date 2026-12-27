@@ -17,7 +17,19 @@ final class ConfigService
     public const USER_ROLES = ['admin', 'operator', 'viewer'];
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,26}$/';
     private const SCHEDULE_KINDS = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
-    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'webSearch', 'catalogs', 'catalogMode'];
+    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'catalogs'];
+
+    /** Entfallene Quellenfelder (ADR-CATALOG-012): externe Informationen kommen nur noch über Catalogs. */
+    public const LEGACY_SOURCE_KEYS = ['sources', 'webSearch', 'catalogMode'];
+
+    /** Entfernt entfallene Quellenfelder aus gespeicherten Definitionen (z. B. beim Duplizieren). @param array<string,mixed> $d @return array<string,mixed> */
+    public static function stripLegacy(array $d): array
+    {
+        foreach (self::LEGACY_SOURCE_KEYS as $k) {
+            unset($d[$k]);
+        }
+        return $d;
+    }
 
     /** Komponententypen (ADR-PLATFORM-011): Monitore brauchen eine Ziel-URL, MCP-Typen Werkzeuge. */
     public const COMPONENTS = ['research' => 'KI-Recherche', 'declarative' => 'Declarative Agent', 'mcp-worker' => 'MCP-Redaktionsworker', 'mcp-workflow' => 'MCP-Workflow', 'rss' => 'RSS-/Atom-Monitor', 'web-monitor' => 'Webseiten-Monitor', 'api-monitor' => 'API-Monitor', 'crawler' => 'Crawler', 'custom' => 'Benutzerdefiniert'];
@@ -37,6 +49,12 @@ final class ConfigService
     public static function validateDefinition(array $d): array
     {
         $e = [];
+        foreach (self::LEGACY_SOURCE_KEYS as $k) { // leere Altwerte werden verworfen, belegte abgelehnt
+            if (array_key_exists($k, $d) && !empty($d[$k])) {
+                $e[] = "{$k} entfällt: externe Quellen nur über Catalogs (ADR-CATALOG-012)";
+            }
+        }
+        $d = self::stripLegacy($d);
         foreach (array_keys($d) as $k) {
             if (!in_array($k, self::ALLOWED, true)) {
                 $e[] = "Unbekanntes Feld: {$k}"; // u. a. kein „publish“, kein „code“, keine Schlüssel
@@ -62,16 +80,13 @@ final class ConfigService
         if (isset($d['provider_profile']) && (!is_string($d['provider_profile']) || preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', $d['provider_profile']) !== 1)) {
             $e[] = 'provider_profile ungültig';
         }
-        foreach (['sources' => 200, 'tools' => 100] as $k => $max) {
+        foreach (['tools' => 100] as $k => $max) {
             if (isset($d[$k]) && (!is_array($d[$k]) || !array_is_list($d[$k]) || count($d[$k]) > 50 || array_filter($d[$k], static fn($x) => !is_string($x) || $x === '' || strlen($x) > $max))) {
                 $e[] = "{$k} ungültig";
             }
         }
         if (isset($d['catalogs']) && (!is_array($d['catalogs']) || !array_is_list($d['catalogs']) || count($d['catalogs']) > 10 || array_filter($d['catalogs'], static fn($x) => !is_string($x) || preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $x) !== 1))) {
             $e[] = 'catalogs ungültig (höchstens 10 Catalog-IDs)';
-        }
-        if (isset($d['catalogMode']) && !in_array($d['catalogMode'], ['replace', 'combine'], true)) {
-            $e[] = 'catalogMode: replace oder combine';
         }
         foreach ((is_array($d['tools'] ?? null) ? $d['tools'] : []) as $t) {
             if (is_string($t) && $t !== '' && preg_match('#^[a-z0-9_-]{1,40}/[\w.\-]{1,64}$#', $t) !== 1) {
@@ -116,15 +131,18 @@ final class ConfigService
             || array_filter($d['recipients'], static fn($r) => !is_string($r) || preg_match('/^age1[02-9ac-hj-np-z]{58}$/', $r) !== 1))) {
             $e[] = 'recipients: nur öffentliche age-Schlüssel';
         }
-        if (isset($d['webSearch']) && !is_bool($d['webSearch'])) {
-            $e[] = 'webSearch: true oder false';
-        } elseif (($d['webSearch'] ?? false) === true && ($d['provider'] ?? '') !== 'google') {
-            $e[] = 'webSearch: nur mit dem Provider google';
-        }
         if (isset($d['delivery']) && !in_array($d['delivery'], ['plain', 'encrypted'], true)) {
             $e[] = 'delivery: plain oder encrypted';
         }
         $comp = $d['component'] ?? 'custom';
+        if ($comp === 'research') { // Recherche: Informationen nur aus Catalogs, keine Werkzeuge als Quelle
+            if (empty($d['catalogs'])) {
+                $e[] = 'Eine KI-Recherche braucht mindestens einen Catalog';
+            }
+            if (!empty($d['tools'])) {
+                $e[] = 'Eine KI-Recherche nutzt keine Werkzeuge als Quelle (nur Catalogs)';
+            }
+        }
         if (!is_string($comp) || !isset(self::COMPONENTS[$comp])) {
             $e[] = 'component ungültig';
         } elseif (in_array($comp, self::MONITORS, true)) {
@@ -150,7 +168,6 @@ final class ConfigService
         if ($e) {
             throw new \InvalidArgumentException(implode('; ', $e));
         }
-        $d['sources'] ??= [];
         $d['tools'] ??= [];
         $d['recipients'] = array_values(array_unique($d['recipients'] ?? []));
         $d['schedule'] ??= ['kind' => 'manual'];
@@ -453,7 +470,7 @@ final class ConfigService
                 continue;
             }
             $def['recipients'] = array_values(array_unique(array_map(static fn($k) => $k === $old ? trim($newKey) : $k, (array) $def['recipients'])));
-            $this->saveWorkload((string) $w['workload_key'], (string) $w['kind'], (string) $w['name'], $def, $by);
+            $this->saveWorkload((string) $w['workload_key'], (string) $w['kind'], (string) $w['name'], self::stripLegacy($def), $by);
             $n++;
         }
         $this->retireRecipient($oldId);
@@ -513,7 +530,7 @@ final class ConfigService
             throw new \InvalidArgumentException('Diese Kennung ist schon vergeben.');
         }
         $name = mb_substr('Kopie von ' . (string) $w['w']['name'], 0, 80);
-        return $this->saveWorkload($newKey, (string) $w['w']['kind'], $name, $w['def'], $by);
+        return $this->saveWorkload($newKey, (string) $w['w']['kind'], $name, self::stripLegacy($w['def']), $by);
     }
 
     /**
@@ -728,41 +745,17 @@ final class ConfigService
         $this->pdo->prepare('UPDATE provider_profiles SET enabled = ? WHERE name = ?')->execute([$on ? 1 : 0, $name]);
     }
 
-    /**
-     * Quellen, die schon irgendwo verwendet oder erkannt wurden (für die Auswahl).
-     * @param list<string> $discovered
-     * @return list<string>
-     */
-    public function knownSources(array $discovered = []): array
-    {
-        $out = $discovered;
-        foreach ($this->listWorkloads() as $w) {
-            foreach ((array) ((json_decode((string) ($w['definition'] ?? ''), true) ?: [])['sources'] ?? []) as $u) {
-                if (is_string($u)) {
-                    $out[] = $u;
-                }
-            }
-        }
-        $out = array_values(array_unique($out));
-        sort($out);
-        return $out;
-    }
-
     /** Baut eine Definition aus Formularfeldern (kein JSON für Administratoren). @param array<string,mixed> $p @return array<string,mixed> */
     public static function definitionFromForm(array $p): array
     {
         $lines = static fn(mixed $v): array => array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $v) ?: []), static fn($x) => $x !== ''));
         $d = ['name' => trim((string) ($p['dname'] ?? '')), 'task' => trim((string) ($p['task'] ?? '')), 'instructions' => trim((string) ($p['instructions'] ?? '')), 'provider' => (string) ($p['provider'] ?? 'mock'),
-            'review' => true, 'sources' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['sources_pick'] ?? []), 'is_string')), $lines($p['sources'] ?? '')))), 'tools' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['tools_pick'] ?? []), 'is_string')), $lines($p['tools'] ?? '')))), 'recipients' => $lines($p['recipients'] ?? '')];
+            'review' => true, 'tools' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['tools_pick'] ?? []), 'is_string')), $lines($p['tools'] ?? '')))), 'recipients' => $lines($p['recipients'] ?? '')];
         if (isset($p['recipient_keys']) && is_array($p['recipient_keys'])) { // aus der Empfängerverwaltung gewählte öffentliche Schlüssel (vom Aufrufer aufgelöst)
             $d['recipients'] = array_values(array_unique(array_merge($p['recipient_keys'], $d['recipients'])));
         }
         if (array_key_exists('catalogs_form', $p)) { // Catalog-Auswahl (ADR-CATALOG-008): ersetzt oder ergänzt die einzelnen Quellen
             $d['catalogs'] = array_values(array_unique(array_filter((array) ($p['catalogs_pick'] ?? []), static fn($x) => is_string($x) && preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $x) === 1)));
-            $d['catalogMode'] = ($p['catalog_mode'] ?? '') === 'replace' ? 'replace' : 'combine';
-        }
-        if (array_key_exists('web_search_form', $p)) { // Websuche (Google): nur gesetzt, wenn das Formular die Option anbietet
-            $d['webSearch'] = !empty($p['web_search']) && ($d['provider'] ?? '') === 'google';
         }
         if (array_key_exists('delivery_form', $p)) { // Formular mit Verschlüsselungsoption: Häkchen = verschlüsselt, sonst Klartext (ADR-CONNECT-015)
             $d['delivery'] = !empty($p['encrypt_results']) ? 'encrypted' : 'plain';
@@ -770,6 +763,9 @@ final class ConfigService
         $comp = (string) ($p['component'] ?? '');
         if ($comp !== '') {
             $d['component'] = $comp;
+            if ($comp === 'research') {
+                $d['tools'] = []; // Recherche: nur Catalogs als Quelle (ADR-CATALOG-012)
+            }
             if (in_array($comp, self::MONITORS, true)) {
                 $d['monitor'] = ['url' => trim((string) ($p['monitor_url'] ?? '')), 'include' => $lines($p['monitor_include'] ?? ''), 'exclude' => $lines($p['monitor_exclude'] ?? '')];
             }

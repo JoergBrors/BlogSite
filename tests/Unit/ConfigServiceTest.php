@@ -188,8 +188,8 @@ final class ConfigServiceTest extends TestCase
     public function testFormBuildsValidDefinitionWithoutJson(): void
     {
         $d = ConfigService::definitionFromForm(['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'skind' => 'weekly', 'stime' => '06:30', 'sweekday' => '2', 'stz' => 'Europe/Berlin',
-            'sources' => "https://a.example/x\n\n https://b.example ", 'tools' => '', 'recipients' => '', 'cost' => '0.5', 'runtime' => '', 'model' => '']);
-        $this->assertSame(['https://a.example/x', 'https://b.example'], $d['sources']);
+            'tools' => '', 'recipients' => '', 'cost' => '0.5', 'runtime' => '', 'model' => '']);
+        $this->assertArrayNotHasKey('sources', $d, 'direkte Quellen entfallen (ADR-CATALOG-012)');
         $this->assertSame(['kind' => 'weekly', 'timezone' => 'Europe/Berlin', 'time' => '06:30', 'weekday' => 2], $d['schedule']);
         $v = ConfigService::validateDefinition($d);
         $this->assertSame(0.5, $v['maxCostEur']);
@@ -397,10 +397,38 @@ final class ConfigServiceTest extends TestCase
         ConfigService::validateDefinition($d);
     }
 
-    public function testSourcesPickedAndTypedAreMerged(): void
+    public function testLegacySourceFieldsAreRejectedOrStripped(): void
     {
-        $d = ConfigService::definitionFromForm(['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'sources_pick' => ['https://a.example/feed'], 'sources' => "https://b.example/rss\nhttps://a.example/feed"]);
-        self::assertSame(['https://a.example/feed', 'https://b.example/rss'], $d['sources']);
+        $base = ['name' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'google', 'review' => true, 'component' => 'custom'];
+        foreach ([['sources' => ['https://a.example/feed']], ['webSearch' => true], ['catalogMode' => 'replace']] as $legacy) {
+            try {
+                ConfigService::validateDefinition($base + $legacy);
+                $this->fail('Altfeld akzeptiert');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('ADR-CATALOG-012', $e->getMessage());
+            }
+        }
+        $ok = ConfigService::validateDefinition($base + ['sources' => [], 'webSearch' => false]);
+        $this->assertArrayNotHasKey('sources', $ok);
+        $this->assertArrayNotHasKey('webSearch', $ok);
+        $this->assertSame(['name' => 'N'], array_intersect_key(ConfigService::stripLegacy(['name' => 'N', 'sources' => ['x'], 'webSearch' => true]), ['name' => 1, 'sources' => 1, 'webSearch' => 1]));
+        $form = ConfigService::definitionFromForm(['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'google', 'sources' => 'https://x.example', 'sources_pick' => ['https://y.example'], 'web_search_form' => '1', 'web_search' => '1']);
+        $this->assertArrayNotHasKey('sources', $form, 'Formularfelder für Quellen werden ignoriert');
+        $this->assertArrayNotHasKey('webSearch', $form);
+    }
+
+    public function testResearchNeedsCatalogAndNoToolsAsSource(): void
+    {
+        $r = ['name' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'review' => true, 'component' => 'research'];
+        foreach ([$r, $r + ['catalogs' => ['blogsite.security-radar'], 'tools' => ['a/b']]] as $bad) {
+            try {
+                ConfigService::validateDefinition($bad);
+                $this->fail('akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame(['blogsite.security-radar'], ConfigService::validateDefinition($r + ['catalogs' => ['blogsite.security-radar']])['catalogs']);
     }
 
     public function testDeleteOnlyWhenNoRuntimeHoldsTheComponent(): void
@@ -431,31 +459,16 @@ final class ConfigServiceTest extends TestCase
         ConfigService::validateDefinition(ConfigService::definitionFromForm($form) + ['delivery' => 'bogus']);
     }
 
-    public function testWebSearchOptionOnlyForGoogle(): void
-    {
-        $form = ['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'skind' => 'manual'];
-        $this->assertArrayNotHasKey('webSearch', ConfigService::definitionFromForm($form + ['provider' => 'google']), 'Formular ohne Option: unverändert');
-        $on = ConfigService::validateDefinition(ConfigService::definitionFromForm($form + ['provider' => 'google', 'web_search_form' => '1', 'web_search' => '1', 'delivery_form' => '1']));
-        $this->assertTrue($on['webSearch']);
-        $off = ConfigService::definitionFromForm($form + ['provider' => 'google', 'web_search_form' => '1']);
-        $this->assertFalse($off['webSearch'], 'Häkchen aus');
-        $other = ConfigService::definitionFromForm($form + ['provider' => 'openai', 'web_search_form' => '1', 'web_search' => '1']);
-        $this->assertFalse($other['webSearch'], 'bei anderen Providern wird die Option nicht übernommen');
-        $this->expectException(\InvalidArgumentException::class);
-        ConfigService::validateDefinition(ConfigService::definitionFromForm($form + ['provider' => 'openai']) + ['webSearch' => true]);
-    }
-
     public function testCatalogSelectionFromFormAndValidation(): void
     {
         $form = ['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'skind' => 'manual'];
         $this->assertArrayNotHasKey('catalogs', ConfigService::definitionFromForm($form), 'Formular ohne Auswahl: unverändert');
-        $d = ConfigService::definitionFromForm($form + ['catalogs_form' => '1', 'catalogs_pick' => ['blogsite.security-radar', 'Bad Key', 'blogsite.security-radar'], 'catalog_mode' => 'replace']);
+        $d = ConfigService::definitionFromForm($form + ['catalogs_form' => '1', 'catalogs_pick' => ['blogsite.security-radar', 'Bad Key', 'blogsite.security-radar']]);
         $this->assertSame(['blogsite.security-radar'], $d['catalogs']);
-        $this->assertSame('replace', $d['catalogMode']);
+        $this->assertArrayNotHasKey('catalogMode', $d);
         $ok = ConfigService::validateDefinition($d);
         $this->assertSame(['blogsite.security-radar'], $ok['catalogs']);
-        $this->assertSame('combine', ConfigService::definitionFromForm($form + ['catalogs_form' => '1'])['catalogMode']);
-        foreach ([['catalogs' => ['Bad Key']], ['catalogs' => 'x'], ['catalogs' => array_fill(0, 11, 'abc')], ['catalogMode' => 'mix']] as $bad) {
+        foreach ([['catalogs' => ['Bad Key']], ['catalogs' => 'x'], ['catalogs' => array_fill(0, 11, 'abc')]] as $bad) {
             try {
                 ConfigService::validateDefinition(ConfigService::definitionFromForm($form) + $bad);
                 $this->fail('akzeptiert');

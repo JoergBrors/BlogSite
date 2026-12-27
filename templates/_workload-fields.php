@@ -10,8 +10,6 @@ $haveTools = (array) ($def['tools'] ?? []);
 $offered = [];
 $mcpReported = $mcpReported ?? [];
 $modelChecks = $modelChecks ?? [];
-$knownSources = $knownSources ?? [];
-$haveSources = (array) ($def['sources'] ?? []);
 $s = $def['schedule'] ?? ['kind' => 'manual'];
 $val = static fn(string $k): string => V::e((string) ($def[$k] ?? ''));
 $list = static fn(string $k): string => V::e(implode("\n", (array) ($def[$k] ?? [])));
@@ -72,26 +70,16 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
 </section>
 
 <section class="mc-panel" data-panel="quellen" data-title="Quellen" aria-labelledby="pn-quellen">
-  <h3 id="pn-quellen">Erlaubte Recherchequellen</h3>
+  <h3 id="pn-quellen">Catalogs (Informationsquellen)</h3>
   <?php $catChoices = $catalogChoices ?? []; $haveCats = (array) ($def['catalogs'] ?? []); ?>
   <?php if ($catChoices || $haveCats): ?>
   <fieldset><legend>Catalogs (gepflegte Quellensammlungen)</legend>
     <input type="hidden" name="catalogs_form" value="1">
     <?php foreach ($catChoices as $cc): ?><label class="mc-check"><input type="checkbox" name="catalogs_pick[]" value="<?= V::e($cc['catalog_key']) ?>"<?= in_array($cc['catalog_key'], $haveCats, true) ? ' checked' : '' ?>> <?= V::e($cc['name']) ?> <span class="mc-help"><?= $cc['visibility'] === 'public' ? 'öffentlich' : 'privat – nur lokal verarbeitet' ?></span></label><?php endforeach; ?>
-    <p><label><input type="radio" name="catalog_mode" value="combine"<?= ($def['catalogMode'] ?? 'combine') !== 'replace' ? ' checked' : '' ?>> Mit den einzelnen Quellen kombinieren</label>
-       <label><input type="radio" name="catalog_mode" value="replace"<?= ($def['catalogMode'] ?? '') === 'replace' ? ' checked' : '' ?>> Einzelne Quellen durch Catalogs ersetzen</label></p>
     <p class="mc-help">Der Agent holt die Einträge der aktiven Quellen und gibt sie als unvertrauenswürdige Daten an die Recherche. Verwaltung unter <a href="/admin/catalogs">Catalogs</a>.</p>
   </fieldset>
   <?php else: ?><p class="mc-help">Noch keine aktiven Catalogs. Unter <a href="/admin/catalogs">Catalogs</a> eine Vorlage übernehmen und aktivieren.</p><?php endif; ?>
-  <?php if ($knownSources): ?>
-  <fieldset><legend>Bekannte Quellen auswählen</legend>
-    <?php foreach (array_values(array_unique(array_merge($knownSources, $haveSources))) as $su): ?>
-      <label class="mc-check"><input type="checkbox" name="sources_pick[]" value="<?= V::e($su) ?>"<?= in_array($su, $haveSources, true) ? ' checked' : '' ?>> <code><?= V::e($su) ?></code></label>
-    <?php endforeach; ?></fieldset>
-  <?php else: ?><p class="notice" role="status"><strong>Noch keine Quellen bekannt.</strong> Unter <a href="/admin/pruefungen">Prüfungen</a> „Feed erkennen und Vorschau“ ausführen: Gefundene Feeds erscheinen hier zur Auswahl.</p><?php endif; ?>
-  <details class="help"><summary>Neue Quelle hinzufügen</summary>
-    <p><label>Weitere Quellen (eine Adresse je Zeile, https://…)<br><textarea class="field" name="sources" rows="3"></textarea></label></p></details>
-  <p class="mc-help">Neue Quellen-Hosts muss die Runtime lokal freigeben, bevor sie verwendet werden.</p>
+  <p class="mc-help">Externe Informationen kommen ausschließlich aus Catalogs (ADR-CATALOG-012). Einzelne Quellen und Websuche gibt es an der Komponente nicht mehr.</p>
 </section>
 
 <section class="mc-panel" data-panel="mcp" data-title="MCP-Tools" aria-labelledby="pn-mcp">
@@ -112,10 +100,6 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
 </section>
 
 <section class="mc-panel" data-panel="sicherheit" data-title="Sicherheit und Limits" aria-labelledby="pn-sicherheit">
-  <h3>Websuche (nur Google)</h3>
-  <input type="hidden" name="web_search_form" value="1">
-  <p><label class="mc-check"><input type="checkbox" name="web_search" value="1"<?= !empty($def['webSearch']) ? ' checked' : '' ?>> Google-Websuche für aktuelle Informationen nutzen</label></p>
-  <p class="mc-help">Wirkt nur bei Provider <code>google</code>. Das Modell sucht selbst im Web und der Entwurf bekommt ein Quellenverzeichnis; die Suchanfragen werden von Google zusätzlich berechnet und sind in der Kostenanzeige nicht enthalten. Suchergebnisse gelten als unvertrauenswürdige Daten. Der Anweisungstext verlässt den Agenten ohnehin zum Anbieter, private Inhalte gehören nie hinein.</p>
   <h3 id="pn-sicherheit">Ergebnisse verschlüsseln</h3>
   <?php $delivery = (string) ($def['delivery'] ?? (($plainDefault ?? false) ? 'plain' : 'encrypted')); ?>
   <input type="hidden" name="delivery_form" value="1">

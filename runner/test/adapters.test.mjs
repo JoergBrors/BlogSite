@@ -28,7 +28,7 @@ test('Anthropic: Anfrage hat korrekte Form, Schlüssel nur im Header, Antwort wi
   assert.equal(call.o.headers['x-api-key'], 'sk-ant-TESTKEY'); assert.equal(call.o.headers['anthropic-version'], '2023-06-01');
   const body = JSON.parse(call.o.body);
   assert.equal(body.model, 'modell-1'); assert.ok(!call.o.body.includes('TESTKEY'), 'Schlüssel nie im Body');
-  assert.match(body.system, /unvertrauenswürdige Daten/); assert.match(body.messages[0].content, /<<<QUELLE 1: https:\/\/example.org\/q1>>>/);
+  assert.match(body.system, /unvertrauenswürdige Daten/); assert.ok(!f.calls.some((c) => c.url.startsWith('https://example.org')), 'kein direkter Quellenabruf (ADR-CATALOG-012)');
   assert.match(out.text, /area: recherche/); assert.match(out.text, /ai_generated: true/); assert.ok(!/ai_generated: false|area: blog/.test(out.text));
   assert.equal(out.costCents, 2); // (1000·300 + 500·1500)/1e6 = 1,05 ¢ → aufgerundet auf 2 ¢
 });
@@ -65,7 +65,6 @@ test('Fehlende Zugangsdaten, unerlaubte Quellen und Pfadtricks werden ohne Netzw
   const f = fakeFetch(() => antOK());
   const bad = (d, e = env) => anthropic({ env: e, fetchImpl: f, dir }).run({ definition: d, signal: new AbortController().signal }).catch((x) => x);
   let e = await bad(def(), {}); assert.deepEqual([e.code, e.retryable], ['runner_error', false]);
-  e = await bad(def({ sources_allowlist: ['andere.de'] })); assert.equal(e.code, 'invalid_output');
   for (const ref of ['../a.md', 'a/b.md', '..\\a.md', 'a.txt', '/etc/passwd', 'nope.md']) { e = await bad(def({ instructions_ref: ref })); assert.equal(e.code, 'runner_error', ref); }
   assert.equal(f.calls.length, 0, 'kein Providerzugriff bei abgelehnten Eingaben');
 });
@@ -94,32 +93,21 @@ test('Ausgabeprüfung nennt die Ursache als festes Kürzel (für das Agent-Proto
   assert.equal(hint('---\ntitle: T\n---\nText'), null);
 });
 
-test('Datum in jeder Anfrage; Google-Websuche nur als Option, mit Quellenverzeichnis, Denkteile werden verworfen', async () => {
+test('Datum in jeder Anfrage; Provider-Websuche entfällt (nur Catalog-Daten), Denkteile werden verworfen', async () => {
   const e2 = { ...env, GOOGLE_API_KEY: 'g-TESTKEY' };
   const now = () => new Date('2026-12-27T10:00:00Z');
-  const chunks = [{ web: { uri: 'https://example.org/a', title: 'Titel [A]\nzwei' } }, { web: { uri: 'http://unsicher.example/x', title: 'x' } }, { web: { uri: 'https://example.org/a', title: 'doppelt' } }, { web: { uri: 'https://example.org/b' } }];
-  const resp = () => J({ responseId: 'r2', candidates: [{ content: { parts: [{ text: 'interne Überlegung', thought: true }, { text: GOOD }] }, groundingMetadata: { groundingChunks: chunks } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 6 } });
-  const run = async (definition, adapter = google) => { const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : resp())); const out = await adapter({ env: e2, fetchImpl: f, dir, now }).run({ definition, signal: new AbortController().signal }); return { out, body: JSON.parse(f.calls.find((c) => c.url.includes('googleapis')).o.body) }; };
-  const off = await run(def({ model: 'gemini-x' }));
-  assert.match(off.body.systemInstruction.parts[0].text, /Heutiges Datum \(UTC\): 2026-12-27/);
-  assert.equal(off.body.tools, undefined, 'Websuche standardmäßig aus');
-  assert.ok(!off.out.text.includes('Quellen der Websuche') && !off.out.text.includes('interne Überlegung'));
-  assert.match(off.body.systemInstruction.parts[0].text, /keine URLs außer den bereitgestellten Quellen/);
-  const on = await run(def({ model: 'gemini-x', web_search: true }));
-  assert.deepEqual(on.body.tools, [{ google_search: {} }]);
-  assert.match(on.body.systemInstruction.parts[0].text, /Suchergebnissen der Websuche/);
-  assert.match(on.out.text, /## Quellen der Websuche\n\n- \[Titel A zwei\]\(https:\/\/example\.org\/a\)\n- \[example\.org\]\(https:\/\/example\.org\/b\)\n$/);
-  assert.ok(!on.out.text.includes('http://unsicher') && (on.out.text.match(/example\.org\/a/g) || []).length === 1, 'nur https, ohne Duplikate');
-  const af = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antOK()));
-  await anthropic({ env, fetchImpl: af, dir, now }).run({ definition: def({ web_search: true }), signal: new AbortController().signal }); // Websuche wirkt nur beim Google-Adapter
-  assert.equal(JSON.parse(af.calls.find((c) => c.url.includes('anthropic')).o.body).tools, undefined);
+  const resp = () => J({ responseId: 'r2', candidates: [{ content: { parts: [{ text: 'interne Überlegung', thought: true }, { text: GOOD }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 6 } });
+  const f = fakeFetch(() => resp());
+  const out = await google({ env: e2, fetchImpl: f, dir, now }).run({ definition: def({ model: 'gemini-x', web_search: true }), signal: new AbortController().signal });
+  const body = JSON.parse(f.calls[0].o.body);
+  assert.match(body.systemInstruction.parts[0].text, /Heutiges Datum \(UTC\): 2026-12-27/);
+  assert.equal(body.tools, undefined, 'Websuche entfallen, auch wenn die Altoption gesetzt ist');
+  assert.ok(!out.text.includes('Quellen der Websuche') && !out.text.includes('interne Überlegung'));
 });
 
-test('Anweisungsdatei: @source-Zeilen werden getrennt, nur https, Obergrenze', () => {
-  const l = loadInstructions('a.md', dir); assert.deepEqual(l.sources, ['https://example.org/q1']); assert.ok(!l.system.includes('@source'));
-  writeFileSync(join(dir, 'c.md'), '@source http://example.org/x\nText\n'); assert.deepEqual(loadInstructions('c.md', dir).sources, []);
-  writeFileSync(join(dir, 'd.md'), Array.from({ length: 11 }, (_, i) => `@source https://example.org/${i}`).join('\n') + '\nText\n');
-  assert.throws(() => loadInstructions('d.md', dir), (e) => e.code === 'runner_error');
+test('Anweisungsdatei: @source-Zeilen entfallen (ADR-CATALOG-012) und werden ignoriert', () => {
+  const l = loadInstructions('a.md', dir); assert.deepEqual(l.sources, []); assert.ok(!l.system.includes('@source'));
+  writeFileSync(join(dir, 'c.md'), '@source https://example.org/x\nText\n'); const c = loadInstructions('c.md', dir); assert.deepEqual(c.sources, []); assert.equal(c.system, 'Text');
 });
 
 test('Anthropic-Adapter: Ausgabe mit Lauf-ID, Rate-Limit liefert wiederholbaren Fehler mit Retry-After', async () => {

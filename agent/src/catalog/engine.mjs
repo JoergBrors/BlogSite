@@ -12,11 +12,15 @@ const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
  * @param {{fetchOpts?:object, prevShape?:string|null, now?:()=>number}} o
  * @returns {Promise<{code:string, records:object[], shape:string|null, drift:boolean, dropped:number}>}
  */
-export async function runSource(source, { fetchOpts = {}, prevShape = null } = {}) {
+/** `memo` (Map je Zyklus): dieselbe Quelle (Typ+URL) in mehreren Catalogs wird nur einmal abgerufen (ADR-CATALOG-013). */
+export async function runSource(source, { fetchOpts: fo = {}, prevShape = null, memo = null } = {}) {
+  const { memo: _m, ...fetchOpts } = fo;
   const t0 = Date.now(); const res = { code: 'ok', records: [], shape: null, drift: false, dropped: 0, total: 0, dups: 0, filtered: 0, invalid: 0, ms: 0 };
   let u; try { u = new URL(source.url); } catch { return { ...res, code: 'invalid' }; }
   let r;
-  try { r = await safeFetch(source.url, { allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'accept-encoding': 'gzip, br', 'user-agent': 'BlogSite-Agent/1 (+catalog)' }, ...fetchOpts }); }
+  const mk = `${source.type}|${source.url}`;
+  try { const call = () => safeFetch(source.url, { allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'accept-encoding': 'gzip, br', 'user-agent': 'BlogSite-Agent/1 (+catalog)' }, ...fetchOpts });
+    if (memo) { if (!memo.has(mk)) memo.set(mk, call()); r = await memo.get(mk); } else r = await call(); }
   catch (e) { return { ...res, code: /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß|too large|maxBytes/i.test(String(e.message)) ? 'too_large' : 'network' }; }
   if (r.status === 429) return { ...res, code: 'rate_limited' };
   if (r.status >= 400) return { ...res, code: `http_${r.status}` };

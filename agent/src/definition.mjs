@@ -8,6 +8,8 @@ const KEY = /^[a-z0-9_-]{1,40}\/[\w.\-]{1,64}$/;
 export function validateDefinition(d) {
   const e = [];
   if (!d || typeof d !== 'object' || Array.isArray(d)) return { ok: false, errors: ['Definition muss ein Objekt sein'] };
+  d = { ...d }; for (const k of ['webSearch', 'catalogMode']) delete d[k]; // entfallen (ADR-CATALOG-012); alte zentrale Definitionen bleiben ladbar
+  if ((d.component ?? 'custom') === 'research') delete d.sources;
   const allowed = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'intervalMinutes', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'webSearch', 'catalogs', 'catalogMode'];
   for (const k of Object.keys(d)) if (!allowed.includes(k)) e.push(`Unbekanntes Feld: ${k}`); // u. a. kein „publish“, kein „code“, keine Schlüssel
   const str = (k, max, req = true) => { if (d[k] == null || d[k] === '') { if (req) e.push(`${k} fehlt`); } else if (typeof d[k] !== 'string' || d[k].length > max) e.push(`${k} ungültig`); };
@@ -21,13 +23,11 @@ export function validateDefinition(d) {
   let schedule = { kind: 'manual' };
   if (d.schedule != null) { const sv = validateSchedule(d.schedule); if (!sv.ok) e.push(...sv.errors.map((m) => 'Zeitplan: ' + m)); else schedule = sv.schedule; }
   if (d.catalogs != null && (!Array.isArray(d.catalogs) || d.catalogs.length > 10 || d.catalogs.some((c) => typeof c !== 'string' || !/^[a-z0-9][a-z0-9.-]{2,59}$/.test(c)))) e.push('catalogs ungültig (höchstens 10 Catalog-IDs)');
-  if (d.catalogMode != null && !['replace', 'combine'].includes(d.catalogMode)) e.push('catalogMode: replace oder combine');
-  if (d.webSearch != null && typeof d.webSearch !== 'boolean') e.push('webSearch: true oder false');
-  if (d.webSearch === true && d.provider !== 'google') e.push('webSearch: nur mit dem Provider google');
   if (d.delivery != null && !['plain', 'encrypted'].includes(d.delivery)) e.push('delivery: plain oder encrypted');
   if (d.recipients != null && (!Array.isArray(d.recipients) || d.recipients.length > 10 || d.recipients.some((r) => typeof r !== 'string' || !/^age1[02-9ac-hj-np-z]{58}$/.test(r)))) e.push('recipients: öffentliche age-Schlüssel (age1…) erwartet');
   const comp = d.component ?? 'custom';
   if (!Object.hasOwn(COMPONENTS, comp)) e.push('component ungültig');
+  else if (comp === 'research' && !(d.catalogs?.length)) e.push('Eine KI-Recherche braucht mindestens einen Catalog');
   else if (MONITORS.includes(comp)) {
     const m = d.monitor;
     if (!m || typeof m !== 'object' || typeof m.url !== 'string' || !/^https:\/\/[^\s/@]+(\/\S*)?$/.test(m.url) || m.url.length > 300) e.push('monitor.url: https-Adresse erforderlich');

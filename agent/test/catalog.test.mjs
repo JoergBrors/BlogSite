@@ -90,15 +90,14 @@ test('Worker.context: Catalog-Einträge als untrusted Dokument, nur aktive Quell
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('Definition: catalogs/catalogMode validiert; replace entfernt einzelne Quellen im Runner-Auftrag', async () => {
+test('Definition: catalogs validiert; Altfelder (catalogMode/webSearch) werden verworfen, Recherche braucht Catalog, @source entfällt im Runner-Auftrag', async () => {
   const { validateDefinition } = await import('../src/definition.mjs'); const { toRunnerDefinition } = await import('../src/localdef.mjs');
-  const base = { name: 'x', task: 't', instructions: 'i', provider: 'mock', review: true, sources: ['https://example.org/a'] };
-  assert.equal(validateDefinition({ ...base, catalogs: ['security-radar'], catalogMode: 'replace' }).ok, true);
+  const base = { name: 'x', task: 't', instructions: 'i', provider: 'mock', review: true, component: 'research', sources: ['https://example.org/a'], webSearch: true, catalogMode: 'combine' };
+  assert.equal(validateDefinition({ ...base }).ok, false, 'Recherche ohne Catalog');
+  const ok = validateDefinition({ ...base, catalogs: ['security-radar'] }); assert.equal(ok.ok, true);
+  assert.equal(ok.def.webSearch, undefined); assert.equal(ok.def.catalogMode, undefined); assert.deepEqual(ok.def.sources, []);
   assert.equal(validateDefinition({ ...base, catalogs: ['Bad Key'] }).ok, false);
-  assert.equal(validateDefinition({ ...base, catalogs: ['abc'], catalogMode: 'mix' }).ok, false);
-  const v = (m) => toRunnerDefinition(validateDefinition({ ...base, catalogs: ['abc'], catalogMode: m }).def);
-  assert.match(v('combine').instructions_text, /@source https:\/\/example.org\/a/);
-  const rep = v('replace'); assert.doesNotMatch(rep.instructions_text, /@source/); assert.deepEqual(rep.sources_allowlist, []);
+  const r = toRunnerDefinition(ok.def); assert.doesNotMatch(r.instructions_text, /@source/); assert.deepEqual(r.sources_allowlist, []); assert.equal(r.web_search, false);
 });
 
 test('Health-Check: Quelle für Quelle (Status, Aktualität, Drift, Zuordnung), auch für inaktive Catalogs', async () => {
@@ -137,4 +136,15 @@ test('Rule Builder: Feld-Discovery (JSON-Listenpfad, Feldpfade, Beispielwerte) u
   const wrong = await runProbe({ type: 'catalog', mode: 'preview', catalog: 'rb-cat', source: 'quelle', rules: { items: 'vulnerabilities', map: { external_id: 'cve.nope', title: 'cve.nope' } } }, { catalogs: w, fetchOpts });
   assert.equal(wrong.code, 'schema'); // falsche Zuordnung wird sichtbar statt still leer
   assert.equal((await runProbe({ type: 'catalog', mode: 'fields', catalog: 'rb-cat' }, { catalogs: w, fetchOpts })).code, 'unsupported');
+});
+
+test('Source Registry am Agent: dieselbe Quelle in zwei Catalogs wird pro Zyklus nur einmal abgerufen', async () => {
+  let hits = 0; const fetchImpl = async () => { hits++; return resp(body); };
+  const body = '<?xml version="1.0"?><rss><channel><item><title>A</title><link>https://example.org/a</link><guid>1</guid><pubDate>Sat, 20 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>';
+  const src = { id: 'feed-a', name: 'A', type: 'rss', url: 'https://example.org/same.xml', enabled: true };
+  const mk = (key) => ({ key, version: 1, visibility: 'public', definition: { name: key, visibility: 'public', sources: [src] } });
+  const calls = [];
+  const w = new CatalogWorker({ api: async (p, b) => { if (b.op === 'list') return { status: 200, body: { catalogs: [mk('cat-one'), mk('cat-two')] } }; calls.push(b); return { status: 200, body: { result: {} } }; }, dir: tmpdir(), now: () => 10_000_000, fetchOpts: { fetchImpl, resolve: pub } });
+  const out = await w.tick();
+  assert.equal(out.ran, 2); assert.equal(hits, 1, 'ein Abruf für beide Catalogs'); assert.equal(calls.filter((c) => c.op === 'ingest').length, 2, 'beide Catalogs bekommen die Einträge');
 });
