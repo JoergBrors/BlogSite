@@ -29,6 +29,9 @@ final class CatalogSchema
         if (preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $id) !== 1) {
             throw new \InvalidArgumentException('Catalog-ID: 3–60 Zeichen a–z, 0–9, Punkt, Bindestrich.');
         }
+        if (in_array($id, ['export', 'import', 'bundle'], true)) {
+            throw new \InvalidArgumentException('Catalog-ID reserviert.');
+        }
         $name = trim((string) ($d['name'] ?? ''));
         if ($name === '' || mb_strlen($name) > 80 || preg_match('/[\x00-\x1f\x7f<>]/', $name)) {
             throw new \InvalidArgumentException('Name: 1–80 Zeichen ohne Steuerzeichen und spitze Klammern.');

@@ -110,3 +110,4 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-CATALOG-002 – Template-Bibliothek und Quellenprüfung](ADR-CATALOG-002-template-library.md)
 - [ADR-CATALOG-008 – Integration in Komponenten und Agenten](ADR-CATALOG-008-component-integration.md)
 - [ADR-CATALOG-005 – Validation und Health Checks](ADR-CATALOG-005-health-checks.md)
+- [ADR-CATALOG-006 – Import, Export und Versionierung](ADR-CATALOG-006-import-export.md)

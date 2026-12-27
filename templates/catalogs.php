@@ -38,11 +38,18 @@ use BlogSite\View as V;
 <?php endif; ?>
 <?php if (!empty($canManage)): ?>
 <h2>Catalog importieren oder anlegen</h2>
-<form method="post" action="/admin/catalogs/import" class="stack">
+<form method="post" action="/admin/catalogs/vorschau" enctype="multipart/form-data" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <p><label>Definition (JSON, <code>.catalog.json</code>)<br><textarea class="field" name="json" rows="12" cols="80" required maxlength="300000" placeholder='{"id":"mein-catalog","name":"Mein Catalog","sources":[{"id":"quelle-a","type":"rss","url":"https://example.org/feed.xml","trust":"official"}]}'></textarea></label></p>
-  <p class="meta">Zugangsdaten, Skripte und Befehle werden abgelehnt. Quellen starten deaktiviert.</p>
-  <button class="btn btn-primary" type="submit">Speichern</button>
+  <p><label>Format <select class="field" name="format"><?php foreach (\BlogSite\Catalog\CatalogImport::FORMATS as $k => $l): ?><option value="<?= V::e($k) ?>"><?= V::e($l) ?></option><?php endforeach; ?></select></label>
+     <label>Modus <select class="field" name="mode"><?php foreach (\BlogSite\Catalog\CatalogImport::MODES as $k => $l): ?><option value="<?= V::e($k) ?>"><?= V::e($l) ?></option><?php endforeach; ?></select></label></p>
+  <p><label>Datei <input class="field" type="file" name="file" accept=".json,.opml,.xml,.csv"></label> oder</p>
+  <p><label>Inhalt einfügen<br><textarea class="field" name="raw" rows="10" cols="80" maxlength="300000" placeholder='{"id":"mein-catalog","name":"Mein Catalog","sources":[{"id":"quelle-a","type":"rss","url":"https://example.org/feed.xml","trust":"official"}]}'></textarea></label></p>
+  <details class="help"><summary>Zusatzangaben für OPML/CSV und Kopien</summary>
+    <p><label>Catalog-ID (OPML/CSV)<br><input class="field" name="imp_id" maxlength="60" pattern="[a-z0-9][a-z0-9.\-]{2,59}"></label></p>
+    <p><label>Name (OPML/CSV)<br><input class="field" name="imp_name" maxlength="80"></label></p>
+    <p><label>Neue ID (nur „Als Kopie anlegen“)<br><input class="field" name="new_id" maxlength="60" pattern="[a-z0-9][a-z0-9.\-]{2,59}"></label></p></details>
+  <p class="meta">Zugangsdaten, Skripte und Befehle werden abgelehnt. Quellen starten deaktiviert. Du siehst erst eine Vorschau mit den Änderungen.</p>
+  <button class="btn btn-primary" type="submit">Vorschau</button> <a class="btn" href="/admin/catalogs/export">Alle exportieren (Bundle)</a>
 </form>
 <?php endif; ?>
 <p><a href="/admin">← Administration</a></p>

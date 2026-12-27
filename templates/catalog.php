@@ -23,7 +23,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   </ul>
   <?php if (!empty($canManage)): ?>
   <form method="post" action="/admin/catalogs/aktiv" class="inline"><?= $hidden ?><input type="hidden" name="on" value="<?= $c['enabled'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= $c['enabled'] ? 'Deaktivieren' : 'Aktivieren' ?></button></form>
-  <a class="btn" href="<?= $base ?>/export">Exportieren (.catalog.json)</a>
+  <a class="btn" href="<?= $base ?>/export">Exportieren (.catalog.json)</a> <a class="btn" href="<?= $base ?>/export?format=opml">OPML</a> <a class="btn" href="<?= $base ?>/export?format=csv">CSV</a>
   <h2>Aufbewahrung</h2>
   <p class="meta">Ergebnisse und Historie werden nach dieser Frist gelöscht (je Catalog). Aktuell würden <?= (int) $purgeable['records'] ?> Ergebnisse und <?= (int) $purgeable['revisions'] ?> Revisionen entfallen.</p>
   <form method="post" action="/admin/catalogs/frist" class="stack"><?= $hidden ?>
@@ -120,9 +120,9 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
 
 <?php else: ?>
   <?php if (!empty($canManage)): ?>
-  <form method="post" action="/admin/catalogs/import" class="stack"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-    <p><label>Definition (JSON) – Speichern erzeugt eine neue Version<br><textarea class="field" name="json" rows="22" cols="90" maxlength="300000" required><?= V::e(json_encode($def, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></textarea></label></p>
-    <button class="btn btn-primary" type="submit">Speichern</button>
+  <form method="post" action="/admin/catalogs/vorschau" class="stack"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="format" value="json"><input type="hidden" name="mode" value="update">
+    <p><label>Definition (JSON) – Nach der Vorschau erzeugt das Speichern eine neue Version<br><textarea class="field" name="raw" rows="22" cols="90" maxlength="300000" required><?= V::e(json_encode($def, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></textarea></label></p>
+    <button class="btn btn-primary" type="submit">Vorschau</button>
   </form>
   <?php else: ?><pre><?= V::e(json_encode($def, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre><?php endif; ?>
 <?php endif; ?>

@@ -40,6 +40,18 @@ trait CatalogRoutes
             }
             $k = (string) ($_POST['key'] ?? '');
             $back = '/admin/catalogs';
+            if ($verb === 'vorschau') {
+                try {
+                    $plans = $this->catalogImportPlans($repo);
+                    $this->render('catalog-import', 'Import prüfen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'plans' => $plans, 'post' => ['raw' => $this->catalogImportRaw(), 'format' => (string) ($_POST['format'] ?? 'json'), 'mode' => (string) ($_POST['mode'] ?? 'new'),
+                        'imp_id' => (string) ($_POST['imp_id'] ?? ''), 'imp_name' => (string) ($_POST['imp_name'] ?? ''), 'new_id' => (string) ($_POST['new_id'] ?? '')], 'message' => null, 'ok' => true]);
+                    return;
+                } catch (\InvalidArgumentException $e) {
+                    $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+                    $this->redirect('/admin/catalogs');
+                    return;
+                }
+            }
             try {
                 $back = $this->catalogAction($repo, $verb, $k, $id->oid);
                 $this->audit()->log('catalog.' . $verb, 'success', $id->oid, $k);
@@ -50,15 +62,35 @@ trait CatalogRoutes
             $this->redirect($back);
             return;
         }
+        if ($verb === 'exportall') {
+            $defs = [];
+            foreach ($repo->all() as $row) {
+                $g = $repo->get((string) $row['catalog_key']);
+                if ($g) {
+                    $defs[] = $g['definition'];
+                }
+            }
+            header('Content-Type: application/json; charset=utf-8');
+            header('Content-Disposition: attachment; filename="blogsite-catalogs.bundle.json"');
+            echo json_encode(['schemaVersion' => 1, 'catalogs' => $defs], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $this->audit()->log('catalog.exportall', 'success', $id->oid, null);
+            return;
+        }
         if ($verb === 'export' && $key !== '') {
             $c = $repo->get($key);
             if (!$c) {
                 $this->plain(404, 'Catalog unbekannt.');
                 return;
             }
-            header('Content-Type: application/json; charset=utf-8');
-            header('Content-Disposition: attachment; filename="' . $key . '.catalog.json"');
-            echo json_encode($c['definition'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $fmt = in_array($_GET['format'] ?? '', ['opml', 'csv'], true) ? (string) $_GET['format'] : 'json';
+            header('Content-Type: ' . ['json' => 'application/json', 'opml' => 'text/x-opml', 'csv' => 'text/csv'][$fmt] . '; charset=utf-8');
+            header('Content-Disposition: attachment; filename="' . $key . ['json' => '.catalog.json', 'opml' => '.opml', 'csv' => '.csv'][$fmt] . '"');
+            echo match ($fmt) {
+                'opml' => CatalogImport::toOpml($c['definition']),
+                'csv' => CatalogImport::toCsv($c['definition']),
+                default => json_encode($c['definition'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            };
+            $this->audit()->log('catalog.export', 'success', $id->oid, $key, $fmt);
             return;
         }
         $flash = $_SESSION['flash'] ?? null;
@@ -105,17 +137,13 @@ trait CatalogRoutes
             return '/admin/catalogs/' . $key . '?tab=pruefung';
         }
         if ($verb === 'import') {
-            $raw = (string) ($_POST['json'] ?? '');
-            if (strlen($raw) > 300000) {
-                throw new \InvalidArgumentException('Definition zu groß.');
+            $saved = [];
+            foreach ($this->catalogImportPlans($repo) as $p) {
+                $repo->save($p['definition'], $oid);
+                $saved[] = $p['definition']['id'];
             }
-            $def = json_decode($raw, true);
-            if (!is_array($def)) {
-                throw new \InvalidArgumentException('Kein gültiges JSON.');
-            }
-            $r = $repo->save($def, $oid);
-            $_SESSION['flash'] = ['message' => $r['changed'] ? 'Catalog gespeichert (Version ' . $r['version'] . '). Quellen und Catalog bleiben deaktiviert, bis du sie aktivierst.' : 'Keine Änderung.', 'ok' => true];
-            return '/admin/catalogs/' . (string) $def['id'];
+            $_SESSION['flash'] = ['message' => count($saved) . ' Catalog(s) importiert: ' . implode(', ', $saved) . '. Catalogs und Quellen sind deaktiviert; prüfe sie und aktiviere sie bewusst.', 'ok' => true];
+            return count($saved) === 1 ? '/admin/catalogs/' . $saved[0] : '/admin/catalogs';
         }
         if (!$keyOk || !($c = $repo->get($key))) {
             throw new \InvalidArgumentException('Catalog unbekannt.');
@@ -170,5 +198,34 @@ trait CatalogRoutes
                 throw new \InvalidArgumentException('Aktion unbekannt.');
         }
         return $back;
+    }
+
+    /** Hochgeladene Datei oder Textfeld (höchstens 300 KB). */
+    private function catalogImportRaw(): string
+    {
+        $f = $_FILES['file'] ?? null;
+        if (is_array($f) && ($f['error'] ?? 4) === UPLOAD_ERR_OK && is_uploaded_file((string) $f['tmp_name'])) {
+            if ((int) $f['size'] > 300000) {
+                throw new \InvalidArgumentException('Datei zu groß (höchstens 300 KB).');
+            }
+            return (string) file_get_contents((string) $f['tmp_name']);
+        }
+        return (string) ($_POST['raw'] ?? $_POST['json'] ?? '');
+    }
+
+    /** @return list<array{definition:array<string,mixed>,mode:string,diff:list<string>,warnings:list<string>}> @throws \InvalidArgumentException */
+    private function catalogImportPlans(CatalogRepository $repo): array
+    {
+        $format = in_array($_POST['format'] ?? 'json', ['json', 'opml', 'csv'], true) ? (string) ($_POST['format'] ?? 'json') : 'json';
+        $mode = (string) ($_POST['mode'] ?? 'new');
+        $defs = CatalogImport::parse($this->catalogImportRaw(), $format, ['id' => (string) ($_POST['imp_id'] ?? ''), 'name' => (string) ($_POST['imp_name'] ?? '')]);
+        $plans = [];
+        foreach ($defs as $d) {
+            $id = (string) ($d['id'] ?? '');
+            $existing = $repo->get($id)['definition'] ?? null;
+            $nid = trim((string) ($_POST['new_id'] ?? '')) ?: $id . '-kopie';
+            $plans[] = CatalogImport::plan($d, $mode, $existing, ['newId' => count($defs) === 1 ? $nid : $id . '-kopie', 'existingForNewId' => $repo->get(count($defs) === 1 ? $nid : $id . '-kopie')['definition'] ?? null]);
+        }
+        return $plans;
     }
 }
