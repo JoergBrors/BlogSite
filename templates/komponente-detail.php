@@ -44,6 +44,7 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <?php if (($def['component'] ?? '') === 'research'): ?>
 <a class="btn" href="/admin/komponenten/<?= V::e($key) ?>/vorlage.json" download>Als Vorlage exportieren (JSON)</a>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/einreichen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Zur Veröffentlichung einreichen</button></form>
+<form method="post" action="/admin/komponenten/<?= V::e($key) ?>/veroeffentlichen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit" title="Nur Administratoren: macht Aufgabe, Anweisungen, Profil und Catalogs ohne Anmeldung abrufbar">Öffentlich bereitstellen</button></form>
 <?php endif; ?>
 <form method="post" action="/admin/komponenten/<?= V::e($key) ?>/ausfuehren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit"<?= $open ? '' : ' disabled' ?>>Jetzt ausführen</button></form>
 <details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">„Jetzt ausführen“ veranlasst nur die Runtime zu einem Lauf; veröffentlicht wird nie automatisch.</p></div></details>

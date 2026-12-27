@@ -54,6 +54,11 @@ $form = static function (string $action, bool $withRaw) use ($csrf, $raw, $provi
   <p class="meta">Ein Administrator prüft Prompt, Quellen und Hosts und entscheidet, ob die Catalogs importiert und die Komponente einer Runtime zugewiesen wird.</p>
   <p><button class="btn" type="submit">Einreichen</button></p>
 </form>
+<?php elseif ($s !== null && $s['status'] === 'approved' && !empty($isAdmin)): ?>
+<h2>Öffentliche Bereitstellung</h2>
+<form method="post" action="/admin/komponenten/vorlagen/<?= (int) $s['id'] ?>/oeffentlich" class="stack"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="on" value="<?= !empty($s['is_public']) ? '0' : '1' ?>">
+  <p class="meta"><?= !empty($s['is_public']) ? 'Diese Vorlage ist öffentlich abrufbar (Seite „Vorlagen“, ohne Anmeldung).' : 'Nicht öffentlich. Wenn du sie bereitstellst, kann jede Person sie ohne Anmeldung herunterladen – prüfe vorher den Prompt und die Quellen.' ?></p>
+  <p><button class="btn" type="submit"><?= !empty($s['is_public']) ? 'Nicht mehr öffentlich' : 'Öffentlich bereitstellen' ?></button></p></form>
 <?php elseif ($pending && !empty($isAdmin)): ?>
 <h2>Entscheidung (Administrator)</h2>
 <?php $form('/admin/komponenten/vorlagen/' . (int) $s['id'] . '/freigeben', false); ?>

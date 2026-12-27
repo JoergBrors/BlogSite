@@ -66,6 +66,7 @@ final class App
                 $path === '/support' => $this->support('index'),
                 $path === '/support/downloads' => $this->support('downloads'),
                 (bool) preg_match('#^/support/([a-z0-9][a-z0-9-]{0,60})$#', $path, $m) => $this->support('page', $m[1]),
+                $path === '/vorlagen' || $path === '/vorlagen/einreichen' || str_starts_with($path, '/vorlagen/') => $this->templates($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 $path === '/offline' => $this->page('offline', ['title' => I18n::t('offline.title'), 'area' => '', 'type' => 'plain']),
                 $path === '/sw.js' => $this->serviceWorker(),
                 $path === '/api/public/search' => $this->apiSearch(),
@@ -242,6 +243,74 @@ final class App
             }
         }
         $this->page('support', $vars);
+    }
+
+    /** Öffentliche Vorlagen (ADR-RESEARCH-008): Downloads und Einreichen ohne Anmeldung; nichts wird aktiviert oder veröffentlicht. */
+    private function templates(string $path, string $method): void
+    {
+        $pub = new Connect\PublicTemplates(dirname(__DIR__), (string) Env::get('APP_SECRET', ''));
+        $subs = new Connect\TemplateSubmissions(Db::pdo(), static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $file = static function (string $name, string $type, string $body): void {
+            header('Content-Type: ' . $type);
+            header('Content-Disposition: attachment; filename="' . $name . '"');
+            header('Cache-Control: no-cache');
+            header('X-Robots-Tag: noindex');
+            echo $body;
+        };
+        $json = static fn(array $d): string => (string) json_encode($d, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $message = '';
+        $ok = false;
+        if ($method === 'POST') {
+            $rl = new Security\RateLimiter(Db::pdo(), (string) Env::get('APP_SECRET', ''));
+            $visitor = $rl->subject();
+            if (!$rl->allow('templates-submit', $visitor, 5, 3600)) {
+                http_response_code(429);
+                $message = I18n::lang() === 'en' ? 'Too many submissions from your connection. Please try again later.' : 'Zu viele Einreichungen von deiner Verbindung. Bitte später erneut versuchen.';
+            } else {
+                $raw = (string) ($_POST['raw'] ?? '');
+                if (isset($_FILES['datei']['tmp_name']) && is_uploaded_file((string) $_FILES['datei']['tmp_name']) && (int) ($_FILES['datei']['size'] ?? 0) <= Connect\PublicTemplates::MAX_BYTES) {
+                    $raw = (string) file_get_contents((string) $_FILES['datei']['tmp_name']);
+                }
+                try {
+                    $id = $pub->submit($subs, $raw, (string) ($_POST['t'] ?? ''), (string) ($_POST['website'] ?? ''), $visitor);
+                    $ok = true;
+                    $message = (I18n::lang() === 'en' ? 'Thank you. Your submission is stored and waits for review (nothing is activated or published automatically). Reference: ' : 'Danke. Deine Einreichung ist abgelegt und wartet auf Prüfung (nichts wird automatisch aktiviert oder veröffentlicht). Referenz: ') . $id;
+                } catch (\InvalidArgumentException $e) {
+                    http_response_code(422);
+                    $message = $e->getMessage();
+                }
+            }
+        } elseif ($path === '/vorlagen/hilfe-paket.zip') {
+            $file('blogsite-llm-hilfe-paket.zip', 'application/zip', Connect\LlmKit::zip(Connect\LlmKit::files()));
+            return;
+        } elseif ($path === '/vorlagen/recherche-leer.json') {
+            $file('recherche-vorlage-leer.json', 'application/json; charset=utf-8', $json(Connect\ComponentTemplate::blank()));
+            return;
+        } elseif ($path === '/vorlagen/catalog-leer.json') {
+            $file('catalog-leer.json', 'application/json; charset=utf-8', $json(Connect\LlmKit::blankCatalog()));
+            return;
+        } elseif (preg_match('#^/vorlagen/catalog/([a-z0-9][a-z0-9.-]{2,59})\.json$#', $path, $m)) {
+            $b = $pub->bundledJson($m[1]);
+            if ($b === null) {
+                $this->notFound();
+                return;
+            }
+            $file($m[1] . '.catalog.json', 'application/json; charset=utf-8', $b);
+            return;
+        } elseif (preg_match('#^/vorlagen/geteilt/(\d{1,9})\.json$#', $path, $m)) {
+            $r = $subs->publicGet((int) $m[1]);
+            if ($r === null) {
+                $this->notFound();
+                return;
+            }
+            $file(($r['kind'] === 'catalog' ? 'catalog-' : 'recherche-') . preg_replace('/[^a-z0-9.-]/', '', (string) $r['template_id']) . '.json', 'application/json; charset=utf-8', (string) $r['payload']);
+            return;
+        } elseif ($path !== '/vorlagen') {
+            $this->notFound();
+            return;
+        }
+        header('Cache-Control: no-store');
+        $this->page('vorlagen', ['title' => I18n::lang() === 'en' ? 'Templates' : 'Vorlagen', 'type' => 'plain', 'area' => '', 'ctx' => [], 'bundled' => $pub->bundled(), 'shared' => $subs->publicList(), 'token' => $pub->token(), 'message' => $message, 'ok' => $ok]);
     }
 
     private function notFound(): void

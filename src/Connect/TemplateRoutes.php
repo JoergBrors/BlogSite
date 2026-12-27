@@ -31,7 +31,7 @@ trait TemplateRoutes
             $this->redirect('/auth/login');
             return;
         }
-        $decide = in_array($verb, ['freigeben', 'ablehnen'], true);
+        $decide = in_array($verb, ['freigeben', 'ablehnen', 'oeffentlich', 'veroeffentlichen'], true);
         if (!$id->can($method === 'POST' ? ($decide ? 'admin' : 'workload.manage') : 'control.view')) {
             $this->audit()->log('access.templates', 'denied', $id->oid, null, 'no_role');
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
@@ -111,6 +111,18 @@ trait TemplateRoutes
                     $this->audit()->log('template.approve', 'success', $id->oid, (string) $sid, $r['key']);
                     $_SESSION['flash'] = ['message' => 'Freigegeben: Komponente „' . $r['key'] . '“ angelegt. Catalogs importiert: ' . ($r['catalogsImported'] ? implode(', ', $r['catalogsImported']) : 'keine') . '. Quellen bleiben deaktiviert.', 'ok' => true];
                     $to = '/admin/komponenten/' . $r['key'];
+                } elseif ($verb === 'oeffentlich') { // öffentliche Bereitstellung der freigegebenen Vorlage ein/aus
+                    $on = ($_POST['on'] ?? '') === '1';
+                    $subs->setPublic($sid, $on);
+                    $this->audit()->log($on ? 'template.public_on' : 'template.public_off', 'success', $id->oid, (string) $sid);
+                    $_SESSION['flash'] = ['message' => $on ? 'Die Vorlage ist jetzt öffentlich abrufbar (Seite „Vorlagen“, auch ohne Anmeldung).' : 'Die Vorlage ist nicht mehr öffentlich.', 'ok' => true];
+                    $to = '/admin/komponenten/vorlagen/' . $sid;
+                } elseif ($verb === 'veroeffentlichen') { // eigene Recherche als öffentliche Vorlage bereitstellen (bewusste Entscheidung eines Administrators)
+                    $p = ComponentTemplate::parse($this->exportJsonFor($cfg, $cats, $key));
+                    $n = $subs->publish($p, $id->oid, $key);
+                    $this->audit()->log('template.publish', 'success', $id->oid, (string) $n, $p['template']['id']);
+                    $_SESSION['flash'] = ['message' => 'Öffentlich bereitgestellt (Nr. ' . $n . '). Jede Person kann sie auf der Seite „Vorlagen“ ohne Anmeldung herunterladen; sie enthält Aufgabe, Anweisungen, Profil und Catalogs – keine Zugangsdaten.', 'ok' => true];
+                    $to = '/admin/komponenten/vorlagen/' . $n;
                 } elseif ($verb === 'ablehnen') {
                     $subs->reject($sid, $id->oid, (string) ($_POST['note'] ?? ''));
                     $this->audit()->log('template.reject', 'success', $id->oid, (string) $sid);
@@ -127,6 +139,11 @@ trait TemplateRoutes
             $s = $subs->get($sid);
             if ($s === null || (!$id->can('admin') && $s['submitted_by'] !== $id->oid)) {
                 $this->notFound();
+                return;
+            }
+            if (($s['kind'] ?? 'component') === 'catalog') {
+                $cd = json_decode((string) $s['payload'], true);
+                $this->render('komponenten-vorlagen-katalog', 'Einreichung ' . $sid, $common + ['def' => is_array($cd) ? $cd : [], 's' => $s, 'exists' => is_array($cd) && $cats->get((string) ($cd['id'] ?? '')) !== null]);
                 return;
             }
             try {
