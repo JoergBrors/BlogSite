@@ -29,3 +29,7 @@ Rechtlicher Rahmen: [ADR Design-IP und Legal Compliance](ADR-Design-IP-and-Legal
 - **Firefox-Test:** Playwright-Firefox wendet `setOffline` nicht auf Service-Worker-Anfragen an. `tests/e2e/smoke.mjs` beendet deshalb in Firefox einen eigenen Testserver (Port 8773, nur Listener dieses Ports) und prüft echtes Offline-Verhalten: gespeicherter Artikel lesbar, Hinweis sichtbar, nicht gespeicherte Seite zeigt die Offline-Seite, private Seite wird nicht aus dem Cache geliefert. Chromium und WebKit nutzen weiter `setOffline`. Alle drei Browser bestehen.
 - **Messung nach der Änderung (Edge, Labor):** LCP 84 ms, ungedrosselt; gedrosselt 916 ms; INP 136 ms (Grenzen 2500 ms bzw. 200 ms).
 - **Nicht geprüft:** echtes Firefox-Verhalten auf Endgeräten (Flugmodus, Captive Portal), Safari/iOS.
+
+## Ergänzung: Netz zuerst für vorab gecachte Oberflächen-Dateien
+
+Skripte und Styles aus der Vorab-Cache-Liste werden netzwerk-zuerst geladen und nur offline aus dem Cache bedient, damit geänderte Oberflächen sofort wirken (zuvor lieferte der Worker bis zum Worker-Wechsel veraltete Dateien). Inhalt und Umfang der Allowlist bleiben unverändert.

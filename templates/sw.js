@@ -57,7 +57,15 @@ self.addEventListener('fetch', (event) => {
   if (NEVER.test(path)) return; // nie anfassen
 
   if (PRECACHE.includes(path) && !req.headers.has('range')) {
-    event.respondWith(caches.open(SHELL_CACHE).then(async (c) => (await c.match(path)) || fetch(req)));
+    event.respondWith(caches.open(SHELL_CACHE).then(async (c) => { // Netz zuerst (neue Skripte/Styles wirken sofort), Cache nur offline
+      try {
+        const res = await fetch(req);
+        if (res.ok && res.type === 'basic') await c.put(path, res.clone());
+        return res;
+      } catch {
+        return (await c.match(path)) || Response.error();
+      }
+    }));
     return;
   }
 
