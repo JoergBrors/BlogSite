@@ -863,7 +863,7 @@ final class ProtectedRoutes
             } catch (\InvalidArgumentException $e) {
                 $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
             }
-            $this->redirect('/admin/pruefungen');
+            $this->redirect(($_POST['back'] ?? '') === 'mcp' ? '/admin/agenten/mcp-quellen' : '/admin/pruefungen');
             return;
         }
         $flash = $_SESSION['flash'] ?? null;
@@ -1460,7 +1460,7 @@ final class ProtectedRoutes
         $message = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         if ($action === 'mcpseite') {
-            $this->render('mcp-quellen', 'MCP-Quellen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'reported' => (new \BlogSite\Connect\Probes($pdo, $now))->reportedTools()]);
+            $this->render('mcp-quellen', 'MCP-Quellen', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'mcp' => (new \BlogSite\Agents\McpServers($pdo, $now))->all(), 'reported' => (new \BlogSite\Connect\Probes($pdo, $now))->reportedTools(), 'runtimes' => (new \BlogSite\Connect\ConfigService($pdo, $now))->runtimes(), 'probeRows' => array_values(array_filter((new \BlogSite\Connect\Probes($pdo, $now))->recent(40), static fn($x) => $x['type'] === 'mcp' && str_starts_with($x['target'], 'https://')))]);
             return;
         }
         $mon = new \BlogSite\Agents\Monitor($pdo, $now, $this->tz());

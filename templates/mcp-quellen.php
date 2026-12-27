@@ -20,6 +20,31 @@ use BlogSite\View as V;
   </tbody>
 </table>
 <?php endif; ?>
+<h2>1. Beim Agent abfragen</h2>
+<p class="meta">Der Agent prüft den Server von seinem Netz aus: erkennt die Anmeldeart (keine, OAuth mit Discovery, Schlüssel) und listet – wenn ohne Anmeldung möglich – die Werkzeuge. Das Ergebnis erscheint nach der nächsten Synchronisation hier; danach Seite neu laden.</p>
+<?php if (empty($runtimes)): ?><p class="meta">Noch keine Runtime verbunden.</p><?php else: ?>
+<form method="post" action="/admin/pruefungen" class="stack">
+  <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="type" value="mcp"><input type="hidden" name="back" value="mcp">
+  <p><label>Name (Kennung für die Freigabe)<br><input class="field" name="name" required pattern="[a-z0-9][a-z0-9-]{1,39}" size="24"></label></p>
+  <p><label>URL (https)<br><input class="field" name="url" type="url" required size="50" placeholder="https://mcp.example.org/mcp"></label></p>
+  <p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $r): ?><option value="<?= (int) $r['id'] ?>"><?= V::e($r['name']) ?></option><?php endforeach; ?></select></label>
+     <button class="btn" type="submit">Beim Agent abfragen</button></p>
+</form>
+<?php endif; ?>
+<?php if (!empty($probeRows)): ?>
+<table class="checks">
+  <thead><tr><th>Server</th><th>Runtime</th><th>Ergebnis</th><th>Anmeldung</th><th>Werkzeuge</th></tr></thead>
+  <tbody>
+  <?php $auth = ['none' => 'keine', 'oauth' => 'OAuth (am Agent anmelden)', 'key' => 'Schlüssel/Bearer (lokal am Agent)']; foreach ($probeRows as $pr): $d = $pr['data']; ?>
+    <tr><td><code><?= V::e($pr['target']) ?></code></td><td><?= V::e($pr['runtime']) ?></td>
+      <td><?= $pr['done'] ? V::e(($pr['code'] ?? '') . ' – ' . $pr['hint']) : 'wartet auf den Agent' ?></td>
+      <td><?= V::e($auth[$d['a'] ?? ''] ?? '–') ?><?= !empty($d['dcr']) ? ' · Selbstregistrierung möglich' : '' ?></td>
+      <td><?= isset($d['t']) ? count((array) $d['t']) : '–' ?></td></tr>
+  <?php endforeach; ?>
+  </tbody>
+</table>
+<?php endif; ?>
+<h2>2. Server freigeben</h2>
 <form method="post" action="/admin/agenten/mcp">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <p><label>Name<br><input class="field" name="name" required pattern="[a-z0-9][a-z0-9-]{1,39}" size="24"></label></p>
