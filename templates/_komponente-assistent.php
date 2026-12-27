@@ -31,6 +31,16 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
     <?php foreach ($offer as $key => $from): ?><label class="mc-check"><input type="checkbox" name="tools_pick[]" value="<?= V::e($key) ?>"> <code><?= V::e($key) ?></code><?= $from !== '' ? ' <span class="mc-help">von Runtime ' . V::e($from) . '</span>' : '' ?></label><?php endforeach; ?>
   </fieldset>
   <?php elseif ($needs === 'sources'): ?>
+  <?php $catChoices = $catalogChoices ?? []; $haveCats = []; ?>
+  <?php if ($catChoices || $haveCats): ?>
+  <fieldset><legend>Catalogs (gepflegte Quellensammlungen)</legend>
+    <input type="hidden" name="catalogs_form" value="1">
+    <?php foreach ($catChoices as $cc): ?><label class="mc-check"><input type="checkbox" name="catalogs_pick[]" value="<?= V::e($cc['catalog_key']) ?>"<?= in_array($cc['catalog_key'], $haveCats, true) ? ' checked' : '' ?>> <?= V::e($cc['name']) ?> <span class="mc-help"><?= $cc['visibility'] === 'public' ? 'öffentlich' : 'privat – nur lokal verarbeitet' ?></span></label><?php endforeach; ?>
+    <p><label><input type="radio" name="catalog_mode" value="combine"<?= true ? ' checked' : '' ?>> Mit den einzelnen Quellen kombinieren</label>
+       <label><input type="radio" name="catalog_mode" value="replace"<?= false ? ' checked' : '' ?>> Einzelne Quellen durch Catalogs ersetzen</label></p>
+    <p class="mc-help">Der Agent holt die Einträge der aktiven Quellen und gibt sie als unvertrauenswürdige Daten an die Recherche. Verwaltung unter <a href="/admin/catalogs">Catalogs</a>.</p>
+  </fieldset>
+  <?php else: ?><p class="mc-help">Noch keine aktiven Catalogs. Unter <a href="/admin/catalogs">Catalogs</a> eine Vorlage übernehmen und aktivieren.</p><?php endif; ?>
   <?php if ($knownSources): ?><fieldset><legend>Quellen</legend>
     <?php foreach ($knownSources as $su): ?><label class="mc-check"><input type="checkbox" name="sources_pick[]" value="<?= V::e($su) ?>"> <code><?= V::e($su) ?></code></label><?php endforeach; ?></fieldset><?php endif; ?>
   <p><label>Neue Quelle (https://…, optional)<br><input class="field" name="sources" maxlength="300" inputmode="url"></label></p>

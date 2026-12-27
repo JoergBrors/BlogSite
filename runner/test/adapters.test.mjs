@@ -175,3 +175,11 @@ test('Zugangsdaten je Lauf (Providerprofil): Schlüssel und Endpunkt aus credent
   await openai({ env: {}, fetchImpl: f2, dir }).run({ definition: def(), signal: new AbortController().signal, credentials: { key: 'sk-NUR-PROFIL' } });
   assert.equal(f2.calls.find((x) => x.url.includes('openai.com')).o.headers.authorization, 'Bearer sk-NUR-PROFIL', 'Schlüssel nur aus dem Profil genügt');
 });
+
+test('llm: catalog_docs der Definition gehen als Dokumente an das Modell', async () => {
+  const { createLlmAdapter } = await import('../src/adapters/llm.mjs');
+  let sent; const spec = { name: 'x', endpoint: 'https://m.example/v1', keyEnv: 'K', headers: () => ({}), body: ({ system, user }) => { sent = { system, user }; return {}; }, parse: () => ({ text: '---\ntitle: T\n---\nText' }) };
+  const a = createLlmAdapter(spec, { env: { K: 'k' }, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({}), headers: new Headers() }) });
+  await a.run({ definition: { instructions_text: 'Aufgabe', sources_allowlist: [], model: 'm', catalog_docs: [{ url: 'catalog:abc', text: 'EINTRAG-123' }] } }).catch(() => {});
+  assert.match(JSON.stringify(sent), /EINTRAG-123/);
+});

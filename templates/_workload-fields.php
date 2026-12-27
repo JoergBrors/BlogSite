@@ -73,6 +73,16 @@ $wd = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => '
 
 <section class="mc-panel" data-panel="quellen" data-title="Quellen" aria-labelledby="pn-quellen">
   <h3 id="pn-quellen">Erlaubte Recherchequellen</h3>
+  <?php $catChoices = $catalogChoices ?? []; $haveCats = (array) ($def['catalogs'] ?? []); ?>
+  <?php if ($catChoices || $haveCats): ?>
+  <fieldset><legend>Catalogs (gepflegte Quellensammlungen)</legend>
+    <input type="hidden" name="catalogs_form" value="1">
+    <?php foreach ($catChoices as $cc): ?><label class="mc-check"><input type="checkbox" name="catalogs_pick[]" value="<?= V::e($cc['catalog_key']) ?>"<?= in_array($cc['catalog_key'], $haveCats, true) ? ' checked' : '' ?>> <?= V::e($cc['name']) ?> <span class="mc-help"><?= $cc['visibility'] === 'public' ? 'öffentlich' : 'privat – nur lokal verarbeitet' ?></span></label><?php endforeach; ?>
+    <p><label><input type="radio" name="catalog_mode" value="combine"<?= ($def['catalogMode'] ?? 'combine') !== 'replace' ? ' checked' : '' ?>> Mit den einzelnen Quellen kombinieren</label>
+       <label><input type="radio" name="catalog_mode" value="replace"<?= ($def['catalogMode'] ?? '') === 'replace' ? ' checked' : '' ?>> Einzelne Quellen durch Catalogs ersetzen</label></p>
+    <p class="mc-help">Der Agent holt die Einträge der aktiven Quellen und gibt sie als unvertrauenswürdige Daten an die Recherche. Verwaltung unter <a href="/admin/catalogs">Catalogs</a>.</p>
+  </fieldset>
+  <?php else: ?><p class="mc-help">Noch keine aktiven Catalogs. Unter <a href="/admin/catalogs">Catalogs</a> eine Vorlage übernehmen und aktivieren.</p><?php endif; ?>
   <?php if ($knownSources): ?>
   <fieldset><legend>Bekannte Quellen auswählen</legend>
     <?php foreach (array_values(array_unique(array_merge($knownSources, $haveSources))) as $su): ?>

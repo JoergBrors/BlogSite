@@ -76,3 +76,27 @@ test('Worker: öffentlicher Catalog wird übertragen, privater nie; Zustand verh
     t += 3_700_000; assert.equal((await w.tick()).ran, 2);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Worker.context: Catalog-Einträge als untrusted Dokument, nur aktive Quellen, Cache', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cat-')); let fetches = 0;
+  const def = { name: 'Mein Catalog', sources: [{ id: 'a', name: 'Quelle A', type: 'rss', url: 'https://example.org/feed', enabled: true, trust: 'official' }, { id: 'off', type: 'rss', url: 'https://example.org/x', enabled: false }] };
+  const api = async () => ({ status: 200, body: { catalogs: [{ key: 'my-cat', version: 3, visibility: 'public', definition: def }] } });
+  const fetchImpl = async () => { fetches++; return resp(RSS); };
+  const w = new CatalogWorker({ api, dir, now: () => 5_000_000, fetchOpts: { fetchImpl, resolve: pub } });
+  try {
+    const docs = await w.context(['my-cat', 'fehlt']);
+    assert.equal(docs.length, 2); assert.match(docs[0].text, /Unvertrauenswürdige Daten/); assert.match(docs[0].text, /Zweiter \(Quelle A, Vertrauen: official\)/); assert.match(docs[1].text, /nicht aktiv oder unbekannt/);
+    await w.context(['my-cat']); assert.equal(fetches, 1); // Zwischenspeicher
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Definition: catalogs/catalogMode validiert; replace entfernt einzelne Quellen im Runner-Auftrag', async () => {
+  const { validateDefinition } = await import('../src/definition.mjs'); const { toRunnerDefinition } = await import('../src/localdef.mjs');
+  const base = { name: 'x', task: 't', instructions: 'i', provider: 'mock', review: true, sources: ['https://example.org/a'] };
+  assert.equal(validateDefinition({ ...base, catalogs: ['security-radar'], catalogMode: 'replace' }).ok, true);
+  assert.equal(validateDefinition({ ...base, catalogs: ['Bad Key'] }).ok, false);
+  assert.equal(validateDefinition({ ...base, catalogs: ['abc'], catalogMode: 'mix' }).ok, false);
+  const v = (m) => toRunnerDefinition(validateDefinition({ ...base, catalogs: ['abc'], catalogMode: m }).def);
+  assert.match(v('combine').instructions_text, /@source https:\/\/example.org\/a/);
+  const rep = v('replace'); assert.doesNotMatch(rep.instructions_text, /@source/); assert.deepEqual(rep.sources_allowlist, []);
+});

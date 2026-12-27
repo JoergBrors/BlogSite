@@ -444,4 +444,24 @@ final class ConfigServiceTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         ConfigService::validateDefinition(ConfigService::definitionFromForm($form + ['provider' => 'openai']) + ['webSearch' => true]);
     }
+
+    public function testCatalogSelectionFromFormAndValidation(): void
+    {
+        $form = ['dname' => 'N', 'task' => 'T', 'instructions' => 'I', 'provider' => 'mock', 'skind' => 'manual'];
+        $this->assertArrayNotHasKey('catalogs', ConfigService::definitionFromForm($form), 'Formular ohne Auswahl: unverändert');
+        $d = ConfigService::definitionFromForm($form + ['catalogs_form' => '1', 'catalogs_pick' => ['blogsite.security-radar', 'Bad Key', 'blogsite.security-radar'], 'catalog_mode' => 'replace']);
+        $this->assertSame(['blogsite.security-radar'], $d['catalogs']);
+        $this->assertSame('replace', $d['catalogMode']);
+        $ok = ConfigService::validateDefinition($d);
+        $this->assertSame(['blogsite.security-radar'], $ok['catalogs']);
+        $this->assertSame('combine', ConfigService::definitionFromForm($form + ['catalogs_form' => '1'])['catalogMode']);
+        foreach ([['catalogs' => ['Bad Key']], ['catalogs' => 'x'], ['catalogs' => array_fill(0, 11, 'abc')], ['catalogMode' => 'mix']] as $bad) {
+            try {
+                ConfigService::validateDefinition(ConfigService::definitionFromForm($form) + $bad);
+                $this->fail('akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

@@ -17,7 +17,7 @@ final class ConfigService
     public const USER_ROLES = ['admin', 'operator', 'viewer'];
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,26}$/';
     private const SCHEDULE_KINDS = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
-    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'webSearch'];
+    private const ALLOWED = ['name', 'description', 'task', 'instructions', 'provider', 'provider_profile', 'model', 'sources', 'tools', 'maxCostEur', 'maxRuntimeSeconds', 'review', 'privateContentToProvider', 'schedule', 'recipients', 'catchupMinutes', 'maxAttempts', 'concurrency', 'maxCostEurPerDay', 'component', 'monitor', 'delivery', 'webSearch', 'catalogs', 'catalogMode'];
 
     /** Komponententypen (ADR-PLATFORM-011): Monitore brauchen eine Ziel-URL, MCP-Typen Werkzeuge. */
     public const COMPONENTS = ['research' => 'KI-Recherche', 'declarative' => 'Declarative Agent', 'mcp-worker' => 'MCP-Redaktionsworker', 'mcp-workflow' => 'MCP-Workflow', 'rss' => 'RSS-/Atom-Monitor', 'web-monitor' => 'Webseiten-Monitor', 'api-monitor' => 'API-Monitor', 'crawler' => 'Crawler', 'custom' => 'Benutzerdefiniert'];
@@ -66,6 +66,12 @@ final class ConfigService
             if (isset($d[$k]) && (!is_array($d[$k]) || !array_is_list($d[$k]) || count($d[$k]) > 50 || array_filter($d[$k], static fn($x) => !is_string($x) || $x === '' || strlen($x) > $max))) {
                 $e[] = "{$k} ungültig";
             }
+        }
+        if (isset($d['catalogs']) && (!is_array($d['catalogs']) || !array_is_list($d['catalogs']) || count($d['catalogs']) > 10 || array_filter($d['catalogs'], static fn($x) => !is_string($x) || preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $x) !== 1))) {
+            $e[] = 'catalogs ungültig (höchstens 10 Catalog-IDs)';
+        }
+        if (isset($d['catalogMode']) && !in_array($d['catalogMode'], ['replace', 'combine'], true)) {
+            $e[] = 'catalogMode: replace oder combine';
         }
         foreach ((is_array($d['tools'] ?? null) ? $d['tools'] : []) as $t) {
             if (is_string($t) && $t !== '' && preg_match('#^[a-z0-9_-]{1,40}/[\w.\-]{1,64}$#', $t) !== 1) {
@@ -750,6 +756,10 @@ final class ConfigService
             'review' => true, 'sources' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['sources_pick'] ?? []), 'is_string')), $lines($p['sources'] ?? '')))), 'tools' => array_values(array_unique(array_merge(array_values(array_filter((array) ($p['tools_pick'] ?? []), 'is_string')), $lines($p['tools'] ?? '')))), 'recipients' => $lines($p['recipients'] ?? '')];
         if (isset($p['recipient_keys']) && is_array($p['recipient_keys'])) { // aus der Empfängerverwaltung gewählte öffentliche Schlüssel (vom Aufrufer aufgelöst)
             $d['recipients'] = array_values(array_unique(array_merge($p['recipient_keys'], $d['recipients'])));
+        }
+        if (array_key_exists('catalogs_form', $p)) { // Catalog-Auswahl (ADR-CATALOG-008): ersetzt oder ergänzt die einzelnen Quellen
+            $d['catalogs'] = array_values(array_unique(array_filter((array) ($p['catalogs_pick'] ?? []), static fn($x) => is_string($x) && preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $x) === 1)));
+            $d['catalogMode'] = ($p['catalog_mode'] ?? '') === 'replace' ? 'replace' : 'combine';
         }
         if (array_key_exists('web_search_form', $p)) { // Websuche (Google): nur gesetzt, wenn das Formular die Option anbietet
             $d['webSearch'] = !empty($p['web_search']) && ($d['provider'] ?? '') === 'google';

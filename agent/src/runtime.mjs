@@ -27,6 +27,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
   const outbox = new Outbox({ db, now });
   const central = new Central({ db, repo, registry: () => gateway?.registry ?? null, connectionId: () => conn.store.state().connectionId ?? null, adapters: Object.keys(adapters), now, log });
 
+  const catalogs = new CatalogWorker({ api: async (p, b) => makeApi()(p, b), dir, now, log });
   const runAdapter = async (def, run, signal) => {
     const adapter = adapters[def.provider];
     if (!adapter) throw fail('runner_error');
@@ -37,6 +38,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
       const job = db.get('SELECT op, input FROM job_inbox WHERE job_id = ?', String(run.trigger_id).slice(4));
       if (job) { rdef.instructions_text += jobPrompt(job.op, job.input); try { jobInput = JSON.parse(job.input); } catch { /* abgeschnitten/ungültig: kein Direkttext */ } }
     }
+    if (def.catalogs?.length) rdef.catalog_docs = await catalogs.context(def.catalogs, { signal }); // aufbereitete Catalog-Einträge als untrusted Daten (ADR-CATALOG-008)
     const mcp = resolvedFromRegistry(gateway?.registry);
     if (!checkMcp(rdef, mcp).ok) throw fail('runner_error'); // Server oder Tool nicht (mehr) freigegeben
     const tools = gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw fail('runner_error'); return r.text; } } : undefined;
@@ -55,7 +57,6 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     return queueFor.api;
   };
   const qworker = new QueueWorker({ db, central, sched, repo, api: async (p, b) => makeApi()(p, b), queueFor, now, log });
-  const catalogs = new CatalogWorker({ api: async (p, b) => makeApi()(p, b), dir, now, log });
   let stopping = false, beat = now(), lastCheck = 0, lastPurge = 0, loopDone = Promise.resolve();
   const sleep = async (ms) => { const step = Math.min(250, ms); for (let i = 0; i < ms / step && !stopping; i++) await new Promise((r) => setTimeout(r, step)); };
 
