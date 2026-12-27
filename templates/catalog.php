@@ -2,7 +2,7 @@
 use BlogSite\View as V;
 
 $def = $c['definition'];
-$tabs = ['uebersicht' => 'Übersicht', 'quellen' => 'Quellen', 'ergebnisse' => 'Ergebnisse', 'pruefung' => 'Prüfung', 'versionen' => 'Versionen', 'definition' => 'Definition'];
+$tabs = ['uebersicht' => 'Übersicht', 'quellen' => 'Quellen', 'regeln' => 'Regeln', 'ergebnisse' => 'Ergebnisse', 'pruefung' => 'Prüfung', 'versionen' => 'Versionen', 'definition' => 'Definition'];
 $base = '/admin/catalogs/' . $key;
 $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input type="hidden" name="key" value="' . V::e($key) . '">';
 ?>
@@ -46,6 +46,67 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
     <?php endforeach; ?>
     </tbody>
   </table>
+
+<?php elseif ($tab === 'regeln'): ?>
+  <h2>Regeln</h2>
+  <p class="meta">Lege fest, aus welchen Feldern einer Quelle Titel, Adresse und Datum entstehen und was ausgeblendet wird. Nur Feldpfade und feste Filter – es wird kein Code ausgeführt. Die Runtime ruft die Quelle lesend ab; nichts wird gespeichert oder veröffentlicht.</p>
+  <ul class="plain"><?php foreach ($def['sources'] ?? [] as $s): ?><li><a<?= $src === $s['id'] ? ' aria-current="page"' : '' ?> href="<?= $base ?>?tab=regeln&amp;src=<?= V::e($s['id']) ?>"><?= V::e($s['name']) ?></a> <span class="meta">(<?= V::e($s['type']) ?>)</span></li><?php endforeach; ?></ul>
+  <?php
+  $cur = null;
+  foreach ($def['sources'] ?? [] as $s) { if ($s['id'] === $src) { $cur = $s; } }
+  ?>
+  <?php if ($cur): $rules = $rbForm ?? ($cur['rules'] ?? []); $fl = $rb['fields'] ?? null; $pv = $rb['preview'] ?? null;
+    $paths = []; if ($fl && $fl['done'] && ($fl['code'] ?? '') === 'ok') { foreach ((array) ($fl['data']['f'] ?? []) as $x) { if (is_array($x) && is_string($x['p'] ?? null)) { $paths[] = $x['p']; } } } ?>
+  <h3><?= V::e($cur['name']) ?></h3>
+  <?php if (!empty($canManage) && !empty($runtimes)): ?>
+  <form method="post" action="/admin/catalogs/regel-felder" class="stack"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($src) ?>">
+    <p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $rt): ?><option value="<?= (int) $rt['id'] ?>"><?= V::e($rt['name']) ?></option><?php endforeach; ?></select></label>
+       <button class="btn" type="submit">Felder erkennen</button></p>
+  </form>
+  <?php endif; ?>
+  <?php if ($fl): ?>
+    <?php if (!$fl['done']): ?><p class="meta">Felderkennung wartet auf den Agent (<?= V::e($fl['at']) ?>).</p>
+    <?php elseif (($fl['code'] ?? '') !== 'ok'): ?><p class="meta">Felderkennung: <?= V::e(\BlogSite\Connect\Probes::sourceHint((string) $fl['code'])) ?></p>
+    <?php else: ?>
+    <p class="meta">Erkannt am <?= V::e($fl['at']) ?> (<?= V::e($fl['runtime']) ?>): <?= (int) ($fl['data']['n'] ?? 0) ?> Einträge<?= !empty($fl['data']['l']) ? ', Liste <code>' . V::e((string) $fl['data']['l']) . '</code>' : '' ?>.</p>
+    <table class="checks"><thead><tr><th>Feldpfad</th><th>Beispielwert</th></tr></thead><tbody>
+      <?php foreach ((array) ($fl['data']['f'] ?? []) as $x): if (!is_array($x)) { continue; } ?><tr><td><code><?= V::e((string) ($x['p'] ?? '')) ?></code></td><td><?= V::e(mb_substr((string) ($x['v'] ?? ''), 0, 80)) ?></td></tr><?php endforeach; ?>
+    </tbody></table>
+    <?php endif; ?>
+  <?php endif; ?>
+  <?php if (!empty($canManage)): ?>
+  <form method="post" action="/admin/catalogs/regel-vorschau" class="stack"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($src) ?>">
+    <datalist id="rb-paths"><?php foreach ($paths as $pth): ?><option value="<?= V::e($pth) ?>"><?php endforeach; ?></datalist>
+    <?php if ($cur['type'] === 'json'): ?><p><label>Pfad zur Eintragsliste (JSON) <input class="field" name="items" list="rb-paths" maxlength="100" value="<?= V::e((string) ($rules['items'] ?? ($fl['data']['l'] ?? ''))) ?>"></label></p><?php endif; ?>
+    <h4>Feldzuordnung</h4>
+    <?php foreach (\BlogSite\Catalog\CatalogSchema::MAP_TARGETS as $t): ?>
+      <p><label><?= V::e($t) ?> <input class="field" name="map[<?= V::e($t) ?>]" list="rb-paths" maxlength="100" value="<?= V::e((string) ($rules['map'][$t] ?? '')) ?>" placeholder="automatisch"></label></p>
+    <?php endforeach; ?>
+    <h4>Filter (Einträge ausblenden, die nicht passen)</h4>
+    <?php for ($i = 0; $i < 3; $i++): $fr = $rules['filter'][$i] ?? []; ?>
+      <p><select class="field" name="f_field[]" aria-label="Feld"><?php foreach (['title' => 'Titel', 'summary' => 'Zusammenfassung', 'products' => 'Produkte', 'classification' => 'Klasse'] as $k => $l): ?><option value="<?= $k ?>"<?= ($fr['field'] ?? '') === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
+         <select class="field" name="f_op[]" aria-label="Bedingung"><?php foreach (['contains' => 'enthält', 'not_contains' => 'enthält nicht', 'equals' => 'ist gleich', 'word' => 'enthält Wort'] as $k => $l): ?><option value="<?= $k ?>"<?= ($fr['op'] ?? '') === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
+         <input class="field" name="f_val[]" maxlength="100" aria-label="Wert" value="<?= V::e((string) ($fr['value'] ?? '')) ?>"></p>
+    <?php endfor; ?>
+    <?php if (!empty($runtimes)): ?><p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $rt): ?><option value="<?= (int) $rt['id'] ?>"><?= V::e($rt['name']) ?></option><?php endforeach; ?></select></label>
+      <button class="btn btn-primary" type="submit">Vorschau anfordern</button>
+      <button class="btn" type="submit" formaction="/admin/catalogs/regel-speichern">Regeln speichern</button></p>
+    <?php else: ?><p><button class="btn" type="submit" formaction="/admin/catalogs/regel-speichern">Regeln speichern</button></p><?php endif; ?>
+  </form>
+  <?php endif; ?>
+  <?php if ($pv): ?>
+    <h4>Vorschau</h4>
+    <?php if (!$pv['done']): ?><p class="meta">Wartet auf den Agent (<?= V::e($pv['at']) ?>).</p>
+    <?php elseif (!in_array($pv['code'] ?? '', ['ok', 'schema'], true)): ?><p class="meta"><?= V::e(\BlogSite\Connect\Probes::sourceHint((string) $pv['code'])) ?></p>
+    <?php else: $pd = $pv['data']; ?>
+    <?php if (($pv['code'] ?? '') === 'schema'): ?><p class="notice" role="alert"><?= V::e(\BlogSite\Connect\Probes::sourceHint('schema')) ?></p><?php endif; ?>
+    <p class="meta"><?= V::e($pv['at']) ?> · <?= (int) ($pd['n'] ?? 0) ?> von <?= (int) ($pd['t'] ?? 0) ?> Einträgen übernommen<?= !empty($pd['fi']) ? ', ' . (int) $pd['fi'] . ' durch Filter ausgeblendet' : '' ?><?= !empty($pd['du']) ? ', ' . (int) $pd['du'] . ' Duplikate' : '' ?><?= !empty($pd['iv']) ? ', ' . (int) $pd['iv'] . ' ungültig' : '' ?>.</p>
+    <table class="checks"><thead><tr><th>Titel</th><th>Datum</th><th>ID</th><th>Adresse</th></tr></thead><tbody>
+      <?php foreach ((array) ($pd['r'] ?? []) as $x): if (!is_array($x)) { continue; } ?><tr><td><?= V::e((string) ($x['t'] ?? '')) ?></td><td><?= V::e((string) ($x['d'] ?? '')) ?></td><td><code><?= V::e((string) ($x['i'] ?? '')) ?></code></td><td><?= V::e((string) ($x['u'] ?? '')) ?></td></tr><?php endforeach; ?>
+    </tbody></table>
+    <?php endif; ?>
+  <?php endif; ?>
+  <?php elseif ($src === ''): ?><p class="meta">Wähle eine Quelle.</p><?php else: ?><p class="meta">Quelle unbekannt.</p><?php endif; ?>
 
 <?php elseif ($tab === 'ergebnisse'): ?>
   <form method="get" action="<?= $base ?>" class="stack">

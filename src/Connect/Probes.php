@@ -74,6 +74,22 @@ final class Probes
                 if ($src !== '') {
                     $p['source'] = $src;
                 }
+                $mode = (string) ($in['mode'] ?? 'health');
+                if (!in_array($mode, ['health', 'fields', 'preview'], true)) {
+                    throw new \InvalidArgumentException('Prüfmodus ungültig.');
+                }
+                if ($mode !== 'health') {
+                    if ($src === '') {
+                        throw new \InvalidArgumentException('Für Felder und Vorschau eine Quelle wählen.');
+                    }
+                    $p['mode'] = $mode;
+                }
+                if ($mode === 'preview') {
+                    $p['rules'] = \BlogSite\Catalog\CatalogSchema::rules((array) ($in['rules'] ?? []), $src);
+                    if (strlen((string) json_encode($p)) > 1000) {
+                        throw new \InvalidArgumentException('Regeln zu groß für eine Vorschau (höchstens ca. 1000 Zeichen).');
+                    }
+                }
                 break;
             case 'schedule':
                 $kind = (string) ($in['kind'] ?? '');
@@ -186,7 +202,7 @@ final class Probes
         $out = [];
         foreach ($st->fetchAll() as $r) {
             $p = json_decode((string) $r['params'], true) ?: [];
-            if (($p['catalog'] ?? '') !== $key) {
+            if (($p['catalog'] ?? '') !== $key || isset($p['mode'])) {
                 continue;
             }
             $d = json_decode((string) $r['result_data'], true) ?: [];
@@ -202,6 +218,23 @@ final class Probes
             }
         }
         return $out;
+    }
+
+    /**
+     * Neuestes Feld-Erkennungs- oder Vorschau-Ergebnis einer Quelle (Rule Builder).
+     * @return ?array{runtime:string,at:string,done:bool,code:?string,data:array<string,mixed>}
+     */
+    public function catalogRuleResult(string $key, string $source, string $mode): ?array
+    {
+        $st = $this->pdo->prepare("SELECT m.params, m.status, m.result_code, m.result_data, m.created_at, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'probe' AND m.params LIKE ? ORDER BY m.created_at DESC LIMIT 30");
+        $st->execute(['%"mode":"' . ($mode === 'preview' ? 'preview' : 'fields') . '"%']);
+        foreach ($st->fetchAll() as $r) {
+            $p = json_decode((string) $r['params'], true) ?: [];
+            if (($p['catalog'] ?? '') === $key && ($p['source'] ?? '') === $source && ($p['mode'] ?? '') === $mode) {
+                return ['runtime' => (string) $r['runtime'], 'at' => (string) $r['created_at'], 'done' => $r['status'] === 'acknowledged', 'code' => $r['result_code'] !== null ? (string) $r['result_code'] : null, 'data' => json_decode((string) $r['result_data'], true) ?: []];
+            }
+        }
+        return null;
     }
 
     /** Hinweis zu einem Quellen-Statuscode des Health-Checks. */

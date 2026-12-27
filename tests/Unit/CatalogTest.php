@@ -213,4 +213,33 @@ final class CatalogTest extends TestCase
             $this->pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$conn]);
         }
     }
+
+    public function testRuleBuilderProbeModesAndSaveRules(): void
+    {
+        $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?, 'docker', 'active', 'agent.sync', 'x', NOW())")->execute(['tst-rt-' . bin2hex(random_bytes(3))]);
+        $conn = (int) $this->pdo->lastInsertId();
+        try {
+            $pr = new \BlogSite\Connect\Probes($this->pdo, fn() => $this->t);
+            $f = $pr->request($conn, 'catalog', ['catalog' => 'tst-rb', 'source' => 'feed-a', 'mode' => 'fields'], 'oid');
+            $rules = ['items' => 'data.list', 'map' => ['title' => 'a.b', 'canonical_url' => 'link'], 'filter' => [['field' => 'title', 'op' => 'contains', 'value' => 'x']]];
+            $p = $pr->request($conn, 'catalog', ['catalog' => 'tst-rb', 'source' => 'feed-a', 'mode' => 'preview', 'rules' => $rules], 'oid');
+            $bad = [['mode' => 'fields'], ['mode' => 'x', 'source' => 'feed-a'], ['mode' => 'preview', 'source' => 'feed-a', 'rules' => ['map' => ['title' => 'a;b()']]], ['mode' => 'preview', 'source' => 'feed-a', 'rules' => ['map' => ['bogus' => 'a']]], ['mode' => 'preview', 'source' => 'feed-a', 'rules' => ['filter' => array_fill(0, 20, ['field' => 'title', 'op' => 'contains', 'value' => str_repeat('v', 99)])]]];
+            foreach ($bad as $in) {
+                try {
+                    $pr->request($conn, 'catalog', ['catalog' => 'tst-rb'] + $in, 'oid');
+                    $this->fail('akzeptiert');
+                } catch (\InvalidArgumentException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+            $this->assertSame([], $pr->catalogResults('tst-rb'), 'Rule-Builder-Aufträge erscheinen nicht im Health-Check');
+            $this->assertFalse($pr->catalogRuleResult('tst-rb', 'feed-a', 'fields')['done']);
+            $this->pdo->prepare("UPDATE connect_commands SET status = 'acknowledged', result_code = 'ok', result_data = ? WHERE id = ?")->execute([json_encode(['n' => 2, 'f' => [['p' => 'a.b', 'v' => 'x']]]), $f]);
+            $this->assertSame('a.b', $pr->catalogRuleResult('tst-rb', 'feed-a', 'fields')['data']['f'][0]['p']);
+            $this->assertNull($pr->catalogRuleResult('tst-rb', 'feed-b', 'fields'));
+            $this->assertSame('data.list', json_decode((string) $this->pdo->query("SELECT params FROM connect_commands WHERE id = '$p'")->fetchColumn(), true)['rules']['items']);
+        } finally {
+            $this->pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$conn]);
+        }
+    }
 }

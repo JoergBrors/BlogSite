@@ -2,6 +2,7 @@
 // und kurze, unkritische Angaben (nie Schlüssel, Tokens oder Inhalte). Befehl `probe` mit {type, ...}.
 import { discoverFeed } from './feed-discovery.mjs';
 import { runSource } from './catalog/engine.mjs';
+import { discoverFields, previewRules } from './catalog/discover.mjs';
 import { HttpClient } from './gateway/mcp-client.mjs';
 import { safeFetch } from './gateway/ssrf.mjs';
 import { discoverOAuth } from './gateway/oauth.mjs';
@@ -95,6 +96,12 @@ export async function runProbe(p, ctx = {}) {
     }
     case 'catalog':
       if (!ctx.catalogs || !/^[a-z0-9][a-z0-9.-]{2,59}$/.test(String(p.catalog ?? '')) || (p.source != null && !/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(p.source)))) return { code: 'unsupported' };
+      if (p.mode === 'fields' || p.mode === 'preview') { // Rule Builder (ADR-CATALOG-004): Quelle zwingend angeben
+        if (!p.source) return { code: 'unsupported' };
+        const cat = await ctx.catalogs.find(p.catalog); const src = cat?.definition?.sources?.find((x) => x.id === p.source);
+        if (!src) return { code: cat ? 'unknown_source' : 'unknown_catalog' };
+        return p.mode === 'fields' ? discoverFields(src, ctx.fetchOpts ?? {}) : previewRules(src, p.rules ?? {}, ctx.fetchOpts ?? {});
+      }
       return catalogCheck(ctx.catalogs, p.catalog, p.source, ctx.fetchOpts ?? {});
     case 'schedule': { // Vorschau der nächsten Läufe; ändert nichts
       const v = validateSchedule(p.schedule);

@@ -119,3 +119,22 @@ test('Health-Check: Quelle für Quelle (Status, Aktualität, Drift, Zuordnung), 
     assert.equal((await runProbe({ type: 'catalog', catalog: 'Bad Key' }, { catalogs: w })).code, 'unsupported');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Rule Builder: Feld-Discovery (JSON-Listenpfad, Feldpfade, Beispielwerte) und Regelvorschau', async () => {
+  const { runProbe } = await import('../src/probes.mjs'); const { listPaths, flattenFields } = await import('../src/catalog/discover.mjs');
+  assert.deepEqual(listPaths({ meta: 1, data: { vulnerabilities: [{ id: 1 }] } }), ['data.vulnerabilities']); assert.deepEqual(listPaths([{ a: 1 }]), ['']);
+  const f = flattenFields([{ cve: { id: 'CVE-1', descriptions: [{ lang: 'en', value: 'Beschreibung' }] }, tags: ['a', 'b'], n: 3 }]);
+  assert.deepEqual(f.map((x) => x.p), ['cve.id', 'cve.descriptions[0].lang', 'cve.descriptions[0].value', 'tags', 'tags[0]', 'n']);
+  assert.equal(f.find((x) => x.p === 'tags').v, 'a, b');
+  const body = JSON.stringify({ meta: {}, vulnerabilities: [{ cve: { id: 'CVE-1', text: 'Eins' } }, { cve: { id: 'CVE-2', text: 'Zwei' } }] });
+  const fetchOpts = { fetchImpl: async () => resp(body), resolve: pub };
+  const def = { name: 'C', sources: [{ id: 'quelle', type: 'json', url: 'https://example.org/j', enabled: false }] };
+  const w = new CatalogWorker({ api: async () => ({ status: 200, body: { catalog: { key: 'rb-cat', version: 1, definition: def } } }), dir: tmpdir(), now: () => 1, fetchOpts });
+  const fields = await runProbe({ type: 'catalog', mode: 'fields', catalog: 'rb-cat', source: 'quelle' }, { catalogs: w, fetchOpts });
+  assert.equal(fields.code, 'ok'); assert.equal(fields.data.l, 'vulnerabilities'); assert.deepEqual(fields.data.f.map((x) => x.p), ['cve.id', 'cve.text']); assert.equal(fields.data.n, 2);
+  const prev = await runProbe({ type: 'catalog', mode: 'preview', catalog: 'rb-cat', source: 'quelle', rules: { items: 'vulnerabilities', map: { external_id: 'cve.id', title: 'cve.text' }, filter: [{ field: 'title', op: 'contains', value: 'zwei' }] } }, { catalogs: w, fetchOpts });
+  assert.equal(prev.code, 'ok'); assert.equal(prev.data.n, 1); assert.equal(prev.data.fi, 1); assert.equal(prev.data.r[0].t, 'Zwei'); assert.equal(prev.data.r[0].i, 'CVE-2');
+  const wrong = await runProbe({ type: 'catalog', mode: 'preview', catalog: 'rb-cat', source: 'quelle', rules: { items: 'vulnerabilities', map: { external_id: 'cve.nope', title: 'cve.nope' } } }, { catalogs: w, fetchOpts });
+  assert.equal(wrong.code, 'schema'); // falsche Zuordnung wird sichtbar statt still leer
+  assert.equal((await runProbe({ type: 'catalog', mode: 'fields', catalog: 'rb-cat' }, { catalogs: w, fetchOpts })).code, 'unsupported');
+});

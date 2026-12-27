@@ -106,13 +106,17 @@ trait CatalogRoutes
             $this->plain(404, 'Catalog unbekannt.');
             return;
         }
-        $tab = in_array($_GET['tab'] ?? '', ['quellen', 'ergebnisse', 'pruefung', 'versionen', 'definition'], true) ? (string) $_GET['tab'] : 'uebersicht';
+        $tab = in_array($_GET['tab'] ?? '', ['quellen', 'regeln', 'ergebnisse', 'pruefung', 'versionen', 'definition'], true) ? (string) $_GET['tab'] : 'uebersicht';
         $filters = ['source' => (string) ($_GET['source'] ?? ''), 'class' => (string) ($_GET['class'] ?? ''), 'q' => mb_substr((string) ($_GET['q'] ?? ''), 0, 100)];
         $rec = (int) ($_GET['rec'] ?? 0);
+        $src = preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', (string) ($_GET['src'] ?? '')) === 1 ? (string) $_GET['src'] : '';
+        $rbForm = isset($_SESSION['rb_form']) && ($_SESSION['rb_form']['src'] ?? '') === $src ? $_SESSION['rb_form']['rules'] : null;
+        unset($_SESSION['rb_form']);
         $this->render('catalog', (string) ($c['definition']['name'] ?? 'Catalog'), $common + ['key' => $key, 'c' => $c, 'tab' => $tab, 'filters' => $filters,
             'records' => $tab === 'ergebnisse' ? $repo->records($key, $filters) : [], 'history' => $tab === 'ergebnisse' && $rec > 0 ? $repo->history($rec) : [], 'rec' => $rec,
             'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => $tab === 'pruefung' ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key) : [],
-            'runtimes' => $tab === 'pruefung' ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
+            'src' => $src, 'rbForm' => $rbForm, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
+            'runtimes' => in_array($tab, ['pruefung', 'regeln'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
             'purgeable' => $repo->purgeable($c['id'])]);
     }
 
@@ -135,6 +139,39 @@ trait CatalogRoutes
             $ck->request((int) ($_POST['connection'] ?? 0), 'catalog', ['catalog' => $key, 'source' => (string) ($_POST['source'] ?? '')], $oid);
             $_SESSION['flash'] = ['message' => 'Prüfung angefordert. Das Ergebnis erscheint nach der nächsten Synchronisation der Runtime (Seite neu laden).', 'ok' => true];
             return '/admin/catalogs/' . $key . '?tab=pruefung';
+        }
+        if ($verb === 'regel-felder' || $verb === 'regel-vorschau') {
+            $src = (string) ($_POST['source'] ?? '');
+            $in = ['catalog' => $key, 'source' => $src, 'mode' => $verb === 'regel-felder' ? 'fields' : 'preview'];
+            if ($verb === 'regel-vorschau') {
+                $in['rules'] = $this->catalogRulesFromForm();
+            }
+            (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->request((int) ($_POST['connection'] ?? 0), 'catalog', $in, $oid);
+            $_SESSION['flash'] = ['message' => 'Angefordert. Das Ergebnis erscheint nach der nächsten Synchronisation der Runtime (Seite neu laden).', 'ok' => true];
+            $_SESSION['rb_form'] = ['src' => $src, 'rules' => $this->catalogRulesFromForm()];
+            return '/admin/catalogs/' . $key . '?tab=regeln&src=' . $src;
+        }
+        if ($verb === 'regel-speichern') {
+            $c0 = $repo->get($key);
+            if (!$c0) {
+                throw new \InvalidArgumentException('Catalog unbekannt.');
+            }
+            $src = (string) ($_POST['source'] ?? '');
+            $d0 = $c0['definition'];
+            $found = false;
+            foreach ($d0['sources'] as &$s0) {
+                if ($s0['id'] === $src) {
+                    $s0['rules'] = \BlogSite\Catalog\CatalogSchema::rules($this->catalogRulesFromForm(), $src);
+                    $found = true;
+                }
+            }
+            unset($s0);
+            if (!$found) {
+                throw new \InvalidArgumentException('Quelle unbekannt.');
+            }
+            $repo->save($d0, $oid);
+            $_SESSION['flash'] = ['message' => 'Regeln gespeichert (neue Version). Prüfe sie mit dem Health-Check, bevor du die Quelle aktivierst.', 'ok' => true];
+            return '/admin/catalogs/' . $key . '?tab=regeln&src=' . $src;
         }
         if ($verb === 'import') {
             $saved = [];
@@ -198,6 +235,34 @@ trait CatalogRoutes
                 throw new \InvalidArgumentException('Aktion unbekannt.');
         }
         return $back;
+    }
+
+    /**
+     * Regeln aus dem Formular: Pfad zur Liste, Feldzuordnung (map[ziel]=pfad), bis zu 3 Filterzeilen. Nur Daten, kein Code.
+     * @return array<string,mixed>
+     */
+    private function catalogRulesFromForm(): array
+    {
+        $map = [];
+        foreach ((array) ($_POST['map'] ?? []) as $t => $path) {
+            if (is_string($t) && is_string($path) && trim($path) !== '') {
+                $map[$t] = trim($path);
+            }
+        }
+        $filters = [];
+        $f = (array) ($_POST['f_field'] ?? []);
+        $o = (array) ($_POST['f_op'] ?? []);
+        $v = (array) ($_POST['f_val'] ?? []);
+        for ($i = 0; $i < 3; $i++) {
+            if (is_string($f[$i] ?? null) && is_string($o[$i] ?? null) && is_string($v[$i] ?? null) && trim($v[$i]) !== '') {
+                $filters[] = ['field' => $f[$i], 'op' => $o[$i], 'value' => trim($v[$i])];
+            }
+        }
+        $r = ['map' => $map, 'filter' => $filters];
+        if (trim((string) ($_POST['items'] ?? '')) !== '') {
+            $r['items'] = trim((string) $_POST['items']);
+        }
+        return $r;
     }
 
     /** Hochgeladene Datei oder Textfeld (höchstens 300 KB). */

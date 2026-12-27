@@ -109,7 +109,22 @@ final class CatalogSchema
         if ($days !== null && $days > $catalogDays) {
             throw new \InvalidArgumentException('Aufbewahrung der Quelle darf die des Catalogs nicht überschreiten: ' . $id);
         }
-        $rules = (array) ($s['rules'] ?? []);
+        $r = self::rules((array) ($s['rules'] ?? []), $id);
+        $out = ['id' => $id, 'name' => mb_substr(trim((string) ($s['name'] ?? $id)), 0, 80), 'type' => $type, 'url' => $url, 'trust' => $trust,
+            'enabled' => ($s['enabled'] ?? false) === true, 'rules' => $r];
+        if ($days !== null) {
+            $out['retention_days'] = $days;
+        }
+        return $out;
+    }
+
+    /**
+     * Regeln einer Quelle (Feldzuordnung, Filter, Pfad zur Eintragsliste): nur Feldpfade und feste Operatoren, kein Ausdruck, kein Code.
+     * @param array<string,mixed> $rules @return array{map:array<string,string>,filter:list<array<string,string>>,items?:string}
+     * @throws \InvalidArgumentException
+     */
+    public static function rules(array $rules, string $id = ''): array
+    {
         $items = (string) ($rules['items'] ?? '');
         if ($items !== '' && preg_match('/^[A-Za-z0-9_:.\[\]-]{1,100}$/', $items) !== 1) {
             throw new \InvalidArgumentException('Pfad zur Eintragsliste ungültig: ' . $id);
@@ -132,12 +147,7 @@ final class CatalogSchema
         if (count($filters) > 20 || count($map) > 20) {
             throw new \InvalidArgumentException('Zu viele Regeln: ' . $id);
         }
-        $out = ['id' => $id, 'name' => mb_substr(trim((string) ($s['name'] ?? $id)), 0, 80), 'type' => $type, 'url' => $url, 'trust' => $trust,
-            'enabled' => ($s['enabled'] ?? false) === true, 'rules' => ['map' => $map, 'filter' => $filters] + ($items !== '' ? ['items' => $items] : [])];
-        if ($days !== null) {
-            $out['retention_days'] = $days;
-        }
-        return $out;
+        return ['map' => $map, 'filter' => $filters] + ($items !== '' ? ['items' => $items] : []);
     }
 
     private static function days(mixed $v, string $label): int
