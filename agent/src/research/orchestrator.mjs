@@ -11,7 +11,7 @@ export const normalizeResearch = (r) => {
   const pick = (v, allowed, d) => (allowed.includes(v) ? v : d);
   return {
     type: String(o.type ?? 'custom').slice(0, 20), depth: pick(o.depth, Object.keys(DEPTH_ITEMS), 'standard'), period: pick(o.period, ['since_last', ...Object.keys(PERIOD_MS)], 'since_last'),
-    mode: pick(o.mode, MODES, 'adaptive'), output: String(o.output ?? 'report').slice(0, 20), budgetEur: Number.isFinite(o.budgetEur) ? Math.min(100, Math.max(0, o.budgetEur)) : 1, deepLinks: o.deepLinks === true,
+    mode: pick(o.mode, MODES, 'adaptive'), output: String(o.output ?? 'report').slice(0, 20), budgetEur: Number.isFinite(o.budgetEur) ? Math.min(100, Math.max(0, o.budgetEur)) : 1, deepLinks: o.deepLinks === true, update: o.update === true, asResearch: o.asResearch === true,
   };
 };
 
@@ -39,7 +39,8 @@ export async function planResearch({ def, api, state, now }) {
   state.set(key, { ...prev, lastHash: hash });
   if (!items.length || (prev.doneHash === hash && prev.text)) return { mode: 'reuse', items, hash, text: prev.text };
   if (rs.mode === 'no_ai') return { mode: 'rules', items, hash, text: ruleReport(items, { title: def.name, depth: rs.depth }) };
-  return { mode: 'ai', items, hash, since, now: new Date(now).toISOString() };
+  // Fortlaufender Artikel: der zuletzt erzeugte Text (lokaler Arbeitsstand auf dem Agent) wird mitgegeben, damit nur Neues eingearbeitet wird
+  return { mode: 'ai', items, hash, since, now: new Date(now).toISOString(), ...(rs.update && prev.text ? { previous: String(prev.text), previousAt: prev.lastRunAt ?? null } : {}) };
 }
 
 export const markDone = ({ state, def, hash, text, now }) => { const key = `research:${def.name}`; state.set(key, { ...(state.get(key) ?? {}), doneHash: hash, text: String(text).slice(0, 200_000), lastRunAt: new Date(now).toISOString() }); };

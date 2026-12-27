@@ -47,6 +47,8 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
     <p><label>Höchstbudget je Lauf (€)<br><input class="field" name="rs_budget" inputmode="decimal" maxlength="6" value="<?= V::e((string) $rp['budgetEur']) ?>"></label></p>
     <p><label>Ergebnis<br><?= $sel('rs_output', \BlogSite\Connect\ResearchProfile::OUTPUT, $rp['output']) ?></label></p>
     <p><label class="mc-check"><input type="checkbox" name="rs_deeplinks" value="1"<?= !empty($rp['deepLinks']) ? ' checked' : '' ?>> Technische Referenzlinks vertiefen (nur Hosts, die der Catalog freigibt)</label></p>
+    <p><label class="mc-check"><input type="checkbox" name="rs_article" value="1"<?= !empty($rp['asResearch']) ? ' checked' : '' ?>> Ergebnis als Artikel in „KI-Recherche“ verwenden (weiter nur nach manueller Freigabe)</label></p>
+    <p><label class="mc-check"><input type="checkbox" name="rs_update" value="1"<?= !empty($rp['update']) ? ' checked' : '' ?>> Artikel fortlaufend aktualisieren: bisheriges Ergebnis einbeziehen, nur Neues auswerten (spart Kosten)</label></p>
     <?php if (isset($modus)): ?>
     <p><button class="btn" type="submit" formaction="/admin/komponenten/vorschau" formnovalidate>Vorschau (Testlauf ohne KI)</button></p>
     <?php $pv = $preview ?? null; if (is_array($pv)): ?>

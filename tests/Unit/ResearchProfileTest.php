@@ -17,6 +17,16 @@ final class ResearchProfileTest extends TestCase
         $this->assertSame('no_ai', $v['mode']);
     }
 
+    public function testArticleFlagsAndTaskTextHasRealNewlines(): void
+    {
+        $r = ResearchProfile::validate(ResearchProfile::fromForm(['rs_article' => '1', 'rs_update' => '1']));
+        $this->assertTrue($r['asResearch']);
+        $this->assertTrue($r['update']);
+        $this->assertFalse(ResearchProfile::validate([])['update']);
+        $this->assertStringNotContainsString('\\n', ResearchProfile::taskFor('security')['instructions']);
+        $this->assertStringContainsString("\n", ResearchProfile::taskFor('security')['instructions']);
+    }
+
     public function testRejectsUnknownValues(): void
     {
         $this->expectException(\InvalidArgumentException::class);

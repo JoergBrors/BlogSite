@@ -53,3 +53,11 @@ test('Kontext enthält Zusammenfassung, Quelle, Einstufung und gezählte Kennzah
   assert.match(c.text, /sans-isc.*community/); assert.match(c.header, /2 Einträge aus 2 Quellen/); assert.match(c.header, /CVE-2026-9/);
   assert.match(stats([], {}), /0 Einträge/);
 });
+
+test('Aktualisierungsmodus gibt den bisherigen Artikel als Arbeitsstand mit; ohne Haken nicht', async () => {
+  const st = mkState(); const on = { name: 'r4', catalogs: ['sec.cat'], research: { mode: 'live', update: true } }; const off = { name: 'r5', catalogs: ['sec.cat'], research: { mode: 'live' } };
+  for (const d of [on, off]) { const a = await planResearch({ def: d, api: api(items), state: st, now: 1 }); markDone({ state: st, def: d, hash: 'alt', text: 'ARTIKEL V1', now: 2 }); }
+  const a = await planResearch({ def: on, api: api(items), state: st, now: 3 }); assert.equal(a.mode, 'ai'); assert.equal(a.previous, 'ARTIKEL V1');
+  const b = await planResearch({ def: off, api: api(items), state: st, now: 3 }); assert.equal(b.mode, 'ai'); assert.equal(b.previous, undefined);
+  assert.equal(normalizeResearch({ update: true, asResearch: true }).asResearch, true);
+});

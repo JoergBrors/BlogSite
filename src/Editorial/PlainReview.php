@@ -91,8 +91,29 @@ final class PlainReview
         if ($slug === '' || !$revise) {
             $slug = $meta['slug'] !== '' ? (string) $meta['slug'] : self::slugify($meta['title'] !== '' ? $meta['title'] : (string) ($p['topic'] ?? ''));
         }
-        return ['title' => (string) $meta['title'], 'slug' => $slug, 'lang' => $lang, 'summary' => (string) $meta['summary'], 'topics' => array_values((array) $meta['topics']),
+        $area = 'blog';
+        if (self::isResearch($task)) { // Recherche-Komponente: Ziel „KI-Recherche“ und fortlaufend aktualisierter Artikel (ADR-RESEARCH-005)
+            $rp = $this->researchProfile((string) ($task['agent_key'] ?? ''));
+            $area = !empty($rp['asResearch']) ? 'recherche' : 'blog';
+            if (!empty($rp['update'])) {
+                $slug = self::slugify((string) $task['agent_key']);
+                $e = $this->pdo->prepare("SELECT id FROM articles WHERE slug = ? AND lang = ? AND status = 'published'");
+                $e->execute([$slug, $lang]);
+                $existing = ($id = $e->fetchColumn()) === false ? null : (int) $id;
+                $revise = $existing !== null;
+            }
+        }
+        return ['area' => $area, 'title' => (string) $meta['title'], 'slug' => $slug, 'lang' => $lang, 'summary' => (string) $meta['summary'], 'topics' => array_values((array) $meta['topics']),
             'sources' => array_values((array) $meta['sources']), 'body' => $body, 'existing' => $existing, 'existing_slug' => $existing !== null ? $slug : null, 'revise' => $revise, 'mock' => self::isMockText($text)];
+    }
+
+    /** Recherche-Profil der Komponente (aktuelle Version); leer, wenn unbekannt. @return array<string,mixed> */
+    private function researchProfile(string $key): array
+    {
+        $st = $this->pdo->prepare('SELECT v.definition FROM workloads w JOIN workload_versions v ON v.workload_id = w.id AND v.version_no = w.current_version WHERE w.workload_key = ?');
+        $st->execute([$key]);
+        $def = json_decode((string) ($st->fetchColumn() ?: '{}'), true);
+        return is_array($def) && is_array($def['research'] ?? null) ? $def['research'] : [];
     }
 
     /** @return list<string> vorhandene Themen */
@@ -105,7 +126,7 @@ final class PlainReview
     public static function compose(array $m, string $body): string
     {
         $q = static fn(string $s): string => (string) json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $lines = ['---', 'title: ' . $q((string) $m['title']), 'slug: ' . $m['slug'], 'lang: ' . $m['lang'], 'area: blog', 'summary: ' . $q((string) $m['summary'])];
+        $lines = ['---', 'title: ' . $q((string) $m['title']), 'slug: ' . $m['slug'], 'lang: ' . $m['lang'], 'area: ' . (($m['area'] ?? 'blog') === 'recherche' ? 'recherche' : 'blog'), 'summary: ' . $q((string) $m['summary'])];
         $lines[] = 'topics:';
         foreach ((array) $m['topics'] as $t) {
             $lines[] = '  - ' . $q((string) $t);
@@ -165,7 +186,7 @@ final class PlainReview
         $topics = array_values(array_unique(array_filter(array_map('trim', array_merge((array) ($in['topics'] ?? []), [(string) ($in['new_topic'] ?? '')])), static fn($t) => $t !== '')));
         $sources = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) ($in['sources'] ?? '')) ?: []), static fn($l) => $l !== ''));
         $meta = ['title' => trim((string) ($in['title'] ?? '')), 'slug' => $d['revise'] && $d['existing'] !== null ? $d['slug'] : trim((string) ($in['slug'] ?? '')),
-            'lang' => $d['revise'] && $d['existing'] !== null ? $d['lang'] : strtolower(trim((string) ($in['lang'] ?? 'de'))), 'summary' => trim((string) ($in['summary'] ?? '')), 'topics' => $topics, 'sources' => $sources];
+            'lang' => $d['revise'] && $d['existing'] !== null ? $d['lang'] : strtolower(trim((string) ($in['lang'] ?? 'de'))), 'area' => $d['area'], 'summary' => trim((string) ($in['summary'] ?? '')), 'topics' => $topics, 'sources' => $sources];
         if ($d['revise'] && $d['existing'] === null) {
             throw new DraftRejected('Der zu überarbeitende Artikel ist nicht (mehr) veröffentlicht. Bitte zurückweisen und einen neuen Entwurf anfordern.');
         }

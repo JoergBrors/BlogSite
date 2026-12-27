@@ -34,7 +34,7 @@ final class ResearchProfile
         ];
         $o = [];
         foreach ($t as $k => [$task, $ins]) {
-            $o[$k] = ['task' => $task, 'instructions' => $ins];
+            $o[$k] = ['task' => $task, 'instructions' => str_replace('\\n', "\n", $ins)]; // Vorgaben stehen als \n-Folgen im Quelltext
         }
         return $o;
     }
@@ -48,7 +48,7 @@ final class ResearchProfile
     /** @return array{type:string,depth:string,period:string,mode:string,output:string,budgetEur:float,deepLinks:bool} */
     public static function defaults(): array
     {
-        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false];
+        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false];
     }
 
     /**
@@ -74,6 +74,12 @@ final class ResearchProfile
             throw new \InvalidArgumentException('research.deepLinks: true oder false');
         }
         $d['deepLinks'] = ($r['deepLinks'] ?? false) === true;
+        foreach (['asResearch', 'update'] as $f) { // Veröffentlichungsziel „KI-Recherche“ und fortlaufende Aktualisierung (ADR-RESEARCH-005)
+            if (isset($r[$f]) && !is_bool($r[$f])) {
+                throw new \InvalidArgumentException("research.{$f}: true oder false");
+            }
+            $d[$f] = ($r[$f] ?? false) === true;
+        }
         return $d;
     }
 
@@ -81,6 +87,6 @@ final class ResearchProfile
     public static function fromForm(array $p): array
     {
         return ['type' => (string) ($p['rs_type'] ?? 'custom'), 'depth' => (string) ($p['rs_depth'] ?? 'standard'), 'period' => (string) ($p['rs_period'] ?? 'since_last'), 'mode' => (string) ($p['rs_mode'] ?? 'adaptive'),
-            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks'])];
+            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'update' => !empty($p['rs_update'])];
     }
 }
