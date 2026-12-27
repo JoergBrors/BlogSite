@@ -15,3 +15,8 @@ ADR-CATALOG-012 machte Catalogs zur einzigen externen Quelle der Recherche und e
 
 ## Tests
 `runner/test/adapters.test.mjs` (Responses-Form, Websuche an/aus, Quellenliste, Gateway), `tests/Unit/ResearchProfileTest.php`, `tests/Unit/ConfigServiceTest.php`.
+
+## Ergänzung: Websuche wird erzwungen und nachweisbar (2026-12-27)
+- Bei aktivierter Websuche setzt der Adapter `tool_choice: "required"` (mindestens ein Suchaufruf) und hängt einen Suchauftrag an die Nutzereingabe an: zuerst Lücken der Catalog-Daten benennen (CVE-Kennung, CVSS, EPSS, bekannte Ausnutzung), gezielt danach suchen, Herkunft (Catalog/Websuche) angeben, Unbelegtes als „nicht belegt“ lassen.
+- Der Adapter zählt `web_search_call`-Einträge der Antwort. Wurde trotz Aktivierung nicht gesucht, steht im Bericht ein ausdrücklicher Hinweis statt der Quellenliste.
+- Test: `runner/test/adapters.test.mjs` (simulierte Antworten, kein echter Aufruf).

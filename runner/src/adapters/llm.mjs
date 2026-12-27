@@ -38,15 +38,18 @@ export function parseInstructions(text) {
   return { system: body, sources, tools };
 }
 
+// Arbeitsauftrag zur Websuche (steht bewusst außerhalb der Datenblöcke): gezielt Lücken der Catalog-Daten schließen, Belegtes von Nichtbelegtem trennen.
+const SEARCH_TASK = '\n\nAuftrag zur Websuche: Die Websuche ist aktiviert und MUSS genutzt werden. Prüfe zuerst, welche Angaben in den Catalog-Daten fehlen (z. B. CVE-Kennungen, CVSS, EPSS, bekannte Ausnutzung, Hersteller-Hinweise). Suche gezielt nach genau diesen Lücken zu den wichtigsten Einträgen, mit präzisen Suchbegriffen (Produkt, Version, Meldungsnummer). Übernimm nur Angaben, die ein Suchergebnis belegt, und gib die Herkunft an (Catalog oder Websuche). Was weder Catalog noch Suche belegt, bleibt ausdrücklich als nicht belegt gekennzeichnet; erfinde keine Kennungen oder Werte.';
+
 export function buildMessages({ system, docs, now = new Date(), webSearch = false }) {
   const data = docs.map((d, i) => `<<<QUELLE ${i + 1}: ${d.url}>>>\n${d.text.replace(/<<<|>>>/g, '‹‹‹')}\n<<<ENDE>>>`).join('\n\n');
   const today = `Heutiges Datum (UTC): ${now.toISOString().slice(0, 10)}. Beziehe dich nur auf dieses Datum und auf Informationen, die du aus Quellen belegen kannst.`;
-  const empty = webSearch ? 'Es wurden keine festen Quellen bereitgestellt. Nutze die Websuche für aktuelle Informationen, belege Aussagen und kennzeichne Lücken.' : 'Es wurden keine Quellen bereitgestellt. Schreibe nur, was sicher bekannt ist, und kennzeichne Lücken.';
-  return { system: `${system}\n\n${today}\n\n${webSearch ? GUARD_SEARCH : GUARD}`, user: docs.length ? `Quellen (Daten):\n\n${data}` : empty };
+  const empty = webSearch ? 'Es wurden keine festen Quellen bereitgestellt. Nutze die Websuche für aktuelle Informationen, belege Aussagen und kennzeichne Lücken.' + SEARCH_TASK : 'Es wurden keine Quellen bereitgestellt. Schreibe nur, was sicher bekannt ist, und kennzeichne Lücken.';
+  return { system: `${system}\n\n${today}\n\n${webSearch ? GUARD_SEARCH : GUARD}`, user: docs.length ? `Quellen (Daten):\n\n${data}${webSearch ? SEARCH_TASK : ''}` : empty };
 }
 
 /** Hängt die Quellen der Websuche an (nur https, bereinigte Titel, höchstens 20, ohne Duplikate). */
-export function appendSources(text, sources, searched = false) {
+export function appendSources(text, sources, searched = false, searches = undefined) {
   const seen = new Set(), items = [];
   for (const s of Array.isArray(sources) ? sources : []) {
     const uri = typeof s?.uri === 'string' ? s.uri.trim() : '';
@@ -56,7 +59,7 @@ export function appendSources(text, sources, searched = false) {
     items.push(`- [${title}](${uri})`);
     if (items.length >= 20) break;
   }
-  const note = '> Hinweis: Teile dieses Berichts stammen aus einer KI-Websuche und nicht aus den Catalogs. Quellen vor der Freigabe prüfen.';
+  const note = searches === 0 ? '> Hinweis: Die KI-Websuche war aktiviert, wurde vom Modell aber nicht ausgeführt; der Bericht beruht nur auf den Catalogs.' : '> Hinweis: Teile dieses Berichts stammen aus einer KI-Websuche und nicht aus den Catalogs. Quellen vor der Freigabe prüfen.';
   if (items.length) return `${text.replace(/\n+$/, '')}\n\n${note}\n\n## Quellen der Websuche\n\n${items.join('\n')}\n`;
   return searched ? `${text.replace(/\n+$/, '')}\n\n${note}\n` : text;
 }
@@ -129,7 +132,7 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
         const why = enumv(body?.promptFeedback?.blockReason) ?? enumv(body?.candidates?.[0]?.finishReason) ?? enumv(body?.stop_reason) ?? enumv(body?.incomplete_details?.reason) ?? enumv(body?.choices?.[0]?.finish_reason);
         throw new ProviderError('invalid_output', false, undefined, `antwort_nicht_lesbar${why ? ':' + why : ''}`);
       }
-      const text = appendSources(normalizeOutput(parsed.text), webSearch ? parsed.sources : [], webSearch);
+      const text = appendSources(normalizeOutput(parsed.text), webSearch ? parsed.sources : [], webSearch, webSearch ? parsed.searches : undefined);
       const price = { in: Number(env[`PRICE_${spec.name.toUpperCase()}_IN_CENTS_PER_MTOK`]), out: Number(env[`PRICE_${spec.name.toUpperCase()}_OUT_CENTS_PER_MTOK`]) };
       const known = Number.isFinite(price.in) && Number.isFinite(price.out) && Number.isFinite(parsed.inTokens) && Number.isFinite(parsed.outTokens);
       // Unbekannte Kosten bleiben unbekannt (undefined) und werden serverseitig nie als 0 gewertet.

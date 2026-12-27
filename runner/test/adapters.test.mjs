@@ -33,7 +33,7 @@ test('Anthropic: Anfrage hat korrekte Form, Schlüssel nur im Header, Antwort wi
   assert.equal(out.costCents, 2); // (1000·300 + 500·1500)/1e6 = 1,05 ¢ → aufgerundet auf 2 ¢
 });
 
-const RESP = (text, extra = {}) => J({ id: 'resp_1', status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text, annotations: extra.annotations ?? [] }] }], usage: { input_tokens: 10, output_tokens: 5 } });
+const RESP = (text, extra = {}) => J({ id: 'resp_1', status: 'completed', output: [...(extra.annotations ? [{ type: 'web_search_call', status: 'completed' }] : []), { type: 'message', content: [{ type: 'output_text', text, annotations: extra.annotations ?? [] }] }], usage: { input_tokens: 10, output_tokens: 5 } });
 
 test('OpenAI: Responses-Anfrage (instructions/input, store:false, keine Werkzeuge) und Antwort', async () => {
   const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : RESP('```markdown\n' + GOOD + '```')));
@@ -54,6 +54,11 @@ test('OpenAI: Websuche nur auf Einstellung, begrenzt, mit Quellenliste und Hinwe
   const body = JSON.parse(f.calls[0].o.body);
   assert.deepEqual(body.tools, [{ type: 'web_search' }]); assert.equal(body.max_tool_calls, 3);
   assert.match(body.instructions, /Websuche/); assert.match(out.text, /Hinweis: Teile dieses Berichts stammen aus einer KI-Websuche/); assert.match(out.text, /## Quellen der Websuche/);
+  assert.equal(body.tool_choice, 'required'); assert.match(body.input, /Auftrag zur Websuche/); assert.match(body.input, /CVE-Kennungen/);
+  assert.match(out.text, /Hinweis: Teile dieses Berichts/, 'mit Suchaufruf: normaler Hinweis');
+  const none = fakeFetch(() => J({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: GOOD, annotations: [] }] }], usage: { input_tokens: 1, output_tokens: 1 } }));
+  const o0 = await openai({ env, fetchImpl: none, dir }).run({ definition: def({ web_search: true }), signal: new AbortController().signal });
+  assert.match(o0.text, /wurde vom Modell aber nicht ausgeführt/, 'keine Suche ausgeführt wird sichtbar gemacht');
   assert.equal((out.text.match(/heise\.de\/a/g) ?? []).length, 1, 'Duplikate entfernt'); assert.ok(!out.text.includes('unsicher.example'), 'nur https');
   const off = fakeFetch(() => RESP(GOOD)); await openai({ env, fetchImpl: off, dir }).run({ definition: def(), signal: new AbortController().signal });
   assert.equal(JSON.parse(off.calls[0].o.body).tools, undefined, 'ohne Einstellung nie Websuche');
