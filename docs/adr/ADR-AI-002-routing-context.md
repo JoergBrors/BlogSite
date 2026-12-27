@@ -9,3 +9,8 @@ Umsetzung: siehe [Plan Intelligence Platform](../INTELLIGENCE-PLATFORM-PLAN.md) 
 ## Umsetzung (Slice F)
 
 Context Builder `agent/src/research/context.mjs` (Zeichenbudget, Tokenzahl nur Schaetzung). Nicht umgesetzt: modellbezogenes Routing (keine Preise/Modellstufen im Code; folgt mit der Capability-Registry in Slice G) und serverseitige Budget-Reservierung; es gelten weiter `maxCostEur`/`maxCostEurPerDay` am Agent.
+
+## Ergänzung (2026-12-27): Kennungen und Quellenmischung
+- Der Kontext nennt je Eintrag die CVE-Kennungen (aus `external_id`, Titel, Zusammenfassung) und markiert Einträge der Quelle `cisa-kev` als „aktiv ausgenutzt“; der Kopf zählt die erkannten Kennungen. Vorher fehlte `external_id` im Kontext, die KI sah die Kennungen der CISA-KEV- und MSRC-Einträge nie.
+- `KnowledgeQuery::select` mischt die Quellen im Wechsel, damit eine große Quelle die übrigen nicht verdrängt.
+- Tests: `agent/test/research.test.mjs`, `tests/Unit/KnowledgeSelectMixTest.php`.

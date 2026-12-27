@@ -84,3 +84,11 @@ test('webSearch: Standard aus, nur boolean, nur mit Anbieter openai', () => {
   assert.equal(validateDefinition({ ...base, provider: 'mock', research: { ...r, webSearch: true } }).ok, false);
   assert.equal(validateDefinition({ ...base, provider: 'openai', research: { ...r, webSearch: 'ja' } }).ok, false);
 });
+
+test('Kontext nennt CVE-Kennungen aus external_id und markiert CISA-KEV; Kopf zählt erkannte Kennungen', () => {
+  const items = [{ source: 'cisa-kev', external_id: 'CVE-2026-1111', title: 'Apple AirDrop Vulnerability', published_at: '2026-12-23' }, { source: 'cert-bund', external_id: 'WID-SEC-2026-1', title: 'PaperCut: Schwachstelle', summary: 'betrifft CVE-2026-2222 und cve-2026-2222', published_at: '2026-12-24' }, { source: 'x', title: 'ohne', published_at: '2026-12-25' }];
+  const c = buildContext(items);
+  assert.match(c.text, /CVE-2026-1111 – Apple AirDrop Vulnerability \[CISA KEV: aktiv ausgenutzt\]/);
+  assert.match(c.text, /CVE-2026-2222 – PaperCut/); assert.equal((c.text.match(/CVE-2026-2222/g) ?? []).length, 3, 'einmal je Zeile, Zusammenfassung, Kopf – ohne Duplikat in der Kennungsliste');
+  assert.match(c.header, /erkannte CVE-Kennungen: 2 \(CVE-2026-1111, CVE-2026-2222\)/);
+});

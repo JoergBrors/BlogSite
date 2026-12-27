@@ -2,17 +2,21 @@
 // Je Eintrag: Datum, Titel, Quelle, Einstufung, Vertrauen, Zusammenfassung, Link, Fakten, Belegzahl – ohne Zusammenfassung kann die KI keine Details berichten.
 export const estimateTokens = (chars) => Math.ceil(chars / 4);
 const clean = (v, n) => String(v ?? '').replace(/<[^>]*>/g, ' ').replace(/&#x?[0-9a-f]+;|&[a-z]+;/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const CVE = /CVE-\d{4}-\d{4,7}/gi;
+/** CVE-Kennungen eines Eintrags (Kennung der Quelle, Titel, Zusammenfassung); ohne Treffer leer. */
+export const cvesOf = (i) => [...new Set(`${i.external_id ?? ''} ${i.title ?? ''} ${i.summary ?? ''}`.match(CVE)?.map((c) => c.toUpperCase()) ?? [])].slice(0, 8);
 export const lineOf = (i, summaryChars = 600) => {
   const url = i.url ?? i.canonical_url, ev = i.evidence ?? i.evidence_count;
+  const cves = cvesOf(i), kev = (i.source ?? i.source_id) === 'cisa-kev';
   const meta = [i.source ?? i.source_id, i.vendor, i.classification, i.trust_level ? `Vertrauen: ${i.trust_level}` : null].filter(Boolean).join(', ');
   const sum = clean(i.summary, summaryChars);
-  return `- [${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'}] ${clean(i.title, 300)}${meta ? ` (${meta})` : ''}${url ? ' ' + url : ''}${sum ? `\n  Zusammenfassung: ${sum}` : ''}${(i.facts ?? []).length ? '\n  Fakten: ' + i.facts.map((f) => `${f.entity ? f.entity + ':' : ''}${f.predicate ?? f.type}=${f.value}`).join('; ') : ''}${ev ? `\n  Belege: ${ev}` : ''}`;
+  return `- [${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'}] ${cves.length ? cves.join(', ') + ' – ' : ''}${clean(i.title, 300)}${kev ? ' [CISA KEV: aktiv ausgenutzt]' : ''}${meta ? ` (${meta})` : ''}${url ? ' ' + url : ''}${sum ? `\n  Zusammenfassung: ${sum}` : ''}${(i.facts ?? []).length ? '\n  Fakten: ' + i.facts.map((f) => `${f.entity ? f.entity + ':' : ''}${f.predicate ?? f.type}=${f.value}`).join('; ') : ''}${ev ? `\n  Belege: ${ev}` : ''}`;
 };
 export function stats(items, { since = null, now = null } = {}) {
   const by = {}; let newest = '', oldest = '';
   for (const i of items) { const s = i.source ?? i.source_id ?? 'unbekannt'; by[s] = (by[s] ?? 0) + 1; const d = String(i.published_at ?? '').slice(0, 10); if (d) { if (!newest || d > newest) newest = d; if (!oldest || d < oldest) oldest = d; } }
-  const cves = [...new Set(items.flatMap((i) => (i.facts ?? []).filter((f) => /cve/i.test(f.predicate ?? f.type ?? '')).map((f) => f.value)))];
-  return `Recherchezeitraum: ${since ? String(since).slice(0, 16) + ' UTC' : 'unbekannt'} bis ${now ? String(now).slice(0, 16) + ' UTC' : 'jetzt'}. Ausgewertet: ${items.length} Einträge aus ${Object.keys(by).length} Quellen (${Object.entries(by).map(([k, v]) => `${k}: ${v}`).join(', ') || 'keine'}); älteste/neueste Veröffentlichung: ${oldest || 'unbekannt'} / ${newest || 'unbekannt'}; erkannte CVE-Kennungen: ${cves.length ? cves.join(', ') : 'keine'}. Diese Zahlen sind gezählt, nicht geschätzt.`;
+  const cves = [...new Set(items.flatMap((i) => [...(i.facts ?? []).filter((f) => /cve/i.test(f.predicate ?? f.type ?? '')).map((f) => f.value), ...cvesOf(i)]))];
+  return `Recherchezeitraum: ${since ? String(since).slice(0, 16) + ' UTC' : 'unbekannt'} bis ${now ? String(now).slice(0, 16) + ' UTC' : 'jetzt'}. Ausgewertet: ${items.length} Einträge aus ${Object.keys(by).length} Quellen (${Object.entries(by).map(([k, v]) => `${k}: ${v}`).join(', ') || 'keine'}); älteste/neueste Veröffentlichung: ${oldest || 'unbekannt'} / ${newest || 'unbekannt'}; erkannte CVE-Kennungen: ${cves.length ? `${cves.length} (${cves.slice(0, 40).join(', ')}${cves.length > 40 ? ', …' : ''})` : 'keine'}. Diese Zahlen sind gezählt, nicht geschätzt.`;
 }
 export function buildContext(items, { maxChars = 55_000, summaryChars = 600, since = null, now = null, lowItems = 0 } = {}) {
   const head = stats(items, { since, now }); const kept = []; let used = head.length;
