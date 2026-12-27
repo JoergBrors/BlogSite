@@ -12,6 +12,7 @@ $groups = [
     'Agentenplattform' => [
         ['verbindungen', '/admin/verbindungen', 'Runtimes', '◇', 'control.view'],
         ['komponenten', '/admin/komponenten', 'Komponenten', '▦', 'control.view'],
+        ['catalogs', '/admin/catalogs', 'Catalogs', '❖', 'control.view'],
         ['empfaenger', '/admin/empfaenger', 'Empfängerschlüssel', '⚿', 'control.view'],
         ['provider', '/admin/provider', 'KI-Provider', '✦', 'control.view'],
         ['mcp', '/admin/agenten/mcp-quellen', 'MCP-Integrationen', '⌘', 'control.view'],

@@ -1,0 +1,102 @@
+<?php
+use BlogSite\View as V;
+
+$def = $c['definition'];
+$tabs = ['uebersicht' => 'Übersicht', 'quellen' => 'Quellen', 'ergebnisse' => 'Ergebnisse', 'pruefung' => 'Prüfung', 'versionen' => 'Versionen', 'definition' => 'Definition'];
+$base = '/admin/catalogs/' . $key;
+$hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input type="hidden" name="key" value="' . V::e($key) . '">';
+?>
+<h1><?= V::e($def['name'] ?? $key) ?></h1>
+<?= V::render('_admin-nav', ['active' => 'catalogs']) ?>
+<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<p class="meta"><code><?= V::e($key) ?></code> · Version <?= (int) $c['version_no'] ?> · <?= ($def['visibility'] ?? 'public') === 'public' ? 'öffentlich' : 'privat' ?> · <?= $c['enabled'] ? 'aktiv' : 'deaktiviert' ?></p>
+<nav class="tabs" aria-label="Catalog-Bereiche">
+  <?php foreach ($tabs as $t => $label): ?><a class="btn<?= $tab === $t ? ' btn-primary' : '' ?>" href="<?= $base ?>?tab=<?= V::e($t) ?>"<?= $tab === $t ? ' aria-current="page"' : '' ?>><?= V::e($label) ?></a> <?php endforeach; ?>
+</nav>
+
+<?php if ($tab === 'uebersicht'): ?>
+  <p><?= V::e($def['description'] ?? '') ?></p>
+  <ul>
+    <li>Quellen: <?= count($def['sources'] ?? []) ?> (aktiv: <?= count(array_filter($def['sources'] ?? [], static fn($s) => !empty($s['enabled']))) ?>)</li>
+    <li>Verarbeitung: <?= V::e(implode(' → ', array_map(static fn($p) => $p['type'], $def['processing'] ?? [])) ?: 'keine Schritte') ?></li>
+    <li>Freigabe: manuell – nie automatische Veröffentlichung</li>
+  </ul>
+  <?php if (!empty($canManage)): ?>
+  <form method="post" action="/admin/catalogs/aktiv" class="inline"><?= $hidden ?><input type="hidden" name="on" value="<?= $c['enabled'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= $c['enabled'] ? 'Deaktivieren' : 'Aktivieren' ?></button></form>
+  <a class="btn" href="<?= $base ?>/export">Exportieren (.catalog.json)</a>
+  <h2>Aufbewahrung</h2>
+  <p class="meta">Ergebnisse und Historie werden nach dieser Frist gelöscht (je Catalog). Aktuell würden <?= (int) $purgeable['records'] ?> Ergebnisse und <?= (int) $purgeable['revisions'] ?> Revisionen entfallen.</p>
+  <form method="post" action="/admin/catalogs/frist" class="stack"><?= $hidden ?>
+    <p><label>Ergebnisse (Tage, 1–730)<br><input class="field" type="number" name="retention_days" min="1" max="730" value="<?= (int) ($def['retention_days'] ?? 90) ?>" required></label></p>
+    <p><label>Historie/Revisionen (Tage, 1–730)<br><input class="field" type="number" name="history_days" min="1" max="730" value="<?= (int) ($def['history_days'] ?? 90) ?>" required></label></p>
+    <p><label><input type="checkbox" name="confirm" value="1"> Kürzere Frist bestätigen (Daten werden gelöscht)</label></p>
+    <button class="btn btn-primary" type="submit">Speichern</button>
+  </form>
+  <form method="post" action="/admin/catalogs/bereinigen" class="inline"><?= $hidden ?><button class="btn" type="submit">Jetzt bereinigen</button></form>
+  <?php endif; ?>
+
+<?php elseif ($tab === 'quellen'): ?>
+  <table class="checks">
+    <thead><tr><th>Quelle</th><th>Typ</th><th>Vertrauen</th><th>Regeln</th><th>Status</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead>
+    <tbody>
+    <?php foreach ($def['sources'] ?? [] as $s): ?>
+      <tr><td><strong><?= V::e($s['name']) ?></strong><br><code><?= V::e($s['url']) ?></code></td><td><?= V::e($s['type']) ?></td><td><?= V::e($s['trust']) ?></td>
+        <td><?= count($s['rules']['map'] ?? []) ?> Zuordnungen, <?= count($s['rules']['filter'] ?? []) ?> Filter</td><td><?= !empty($s['enabled']) ? 'aktiv' : 'deaktiviert (ungeprüft)' ?></td>
+        <?php if (!empty($canManage)): ?><td><form method="post" action="/admin/catalogs/quelle" class="inline"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($s['id']) ?>"><input type="hidden" name="on" value="<?= !empty($s['enabled']) ? '0' : '1' ?>"><button class="btn" type="submit"><?= !empty($s['enabled']) ? 'Deaktivieren' : 'Aktivieren' ?></button></form></td><?php endif; ?></tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+
+<?php elseif ($tab === 'ergebnisse'): ?>
+  <form method="get" action="<?= $base ?>" class="stack">
+    <input type="hidden" name="tab" value="ergebnisse">
+    <p><label>Quelle <select class="field" name="source"><option value="">alle</option><?php foreach ($def['sources'] ?? [] as $s): ?><option value="<?= V::e($s['id']) ?>"<?= $filters['source'] === $s['id'] ? ' selected' : '' ?>><?= V::e($s['name']) ?></option><?php endforeach; ?></select></label>
+       <label>Suche <input class="field" name="q" value="<?= V::e($filters['q']) ?>" maxlength="100"></label>
+       <button class="btn" type="submit">Filtern</button></p>
+  </form>
+  <?php if (($def['visibility'] ?? 'public') !== 'public'): ?><p class="meta">Privater Catalog: Ergebnisse werden nicht auf dem Server gespeichert.</p>
+  <?php elseif (empty($records)): ?><p class="meta">Keine Ergebnisse.</p>
+  <?php else: ?>
+  <table class="checks">
+    <thead><tr><th>Meldung</th><th>Quelle</th><th>Veröffentlicht</th><th>Abgerufen</th><th>Revisionen</th></tr></thead>
+    <tbody>
+    <?php foreach ($records as $r): ?>
+      <tr><td><?php if ($r['canonical_url'] !== ''): ?><a href="<?= V::e($r['canonical_url']) ?>" rel="noopener noreferrer"><?= V::e($r['title']) ?></a><?php else: ?><?= V::e($r['title']) ?><?php endif; ?><br><span class="meta"><?= V::e(mb_substr((string) $r['summary'], 0, 160)) ?></span></td>
+        <td><?= V::e($r['source_id']) ?></td><td><?= V::e((string) $r['published_at']) ?></td><td><?= V::e($r['retrieved_at']) ?></td>
+        <td><a href="<?= $base ?>?tab=ergebnisse&amp;rec=<?= (int) $r['id'] ?>"><?= (int) $r['revisions'] ?></a></td></tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  <?php endif; ?>
+  <?php if (!empty($history)): ?>
+  <h2>Historie der Meldung</h2>
+  <table class="checks"><thead><tr><th>Revision</th><th>Titel</th><th>Abgerufen</th></tr></thead><tbody>
+    <?php foreach ($history as $h): ?><tr><td><?= (int) $h['revision_no'] ?></td><td><?= V::e($h['title']) ?><br><span class="meta"><?= V::e(mb_substr((string) $h['summary'], 0, 200)) ?></span></td><td><?= V::e($h['retrieved_at']) ?></td></tr><?php endforeach; ?>
+  </tbody></table>
+  <?php endif; ?>
+
+<?php elseif ($tab === 'pruefung'): ?>
+  <p class="meta">Abrufprotokoll der Agenten. Der Health-Check (Erreichbarkeit, Format, Schema, Drift) folgt in einem späteren Schritt.</p>
+  <?php if (empty($runs)): ?><p class="meta">Noch keine Abrufe.</p><?php else: ?>
+  <table class="checks"><thead><tr><th>Zeit</th><th>Quelle</th><th>Runtime</th><th>Neu</th><th>Geändert</th><th>Gleich</th><th>Verworfen</th><th>Ergebnis</th></tr></thead><tbody>
+    <?php foreach ($runs as $r): ?><tr><td><?= V::e($r['created_at']) ?></td><td><?= V::e($r['source_id']) ?></td><td><?= V::e($r['runtime']) ?></td><td><?= (int) $r['n_new'] ?></td><td><?= (int) $r['n_changed'] ?></td><td><?= (int) $r['n_same'] ?></td><td><?= (int) $r['n_dropped'] ?></td><td><?= V::e($r['code']) ?><?= $r['drift'] ? ' · Schemaänderung erkannt' : '' ?></td></tr><?php endforeach; ?>
+  </tbody></table>
+  <?php endif; ?>
+
+<?php elseif ($tab === 'versionen'): ?>
+  <table class="checks"><thead><tr><th>Version</th><th>Erstellt</th><th>Prüfsumme</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead><tbody>
+  <?php foreach ($versions as $v): ?>
+    <tr><td><?= (int) $v['version_no'] ?><?= (int) $v['version_no'] === (int) $c['version_no'] ? ' (aktuell)' : '' ?></td><td><?= V::e($v['created_at']) ?></td><td><code><?= V::e(substr($v['checksum'], 0, 12)) ?></code></td>
+      <?php if (!empty($canManage)): ?><td><?php if ((int) $v['version_no'] !== (int) $c['version_no']): ?><form method="post" action="/admin/catalogs/rollback" class="inline"><?= $hidden ?><input type="hidden" name="version_no" value="<?= (int) $v['version_no'] ?>"><button class="btn" type="submit">Wiederherstellen</button></form><?php endif; ?></td><?php endif; ?></tr>
+  <?php endforeach; ?>
+  </tbody></table>
+
+<?php else: ?>
+  <?php if (!empty($canManage)): ?>
+  <form method="post" action="/admin/catalogs/import" class="stack"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+    <p><label>Definition (JSON) – Speichern erzeugt eine neue Version<br><textarea class="field" name="json" rows="22" cols="90" maxlength="300000" required><?= V::e(json_encode($def, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></textarea></label></p>
+    <button class="btn btn-primary" type="submit">Speichern</button>
+  </form>
+  <?php else: ?><pre><?= V::e(json_encode($def, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre><?php endif; ?>
+<?php endif; ?>
+<p><a href="/admin/catalogs">← Catalogs</a></p>
