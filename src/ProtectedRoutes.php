@@ -31,7 +31,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/komponenten(/vorschau|/[a-z0-9][a-z0-9-]{1,26}/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -91,6 +91,7 @@ final class ProtectedRoutes
             $path === '/admin/komponenten/neu' && $method === 'GET' => $this->componentsAdmin('assistent', '', $method),
             (bool) preg_match('#^/admin/empfaenger(?:/(\d{1,9})/(stilllegen|rotieren))?$#', $path, $rm) => $this->recipientsAdmin($method, isset($rm[1]) ? (int) $rm[1] : 0, $rm[2] ?? ''),
             $path === '/admin/komponenten' && $method === 'GET' => $this->componentsAdmin('liste', '', $method),
+            $path === '/admin/komponenten/vorschau' && $method === 'POST' => $this->componentsAdmin('vorschau', '', $method),
             $path === '/admin/komponenten' && $method === 'POST' => $this->componentsAdmin('neu', '', $method),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})$#', $path, $m) && $method === 'GET' => $this->componentsAdmin('detail', $m[1], $method),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/(speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen)$#', $path, $m) && $method === 'POST' => $this->componentsAdmin($m[2], $m[1], $method),
@@ -627,6 +628,19 @@ final class ProtectedRoutes
                 $this->plain(429, 'Zu viele Aktionen.');
                 return;
             }
+            if ($verb === 'vorschau') { // Testlauf-Vorschau: nur lesend, keine KI, nichts gespeichert
+                $keys = array_values(array_filter((array) ($_POST['catalogs_pick'] ?? []), static fn($x) => is_string($x) && preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $x) === 1));
+                $_SESSION['old_form'] = array_intersect_key($_POST, array_flip(['name', 'task', 'instructions', 'component', 'rs_type', 'rs_depth', 'rs_period', 'rs_mode', 'rs_output', 'rs_budget', 'rs_deeplinks'])) + ['catalogs_pick' => $keys];
+                try {
+                    $prof = \BlogSite\Connect\ResearchProfile::validate(\BlogSite\Connect\ResearchProfile::fromForm($_POST));
+                    $_SESSION['research_preview'] = $keys === [] ? null : (new \BlogSite\Research\ResearchPreview(Db::pdo(), $this->clock()))->compute($keys, $prof);
+                    $_SESSION['flash'] = $keys === [] ? ['message' => 'Für die Vorschau mindestens einen Catalog wählen.', 'ok' => false] : null;
+                } catch (\InvalidArgumentException $e) {
+                    $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+                }
+                $this->redirect('/admin/komponenten/neu?modus=' . (($_POST['modus'] ?? '') === 'experte' ? 'experte' : 'assistent') . '&typ=research#wiz-vorschau');
+                return;
+            }
             $to = '/admin/komponenten';
             try {
                 if ($verb === 'neu' || $verb === 'speichern') {
@@ -739,8 +753,10 @@ final class ProtectedRoutes
         if ($verb === 'assistent') {
             $old = $_SESSION['old_form'] ?? [];
             unset($_SESSION['old_form']);
+            $preview = $_SESSION['research_preview'] ?? null;
+            unset($_SESSION['research_preview']);
             $typ = (string) ($_GET['typ'] ?? '');
-            $this->render('komponente-neu', 'Neue Komponente', $common + ['plainDefault' => $this->encPolicy()->isPlain('result_import'), 'modus' => ($_GET['modus'] ?? '') === 'experte' ? 'experte' : 'assistent', 'typ' => isset(\BlogSite\Connect\ComponentPresets::all()[$typ]) ? $typ : '', 'old' => $old]);
+            $this->render('komponente-neu', 'Neue Komponente', $common + ['plainDefault' => $this->encPolicy()->isPlain('result_import'), 'modus' => ($_GET['modus'] ?? '') === 'experte' ? 'experte' : 'assistent', 'typ' => isset(\BlogSite\Connect\ComponentPresets::all()[$typ]) ? $typ : '', 'old' => $old, 'preview' => $preview]);
             return;
         }
         if ($key !== '') {

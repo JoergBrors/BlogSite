@@ -31,14 +31,14 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
     <?php foreach ($offer as $key => $from): ?><label class="mc-check"><input type="checkbox" name="tools_pick[]" value="<?= V::e($key) ?>"> <code><?= V::e($key) ?></code><?= $from !== '' ? ' <span class="mc-help">von Runtime ' . V::e($from) . '</span>' : '' ?></label><?php endforeach; ?>
   </fieldset>
   <?php elseif ($needs === 'sources'): ?>
-  <?php $catChoices = $catalogChoices ?? []; $haveCats = []; ?>
+  <?php $catChoices = $catalogChoices ?? []; $haveCats = (array) ($old['catalogs_pick'] ?? []); ?>
   <?php if ($catChoices): ?>
   <fieldset><legend>Wissensbasis (Catalogs)</legend>
     <input type="hidden" name="catalogs_form" value="1">
     <?php foreach ($catChoices as $cc): ?><label class="mc-check"><input type="checkbox" name="catalogs_pick[]" value="<?= V::e($cc['catalog_key']) ?>"<?= in_array($cc['catalog_key'], $haveCats, true) ? ' checked' : '' ?>> <?= V::e($cc['name']) ?> <span class="mc-help"><?= (int) $cc['records'] ?> Datensätze · neuester Eintrag <?= V::e($cc['newest'] ? substr((string) $cc['newest'], 0, 10) : 'keiner') ?> · <?= ['ok' => 'Abrufe in Ordnung', 'failing' => 'Quellen mit Fehler', 'unknown' => 'noch nicht abgerufen'][$cc['health']] ?? '' ?> · <?= $cc['visibility'] === 'public' ? 'öffentlich' : 'privat – nur lokal verarbeitet' ?></span></label><?php endforeach; ?>
     <p class="mc-help">Die Recherche nutzt ausschließlich diese Catalogs. Verwaltung unter <a href="/admin/catalogs">Catalogs</a>.</p>
   </fieldset>
-    <?php $rp = $rpDef ?? \BlogSite\Connect\ResearchProfile::defaults(); $sel = fn(string $name, array $opts, string $cur) => '<select class="field" name="' . $name . '">' . implode('', array_map(static fn($k, $l) => '<option value="' . V::e((string) $k) . '"' . ((string) $k === $cur ? ' selected' : '') . '>' . V::e($l) . '</option>', array_keys($opts), $opts)) . '</select>'; ?>
+    <?php $rp = $rpDef ?? \BlogSite\Connect\ResearchProfile::defaults(); if (isset($old['rs_depth'])) { try { $rp = \BlogSite\Connect\ResearchProfile::validate(\BlogSite\Connect\ResearchProfile::fromForm($old)); } catch (\InvalidArgumentException) { /* Standard behalten */ } } $sel = fn(string $name, array $opts, string $cur) => '<select class="field" name="' . $name . '">' . implode('', array_map(static fn($k, $l) => '<option value="' . V::e((string) $k) . '"' . ((string) $k === $cur ? ' selected' : '') . '>' . V::e($l) . '</option>', array_keys($opts), $opts)) . '</select>'; ?>
     <input type="hidden" name="research_form" value="1">
     <p><label>Recherchetyp<br><?= $sel('rs_type', \BlogSite\Connect\ResearchProfile::TYPES, $rp['type']) ?></label></p>
     <p><label>Analysezeitraum<br><?= $sel('rs_period', \BlogSite\Connect\ResearchProfile::PERIOD, $rp['period']) ?></label></p>
@@ -47,7 +47,22 @@ if ($needs === 'tools' && !$offer) { $blockers[] = 'Es sind noch keine MCP-Werkz
     <p><label>Höchstbudget je Lauf (€)<br><input class="field" name="rs_budget" inputmode="decimal" maxlength="6" value="<?= V::e((string) $rp['budgetEur']) ?>"></label></p>
     <p><label>Ergebnis<br><?= $sel('rs_output', \BlogSite\Connect\ResearchProfile::OUTPUT, $rp['output']) ?></label></p>
     <p><label class="mc-check"><input type="checkbox" name="rs_deeplinks" value="1"<?= !empty($rp['deepLinks']) ? ' checked' : '' ?>> Technische Referenzlinks vertiefen (nur Hosts, die der Catalog freigibt)</label></p>
-    <p class="mc-help">Vorschau: Die Recherche liest nur gespeicherte Einträge, Fakten und Belege der gewählten Catalogs aus der Wissensbasis – kein erneutes Abrufen. Kostenschätzung: <strong>nicht verfügbar</strong> (Preisversionen folgen); das Höchstbudget begrenzt die Ausführung.</p>
+    <?php if (isset($modus)): ?>
+    <p><button class="btn" type="submit" formaction="/admin/komponenten/vorschau" formnovalidate>Vorschau (Testlauf ohne KI)</button></p>
+    <?php $pv = $preview ?? null; if (is_array($pv)): ?>
+    <div class="mc-panel" id="wiz-vorschau" role="status"><h4>Vorschau</h4>
+      <ul>
+        <li><strong><?= (int) $pv['items'] ?></strong> Einträge im Zeitraum (<?= (int) $pv['facts'] ?> Fakten, <?= (int) $pv['evidence'] ?> Belege)<?= $pv['titles'] ? ': ' . V::e(implode(' · ', array_map(static fn($t) => mb_substr($t, 0, 60), $pv['titles']))) : '' ?></li>
+        <li>Ergebnis: <?= ['none' => 'keine neuen Einträge – es würde nichts erzeugt und keine KI aufgerufen', 'rules' => 'regelbasierter Bericht ohne KI', 'ai' => 'KI-Analyse nötig (Modus laut Auswahl)'][$pv['outcome']] ?></li>
+        <li>Geschätzte Eingabe-Token: <?= (int) $pv['tokensEst'] ?> <span class="mc-help">(Schätzung, ca. 4 Zeichen je Token; kein Messwert)</span></li>
+        <li>Kosten: <?php if ($pv['outcome'] !== 'ai'): ?>0 € – keine KI<?php elseif ($pv['measuredRuns'] > 0): ?>Preise sind nicht hinterlegt, daher keine Hochrechnung. Gemessen aus <?= (int) $pv['measuredRuns'] ?> früheren KI-Läufen: Ø <?= V::e(number_format($pv['measuredAvgCents'] / 100, 2, ',', '.')) ?> €, höchstens <?= V::e(number_format($pv['measuredMaxCents'] / 100, 2, ',', '.')) ?> € je Lauf<?php else: ?><strong>nicht verfügbar</strong> – Preise sind nicht hinterlegt und es gibt noch keine gemessenen KI-Läufe<?php endif; ?>. Das Höchstbudget (<?= V::e(number_format((float) $pv['budgetEur'], 2, ',', '.')) ?> €) begrenzt die Ausführung am Agent.</li>
+      </ul>
+      <p class="mc-help">Die Vorschau liest nur die Wissensbasis, ruft keine KI auf und speichert nichts.</p>
+    </div>
+    <?php endif; ?>
+    <?php else: ?>
+    <p class="mc-help">Die Recherche liest nur gespeicherte Einträge, Fakten und Belege der gewählten Catalogs – kein erneutes Abrufen. Kostenschätzung: <strong>nicht verfügbar</strong>; das Höchstbudget begrenzt die Ausführung.</p>
+    <?php endif; ?>
   <?php else: ?><p class="notice" role="alert">Noch keine aktiven Catalogs. Unter <a href="/admin/catalogs">Catalogs</a> eine Vorlage übernehmen und aktivieren.</p><?php endif; ?>
   <?php endif; ?>
 

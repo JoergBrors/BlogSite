@@ -9,3 +9,7 @@ Umsetzung: siehe [Plan Intelligence Platform](../INTELLIGENCE-PLATFORM-PLAN.md) 
 ## Umsetzung (Slice E)
 
 Wizard/Expertenform mit Auswahlwerten (`ResearchProfile`), Agent-Orchestrator `agent/src/research/orchestrator.mjs`: Auswahl über API-Op `select`, Änderungserkennung per Inhalts-Hash, Wiederverwendung des letzten Berichts, `no_ai` als regelbasierter Bericht (ai_generated: false); KI nur bei Neuem. Batch/Kostenschätzung folgen (Slices F/G). Tests: `agent/test/research.test.mjs`, `ResearchProfileTest`.
+
+## Ergaenzung: Testlauf-Vorschau
+
+`ResearchPreview` (POST `/admin/komponenten/vorschau`, nur lesend, keine KI, nichts gespeichert) zeigt Eintraege/Fakten/Belege im Zeitraum, erwartetes Ergebnis (keins/regelbasiert/KI), geschaetzte Token (Schaetzung) und Kosten nur aus gemessenen frueheren KI-Laeufen; ohne solche Laeufe „nicht verfuegbar“ (keine Preise im Code, keine Hochrechnung). Tests: `ResearchPreviewTest`. Korrigiert: Agent las API-Felder `url`/`evidence` falsch (`canonical_url`/`evidence_count`).

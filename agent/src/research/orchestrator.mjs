@@ -19,7 +19,7 @@ export const itemsHash = (items) => createHash('sha256').update(JSON.stringify(i
 
 /** Regelbasierter Bericht ohne KI: Markdown mit Front matter, ai_generated: false. */
 export function ruleReport(items, { title, depth }) {
-  const lines = items.map((i) => `- ${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'} – ${String(i.title).replace(/\s+/g, ' ').slice(0, 200)}${i.canonical_url ? ` (${i.canonical_url})` : ''}${(i.facts ?? []).length ? ' – Fakten: ' + i.facts.slice(0, 5).map((f) => `${f.predicate ?? f.type ?? 'Fakt'}=${f.value ?? ''}`).join('; ') : ''}${i.evidence_count ? ` [Belege: ${i.evidence_count}]` : ''}`);
+  const lines = items.map((i) => `- ${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'} – ${String(i.title).replace(/\s+/g, ' ').slice(0, 200)}${(i.url ?? i.canonical_url) ? ` (${i.url ?? i.canonical_url})` : ''}${(i.facts ?? []).length ? ' – Fakten: ' + i.facts.slice(0, 5).map((f) => `${f.predicate ?? f.type ?? 'Fakt'}=${f.value ?? ''}`).join('; ') : ''}${(i.evidence ?? i.evidence_count) ? ` [Belege: ${i.evidence ?? i.evidence_count}]` : ''}`);
   return `---\ntitle: ${JSON.stringify(String(title).slice(0, 120))}\narea: recherche\nai_generated: false\n---\n# ${String(title).slice(0, 120)}\n\nRegelbasierte Zusammenstellung (Tiefe: ${depth}) aus der Wissensbasis, ohne KI.\n\n${lines.join('\n') || '(keine Einträge im Zeitraum)'}\n`;
 }
 

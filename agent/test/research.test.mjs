@@ -37,3 +37,9 @@ test('Context Builder begrenzt auf das Budget und schätzt Token (Schätzung)', 
   assert.ok(c.items.length < 50 && c.items.length > 0 && c.dropped === 50 - c.items.length && c.chars <= 1000);
   assert.equal(c.tokensEst, estimateTokens(c.chars));
 });
+
+test('Feldnamen der API (url, evidence, entity) landen im Kontext und im Regelbericht', () => {
+  const it = [{ id: 1, title: 'T', url: 'https://x.example/a', published_at: '2026-01-01', evidence: 3, facts: [{ entity: 'Prod', predicate: 'cve', value: 'CVE-1' }] }];
+  const c = buildContext(it); assert.match(c.text, /https:\/\/x\.example\/a/); assert.match(c.text, /Belege: 3/); assert.match(c.text, /Prod:cve=CVE-1/);
+  assert.match(ruleReport(it, { title: 'R', depth: 'quick' }), /x\.example\/a/);
+});

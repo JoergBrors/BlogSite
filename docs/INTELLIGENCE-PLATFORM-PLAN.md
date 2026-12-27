@@ -31,7 +31,7 @@ CATALOG-012..015, DATA-001..004, RESEARCH-001..003, AI-001..005, MONITOR-001..00
 | B | Catalog-first, Source Registry | erledigt (lokal; Ausnahme Monitor-Komponenten, Prüfstatus noch manuell) |
 | C | Collection, Knowledge Store | teilweise (Fakten/Belege/Widersprüche, ETag/304, Retry; Adapter HTML/CSAF/Pagination/GitHub und neue Templates offen) |
 | D | Deep Research | teilweise (Fetcher, Extraktion, Ablage, Lücken, Abfrage-API; PDF/JS-Rendering/robots.txt/Tool-Anbindung offen) |
-| E | Research UX, Orchestrator | teilweise (Wizard-Felder, Profil, Orchestrator: Auswahl, Aenderungserkennung, Wiederverwendung, Regelbericht; Testlauf-Vorschau und Kostenschaetzung offen) |
+| E | Research UX, Orchestrator | weitgehend (Wizard, Orchestrator, Testlauf-Vorschau mit gemessener Kostenbasis; Preisschaetzung in Euro bewusst offen bis Preisversionen) |
 | F | Kostenoptimierung | teilweise (Context Builder, ai_usage gemessen/geschaetzt, Analyse-Cache agentlokal; Routing, Preisversionen, Budget-Reservierung, Prompt Library offen) |
 | G | Batch | teilweise (Registry, Entscheidung, BatchManager nur Mock-getestet; kein echter Provider geprueft/angebunden, kein Queue-Fallback) |
 | H | Monitoring/Cockpit | teilweise (Abschnitt Wissensbasis/KI-Nutzung; Drill-down, Aktionen, Leases offen) |
