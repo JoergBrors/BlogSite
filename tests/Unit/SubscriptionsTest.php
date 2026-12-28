@@ -57,8 +57,8 @@ final class SubscriptionsTest extends TestCase
         $this->assertStringContainsString('https://brors.org/ab12cd34', $mail['html'], 'Kurzadresse im Button');
         $this->assertStringContainsString('Artikel lesen', $mail['html']);
         $this->assertStringNotContainsString('<Lücke>', $mail['html'], 'Titel wird maskiert');
-        $this->assertMatchesRegularExpression('#<a href="https://brors\.org/abo/abmelden\?t=\d+\.[0-9a-f]{48}"[^>]*>Abbestellen</a>#', $mail['html'], 'kleiner Abbestellen-Button in der HTML-Mail');
-        $unsub = $this->tokenFrom($mail, '/abo/abmelden');
+        $this->assertMatchesRegularExpression('#<a href="https://brors\.org/abo/verwalten\?t=\d+\.[0-9a-f]{48}"[^>]*>Abbestellen</a>#', $mail['html'], 'kleiner Abbestellen-Button in der HTML-Mail');
+        $unsub = $this->tokenFrom($mail, '/abo/verwalten');
         $this->assertTrue($s->unsubscribe($unsub));
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM subscriptions')->fetchColumn(), 'Abmeldung löscht die Adresse');
         $this->assertFalse($s->unsubscribe($unsub));
@@ -104,7 +104,7 @@ final class SubscriptionsTest extends TestCase
         $s->requestUnsubscribe('D@Example.org', 'de');
         $this->assertCount(1, $this->sent);
         $this->assertSame('d@example.org', $this->sent[0][0]);
-        $this->assertTrue($s->unsubscribe($this->tokenFrom($this->sent[0][2], '/abo/abmelden')));
+        $this->assertTrue($s->unsubscribe($this->tokenFrom($this->sent[0][2], '/abo/verwalten')));
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM subscriptions')->fetchColumn());
         $this->expectException(\InvalidArgumentException::class);
         $s->requestUnsubscribe('kaputt', 'de');
@@ -166,8 +166,52 @@ final class SubscriptionsTest extends TestCase
         $this->assertTrue(\BlogSite\App::sameOrigin(''));
         $this->assertTrue(\BlogSite\App::sameOrigin('https://gast.example.test', 'gast.example.test'));
         $this->assertFalse(\BlogSite\App::sameOrigin('https://evil.example', 'gast.example.test'));
-        $this->assertFalse(\BlogSite\App::sameOrigin('http://gast.example.test', 'gast.example.test'), 'nur https');
+        $this->assertTrue(\BlogSite\App::sameOrigin('http://gast.example.test:8080', 'gast.example.test:8080'), 'auch lokal über http');
+        $this->assertTrue(\BlogSite\App::sameOrigin('null', 'gast.example.test', 'same-origin'), 'Origin null (no-referrer) mit Sec-Fetch-Site');
+        $this->assertFalse(\BlogSite\App::sameOrigin('null', 'gast.example.test', 'cross-site'));
+        $this->assertFalse(\BlogSite\App::sameOrigin('null', 'gast.example.test', ''));
         $this->assertFalse(\BlogSite\App::sameOrigin('https://gast.example.test', ''));
         $this->assertFalse(\BlogSite\App::sameOrigin('https://gast.example.test', 'gast.example.test/x'));
+    }
+
+    public function testManageListsAllUnfollowsSomeOrAllAndFollowsSuggestions(): void
+    {
+        $this->pdo->exec('INSERT INTO topics VALUES (3,\'Leer\')');
+        $s = $this->svc();
+        $s->subscribeSelection('m@example.org', ['recherche', 'blog'], [['blog', 'Cloud']], 'de');
+        $this->assertCount(1, $this->sent);
+        $s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen'));
+        $this->sent = [];
+        $s->requestUnsubscribe('m@example.org', 'de');
+        $this->assertCount(1, $this->sent, 'eine Mail mit der Liste, nicht eine je Abo');
+        $this->assertStringContainsString('Technischer Blog · Cloud', $this->sent[0][2]['text']);
+        $t = $this->tokenFrom($this->sent[0][2], '/abo/verwalten');
+        $m = $s->manage($t);
+        $this->assertCount(3, $m['subs']);
+        $this->assertNull($s->manage('1.' . str_repeat('a', 48)));
+        // entfolgen: einzelne Auswahl (auch das Token-Abo), Rest bleibt erreichbar
+        $ids = array_column(array_filter($m['subs'], static fn($x) => $x['area'] === 'recherche'), 'id');
+        $r = $s->removeSelected($t, $ids);
+        $this->assertSame(1, $r['removed']);
+        $this->assertNotNull($r['token']);
+        $this->assertCount(2, $s->manage($r['token'])['subs']);
+        // folgen: sofort aktiv, unbekanntes Thema wird abgelehnt
+        $this->assertTrue($s->follow($r['token'], 'blog', 'Karriere'));
+        $this->assertCount(3, $s->manage($r['token'])['subs']);
+        $this->assertSame('active', array_values(array_filter($s->manage($r['token'])['subs'], static fn($x) => $x['topic'] === 'Karriere'))[0]['status']);
+        try {
+            $s->follow($r['token'], 'blog', 'GibtEsNicht');
+            $this->fail('unbekanntes Thema');
+        } catch (\InvalidArgumentException) {
+        }
+        // fremde IDs einer anderen Adresse bleiben unberührt
+        $s->subscribe('x@example.org', 'outside', 'de');
+        $other = (int) $this->pdo->query("SELECT id FROM subscriptions WHERE area = 'outside'")->fetchColumn();
+        $this->assertSame(0, $s->removeSelected($r['token'], [$other])['removed']);
+        // alles beenden
+        $all = $s->removeAll($r['token']);
+        $this->assertSame(3, $all['removed']);
+        $this->assertNull($all['token']);
+        $this->assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM subscriptions')->fetchColumn(), 'nur die andere Adresse bleibt');
     }
 }
