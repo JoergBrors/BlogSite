@@ -179,4 +179,23 @@ final class CatalogEnrichmentStoreTest extends TestCase
             $this->pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$conn]);
         }
     }
+
+    public function testMonitorSummarisesOnlyMeasuredRuns(): void
+    {
+        $mon = new \BlogSite\Catalog\EnrichmentMonitor($this->pdo, fn() => $this->t);
+        $before = $mon->summary(7);
+        $this->setup2('tst-enr');
+        $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => [], 'runs' => [['rule' => 'heise-article', 'requests' => 4, 'cacheHits' => 6, 'ok' => 8, 'failed' => 2, 'skipped' => 1, 'bytes' => 1000, 'ms' => 50]]]);
+        $id = (int) $this->pdo->query("SELECT id FROM catalogs WHERE catalog_key = 'tst-enr'")->fetchColumn();
+        $this->pdo->prepare("INSERT INTO catalog_enrichment_runs (catalog_id, rule_id, kind, requests, cache_hits, n_ok, n_failed, n_skipped, bytes, ms, codes, created_at) VALUES (?, 'x', 'legacy', 1, 0, 5, 0, 0, 0, 0, '{}', ?)")->execute([$id, $this->t->modify('-1 day')->format('Y-m-d H:i:s')]);
+        $this->pdo->prepare("INSERT INTO catalog_enrichment_runs (catalog_id, rule_id, kind, requests, cache_hits, n_ok, n_failed, n_skipped, bytes, ms, codes, created_at) VALUES (?, 'old', 'legacy', 1, 0, 99, 0, 0, 0, 0, '{}', ?)")->execute([$id, $this->t->modify('-20 days')->format('Y-m-d H:i:s')]);
+        $s = $mon->summary(7);
+        $this->assertCount(7, $s['days']);
+        $this->assertSame($before['enriched'] + 13, $s['enriched'], 'Läufe außerhalb des Zeitraums zählen nicht');
+        $this->assertSame($before['processed'] + 16, $s['processed']);
+        $this->assertSame(5, array_values(array_filter($s['days'], fn($d) => $d['day'] === '2026-12-27'))[0]['legacy'] - ($before['days'][5]['legacy'] ?? 0));
+        $this->assertSame(8, array_values(array_filter($s['days'], fn($d) => $d['day'] === '2026-12-28'))[0]['universal'] - ($before['days'][6]['universal'] ?? 0));
+        $this->assertFalse($s['empty']);
+        $this->assertIsInt($s['cache_rate']);
+    }
 }

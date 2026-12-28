@@ -452,3 +452,10 @@ body:has(.list-head) .refresh-fab { display: none !important; }
 .wz-js fieldset[hidden], .enr-wiz [hidden] { display: none; }
 .wz-nav { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; }
 @media (max-width: 640px) { .enr-wiz .wz-steps li { font-size: .75em; } .enr-lib { grid-template-columns: 1fr; } }
+.enr-chart { width: 100%; max-width: 40rem; height: auto; display: block; }
+.enr-chart .ax { stroke: var(--line); stroke-width: 1; }
+.enr-chart .ln { stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.enr-chart .ln.legacy, .enr-legend .k.legacy { stroke: var(--research, #c2578a); color: var(--research, #c2578a); }
+.enr-chart .ln.universal, .enr-legend .k.universal { stroke: var(--accent); color: var(--accent); }
+.enr-legend { color: var(--ink-2, inherit); }
+.enr-chart .tx { fill: var(--ink-2, currentColor); font-size: 10px; }

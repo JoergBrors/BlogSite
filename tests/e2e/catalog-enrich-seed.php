@@ -10,6 +10,15 @@ if (($argv[1] ?? '') === 'seed') {
     echo "seeded\n";
     return;
 }
+if (($argv[1] ?? '') === 'runs') { // synthetische Messwerte für die Cockpit-Ansicht
+    $id = (int) $p->query("SELECT id FROM catalogs WHERE catalog_key = 'tst-e2e-v1'")->fetchColumn();
+    $ins = $p->prepare("INSERT INTO catalog_enrichment_runs (catalog_id, rule_id, kind, requests, cache_hits, n_ok, n_failed, n_skipped, bytes, ms, codes, created_at) VALUES (?,?,?,?,?,?,?,?,0,0,'{}',?)");
+    foreach ([[6, 'legacy', 70], [6, 'universal', 45], [5, 'legacy', 85], [5, 'universal', 98], [4, 'legacy', 75], [4, 'universal', 120], [3, 'legacy', 93], [3, 'universal', 155], [2, 'universal', 170], [1, 'universal', 138], [0, 'universal', 190], [0, 'legacy', 78]] as [$d, $k, $ok]) {
+        $ins->execute([$id, $k === 'legacy' ? 'lk' : 'art', $k, 40, 200, $ok, 3, 5, (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify("-$d days")->format('Y-m-d H:i:s')]);
+    }
+    echo "runs\n";
+    return;
+}
 $n = 0;
 foreach ($p->query("SELECT catalog_key FROM catalogs WHERE catalog_key LIKE 'tst-e2e-%'")->fetchAll(PDO::FETCH_COLUMN) as $k) { $repo->delete((string) $k); $n++; }
 echo "cleaned $n\n";

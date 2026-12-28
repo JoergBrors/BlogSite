@@ -168,6 +168,11 @@ final class ProtectedRoutes
         }
         $period = is_string($_GET['zeitraum'] ?? null) ? $_GET['zeitraum'] : '24h';
         $data = (new \BlogSite\Connect\Cockpit(Db::pdo(), $this->clock()))->data($period);
+        try {
+            $data['enrichment'] = (new \BlogSite\Catalog\EnrichmentMonitor(Db::pdo(), $this->clock()))->summary(7);
+        } catch (\Throwable) {
+            $data['enrichment'] = null; // Migration 055 noch nicht angewandt: Abschnitt entfällt
+        }
         $this->render('cockpit', 'Cockpit', ['identity' => $id, 'csrf' => Session::csrfToken(), 'd' => $data]);
     }
 
