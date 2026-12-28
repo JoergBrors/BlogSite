@@ -134,6 +134,27 @@ trait CatalogRoutes
             }
             throw new \InvalidArgumentException('Vorlage unbekannt.');
         }
+        if ($verb === 'v2-kopie') { // Migrationsknopf: V1 bleibt unverändert, die Kopie ist ein eigener, deaktivierter Catalog
+            $g = $keyOk ? $repo->get($key) : null;
+            $nid = strtolower(trim((string) ($_POST['new_id'] ?? '')));
+            if (!$g || preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $nid) !== 1 || $repo->get($nid)) {
+                throw new \InvalidArgumentException('Neue Catalog-ID ungültig oder bereits vergeben (3–60 Zeichen: a–z, 0–9, Punkt, Bindestrich).');
+            }
+            $repo->save(CatalogRepository::v2Copy($g['definition'], $nid), $oid);
+            $repo->setEnabled($nid, false);
+            $_SESSION['flash'] = ['message' => 'V2-Kopie angelegt. Sie ist wie die Quellen deaktiviert; das Original läuft unverändert weiter. Lege jetzt Anreicherungsregeln an.', 'ok' => true];
+            return '/admin/catalogs/' . $nid . '?tab=anreicherung';
+        }
+        if ($verb === 'loeschen') { // endgültig; Bestätigung durch Eingabe der Catalog-ID
+            if (!$keyOk || ($_POST['confirm'] ?? '') !== $key) {
+                throw new \InvalidArgumentException('Zum Löschen die Catalog-ID exakt eingeben.');
+            }
+            if (!$repo->delete($key)) {
+                throw new \InvalidArgumentException('Catalog unbekannt.');
+            }
+            $_SESSION['flash'] = ['message' => 'Catalog „' . $key . '“ gelöscht.', 'ok' => true];
+            return '/admin/catalogs';
+        }
         if ($verb === 'ausfuehren') { // Sofortabruf: Befehl an alle gekoppelten Runtimes; der Agent holt die Quellen außerhalb des Stundentakts
             if (!$keyOk || !$repo->get($key)) {
                 throw new \InvalidArgumentException('Catalog unbekannt.');

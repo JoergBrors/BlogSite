@@ -29,6 +29,12 @@ $GLOBALS['__enh'] = $hidden;
 <p class="meta">Regelbasierte Anreicherung ohne KI: Originalartikel laden, Kennungen (CVE, GHSA, CWE, ATT&amp;CK) und Links erkennen, vorhandene Lookups anstoßen. Die Abrufe führt ausschließlich der Agent aus; der Server speichert nur Ergebnisse öffentlicher Catalogs. Neue Regeln starten deaktiviert.</p>
 <?php if (!$v2): ?>
   <p class="notice" role="status">Dieser Catalog nutzt SchemaVersion 1 und wird unverändert weiter ausgeführt. Anreicherungsregeln gibt es nur in Catalogs mit SchemaVersion 2 (neue Datei importieren oder eine V2-Kopie anlegen); automatisch umgestellt wird nichts.</p>
+  <?php if (!empty($canManage)): ?>
+  <form method="post" action="/admin/catalogs/v2-kopie" class="stack"><?= $hidden ?>
+    <p><label>ID der V2-Kopie <input class="field" name="new_id" required maxlength="60" pattern="[a-z0-9][a-z0-9.\-]{2,59}" value="<?= V::e(substr($key, 0, 55) . '-v2') ?>"></label> <button class="btn btn-primary" type="submit">Als V2-Kopie anlegen</button></p>
+    <p class="meta">Das Original bleibt unverändert und läuft weiter. Die Kopie ist ein eigener Catalog; sie und ihre Quellen starten deaktiviert, die Anreicherung ist ausgeschaltet und hat noch keine Regeln.</p>
+  </form>
+  <?php endif; ?>
 <?php else: ?>
   <?php if (!empty($canManage)): ?>
   <form method="post" action="/admin/catalogs/anr-schalter" class="inline"><?= $hidden ?><input type="hidden" name="on" value="<?= !empty($en['enabled']) ? '0' : '1' ?>"><span>Anreicherung dieses Catalogs ist <strong><?= !empty($en['enabled']) ? 'eingeschaltet' : 'ausgeschaltet' ?></strong>.</span> <button class="btn" type="submit"><?= !empty($en['enabled']) ? 'Ausschalten' : 'Einschalten' ?></button></form>

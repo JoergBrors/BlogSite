@@ -125,4 +125,28 @@ final class CatalogEnrichmentStoreTest extends TestCase
         $this->t = $this->t->modify('+10 days');
         $this->assertNull((new AgentPush($this->pdo, fn() => $this->t))->catalogs(1, ['op' => 'enrich_cached', 'url' => $u, 'configHash' => 'abcdef0123456789', 'maxAgeDays' => 7])['cached'], 'abgelaufen');
     }
+
+    public function testDeleteRemovesCatalogWithResultsAndV2CopyKeepsOriginal(): void
+    {
+        $this->setup2('tst-enr');
+        $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => [$this->res()], 'runs' => [['rule' => 'heise-article', 'requests' => 1]]]);
+        $this->assertTrue($this->repo->delete('tst-enr'));
+        $this->assertFalse($this->repo->delete('tst-enr'));
+        $this->assertNull($this->repo->get('tst-enr'));
+        foreach (['catalog_enrichment_results', 'catalog_item_identifiers', 'catalog_item_references', 'catalog_enrichment_runs'] as $t) {
+            $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM $t")->fetchColumn(), $t);
+        }
+        $v1 = ['id' => 'tst-v1', 'name' => 'Alt', 'visibility' => 'public', 'retention_days' => 30, 'sources' => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/f.xml', 'trust' => 'official', 'enabled' => true]], 'processing' => [['type' => 'normalize']]];
+        $this->repo->save($v1, 'oid');
+        $copy = CatalogRepository::v2Copy($this->repo->get('tst-v1')['definition'], 'tst-v2');
+        $this->assertSame(2, $copy['schemaVersion']);
+        $this->assertFalse($copy['sources'][0]['enabled']);
+        $this->assertFalse($copy['enrichment']['enabled']);
+        $this->assertSame([], $copy['enrichment']['rules']);
+        $this->repo->save($copy, 'oid');
+        $this->assertSame(1, $this->repo->get('tst-v1')['definition']['schemaVersion'] ?? 1);
+        $this->assertTrue($this->repo->get('tst-v1')['definition']['sources'][0]['enabled']);
+        $this->expectException(\InvalidArgumentException::class);
+        CatalogRepository::v2Copy($copy, 'tst-v3');
+    }
 }
