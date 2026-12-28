@@ -38,3 +38,12 @@ Status: angenommen (ausdrücklich vom Betreiber beauftragt)
 - Vom Artikel aus ist nur dessen **Bereich** vorgewählt; Themen sind nie vorgewählt und nie nötig, können aber zusätzlich gewählt werden.
 - Das Formular führt den Artikel (`from=<slug>`) mit. Die Bestätigungsmail fasst die Auswahl zusammen: ganze Bereiche, Themen, „Ausgelöst vom Artikel“ (nur der Titel, maskiert), was man erhält und die Adresse.
 - Auswahl-Chips heißen `.pick`/`.picks` (die Klassen `.chip`/`.chips` gehören der Anzeige in Listen und kollidierten mit dem Abo-Formular).
+
+## Ergänzung: Abschlussmail nach der Bestätigung
+- Nach dem Klick auf den Bestätigungslink sendet `confirm()` eine Mail „Dein Abonnement ist aktiv“ mit Zusammenfassung (ganze Bereiche, Themen, was man erhält, Adresse) und dem Knopf „Abonnements verwalten“. Sie geht nur bei neu aktivierten Abonnements raus; ein erneuter Klick auf denselben Link sendet nichts.
+
+## Ergänzung: Verwaltungslink gilt nur einmal, Seite zeigt zugeordnete Artikel
+- Der Link `/abo/verwalten?t=…` aus einer Mail ist **einmal gültig**. Das Öffnen der Seite (GET) verbraucht ihn nicht, damit Mail-Scanner ihn nicht entwerten; erst der Klick auf „Verwaltung öffnen“ (POST) tut das, speichert nur den Hash (`subscription_links_used`) und startet eine **Sitzung von 30 Minuten** (Cookie `abo_s`, HttpOnly, Secure, SameSite=Strict, Pfad `/abo/verwalten`; gespeichert wird nur der Hash in `subscription_sessions`, keine Adresse im Klartext). Danach kommt ein Redirect auf `/abo/verwalten` ohne Token in der URL.
+- Ein benutzter Link zeigt „schon benutzt“ und verweist auf die Anforderung eines neuen Links. Der Abmelde-Alt-Link `/abo/abmelden` ist davon nicht betroffen. Da das Token je Abonnement stabil ist, entwertet die Nutzung auch ältere Mails desselben Abonnements; ein neuer Link lässt sich jederzeit per Adresse anfordern.
+- Die Verwaltungsseite zeigt je Abonnement (Bereich oder Thema) die bis zu 5 neuesten zugeordneten Artikel mit Link. Migration `053_subscription_links_sessions.sql`.
+- Test: `SubscriptionsTest::testManageLinkWorksOnlyOnceAndOpensShortSession`.

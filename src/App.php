@@ -43,10 +43,37 @@ final class App
     private function manageSubscriptions(?Subscriptions\Subscriptions $subs, array $vars, string $method): void
     {
         header('Cache-Control: no-store');
-        $t = (string) ($method === 'POST' ? ($_POST['t'] ?? '') : ($_GET['t'] ?? ''));
-        $t = preg_match('/^\d{1,9}\.[0-9a-f]{48}$/', $t) === 1 ? $t : '';
+        // Der Link aus der Mail gilt nur einmal: Er öffnet (per Klick, damit Mail-Scanner ihn nicht verbrauchen) eine kurze Sitzung per Cookie.
+        $mailT = (string) ($method === 'POST' ? ($_POST['t'] ?? '') : ($_GET['t'] ?? ''));
+        $mailT = preg_match('/^\d{1,9}\.[0-9a-f]{48}$/', $mailT) === 1 ? $mailT : '';
+        $sid = (string) ($_COOKIE['abo_s'] ?? '');
+        $secure = str_starts_with(Discovery::base(), 'https://') || !empty($_SERVER['HTTPS']);
+        $cookie = static fn(string $v, int $exp) => setcookie('abo_s', $v, ['expires' => $exp, 'path' => '/abo/verwalten', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Strict']);
+        if ($subs && $method === 'POST' && ($_POST['do'] ?? '') === 'open' && $mailT !== '') {
+            if (!$this->publicLimit('subact', 30)) {
+                $vars['state'] = 'limit';
+                $this->page('abonnieren', $vars);
+                return;
+            }
+            $new = $subs->openLink($mailT);
+            if ($new !== null) {
+                $cookie($new, time() + Subscriptions\Subscriptions::SESSION_MINUTES * 60);
+                header('Location: /abo/verwalten', true, 303);
+                return;
+            }
+            $vars['state'] = 'used';
+            $this->page('abonnieren', $vars);
+            return;
+        }
+        $t = $subs && $sid !== '' ? (string) $subs->tokenOfSession($sid) : '';
+        if ($t === '' && $subs && $mailT !== '' && $method === 'GET') {
+            $vars['state'] = $subs->byToken($mailT) === null ? 'invalid' : ($subs->linkUsed($mailT) ? 'used' : 'open');
+            $vars['linkToken'] = $mailT;
+            $this->page('abonnieren', $vars);
+            return;
+        }
         $info = $subs && $t !== '' ? $subs->manage($t) : null;
-        $vars['state'] = $info ? 'ready' : 'invalid';
+        $vars['state'] = $info ? 'ready' : ($mailT === '' && $sid === '' ? 'none' : 'invalid');
         if ($info && $method === 'POST') {
             if (!$this->publicLimit('subact', 30)) {
                 $vars['state'] = 'limit';
@@ -89,8 +116,18 @@ final class App
                     $sugg[] = [$ak, '', Subscriptions\Subscriptions::label($ak, '', I18n::lang() !== 'en')];
                 }
             }
+            $arts = [];
+            foreach (array_slice($info['subs'], 0, 20) as $x) {
+                $kind = match ($x['area']) {
+                    'recherche' => 'research',
+                    'outside' => 'outside',
+                    default => $x['topic'] === '' ? 'blog' : '', // Themen im technischen Blog umfassen auch KI-Recherchen
+                };
+                $arts[$x['id']] = array_map(static fn($r) => ['title' => (string) $r['title'], 'date' => substr((string) $r['published_at'], 0, 10), 'href' => '/' . ((string) $r['kind'] === 'research' ? 'recherche' : ((string) $r['kind'] === 'outside' ? 'outside' : 'blog')) . '/' . $r['slug']], $this->repo->search(['lang' => I18n::lang(), 'kind' => $kind, 'thema' => $x['topic'], 'all' => $x['area'] === 'outside'], 5));
+            }
             $vars['manage'] = $info;
-            $vars['token'] = $t;
+            $vars['arts'] = $arts;
+            $vars['token'] = '';
             $vars['suggest'] = array_slice($sugg, 0, 8);
         }
         $this->page('abonnieren', $vars);
@@ -694,16 +731,23 @@ final class App
                 try {
                     $from = (string) ($_POST['from'] ?? ''); // Artikel, von dem aus abonniert wurde: nur der Titel erscheint als Zusammenfassung in der Bestätigungsmail
                     $fromTitle = null;
+                    $fromArea = null;
                     if (preg_match('/^[a-z0-9][a-z0-9-]{0,120}$/', $from) === 1) {
-                        foreach (self::AREAS as $kind) {
+                        foreach (self::AREAS as $section => $kind) {
                             $fa = $this->repo->find($kind, $from, I18n::lang());
                             if ($fa) {
                                 $fromTitle = (string) $fa['title'];
+                                $fromArea = $section;
                                 break;
                             }
                         }
                     }
-                    $subs->subscribeSelection((string) ($_POST['email'] ?? ''), self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false), self::pickTopics($_POST['topics'] ?? null), I18n::lang(), $fromTitle);
+                    $pickedAreas = self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false);
+                    $pickedTopics = self::pickTopics($_POST['topics'] ?? null);
+                    if ($pickedAreas === [] && $pickedTopics === [] && $fromArea !== null) {
+                        $pickedAreas = [$fromArea]; // vom Artikel aus genügt die Adresse: ohne Auswahl gilt der Bereich des Artikels
+                    }
+                    $subs->subscribeSelection((string) ($_POST['email'] ?? ''), $pickedAreas, $pickedTopics, I18n::lang(), $fromTitle);
                     $vars['state'] = 'sent';
                 } catch (\InvalidArgumentException $e) {
                     http_response_code(422);

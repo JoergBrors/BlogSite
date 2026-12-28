@@ -225,6 +225,55 @@ final class Subscriptions
         return ['token' => $t, 'subs' => $subs, 'lang' => $r['lang']];
     }
 
+    public const SESSION_MINUTES = 30;
+
+    /** Ist der Mail-Link zur Verwaltung schon verbraucht? */
+    public function linkUsed(string $t): bool
+    {
+        $q = $this->pdo->prepare('SELECT COUNT(*) FROM subscription_links_used WHERE link_sha = ?');
+        $q->execute([hash('sha256', $t)]);
+        return (int) $q->fetchColumn() > 0;
+    }
+
+    /**
+     * Verbraucht den Mail-Link (einmal gültig) und eröffnet eine kurze Sitzung; null bei ungültigem oder schon benutztem Link.
+     * @return ?string Sitzungskennung für das Cookie (gespeichert wird nur ihr Hash)
+     */
+    public function openLink(string $t): ?string
+    {
+        $r = $this->byToken($t);
+        if (!$r || $this->linkUsed($t)) {
+            return null;
+        }
+        try {
+            $this->pdo->prepare('INSERT INTO subscription_links_used (link_sha, used_at) VALUES (?,?)')->execute([hash('sha256', $t), $this->ts()]);
+        } catch (\PDOException) {
+            return null; // parallel verbraucht
+        }
+        $this->pdo->prepare('DELETE FROM subscription_sessions WHERE expires_at < ?')->execute([$this->ts()]);
+        $sid = bin2hex(random_bytes(24));
+        $exp = (new \DateTimeImmutable($this->ts(), new \DateTimeZone('UTC')))->modify('+' . self::SESSION_MINUTES . ' minutes')->format('Y-m-d H:i:s');
+        $this->pdo->prepare('INSERT INTO subscription_sessions (sess_sha, email_sha, expires_at) VALUES (?,?,?)')->execute([hash('sha256', $sid), $r['sha'], $exp]);
+        return $sid;
+    }
+
+    /** Token für die Verwaltung aus der Sitzung ; null, wenn abgelaufen oder nichts mehr abonniert ist. */
+    public function tokenOfSession(string $sid): ?string
+    {
+        if (preg_match('/^[0-9a-f]{48}$/', $sid) !== 1) {
+            return null;
+        }
+        $q = $this->pdo->prepare('SELECT email_sha FROM subscription_sessions WHERE sess_sha = ? AND expires_at >= ?');
+        $q->execute([hash('sha256', $sid), $this->ts()]);
+        $sha = $q->fetchColumn();
+        return $sha === false ? null : $this->tokenFor1((string) $sha);
+    }
+
+    public function endSession(string $sid): void
+    {
+        $this->pdo->prepare('DELETE FROM subscription_sessions WHERE sess_sha = ?')->execute([hash('sha256', $sid)]);
+    }
+
     /** Neues Token für ein noch vorhandenes Abonnement derselben Adresse (nach dem Entfernen des Token-Abonnements); null, wenn keines übrig ist. */
     public function tokenFor1(string $sha): ?string
     {
@@ -334,10 +383,54 @@ final class Subscriptions
             return false;
         }
         // Der Link bestätigt alle offenen Anfragen derselben Adresse (eine Mail für mehrere Bereiche)
-        $sha = $this->pdo->prepare('SELECT email_sha FROM subscriptions WHERE id = ?');
-        $sha->execute([$r['id']]);
-        $this->pdo->prepare("UPDATE subscriptions SET status = 'active', confirmed_at = ? WHERE email_sha = ? AND status = 'pending'")->execute([$this->ts(), (string) $sha->fetchColumn()]);
+        $sha = $r['sha'];
+        $open = $this->pdo->prepare("SELECT id, email, area, topic, lang FROM subscriptions WHERE email_sha = ? AND status = 'pending' ORDER BY area, topic, id");
+        $open->execute([$sha]);
+        $new = $open->fetchAll();
+        $this->pdo->prepare("UPDATE subscriptions SET status = 'active', confirmed_at = ? WHERE email_sha = ? AND status = 'pending'")->execute([$this->ts(), $sha]);
+        if ($new !== []) {
+            $this->sendActivated($new, $sha); // nur bei neu aktivierten Abonnements; ein zweiter Klick auf den Link sendet nichts
+        }
         return true;
+    }
+
+    /**
+     * Abschlussmail nach der Bestätigung: Abonnement ist aktiv, mit Zusammenfassung (Bereiche, Themen) und Knopf zur Verwaltung.
+     * @param list<array<string,mixed>> $rows
+     */
+    private function sendActivated(array $rows, string $sha): void
+    {
+        $addr = $this->open((string) $rows[0]['email']);
+        if ($addr === null) {
+            return;
+        }
+        $de = $rows[0]['lang'] !== 'en';
+        $areas = [];
+        $topics = [];
+        foreach ($rows as $x) {
+            if ((string) $x['topic'] === '') {
+                $areas[] = self::areaName((string) $x['area'], $de);
+            } else {
+                $topics[] = self::label((string) $x['area'], (string) $x['topic'], $de);
+            }
+        }
+        $details = [];
+        if ($areas !== []) {
+            $details[] = [$de ? 'Ganze Bereiche' : 'Whole areas', implode(', ', $areas)];
+        }
+        if ($topics !== []) {
+            $details[] = [$de ? 'Themen' : 'Topics', implode(', ', $topics)];
+        }
+        $details[] = [$de ? 'Du erhältst' : 'You will receive', $de ? 'eine Mail je neuem Artikel, mit Abbestellknopf' : 'one e-mail per new article, with an unsubscribe button'];
+        $details[] = [$de ? 'Adresse' : 'Address', $addr];
+        $mail = MailTemplate::render(
+            $de ? 'Dein Abonnement ist aktiv' : 'Your subscription is active',
+            $de ? 'Danke, die Bestätigung hat geklappt. Das hast du abonniert:' : 'Thank you, the confirmation worked. This is what you subscribed to:',
+            $details,
+            [$de ? 'Abonnements verwalten' : 'Manage subscriptions', $this->abs('/abo/verwalten?t=' . $rows[0]['id'] . '.' . $this->tokenFor((int) $rows[0]['id'], $sha))],
+            $de ? 'Mit dem Button kannst du jederzeit Abonnements beenden oder weiteren Themen folgen.' : 'With the button you can end subscriptions or follow more topics at any time.',
+        );
+        ($this->send)($addr, $de ? 'Dein Abonnement ist aktiv' : 'Your subscription is active', $mail);
     }
 
     public function unsubscribe(string $t): bool
