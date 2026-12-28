@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planResearch, markDone, ruleReport, normalizeResearch } from '../src/research/orchestrator.mjs';
+import { planResearch, markDone, ruleReport, normalizeResearch, withNotices } from '../src/research/orchestrator.mjs';
 import { validateDefinition } from '../src/definition.mjs';
 
 const mkState = () => { const m = new Map(); return { get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, v) }; };
@@ -103,4 +103,20 @@ test('Kontext zeigt Anreicherung per Kennung (Kennzahlen je Quelle, Beschreibung
   const it = { source: 'cisa-kev', external_id: 'CVE-2026-1111', title: 'X', published_at: '2026-12-23', enrich: [{ id: 'CVE-2026-1111', source: 'nvd-detail', summary: 'Beschreibung vom NVD', attributes: { cvss: '9.8', severity: 'CRITICAL' } }, { id: 'CVE-2026-1111', source: 'epss-lookup', summary: '', attributes: { epss: '0.91', percentile: '0.99' } }] };
   const c = buildContext([it]);
   assert.match(c.text, /Anreicherung: CVE-2026-1111 nvd-detail: cvss=9\.8, severity=CRITICAL \| CVE-2026-1111 epss-lookup: epss=0\.91, percentile=0\.99 – Beschreibung vom NVD/);
+});
+
+test('Quellenhinweise: aus Catalog-Metadaten angehängt, nicht doppelt, auch im Regelbericht; Ausfall der Abfrage stört nicht', async () => {
+  const note = { text: 'This product uses the NVD API but is not endorsed or certified by the NVD.', terms: 'https://nvd.nist.gov/developers/terms-of-use' };
+  const out = withNotices('# Bericht\n\nText', [note, { text: 'x<script>', terms: 'javascript:alert(1)' }]);
+  assert.match(out, /Quellen- und Lizenzhinweise/); assert.ok(out.includes(note.text) && out.includes('(Nutzungsbedingungen: https://nvd.nist.gov/developers/terms-of-use)'));
+  assert.ok(!out.includes('javascript:'), 'nur https-Adressen');
+  assert.equal(withNotices(out, [note]), out, 'kein Doppel'); assert.equal(withNotices('T', []), 'T');
+  const apiN = async (_p, b) => (b.op === 'attributions' ? { status: 200, body: { attributions: [note] } } : { status: 200, body: { items } });
+  const def = { name: 'r9', catalogs: ['sec.cat'], research: { depth: 'quick', period: '7d', mode: 'no_ai', budgetEur: 1 } };
+  const p = await planResearch({ def, api: apiN, state: mkState(), now: Date.parse('2026-05-02T00:00:00Z') });
+  assert.ok(p.text.includes(note.text));
+  const apiF = async (_p, b) => { if (b.op === 'attributions') throw new Error('x'); return { status: 200, body: { items } }; };
+  assert.equal((await planResearch({ def, api: apiF, state: mkState(), now: Date.parse('2026-05-02T00:00:00Z') })).mode, 'rules');
+  const ai = await planResearch({ def: { ...def, research: { ...def.research, mode: 'live' } }, api: apiN, state: mkState(), now: Date.parse('2026-05-02T00:00:00Z') });
+  assert.deepEqual(ai.attributions, [note]);
 });

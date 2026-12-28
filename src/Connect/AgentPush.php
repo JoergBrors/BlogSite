@@ -356,6 +356,17 @@ final class AgentPush
             case 'select':
                 $keys = array_values(array_filter((array) ($in['catalogs'] ?? []), static fn($x) => is_string($x) && preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $x) === 1));
                 return ['items' => $kq->select($keys, (string) ($in['since'] ?? ''), $int($in['limit'] ?? 25) ?: 25)];
+            case 'attributions': // Quellenhinweise der aktiven Quellen (aus den Catalog-Metadaten, nie von der KI formuliert)
+                $out = [];
+                foreach (array_slice((array) ($in['catalogs'] ?? []), 0, 10) as $k) {
+                    $g = is_string($k) && preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $k) === 1 ? $repo->get($k) : null;
+                    foreach ((array) ($g['definition']['sources'] ?? []) as $s) {
+                        if (!empty($s['enabled']) && !empty($s['attribution'])) {
+                            $out[(string) $s['attribution']] = ['text' => (string) $s['attribution'], 'terms' => (string) ($s['terms_url'] ?? '')];
+                        }
+                    }
+                }
+                return ['attributions' => array_values($out)];
             case 'get_item':
                 return ['item' => $kq->getItem($int($in['id'] ?? 0))];
             case 'get_evidence':

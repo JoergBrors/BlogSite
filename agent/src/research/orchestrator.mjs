@@ -18,6 +18,13 @@ export const normalizeResearch = (r) => {
 export const itemsHash = (items) => createHash('sha256').update(JSON.stringify(items.map((i) => [i.id, i.title, i.updated_at ?? i.published_at ?? '', (i.facts ?? []).map((f) => f.hash ?? f.value ?? f)]))).digest('hex');
 
 /** Regelbasierter Bericht ohne KI: Markdown mit Front matter, ai_generated: false. */
+/** Quellen- und Lizenzhinweise aus den Catalog-Metadaten (deterministisch, nie KI-formuliert); bereits vorhandene Hinweise werden nicht doppelt angehängt. */
+export function withNotices(text, list) {
+  const t = String(text ?? ''); const add = (Array.isArray(list) ? list : []).filter((a) => a && typeof a.text === 'string' && a.text && !t.includes(a.text)).slice(0, 10);
+  if (!add.length) return t;
+  return `${t.trimEnd()}\n\n---\n**Quellen- und Lizenzhinweise**\n\n${add.map((a) => `- ${a.text.replace(/\s+/g, ' ').slice(0, 300)}${/^https:\/\//.test(a.terms ?? '') ? ` (Nutzungsbedingungen: ${a.terms})` : ''}`).join('\n')}\n`;
+}
+
 export function ruleReport(items, { title, depth }) {
   const lines = items.map((i) => `- ${String(i.published_at ?? '').slice(0, 10) || 'ohne Datum'} – ${String(i.title).replace(/\s+/g, ' ').slice(0, 200)}${(i.url ?? i.canonical_url) ? ` (${i.url ?? i.canonical_url})` : ''}${(i.facts ?? []).length ? ' – Fakten: ' + i.facts.slice(0, 5).map((f) => `${f.predicate ?? f.type ?? 'Fakt'}=${f.value ?? ''}`).join('; ') : ''}${(i.evidence ?? i.evidence_count) ? ` [Belege: ${i.evidence ?? i.evidence_count}]` : ''}`);
   return `---\ntitle: ${JSON.stringify(String(title).slice(0, 120))}\narea: recherche\nai_generated: false\n---\n# ${String(title).slice(0, 120)}\n\nRegelbasierte Zusammenstellung (Tiefe: ${depth}) aus der Wissensbasis, ohne KI.\n\n${lines.join('\n') || '(keine Einträge im Zeitraum)'}\n`;
@@ -37,10 +44,11 @@ export async function planResearch({ def, api, state, now }) {
   const items = Array.isArray(r.body?.items) ? r.body.items : [];
   const hash = itemsHash(items);
   state.set(key, { ...prev, lastHash: hash });
+  let attributions = []; try { const a = await api('/api/connect/agent/catalogs', { op: 'attributions', catalogs: def.catalogs }); if (a.status === 200 && Array.isArray(a.body?.attributions)) attributions = a.body.attributions; } catch { /* Hinweise sind Zusatz; ohne Antwort bleibt der Bericht gültig */ }
   if (!items.length || (prev.doneHash === hash && prev.text)) return { mode: 'reuse', items, hash, text: prev.text };
-  if (rs.mode === 'no_ai') return { mode: 'rules', items, hash, text: ruleReport(items, { title: def.name, depth: rs.depth }) };
+  if (rs.mode === 'no_ai') return { mode: 'rules', items, hash, text: withNotices(ruleReport(items, { title: def.name, depth: rs.depth }), attributions) };
   // Fortlaufender Artikel: der zuletzt erzeugte Text (lokaler Arbeitsstand auf dem Agent) wird mitgegeben, damit nur Neues eingearbeitet wird
-  return { mode: 'ai', items, hash, since, now: new Date(now).toISOString(), ...(rs.update && prev.text ? { previous: String(prev.text), previousAt: prev.lastRunAt ?? null } : {}) };
+  return { mode: 'ai', items, hash, attributions, since, now: new Date(now).toISOString(), ...(rs.update && prev.text ? { previous: String(prev.text), previousAt: prev.lastRunAt ?? null } : {}) };
 }
 
 export const markDone = ({ state, def, hash, text, now }) => { const key = `research:${def.name}`; state.set(key, { ...(state.get(key) ?? {}), doneHash: hash, text: String(text).slice(0, 200_000), lastRunAt: new Date(now).toISOString() }); };

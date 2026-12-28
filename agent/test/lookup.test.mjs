@@ -44,13 +44,17 @@ test('Lookup: Abruf je Kennung mit Pause, Obergrenze, Zwischenspeicher; Kennzahl
   assert.equal(calls.length, 3, 'nur die dritte Kennung neu; Erfolge kommen aus dem Zwischenspeicher'); assert.equal(r2.records.length, 1);
 });
 
-test('Lookup: Fehlschlag wird einen Tag lang nicht wiederholt; Limit (429) bricht den Lauf ab', async () => {
+test('Lookup: Limit (429/403) hält sofort an, wiederholt nichts, Kennungen bleiben offen; sonstige Fehlschläge ruhen einen Tag', async () => {
   const done = {}; let n = 0;
   const f429 = async () => { n++; return resp('x', 429); };
   const r = await runLookup({ ...SRC, lookup: { ...SRC.lookup, maxPerRun: 5 } }, ['CVE-2026-0001', 'CVE-2026-0002'], { done, now: () => 1_000, sleep: async () => {}, fetchOpts: { fetchImpl: f429, resolve: pub } });
-  assert.equal(r.records.length, 0); assert.ok(n <= 2 * 2, 'Wiederholungen begrenzt'); assert.equal(r.codes.rate_limited, 1, 'danach Abbruch');
+  assert.equal(r.records.length, 0); assert.equal(n, 1, 'kein erneuter Versuch bei 429 und kein weiterer Abruf'); assert.equal(r.codes.rate_limited, 1, 'danach Abbruch'); assert.deepEqual(done, {}, 'Kennungen bleiben offen');
   const calls = []; await runLookup(SRC, ['CVE-2026-0001'], { done, now: () => 1_000 + 3_600_000, sleep: async () => {}, fetchOpts: { fetchImpl: fetchFor(calls), resolve: pub } });
-  assert.equal(calls.length, 0, 'Fehlschlag am selben Tag nicht erneut');
+  assert.equal(calls.length, 1, 'beim nächsten Lauf wieder dran');
+  const done2 = {}; const f404 = async () => resp('{}', 404);
+  await runLookup(SRC, ['CVE-2026-0003'], { done: done2, now: () => 1_000, sleep: async () => {}, fetchOpts: { fetchImpl: f404, resolve: pub } });
+  const c2 = []; await runLookup(SRC, ['CVE-2026-0003'], { done: done2, now: () => 1_000 + 3_600_000, sleep: async () => {}, fetchOpts: { fetchImpl: fetchFor(c2), resolve: pub } });
+  assert.equal(c2.length, 0, 'sonstiger Fehlschlag am selben Tag nicht erneut');
 });
 
 test('Lookup: Batch-Abruf mit mehreren Kennungen in einer Adresse; Einzelobjekt-Antwort wird ein Eintrag', async () => {
@@ -147,7 +151,7 @@ test('Host-Schlüssel (agent.env): NVD-Schlüssel nur an den NVD-Host, nur gült
   assert.deepEqual(authHeaders('http://services.nvd.nist.gov/x', env), {}, 'nur https');
   assert.deepEqual(authHeaders('https://services.nvd.nist.gov/x', { NVD_API_KEY: 'zu kurz' }), {}, 'ungültige Form wird nicht gesendet');
   assert.deepEqual(authHeaders('https://services.nvd.nist.gov/x', {}), {});
-  assert.equal(effectiveInterval('https://services.nvd.nist.gov/x', 7000, env), 700); assert.equal(effectiveInterval('https://services.nvd.nist.gov/x', 7000, {}), 7000);
+  assert.equal(effectiveInterval('https://services.nvd.nist.gov/x', 7000, env), 1500); assert.equal(effectiveInterval('https://services.nvd.nist.gov/x', 7000, {}), 7000);
   assert.equal(effectiveInterval('https://services.nvd.nist.gov/x', 300, env), 300, 'kürzere Catalog-Vorgabe bleibt'); assert.equal(hasAuth('https://example.org/', env), false);
   const seen = []; const old = process.env.NVD_API_KEY; process.env.NVD_API_KEY = key;
   try {

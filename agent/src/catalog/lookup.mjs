@@ -50,15 +50,15 @@ export async function runLookup(source, keys, { done = {}, now = Date.now, sleep
     const chunk = todo.slice(i, i + o.batch);
     const url = buildUrl(source, chunk); if (!url) { out.failed += chunk.length; out.codes.invalid = (out.codes.invalid ?? 0) + 1; continue; }
     if (i > 0) await sleep(effectiveInterval(source.url, o.minIntervalMs));
-    const res = await runSource({ ...source, url }, { fetchOpts, retries: 1 });
+    const res = await runSource({ ...source, url }, { fetchOpts, retries: 1, retry429: false });
     out.codes[res.code] = (out.codes[res.code] ?? 0) + 1;
     if (res.code === 'ok' || res.code === 'not_modified') {
       const got = new Set(res.records.map((r) => r.external_id));
       for (const r of res.records) out.records.push({ ...r, classification: 'lookup' }); // Anreicherung wird in der Auswahl den Haupteinträgen zugeordnet
       for (const k of chunk) done[k] = { at: t, ok: got.has(k) || res.records.length > 0 }; out.ok += chunk.length;
     } else {
+      if (res.code === 'rate_limited' || res.code === 'http_403') { out.failed += chunk.length; break; } // Limit erreicht (HTTP 429/403): sofort anhalten, nichts erneut senden; Kennungen bleiben offen und kommen beim nächsten Lauf dran
       for (const k of chunk) done[k] = { at: t, ok: false }; out.failed += chunk.length;
-      if (res.code === 'rate_limited' || res.code === 'http_403') break; // Limit erreicht: Rest beim nächsten Lauf
     }
   }
   return out;

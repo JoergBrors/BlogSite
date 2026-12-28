@@ -252,6 +252,29 @@ final class CatalogTest extends TestCase
             'rules' => ['items' => 'vulnerabilities', 'map' => ['external_id' => 'cve.id', 'title' => 'cve.id', 'references' => 'cve.references[].url', 'attr:cvss' => 'cve.metrics.cvssMetricV31[0].cvssData.baseScore']]], $over);
     }
 
+    public function testSourceAttributionIsValidatedAndServedFromEnabledSourcesOnly(): void
+    {
+        $src = static fn(array $x) => ['sources' => [array_merge(['id' => 'feed-j', 'name' => 'J', 'type' => 'json', 'url' => 'https://example.org/a.json', 'trust' => 'official', 'enabled' => true, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'id']]], $x)]];
+        $ok = CatalogSchema::validate($this->def('tst-at', $src(['attribution' => 'Dieses Produkt nutzt die Beispiel-API.', 'terms_url' => 'https://example.org/terms'])));
+        $this->assertSame('Dieses Produkt nutzt die Beispiel-API.', $ok['sources'][0]['attribution']);
+        foreach ([['attribution' => '<b>x</b>'], ['attribution' => str_repeat('a', 301)], ['terms_url' => 'http://example.org/t'], ['terms_url' => 'javascript:alert(1)']] as $bad) {
+            try {
+                CatalogSchema::validate($this->def('tst-at', $src($bad)));
+                $this->fail('muss abgelehnt werden');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->repo->save($ok, 'x');
+        $push = new \BlogSite\Connect\AgentPush($this->pdo, static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $r = $push->catalogs(0, ['op' => 'attributions', 'catalogs' => ['tst-at', 'unbekannt-x']]);
+        $this->assertSame([['text' => 'Dieses Produkt nutzt die Beispiel-API.', 'terms' => 'https://example.org/terms']], $r['attributions']);
+        $off = $ok;
+        $off['sources'][0]['enabled'] = false;
+        $this->repo->save($off, 'x');
+        $this->assertSame([], $push->catalogs(0, ['op' => 'attributions', 'catalogs' => ['tst-at']])['attributions'], 'deaktivierte Quellen liefern keinen Hinweis');
+    }
+
     public function testMapPathAlternativesAreValidatedStrictly(): void
     {
         $mk = static fn(string $path) => ['sources' => [['id' => 'feed-j', 'name' => 'J', 'type' => 'json', 'url' => 'https://example.org/a.json', 'trust' => 'official', 'enabled' => false, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'id', 'attr:cvss' => $path]]]]];

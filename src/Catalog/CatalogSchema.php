@@ -161,6 +161,20 @@ final class CatalogSchema
         if ($lookup !== null) {
             $out['lookup'] = $lookup;
         }
+        $attr = trim((string) ($s['attribution'] ?? '')); // Quellenhinweis (Nutzungsbedingungen des Anbieters), wird von Recherchen deterministisch angehängt
+        if ($attr !== '') {
+            if (mb_strlen($attr) > 300 || preg_match('/[<>\x00-\x1f]/u', $attr) === 1) {
+                throw new \InvalidArgumentException('Quellenhinweis: höchstens 300 Zeichen, nur Text: ' . $id);
+            }
+            $out['attribution'] = $attr;
+        }
+        $terms = trim((string) ($s['terms_url'] ?? ''));
+        if ($terms !== '') {
+            if (preg_match('#^https://[a-z0-9.-]{3,100}(/[^\s<>"]{0,150})?$#i', $terms) !== 1) {
+                throw new \InvalidArgumentException('Nutzungsbedingungen-Adresse: nur https: ' . $id);
+            }
+            $out['terms_url'] = $terms;
+        }
         return $out;
     }
 

@@ -17,7 +17,7 @@ import { BatchManager } from './batch/manager.mjs';
 import { OpenAiBatchProvider } from './batch/openai.mjs';
 import { createExchange } from './batch/exchange.mjs';
 import { buildContext, applyPrevious } from './research/context.mjs';
-import { planResearch, markDone } from './research/orchestrator.mjs';
+import { planResearch, markDone, withNotices } from './research/orchestrator.mjs';
 import { jobPrompt } from './job-prompt.mjs';
 import { AzureTokens, QueueApi, thumbprint } from './azure.mjs';
 import { existsSync, readFileSync } from 'node:fs';
@@ -66,6 +66,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     let batch = null;
     if (plan?.ctx && plan.exec === 'batch') { const key = prof.credentials?.key ?? process.env.OPENAI_API_KEY; if (!key) throw fail('runner_error'); batch = createExchange({ manager: batches, provider: batchProviderFactory ? batchProviderFactory(def.provider, key) : new OpenAiBatchProvider({ key }), name: def.provider, idemKey: `${def.name}:${run.run_key}`, agentKey: def.name, now }); }
     const res = await adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools, input: jobInput, ...(batch ? { batch } : {}), ...(prof.credentials ? { credentials: prof.credentials } : {}) });
+    if (plan?.attributions?.length && res?.text) res.text = withNotices(res.text, plan.attributions); // Quellenhinweise deterministisch anhängen
     if (plan?.st && res?.text) markDone({ state: plan.st, def, hash: plan.hash, text: res.text, now: now() });
     return plan?.ctx ? { ...res, aiMode: batch ? 'batch' : 'live', tokensEst: plan.ctx.tokensEst, contextItems: plan.ctx.items.length } : res;
   };
