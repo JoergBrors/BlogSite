@@ -100,7 +100,7 @@ jobs:
     needs: build
     if: ${{ !cancelled() && needs.build.result == 'success' && inputs.confirm == 'DEPLOY' && !inputs.dry_run }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     environment: strato-production   # <- Freigabe-Abfrage durch den eingetragenen Prüfer; Secrets liegen in dieser Umgebung
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -127,16 +127,22 @@ jobs:
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/blogsite-release"
+          date -u +%FT%TZ > "$RUNNER_TEMP/deploy.lock"
           lftp -u "$SFTP_USER,$LFTP_PASSWORD" "sftp://$SFTP_HOST:${SFTP_PORT:-22}" <<LFTP
           set sftp:connect-program "ssh -a -x -o StrictHostKeyChecking=yes -o PasswordAuthentication=yes -o PubkeyAuthentication=no"
           set net:max-retries 2
           set cmd:fail-exit yes
-          mirror -R --verbose --parallel=2 --exclude '^config/' --exclude '^VERSION.txt$' "$src" "${SFTP_PATH:-/}"
+          # Deploy-Sperre setzen (App antwortet währenddessen mit 503); wird am Ende entfernt
+          mkdir -p -f "${SFTP_PATH:-/}config"
+          put -O "${SFTP_PATH:-/}config" "$RUNNER_TEMP/deploy.lock"
+          mirror -R --verbose --parallel=6 --exclude '^config/' --exclude '^VERSION.txt$' "$src" "${SFTP_PATH:-/}"
           put -O "${SFTP_PATH:-/}" "$src/VERSION.txt"
           # Zugriffssperren für config/ und config/certs/ (nur diese zwei Dateien; sonst bleibt config/ unangetastet)
           mkdir -p -f "${SFTP_PATH:-/}config/certs"
           put -O "${SFTP_PATH:-/}config" "$src/config/.htaccess"
           put -O "${SFTP_PATH:-/}config/certs" "$src/config/certs/.htaccess"
+          # Erfolg: Sperre aufheben. Bei Fehler/Abbruch bleibt sie (gemischter Stand) und verfällt nach 45 Minuten.
+          rm -f "${SFTP_PATH:-/}config/deploy.lock"
           bye
           LFTP
       - name: Hinweis
