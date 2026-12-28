@@ -6,7 +6,7 @@ namespace BlogSite;
 /** Öffentliche Anwendung: SSR-Seiten, kleine JSON-API, Service Worker. Geschützte Bereiche folgen in P2. */
 final class App
 {
-    private const AREAS = ['blog' => 'blog', 'recherche' => 'research', 'outside' => 'outside'];
+    public const AREAS = ['blog' => 'blog', 'recherche' => 'research', 'outside' => 'outside'];
 
     private ArticleRepository $repo;
     /** @var list<array{name:string,n:int}> */
@@ -37,7 +37,7 @@ final class App
             $this->autoMigrate();
         }
         try {
-            if ($routes->isProtectedPath($path)) {
+            if ($routes->isProtectedPath($path) && $path !== '/mcp/public') {
                 $routes->dispatch($path, $method, $installed);
                 return;
             }
@@ -72,6 +72,10 @@ final class App
                 $path === '/api/public/search' => $this->apiSearch(),
                 $path === '/api/public/index.json' => $this->apiIndex(),
                 $path === '/api/public/ping' => $this->apiPing(),
+                $path === '/api/public/posts' => $this->apiPosts(),
+                $path === '/mcp/public' => $this->publicMcp((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
+                $path === '/llms.txt' => $this->llms(),
+                $path === '/entdecken' => $this->page('discover', ['title' => I18n::t('disc.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mcpOn' => Env::get('PUBLIC_MCP', '') === '1']),
                 $path === '/robots.txt' || $path === '/sitemap.xml' || (bool) preg_match('#^(?:/(blog|recherche|outside))?/feed\.(atom|xml)$#', $path) => $this->discovery($path),
                 (bool) preg_match('#^/media/([0-9a-f]{64})\.(jpg|png|webp)$#', $path, $m) => $this->media($m[1], $m[2]),
                 isset(self::AREAS[ltrim($path, '/')]) => $this->list(ltrim($path, '/')),
@@ -401,6 +405,71 @@ final class App
 
     /** Kleine öffentliche Liste für die Offline-Anzeige (nur Titel und Pfade veröffentlichter Artikel). */
     /** Erreichbarkeitsprobe für den Offline-Hinweis: leer, nie gecacht (der Service Worker lässt /api unberührt). */
+    /** Rate-Limit je Aufrufer; true = erlaubt, sonst ist 429 gesetzt. */
+    private function publicLimit(string $name, int $limit): bool
+    {
+        $rl = new Security\RateLimiter(Db::pdo(), (string) Env::get('APP_SECRET', ''));
+        if ($rl->allow($name, $rl->subject(), $limit, 60)) {
+            return true;
+        }
+        http_response_code(429);
+        header('Retry-After: 60');
+        header('Cache-Control: no-store');
+        return false;
+    }
+
+    /** Öffentliche, lesende Artikel-API (ADR-PUBLIC-003): Allowlist-Felder, begrenzte Mengen. */
+    private function apiPosts(): void
+    {
+        if (!$this->publicLimit('pubapi', 60)) {
+            return;
+        }
+        $g = static fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+        $r = (new PublicApi(Db::pdo()))->posts($g('area'), $g('lang'), $g('q'), (int) ($g('limit') ?: 20), (int) $g('offset'));
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: public, max-age=60');
+        header('Access-Control-Allow-Origin: *');
+        header('X-Content-Type-Options: nosniff');
+        echo json_encode($r + ['site' => Discovery::base()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    private function llms(): void
+    {
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Cache-Control: public, max-age=300');
+        $b = Discovery::base();
+        echo "# " . (Env::get('SITE_TITLE', '') ?: 'BlogSite') . "\n\n> Öffentliche Artikel (Blog, Recherche, Outside). Nur veröffentlichte Inhalte.\n\n- Feed: $b/feed.atom\n- Sitemap: $b/sitemap.xml\n- API: $b/api/public/posts\n- Hinweise: $b/entdecken\n";
+    }
+
+    /** Öffentlicher read-only MCP (ADR-PUBLIC-003): standardmäßig aus, stateless, kein Login, nur POST. */
+    private function publicMcp(string $method): void
+    {
+        header('Cache-Control: no-store');
+        if (Env::get('PUBLIC_MCP', '') !== '1') {
+            http_response_code(404);
+            return;
+        }
+        if ($method !== 'POST') {
+            http_response_code(405);
+            header('Allow: POST');
+            return;
+        }
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+        if ($origin !== '' && $origin !== Discovery::base()) {
+            http_response_code(403); // Browser-Seiten fremder Herkunft (DNS-Rebinding) nicht bedienen
+            return;
+        }
+        if (!$this->publicLimit('pubmcp', 60)) {
+            return;
+        }
+        [$status, $out] = (new PublicMcp(new PublicApi(Db::pdo())))->handle((string) file_get_contents('php://input', false, null, 0, PublicMcp::MAX_BODY + 1));
+        http_response_code($status);
+        if ($out !== null) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+        }
+    }
+
     private function apiPing(): void
     {
         http_response_code(204);

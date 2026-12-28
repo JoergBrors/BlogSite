@@ -6,6 +6,7 @@
     <a href="/datenschutz"><?= V::t('footer.privacy') ?></a>
     <a href="/disclaimer"><?= V::t('footer.disclaimer') ?></a>
     <a href="/support"><?= V::t('footer.support') ?></a>
+    <a href="/entdecken"><?= V::t('disc.title') ?></a>
     <a href="/outside" class="footer-outside"><?= V::t('footer.outside') ?></a>
   </nav>
 </footer>

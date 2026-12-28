@@ -7,6 +7,7 @@ return [
     'nav.collapse' => 'Collapse navigation', 'nav.show' => 'Show navigation',
     'skip' => 'Skip to content',
     'offline.note' => 'Offline · Only previously opened articles are available.',
+    'disc.title' => 'Discover and subscribe', 'disc.lead' => 'Articles can be read, subscribed to and fetched by machines without an account. Only published articles are served.', 'disc.feeds' => 'Feeds', 'disc.feed.all' => 'All areas (Atom)', 'disc.feed.rss' => 'All areas (RSS)', 'disc.api' => 'Read API', 'disc.api.text' => 'JSON, read-only, at most 50 entries per request. Parameters: area (blog, recherche, outside), lang, q, limit, offset.', 'disc.mcp' => 'MCP for AI clients', 'disc.mcp.on' => 'A public, read-only MCP endpoint is available. It needs no sign-in and serves published articles only.', 'disc.mcp.off' => 'The public MCP endpoint is currently switched off.',
     'offline.title' => 'You are offline', 'offline.text' => 'This page has not been saved yet. Articles you opened before remain available.',
     'home.go' => 'Go to home page',
     'theme.toggle' => 'Change appearance', 'theme.label' => 'Appearance: System',

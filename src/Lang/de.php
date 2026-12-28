@@ -7,6 +7,7 @@ return [
     'nav.collapse' => 'Navigation einklappen', 'nav.show' => 'Navigation einblenden',
     'skip' => 'Zum Inhalt springen',
     'offline.note' => 'Offline · Es sind nur zuvor geöffnete Artikel verfügbar.',
+    'disc.title' => 'Entdecken und abonnieren', 'disc.lead' => 'Artikel lassen sich ohne Konto lesen, abonnieren und maschinell abrufen. Es werden nur veröffentlichte Artikel ausgeliefert.', 'disc.feeds' => 'Feeds', 'disc.feed.all' => 'Alle Bereiche (Atom)', 'disc.feed.rss' => 'Alle Bereiche (RSS)', 'disc.api' => 'Lese-API', 'disc.api.text' => 'JSON, nur lesend, begrenzt auf 50 Einträge je Abruf. Parameter: area (blog, recherche, outside), lang, q, limit, offset.', 'disc.mcp' => 'MCP für KI-Clients', 'disc.mcp.on' => 'Ein öffentlicher, nur lesender MCP-Endpunkt ist verfügbar. Er braucht keine Anmeldung und liefert nur veröffentlichte Artikel.', 'disc.mcp.off' => 'Der öffentliche MCP-Endpunkt ist derzeit nicht eingeschaltet.',
     'offline.title' => 'Du bist offline', 'offline.text' => 'Diese Seite wurde noch nicht gespeichert. Zuvor geöffnete Artikel bleiben verfügbar.',
     'home.go' => 'Zur Startseite',
     'theme.toggle' => 'Darstellung wechseln', 'theme.label' => 'Darstellung: System',
