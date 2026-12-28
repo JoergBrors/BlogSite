@@ -72,6 +72,7 @@ final class App
                 $path === '/api/public/search' => $this->apiSearch(),
                 $path === '/api/public/index.json' => $this->apiIndex(),
                 $path === '/api/public/ping' => $this->apiPing(),
+                $path === '/robots.txt' || $path === '/sitemap.xml' || (bool) preg_match('#^(?:/(blog|recherche|outside))?/feed\.(atom|xml)$#', $path) => $this->discovery($path),
                 (bool) preg_match('#^/media/([0-9a-f]{64})\.(jpg|png|webp)$#', $path, $m) => $this->media($m[1], $m[2]),
                 isset(self::AREAS[ltrim($path, '/')]) => $this->list(ltrim($path, '/')),
                 (bool) preg_match('#^/(blog|recherche|outside)/([a-z0-9][a-z0-9-]{0,118})$#', $path, $m) => $this->article($m[1], $m[2]),
@@ -313,6 +314,33 @@ final class App
         $this->page('vorlagen', ['title' => I18n::lang() === 'en' ? 'Templates' : 'Vorlagen', 'type' => 'plain', 'area' => '', 'ctx' => [], 'bundled' => $pub->bundled(), 'shared' => $subs->publicList(), 'token' => $pub->token(), 'message' => $message, 'ok' => $ok]);
     }
 
+    /** robots.txt, Sitemap und Feeds (ADR-PUBLIC-002): aus einer gemeinsamen Projektion, mit ETag/304; keine Sprach-/Cookie-Abhängigkeit. */
+    private function discovery(string $path): void
+    {
+        $d = new Discovery(Db::pdo());
+        if ($path === '/robots.txt') {
+            [$type, $body] = ['text/plain; charset=utf-8', $d->robots()];
+        } elseif ($path === '/sitemap.xml') {
+            [$type, $body] = ['application/xml; charset=utf-8', $d->sitemap()];
+        } else {
+            preg_match('#^(?:/(blog|recherche|outside))?/feed\.(atom|xml)$#', $path, $m);
+            $area = $m[1] ?? '';
+            $title = 'BlogSite' . ($area !== '' ? ' – ' . I18n::t(['blog' => 'area.blog', 'recherche' => 'area.research', 'outside' => 'area.outside'][$area]) : '');
+            $rss = $m[2] === 'xml';
+            [$type, $body] = [($rss ? 'application/rss+xml' : 'application/atom+xml') . '; charset=utf-8', $d->feed($area === '' ? '' : self::AREAS[$area], $rss ? 'rss' : 'atom', $path, $title)];
+        }
+        $etag = '"' . md5($body) . '"';
+        header('Content-Type: ' . $type);
+        header('Cache-Control: public, max-age=300, must-revalidate');
+        header('ETag: ' . $etag);
+        header('X-Content-Type-Options: nosniff');
+        if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) {
+            http_response_code(304);
+            return;
+        }
+        echo $body;
+    }
+
     private function notFound(): void
     {
         http_response_code(404);
@@ -336,6 +364,9 @@ final class App
         header('Vary: Accept-Language, Cookie');
         header('Content-Language: ' . I18n::lang());
         $vars += ['lang' => I18n::lang(), 'uri' => (string) ($_SERVER['REQUEST_URI'] ?? '/')];
+        $rp = (string) (parse_url((string) $vars['uri'], PHP_URL_PATH) ?? '/');
+        $searchLike = $rp === '/suche' || isset($_GET['q']) || isset($_GET['in']) || isset($_GET['context']) || isset($_GET['bereich']) || http_response_code() >= 400 || in_array($template, ['offline', 'notfound'], true);
+        $vars['seo'] ??= Discovery::meta(rtrim($rp, '/') === '' ? '/' : rtrim($rp, '/'), is_array($vars['article'] ?? null) ? $vars['article'] : null, (string) ($vars['section'] ?? ''), (array) ($vars['alternates'] ?? []), $searchLike, (string) ($vars['title'] ?? 'BlogSite'));
         $vars += ['topics' => $this->topics, 'ctx' => [], 'searchOpen' => false, 'searchItems' => []];
         $vars['content'] = View::render($template, $vars);
         echo View::render('layout', $vars);

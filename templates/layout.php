@@ -21,8 +21,19 @@ $tabs = [
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title><?= V::e($title ?? 'BlogSite') ?> · BlogSite</title>
-<meta name="description" content="<?= V::t('site.desc') ?>">
-<?php foreach ($alternates ?? [] as $alt): ?><link rel="alternate" hreflang="<?= V::e($alt['lang']) ?>" href="<?= V::e('/' . V::section((string) $alt['kind']) . '/' . $alt['slug'] . '?lang=' . $alt['lang']) ?>">
+<meta name="description" content="<?= V::e($seo['description'] ?? V::t('site.desc')) ?>">
+<?php if (!empty($seo['noindex'])): ?><meta name="robots" content="noindex,follow">
+<?php endif; ?>
+<?php if (!empty($seo['canonical'])): ?><link rel="canonical" href="<?= V::e($seo['canonical']) ?>">
+<?php foreach ($seo['og'] as $ogk => $ogv): ?><meta property="<?= V::e($ogk) ?>" content="<?= V::e($ogv) ?>">
+<?php endforeach; ?><meta name="twitter:card" content="summary">
+<?php foreach ($seo['ld'] as $ldj): ?><script type="application/ld+json"><?= $ldj ?></script>
+<?php endforeach; ?>
+<?php endif; ?>
+<link rel="alternate" type="application/atom+xml" title="BlogSite" href="<?= V::e(\BlogSite\Discovery::abs('/feed.atom')) ?>">
+<?php if (!empty($alternates) && !empty($seo['canonical']) && !empty($article['lang'])): ?><link rel="alternate" hreflang="<?= V::e($article['lang']) ?>" href="<?= V::e($seo['canonical']) ?>">
+<?php endif; ?>
+<?php foreach ($alternates ?? [] as $alt): ?><link rel="alternate" hreflang="<?= V::e($alt['lang']) ?>" href="<?= V::e(\BlogSite\Discovery::abs('/' . V::section((string) $alt['kind']) . '/' . $alt['slug'] . '?lang=' . $alt['lang'])) ?>">
 <?php endforeach; ?>
 <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1220" media="(prefers-color-scheme: dark)">
