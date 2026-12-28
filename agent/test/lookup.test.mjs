@@ -192,3 +192,14 @@ test('Priorität und „stopIfFound“: höher priorisierte Lookups laufen zuers
     assert.deepEqual(lookups.filter((x) => x.startsWith('late.')), ['late.example.org:CVE-2026-0002'], 'gefundene Kennung (0001) wird nicht erneut abgefragt');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('API-Schlüssel per Variablenname aus dem Catalog (ADR-CATALOG-022): nur an freigegebene Hosts, nur https', async () => {
+  const { authHeaders } = await import('../src/catalog/hostauth.mjs');
+  const auth = { envVar: 'ACME_API_KEY', header: 'X-API-Key' };
+  const key = 'abcdefghij0123456789';
+  assert.deepEqual(authHeaders('https://api.acme.test/x', { ACME_API_KEY: key, ACME_API_KEY_HOSTS: 'api.acme.test' }, auth), { 'X-API-Key': key });
+  assert.deepEqual(authHeaders('https://api.acme.test/x', { ACME_API_KEY: key }, auth), {}, 'ohne Host-Freigabe in agent.env nichts');
+  assert.deepEqual(authHeaders('https://evil.test/x', { ACME_API_KEY: key, ACME_API_KEY_HOSTS: 'api.acme.test' }, auth), {}, 'anderer Host');
+  assert.deepEqual(authHeaders('https://api.acme.test/x', { ACME_API_KEY: key, ACME_API_KEY_HOSTS: 'api.acme.test' }, { envVar: 'HOME', header: 'apiKey' }), {}, 'beliebige Variablen sind nicht erlaubt');
+  assert.deepEqual(authHeaders('https://api.acme.test/x', { PATH: key, PATH_HOSTS: 'api.acme.test' }, { envVar: 'PATH', header: 'apiKey' }), {});
+});

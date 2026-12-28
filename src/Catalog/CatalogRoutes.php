@@ -187,6 +187,12 @@ trait CatalogRoutes
             foreach ($d0['sources'] as &$s0) {
                 if ($s0['id'] === $src) {
                     $s0['rules'] = \BlogSite\Catalog\CatalogSchema::rules($this->catalogRulesFromForm(), $src);
+                    $sec = strtoupper(trim((string) ($_POST['auth_secret'] ?? ''))); // nur der Variablenname, nie ein Schlüssel (ADR-CATALOG-022)
+                    if ($sec !== '') {
+                        $s0['auth'] = ['envVar' => $sec, 'header' => (string) ($_POST['auth_header'] ?? 'apiKey')];
+                    } else {
+                        unset($s0['auth']);
+                    }
                     if (!empty($s0['lookup']) && isset($_POST['lk_priority'])) { // Reihenfolge und Abbruch bei Fund (ADR-CATALOG-016)
                         $s0['lookup']['priority'] = max(1, min(100, (int) $_POST['lk_priority']));
                         if (($_POST['lk_stop'] ?? '') === '1') {

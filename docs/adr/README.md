@@ -125,6 +125,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-CATALOG-019 – Lokale Regel-Vorschau im Browser](ADR-CATALOG-019-lokale-regelvorschau.md)
 - [ADR-CATALOG-020 – Host-gebundene API-Schlüssel am Agent (NVD)](ADR-CATALOG-020-host-schluessel.md)
 - [ADR-CATALOG-021 – Catalog-Logik steht im JSON, nicht im Code](ADR-CATALOG-021-logik-im-json.md)
+- [ADR-CATALOG-022 – API-Schlüssel per Variablenname im Catalog](ADR-CATALOG-022-schluessel-per-variable.md)
 - [ADR-DATA-001 – STRATO Knowledge Store](ADR-DATA-001-knowledge-store.md)
 - [ADR-DATA-002 – Fakten und Beziehungen](ADR-DATA-002-facts-relationships.md)
 - [ADR-DATA-003 – Evidence und Historie](ADR-DATA-003-evidence-history.md)

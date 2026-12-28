@@ -178,6 +178,10 @@
       },
       "attribution": "This product uses the NVD API but is not endorsed or certified by the NVD.",
       "terms_url": "https://nvd.nist.gov/developers/terms-of-use",
+      "auth": {
+        "envVar": "NVD_API_KEY",
+        "header": "apiKey"
+      },
       "enabled": false
     },
     {

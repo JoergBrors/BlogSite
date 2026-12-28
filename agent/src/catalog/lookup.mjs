@@ -49,7 +49,7 @@ export async function runLookup(source, keys, { done = {}, now = Date.now, sleep
   for (let i = 0; i < todo.length; i += o.batch) {
     const chunk = todo.slice(i, i + o.batch);
     const url = buildUrl(source, chunk); if (!url) { out.failed += chunk.length; out.codes.invalid = (out.codes.invalid ?? 0) + 1; continue; }
-    if (i > 0) await sleep(effectiveInterval(source.url, o.minIntervalMs));
+    if (i > 0) await sleep(effectiveInterval(source.url, o.minIntervalMs, process.env, source.auth));
     const res = await runSource({ ...source, url }, { fetchOpts, retries: 1, retry429: false });
     out.codes[res.code] = (out.codes[res.code] ?? 0) + 1;
     if (res.code === 'ok' || res.code === 'not_modified') {

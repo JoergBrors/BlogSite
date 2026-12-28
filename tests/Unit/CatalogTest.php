@@ -280,6 +280,21 @@ final class CatalogTest extends TestCase
         $this->assertNotContains('CVE-2026-5000', $ids, 'cve wird nicht angereichert, weil der Catalog keine cve-Lookup-Quelle hat');
     }
 
+    public function testSourceAuthAcceptsOnlyAVariableName(): void
+    {
+        $src = static fn(array $x) => ['sources' => [['id' => 'feed-k', 'name' => 'K', 'type' => 'json', 'url' => 'https://example.org/a.json', 'trust' => 'official', 'enabled' => true, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'id']]] + $x]];
+        $ok = CatalogSchema::validate($this->def('tst-au', $src(['auth' => ['envVar' => 'NVD_API_KEY', 'header' => 'apiKey']])));
+        $this->assertSame(['envVar' => 'NVD_API_KEY', 'header' => 'apiKey'], $ok['sources'][0]['auth']);
+        foreach ([['envVar' => 'HOME', 'header' => 'apiKey'], ['envVar' => 'nvd_api_key', 'header' => 'apiKey'], ['envVar' => 'X_API_KEY', 'header' => 'Authorization'], ['envVar' => 'abcdefghij0123456789_API_KEY']] as $bad) {
+            try {
+                CatalogSchema::validate($this->def('tst-au', $src(['auth' => $bad])));
+                $this->fail('muss abgelehnt werden');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testSourceAttributionIsValidatedAndServedFromEnabledSourcesOnly(): void
     {
         $src = static fn(array $x) => ['sources' => [array_merge(['id' => 'feed-j', 'name' => 'J', 'type' => 'json', 'url' => 'https://example.org/a.json', 'trust' => 'official', 'enabled' => true, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'id']]], $x)]];

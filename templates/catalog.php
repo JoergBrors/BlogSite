@@ -123,6 +123,11 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
       <p><label class="mc-check"><input type="checkbox" name="lk_stop" value="1"<?= !empty($cur['lookup']['stopIfFound']) ? ' checked' : '' ?>> Bei Fund abbrechen: Hat diese Quelle die Kennung gefunden, fragen weniger priorisierte Lookups sie nicht mehr ab.</label></p>
     </fieldset>
     <?php endif; ?>
+    <fieldset><legend>API-Schlüssel <span class="meta">(optional)</span></legend>
+      <p><label>Name der Variable am Agent <input class="field" name="auth_secret" maxlength="40" autocomplete="off" spellcheck="false" pattern="[A-Za-z][A-Za-z0-9_]{1,30}_API_KEY" placeholder="z. B. NVD_API_KEY" value="<?= V::e((string) ($cur['auth']['envVar'] ?? '')) ?>"></label>
+        <label>Header <select class="field" name="auth_header"><?php foreach (['apiKey', 'X-API-Key'] as $hn): ?><option<?= ($cur['auth']['header'] ?? 'apiKey') === $hn ? ' selected' : '' ?>><?= $hn ?></option><?php endforeach; ?></select></label></p>
+      <p class="mc-help">Hier steht nur der <strong>Name</strong>, nie der Schlüssel. Den Schlüssel trägst du auf dem Rechner des Agents in <code>agent.env</code> ein: <code>NAME=…</code> und <code>NAME_HOSTS=api.beispiel.org</code> (Hosts, an die er gesendet werden darf; für <code>NVD_API_KEY</code> gilt services.nvd.nist.gov automatisch). Gesendet wird nur per https an diese Hosts.</p>
+    </fieldset>
     <fieldset><legend>3 · Feldzuordnung <span class="meta">(leer = automatisch)</span></legend>
     <div class="rb-grid">
     <?php foreach (\BlogSite\Catalog\CatalogSchema::MAP_TARGETS as $t): ?>

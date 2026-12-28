@@ -170,6 +170,15 @@ final class CatalogSchema
             }
             $out['attribution'] = $attr;
         }
+        if (isset($s['auth'])) { // nur der NAME der Umgebungsvariable am Agent (nie ein Schlüssel); ADR-CATALOG-022
+            $au = (array) $s['auth'];
+            $sec = (string) ($au['envVar'] ?? '');
+            $hd = (string) ($au['header'] ?? 'apiKey');
+            if (preg_match('/^[A-Z][A-Z0-9_]{1,30}_API_KEY$/', $sec) !== 1 || !in_array($hd, ['apiKey', 'X-API-Key'], true)) {
+                throw new \InvalidArgumentException('API-Schlüssel: Variablenname wie NVD_API_KEY (Endung _API_KEY, Großbuchstaben) und Header apiKey oder X-API-Key: ' . $id);
+            }
+            $out['auth'] = ['envVar' => $sec, 'header' => $hd];
+        }
         if (isset($s['display'])) {
             $out['display'] = self::display((array) $s['display'], $id);
         }
