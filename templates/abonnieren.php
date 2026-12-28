@@ -14,15 +14,26 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
     <p><?= V::e($de ? 'Alle Abonnements sind beendet und deine Adresse ist gelöscht. Du erhältst keine Mails mehr.' : 'All subscriptions are ended and your address is deleted. You will not receive any more e-mails.') ?></p>
     <p><a class="btn" href="/abonnieren"><?= V::e($de ? 'Wieder abonnieren' : 'Subscribe again') ?></a></p>
   <?php elseif ($state === 'limit'): ?><p class="notice" role="alert"><?= V::e($de ? 'Zu viele Anfragen. Bitte später erneut versuchen.' : 'Too many requests. Please try again later.') ?></p>
-  <?php elseif ($state !== 'ready' || !$manage): ?><p role="alert"><?= V::e($de ? 'Dieser Link ist ungültig oder abgelaufen. Du kannst unten auf der Abo-Seite einen neuen Link anfordern.' : 'This link is invalid or has expired. You can request a new one at the bottom of the subscribe page.') ?></p><p><a class="btn" href="/abonnieren"><?= V::e($de ? 'Zur Abo-Seite' : 'To the subscribe page') ?></a></p>
+  <?php elseif ($state === 'open'): ?>
+    <form method="post" action="/abo/verwalten" class="sub-form">
+      <input type="hidden" name="t" value="<?= V::e($linkToken) ?>">
+      <p><?= V::e($de ? 'Dieser Link aus der Mail funktioniert nur einmal. Nach dem Öffnen kannst du hier 30 Minuten lang alles verwalten.' : 'This link from the e-mail works only once. After opening it you can manage everything here for 30 minutes.') ?></p>
+      <p><button class="btn btn-primary" type="submit" name="do" value="open"><?= V::e($de ? 'Verwaltung öffnen' : 'Open management') ?></button></p>
+    </form>
+  <?php elseif ($state === 'used'): ?><p role="alert"><?= V::e($de ? 'Dieser Link wurde schon benutzt und gilt nur einmal. Fordere unten auf der Abo-Seite einen neuen Link an.' : 'This link has already been used and works only once. Request a new one at the bottom of the subscribe page.') ?></p><p><a class="btn btn-primary" href="/abonnieren"><?= V::e($de ? 'Neuen Link anfordern' : 'Request a new link') ?></a></p>
+  <?php elseif ($state !== 'ready' || !$manage): ?><p role="alert"><?= V::e($de ? 'Dieser Link ist ungültig oder abgelaufen (die Sitzung dauert 30 Minuten). Du kannst unten auf der Abo-Seite einen neuen Link anfordern.' : 'This link is invalid or has expired (a session lasts 30 minutes). You can request a new one at the bottom of the subscribe page.') ?></p><p><a class="btn" href="/abonnieren"><?= V::e($de ? 'Zur Abo-Seite' : 'To the subscribe page') ?></a></p>
   <?php else: ?>
     <form method="post" action="/abo/verwalten" class="sub-form">
-      <input type="hidden" name="t" value="<?= V::e($token) ?>">
       <fieldset class="sub-step">
         <legend><?= V::e($de ? 'Was du abonniert hast' : 'What you follow') ?></legend>
         <p class="meta"><?= V::e($de ? 'Wähle aus, was du nicht mehr lesen möchtest, oder beende alles.' : 'Select what you no longer want to read, or end everything.') ?></p>
-        <div class="picks"><?php foreach ($manage['subs'] as $x): ?><label class="pick"><input type="checkbox" name="ids[]" value="<?= (int) $x['id'] ?>"><span><?= V::e($x['label']) ?><?= $x['status'] === 'pending' ? V::e($de ? ' (wartet auf Bestätigung)' : ' (awaiting confirmation)') : '' ?></span></label><?php endforeach; ?></div>
-        <p class="sub-send"><button class="btn" type="submit" name="do" value="remove"><?= V::e($de ? 'Auswahl abbestellen' : 'Unsubscribe selected') ?></button><button class="btn btn-primary" type="submit" name="do" value="all"><?= V::e($de ? 'Alles abbestellen' : 'Unsubscribe from everything') ?></button></p>
+        <ul class="sub-list"><?php foreach ($manage['subs'] as $x): ?><li>
+          <label class="pick"><input type="checkbox" name="ids[]" value="<?= (int) $x['id'] ?>"><span><?= V::e($x['label']) ?><?= $x['status'] === 'pending' ? V::e($de ? ' (wartet auf Bestätigung)' : ' (awaiting confirmation)') : '' ?></span></label>
+          <?php $al = $arts[$x['id']] ?? []; ?>
+          <?php if ($al): ?><ul class="sub-arts"><?php foreach ($al as $ar): ?><li><a href="<?= V::e($ar['href']) ?>"><?= V::e($ar['title']) ?></a> <span class="meta"><?= V::e($ar['date']) ?></span></li><?php endforeach; ?></ul>
+          <?php else: ?><p class="meta"><?= V::e($de ? 'Noch keine passenden Artikel.' : 'No matching articles yet.') ?></p><?php endif; ?>
+        </li><?php endforeach; ?></ul>
+        <p class="sub-send"><button class="btn btn-line" type="submit" name="do" value="remove"><?= V::e($de ? 'Auswahl abbestellen' : 'Unsubscribe selected') ?></button><button class="btn btn-primary" type="submit" name="do" value="all"><?= V::e($de ? 'Alles abbestellen' : 'Unsubscribe from everything') ?></button></p>
       </fieldset>
       <?php if ($suggest): ?>
       <fieldset class="sub-step">

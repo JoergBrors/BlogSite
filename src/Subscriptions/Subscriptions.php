@@ -225,6 +225,55 @@ final class Subscriptions
         return ['token' => $t, 'subs' => $subs, 'lang' => $r['lang']];
     }
 
+    public const SESSION_MINUTES = 30;
+
+    /** Ist der Mail-Link zur Verwaltung schon verbraucht? */
+    public function linkUsed(string $t): bool
+    {
+        $q = $this->pdo->prepare('SELECT COUNT(*) FROM subscription_links_used WHERE link_sha = ?');
+        $q->execute([hash('sha256', $t)]);
+        return (int) $q->fetchColumn() > 0;
+    }
+
+    /**
+     * Verbraucht den Mail-Link (einmal gültig) und eröffnet eine kurze Sitzung; null bei ungültigem oder schon benutztem Link.
+     * @return ?string Sitzungskennung für das Cookie (gespeichert wird nur ihr Hash)
+     */
+    public function openLink(string $t): ?string
+    {
+        $r = $this->byToken($t);
+        if (!$r || $this->linkUsed($t)) {
+            return null;
+        }
+        try {
+            $this->pdo->prepare('INSERT INTO subscription_links_used (link_sha, used_at) VALUES (?,?)')->execute([hash('sha256', $t), $this->ts()]);
+        } catch (\PDOException) {
+            return null; // parallel verbraucht
+        }
+        $this->pdo->prepare('DELETE FROM subscription_sessions WHERE expires_at < ?')->execute([$this->ts()]);
+        $sid = bin2hex(random_bytes(24));
+        $exp = (new \DateTimeImmutable($this->ts(), new \DateTimeZone('UTC')))->modify('+' . self::SESSION_MINUTES . ' minutes')->format('Y-m-d H:i:s');
+        $this->pdo->prepare('INSERT INTO subscription_sessions (sess_sha, email_sha, expires_at) VALUES (?,?,?)')->execute([hash('sha256', $sid), $r['sha'], $exp]);
+        return $sid;
+    }
+
+    /** Token für die Verwaltung aus der Sitzung ; null, wenn abgelaufen oder nichts mehr abonniert ist. */
+    public function tokenOfSession(string $sid): ?string
+    {
+        if (preg_match('/^[0-9a-f]{48}$/', $sid) !== 1) {
+            return null;
+        }
+        $q = $this->pdo->prepare('SELECT email_sha FROM subscription_sessions WHERE sess_sha = ? AND expires_at >= ?');
+        $q->execute([hash('sha256', $sid), $this->ts()]);
+        $sha = $q->fetchColumn();
+        return $sha === false ? null : $this->tokenFor1((string) $sha);
+    }
+
+    public function endSession(string $sid): void
+    {
+        $this->pdo->prepare('DELETE FROM subscription_sessions WHERE sess_sha = ?')->execute([hash('sha256', $sid)]);
+    }
+
     /** Neues Token für ein noch vorhandenes Abonnement derselben Adresse (nach dem Entfernen des Token-Abonnements); null, wenn keines übrig ist. */
     public function tokenFor1(string $sha): ?string
     {

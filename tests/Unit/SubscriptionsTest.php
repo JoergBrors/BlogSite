@@ -24,6 +24,8 @@ final class SubscriptionsTest extends TestCase
         $this->pdo->exec("INSERT INTO topics VALUES (1,'Cloud'), (2,'Karriere')");
         $this->pdo->exec('INSERT INTO article_topics VALUES (1,1), (2,2)');
         $this->pdo->exec('CREATE TABLE subscription_sent (subscription_id INT, article_id INT, sent_at TEXT, PRIMARY KEY (subscription_id, article_id))');
+        $this->pdo->exec('CREATE TABLE subscription_links_used (link_sha TEXT PRIMARY KEY, used_at TEXT)');
+        $this->pdo->exec('CREATE TABLE subscription_sessions (sess_sha TEXT PRIMARY KEY, email_sha TEXT, expires_at TEXT)');
         $this->pdo->exec("CREATE TABLE articles (id INTEGER PRIMARY KEY, slug TEXT, lang TEXT, kind TEXT, title TEXT, summary TEXT, published_at TEXT, ai_assisted INT, status TEXT, is_test_data INT)");
         $this->pdo->exec("INSERT INTO articles VALUES (1,'zero-day','de','research','Neue <Lücke>','Kurzfassung','2026-12-28 08:00:00',1,'published',0), (2,'privat','de','outside','Privat','x','2026-12-28 08:00:00',0,'published',0)");
     }
@@ -273,5 +275,23 @@ final class SubscriptionsTest extends TestCase
         $s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen'));
         $this->assertSame('Your subscription is active', $this->sent[1][1]);
         $this->assertStringContainsString('Technical blog · Cloud', $this->sent[1][2]['text']);
+    }
+
+    public function testManageLinkWorksOnlyOnceAndOpensShortSession(): void
+    {
+        $s = $this->svc();
+        $s->subscribeSelection('einmal@example.org', ['recherche'], [], 'de');
+        $s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen'));
+        $t = $this->tokenFrom($this->sent[1][2], '/abo/verwalten'); // Abschlussmail
+        $this->assertFalse($s->linkUsed($t));
+        $sid = $s->openLink($t);
+        $this->assertNotNull($sid);
+        $this->assertTrue($s->linkUsed($t));
+        $this->assertNull($s->openLink($t), 'zweiter Aufruf mit demselben Link');
+        $this->assertNotNull($s->tokenOfSession($sid));
+        $this->assertNull($s->tokenOfSession(str_repeat('0', 48)));
+        $this->assertNotNull($s->manage((string) $s->tokenOfSession($sid)));
+        $s->endSession($sid);
+        $this->assertNull($s->tokenOfSession($sid));
     }
 }
