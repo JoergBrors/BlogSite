@@ -1,5 +1,5 @@
 {
- "checkedAt": "2026-12-28T01:42:51.745Z",
+ "checkedAt": "2026-12-28T01:48:17.668Z",
  "results": {
   "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json": {
    "code": "ok",
@@ -721,6 +721,13 @@
    "newest": "2026-12-23T16:00:00.000Z",
    "sample": "SMB AES-GMAC Signing Nonce Reuse (CVE-2026-126983)",
    "withUrl": 0
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveIds={key}": {
+   "code": "ok",
+   "count": 1,
+   "newest": "2024-03-29T16:15:21.150Z",
+   "sample": "CVE-2024-3094",
+   "withUrl": 1
   }
  }
 }

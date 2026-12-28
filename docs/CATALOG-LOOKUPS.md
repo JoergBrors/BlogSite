@@ -6,7 +6,7 @@ Erzeugt aus `catalogs/templates/*.catalog.json` (`node tools/catalog-templates/b
 
 | Prio | Lookup-Quelle | Kennung | Host | je Lauf | Pause | Zwischenspeicher | Kennzahlen | Hinweis / Schlüssel |
 |---|---|---|---|---|---|---|---|---|
-| 10 | `nvd-detail` – NVD – Einzelabruf je CVE (CVSS, Beschreibung, Verweise) | cve | services.nvd.nist.gov | 60 | 7 s | 14 Tage | cvss, severity, vector, cwe, status, Verweise | Quellenhinweis; optional NVD_API_KEY (agent.env) |
+| 10 | `nvd-detail` – NVD – Batch-Abruf je CVE (CVSS, Beschreibung, Verweise) | cve | services.nvd.nist.gov | 100 | 7 s | 14 Tage | cvss, severity, vector, cwe, status, Verweise | Quellenhinweis; optional NVD_API_KEY (agent.env) |
 | 15 | `epss-lookup` – FIRST EPSS – Einzelabruf je CVE (Wahrscheinlichkeit der Ausnutzung) | cve | api.first.org | 100 | 1 s | 1 Tage | epss, percentile | – |
 | 20 | `cveorg-record` – CVE Program – Eintrag je CVE (offizielle Beschreibung, Produkte, Verweise) | cve | cveawg.mitre.org | 20 | 1 s | 14 Tage | state, Verweise | – |
 | 30 | `msrc-adv-detail` – Microsoft MSRC – Einzelabruf je Advisory (ADV) | adv | api.msrc.microsoft.com | 10 | 1 s | 7 Tage | cvss, impact, exploited | – |

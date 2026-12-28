@@ -201,14 +201,14 @@
     },
     {
       "id": "nvd-detail",
-      "name": "NVD – Einzelabruf je CVE (CVSS, Beschreibung, Verweise)",
+      "name": "NVD – Batch-Abruf je CVE (CVSS, Beschreibung, Verweise)",
       "type": "json",
-      "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={key}",
+      "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveIds={key}",
       "trust": "official",
       "lookup": {
         "keyType": "cve",
-        "batch": 1,
-        "maxPerRun": 60,
+        "batch": 20,
+        "maxPerRun": 100,
         "minIntervalMs": 7000,
         "cacheDays": 14,
         "priority": 10
