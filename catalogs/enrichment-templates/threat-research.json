@@ -1,0 +1,48 @@
+{
+  "id": "threat-research",
+  "title": "Threat Research",
+  "subtitle": "ATT&CK · Referenzen",
+  "icon": "network",
+  "available": true,
+  "note": "Hosts der Quelle eintragen.",
+  "rule": {
+    "id": "threat-research",
+    "name": "Threat-Research-Artikel",
+    "type": "article_url",
+    "input": {
+      "field": "canonical_url"
+    },
+    "http": {
+      "method": "GET",
+      "allowedHosts": [],
+      "allowedContentTypes": [
+        "text/html"
+      ],
+      "maxBytes": 500000,
+      "timeoutSeconds": 20,
+      "maxRedirects": 2
+    },
+    "limits": {
+      "maxPerRun": 30,
+      "cacheDays": 7,
+      "minIntervalMs": 2000
+    },
+    "extract": {
+      "title": true,
+      "description": true,
+      "articleBody": true,
+      "author": true,
+      "publishedAt": true,
+      "updatedAt": true,
+      "references": true,
+      "identifiers": [
+        "cve",
+        "cwe",
+        "mitre_attack"
+      ]
+    },
+    "output": {
+      "target": "enrichment.threat"
+    }
+  }
+}

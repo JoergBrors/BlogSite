@@ -95,4 +95,31 @@ final class EnrichmentEditorTest extends TestCase
         $this->assertStringContainsString('SchemaVersion 1', \BlogSite\View::render('_catalog-enrich', ['c' => ['definition' => $v1]] + $vars));
         $this->assertStringNotContainsString('anr-umschalten', \BlogSite\View::render('_catalog-enrich', ['canManage' => false] + $vars));
     }
+
+    public function testLibraryTemplatesAreValidOrNeedHostsAndUnavailableOnesAreMarked(): void
+    {
+        $lib = E::library();
+        $this->assertCount(8, $lib);
+        $this->assertSame(['legal-research', 'research-papers'], array_values(array_map(fn($t) => $t['id'], array_filter($lib, fn($t) => !$t['available']))), 'nicht umgesetzte Provider sind als geplant markiert');
+        foreach (array_filter($lib, fn($t) => $t['available']) as $t) {
+            $rule = $t['rule'];
+            $rule['id'] = 'tpl-' . $t['id'];
+            $rule['enabled'] = false;
+            try {
+                $d = E::apply($this->def(), 'add', ['rule' => $rule]);
+                $this->assertFalse($d['enrichment']['rules'][2]['enabled'], $t['id']);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertContains($t['id'], ['article-reader', 'threat-research'], $t['id'] . ': ' . $e->getMessage()); // Hosts müssen eingetragen werden
+                $rule['http']['allowedHosts'] = ['www.heise.de'];
+                $this->assertCount(3, E::apply($this->def(), 'add', ['rule' => $rule])['enrichment']['rules']);
+            }
+        }
+    }
+
+    public function testBuildRuleMapsLookupRadiosToIdentifierFields(): void
+    {
+        $this->assertSame('identifiers.ghsa', E::buildRule(['type' => 'legacy_lookup_ghsa', 'rule_id' => 'g', 'name' => 'G', 'target' => 'g', 'lookups' => 'a/b'])['input']['field']);
+        $this->assertSame('identifiers.cve', E::buildRule(['type' => 'legacy_lookup', 'rule_id' => 'g', 'name' => 'G', 'target' => 'g', 'lookups' => 'a/b'])['input']['field']);
+        $this->assertSame('legacy_lookup', E::buildRule(['type' => 'legacy_lookup_ghsa', 'rule_id' => 'g', 'name' => 'G', 'target' => 'g'])['type']);
+    }
 }

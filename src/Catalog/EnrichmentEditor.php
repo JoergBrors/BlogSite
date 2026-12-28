@@ -17,14 +17,33 @@ final class EnrichmentEditor
         return array_values(array_filter(array_map('trim', preg_split(self::LINES, (string) $v) ?: []), static fn($x) => $x !== ''));
     }
 
+    /**
+     * Vorlagen der Lookup-Bibliothek (catalogs/enrichment-templates/*.json): vorkonfigurierte Regelbausteine für den Assistenten.
+     * @return list<array{id:string,title:string,subtitle:string,icon:string,available:bool,note:string,rule:array<string,mixed>}>
+     */
+    public static function library(): array
+    {
+        $out = [];
+        foreach (glob(dirname(__DIR__, 2) . '/catalogs/enrichment-templates/*.json') ?: [] as $f) {
+            $t = json_decode((string) file_get_contents($f), true);
+            if (is_array($t) && isset($t['id'], $t['title'], $t['rule'])) {
+                $out[] = ['id' => (string) $t['id'], 'title' => (string) $t['title'], 'subtitle' => (string) ($t['subtitle'] ?? ''), 'icon' => (string) ($t['icon'] ?? ''), 'available' => !empty($t['available']), 'note' => (string) ($t['note'] ?? ''), 'rule' => (array) $t['rule']];
+            }
+        }
+        usort($out, static fn($a, $b) => [$b['available'], $a['title']] <=> [$a['available'], $b['title']]);
+        return $out;
+    }
+
     /** @param array<string,mixed> $in rohe Formulardaten @return array<string,mixed> Regel (noch ungeprüft) */
     public static function buildRule(array $in): array
     {
         $type = (string) ($in['type'] ?? '');
+        $lookupField = $type === 'legacy_lookup_ghsa' ? 'identifiers.ghsa' : 'identifiers.cve';
+        $type = $type === 'legacy_lookup_ghsa' ? 'legacy_lookup' : $type;
         $hosts = self::lines($in['hosts'] ?? '');
         $http = ['method' => 'GET', 'allowedHosts' => $hosts, 'allowedContentTypes' => $type === 'json_api' ? ['application/json'] : ['text/html'], 'maxBytes' => (int) ($in['maxBytes'] ?? 500000), 'timeoutSeconds' => (int) ($in['timeout'] ?? 20), 'maxRedirects' => (int) ($in['maxRedirects'] ?? 2)];
         $r = ['id' => trim((string) ($in['rule_id'] ?? '')), 'name' => trim((string) ($in['name'] ?? '')), 'type' => $type, 'enabled' => false,
-            'input' => ['field' => (string) ($in['field'] ?? ($type === 'article_url' ? 'canonical_url' : ''))]];
+            'input' => ['field' => trim((string) ($in['field'] ?? '')) !== '' ? trim((string) $in['field']) : ($type === 'article_url' ? 'canonical_url' : ($type === 'reference_url' ? 'references' : $lookupField))]];
         $src = array_values(array_filter((array) ($in['sourceIds'] ?? []), 'is_string'));
         if ($src) {
             $r['sourceIds'] = $src;

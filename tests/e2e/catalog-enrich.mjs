@@ -30,29 +30,37 @@ try {
   await page.goto(V2); await page.click('text=Neue Regel (Assistent)'); await settle(page);
   ok(await vis(page.locator('form[action="/admin/catalogs/anr-vorschau"]')), 'Assistent öffnet');
   // ungültig: ohne Hosts
-  await page.fill('input[name=rule_id]', 'art-1'); await page.fill('input[name=name]', 'Artikel'); await page.fill('input[name=target]', 'article'); await page.fill('textarea[name=hosts]', '');
+  const nextStep = async (k = 1) => { for (let j = 0; j < k; j++) { await page.click('button[data-wz-next]'); } };
+  await page.fill('input[name=rule_id]', 'art-1'); await page.fill('input[name=name]', 'Artikel'); await nextStep(); await page.fill('input[name=target]', 'article'); await page.fill('textarea[name=hosts]', ''); await nextStep(3);
   await page.click('button:has-text("Prüfen und JSON")'); await settle(page);
   ok(await vis(page.locator('#anr-prev')) && await vis(page.locator('.notice[role=alert]')), 'Prüfung: fehlende Hosts → Fehler, kein Speichern-Knopf ' + page.url() + ' ' + (await page.locator('main').innerText()).slice(300, 700).replace(/\n+/g, ' / '));
-  ok((await page.locator('form[action="/admin/catalogs/anr-speichern"]').count()) === 0, 'kein Speichern bei Fehler');
-  await page.fill('textarea[name=hosts]', 'www.heise.de\nheise.de'); await page.click('button:has-text("Prüfen und JSON")'); await settle(page); await page.waitForSelector('section[aria-labelledby=anr-prev] pre'); await page.waitForSelector('section[aria-labelledby=anr-prev] pre, section[aria-labelledby=anr-prev] .notice[role=alert]');
-  ok(await has(page, /Die Regel ist gültig/) && /"allowedHosts"/.test(await page.locator('pre').first().innerText()), 'Prüfung gültig, JSON sichtbar');
+  ok((await page.locator('button:has-text("Speichern")').count()) === 0, 'kein Speichern bei Fehler');
+  await page.click('button[data-wz-prev]'); await page.click('button[data-wz-prev]'); await page.click('button[data-wz-prev]'); await page.fill('textarea[name=hosts]', 'www.heise.de\nheise.de'); await nextStep(3); await page.click('button:has-text("Prüfen und JSON")'); await settle(page); await page.waitForSelector('section[aria-labelledby=anr-prev] pre'); await vis(page.locator('pre'));
+
+  ok(await has(page, /Die Regel ist gültig/) && /"allowedHosts"/.test(await page.locator('section[aria-labelledby=anr-prev] pre').first().innerText()), 'Prüfung gültig, JSON sichtbar');
   if (SHOT) await page.screenshot({ path: SHOT + '/wizard-desktop.png', fullPage: true });
   await page.click('button:has-text("Speichern")'); await settle(page);
-  ok(await page.locator('table.checks tbody tr').count() === 1 && /aus/.test(await page.locator('table.checks tbody tr').first().innerText()), 'Regel gespeichert, deaktiviert ' + (await page.locator('.notice').allInnerTexts()).join('|').slice(0, 200) + page.url());
-  const act = async (label) => { await page.locator(`table.checks tbody tr >> nth=0 >> button:has-text("${label}")`).click(); await settle(page); };
-  await act('Aktivieren'); ok(/aktiv/.test(await page.locator('table.checks tbody tr').first().innerText()), 'Regel aktivieren');
-  await act('Duplizieren'); ok(await page.locator('table.checks tbody tr').count() === 2, 'Regel duplizieren');
-  await page.locator('table.checks tbody tr >> nth=1 >> button:has-text("↑")').click(); await settle(page);
-  ok(/art-1-2/.test(await page.locator('table.checks tbody tr').first().innerText()), 'Regel nach oben');
-  await page.locator('table.checks tbody tr >> nth=0 >> a:has-text("Bearbeiten")').click(); await settle(page);
+  ok(await page.locator('li.enr-rule').count() === 1 && /aus/.test(await page.locator('li.enr-rule').first().innerText()), 'Regel gespeichert, deaktiviert ' + (await page.locator('.notice').allInnerTexts()).join('|').slice(0, 200) + page.url());
+  const act = async (label) => { await page.locator(`li.enr-rule >> nth=0 >> button:has-text("${label}")`).click(); await settle(page); };
+  await act('Aktivieren'); ok(/aktiv/.test(await page.locator('li.enr-rule').first().innerText()), 'Regel aktivieren');
+  await act('Duplizieren'); ok(await page.locator('li.enr-rule').count() === 2, 'Regel duplizieren');
+  await page.locator('li.enr-rule >> nth=1 >> button:has-text("↑")').click(); await settle(page);
+  ok(/Kopie/.test(await page.locator('li.enr-rule').first().innerText()), 'Regel nach oben');
+  await page.locator('li.enr-rule >> nth=0 >> a:has-text("Bearbeiten")').click(); await settle(page);
   ok(await page.locator('input[name=rule_id][readonly]').count() === 1, 'Bearbeiten lädt die Regel');
-  await page.fill('input[name=name]', 'Artikel (bearb.)'); await page.click('button:has-text("Prüfen und JSON")'); await settle(page); await page.click('button:has-text("Speichern")'); await settle(page);
+  await page.fill('input[name=name]', 'Artikel (bearb.)'); await nextStep(4); await page.click('button:has-text("Prüfen und JSON")'); await settle(page); await page.click('button:has-text("Speichern")'); await settle(page);
   ok(await has(page, /Artikel \(bearb\.\)/), 'Bearbeiten speichert');
-  await page.locator('table.checks tbody tr >> nth=0 >> button:has-text("Löschen")').click(); await settle(page); ok(await page.locator('table.checks tbody tr').count() === 1, 'Regel löschen');
+  await page.locator('li.enr-rule >> nth=0 >> button:has-text("Löschen")').click(); await settle(page); ok(await page.locator('li.enr-rule').count() === 1, 'Regel löschen');
   await page.click('button:has-text("Einschalten")'); await settle(page); ok(await has(page, /eingeschaltet/), 'Anreicherung einschalten');
+  // Bibliothek: Kacheln, Vorlage öffnet den Assistenten mit vorbelegter Regel
+  await page.goto(V2); ok((await page.locator('li.enr-tile').count()) === 8 && (await page.locator('li.enr-tile.off').count()) === 2, 'Bibliothek: 8 Kacheln, 2 als geplant markiert');
+  if (SHOT) await page.screenshot({ path: SHOT + '/library-desktop.png', fullPage: true });
+  await page.click('a[aria-label="Generic JSON API verwenden"]'); await settle(page);
+  ok((await page.inputValue('input[name=name]')) === 'JSON-API je Kennung' && await page.locator('input[name=type][value=json_api]:checked').count() === 1, 'Vorlage füllt den Assistenten vor');
+  await nextStep(2); ok((await page.inputValue('textarea[name=hosts]')) === 'api.example.org', 'Vorlage: Host vorbelegt');
   // Tastatur: Tab-Fokus erreicht den Assistenten-Link, Enter öffnet ihn
   await page.goto(V2); await page.locator('text=Neue Regel (Assistent)').focus(); await page.keyboard.press('Enter'); await page.waitForURL(/wizard=1/);
-  ok(await vis(page.locator('select[name=type]')), 'Tastatur: Enter öffnet den Assistenten');
+  ok(await vis(page.locator('input[name=type]')), 'Tastatur: Enter öffnet den Assistenten');
   ok(await page.evaluate(() => [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]),select,textarea')].every((e) => e.closest('label') || e.labels?.length || e.getAttribute('aria-label'))), 'alle Felder haben ein Label');
   // Mobil
   const m = await mkctx(390, 844, true); const mp = await login(m);
@@ -60,7 +68,7 @@ try {
     await mp.goto(u); const o = await overflow(mp); ok(o <= 1, `Mobil ${n}: kein Seitenüberlauf (${o}px)`);
     if (SHOT) await mp.screenshot({ path: SHOT + `/mobile-${n.replace(/\W+/g, '')}.png`, fullPage: true });
   }
-  await mp.goto(V2); const small = await mp.evaluate(() => [...document.querySelectorAll('table.checks button, table.checks a.btn')].filter((b) => b.getBoundingClientRect().height < 32).length);
+  await mp.goto(V2); const small = await mp.evaluate(() => [...document.querySelectorAll('.enr-acts button, .enr-acts a.btn')].filter((b) => b.getBoundingClientRect().height < 32).length);
   ok(small === 0, `Mobil: Aktionsknöpfe mindestens 32px hoch (${small} zu klein)`);
   // Löschen
   await page.goto(`${WS}/admin/catalogs/tst-e2e-v1-v2`);

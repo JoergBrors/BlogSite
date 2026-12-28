@@ -1,0 +1,50 @@
+{
+  "id": "microsoft-cloud",
+  "title": "Microsoft Cloud",
+  "subtitle": "Advisories und Releases",
+  "icon": "cloud",
+  "available": true,
+  "note": "",
+  "rule": {
+    "id": "microsoft-cloud",
+    "name": "Microsoft Advisories und Docs",
+    "type": "article_url",
+    "input": {
+      "field": "canonical_url"
+    },
+    "http": {
+      "method": "GET",
+      "allowedHosts": [
+        "msrc.microsoft.com",
+        "learn.microsoft.com",
+        "techcommunity.microsoft.com"
+      ],
+      "allowedContentTypes": [
+        "text/html"
+      ],
+      "maxBytes": 500000,
+      "timeoutSeconds": 20,
+      "maxRedirects": 2
+    },
+    "limits": {
+      "maxPerRun": 30,
+      "cacheDays": 7,
+      "minIntervalMs": 2000
+    },
+    "extract": {
+      "title": true,
+      "description": true,
+      "articleBody": true,
+      "author": true,
+      "publishedAt": true,
+      "updatedAt": true,
+      "references": true,
+      "identifiers": [
+        "cve"
+      ]
+    },
+    "output": {
+      "target": "enrichment.microsoft"
+    }
+  }
+}

@@ -19,7 +19,20 @@ if (is_array($draft ?? null) && isset($_GET['wizard'])) {
     $cur = $draft['rule'];
     $edit = (string) $draft['edit'];
 }
+$lib = \BlogSite\Catalog\EnrichmentEditor::library();
+$tpl = (string) ($_GET['tpl'] ?? '');
+if ($cur === null && $tpl !== '') {
+    foreach ($lib as $t) {
+        if ($t['id'] === $tpl && $t['available']) {
+            $cur = $t['rule'];
+            $cur['id'] = in_array($cur['id'], $ids, true) ? substr($cur['id'], 0, 33) . '-2' : $cur['id'];
+            $wizard = true;
+        }
+    }
+}
 $cur ??= ['type' => 'article_url', 'limits' => ['maxPerRun' => 30, 'cacheDays' => 7, 'minIntervalMs' => 2000], 'http' => ['allowedHosts' => [], 'maxBytes' => 500000, 'timeoutSeconds' => 20, 'maxRedirects' => 2], 'extract' => ['title' => true, 'description' => true, 'articleBody' => true, 'author' => true, 'publishedAt' => true, 'updatedAt' => true, 'references' => true, 'identifiers' => ['cve', 'ghsa']], 'output' => ['target' => 'enrichment.article']];
+$icons = ['article_url' => '▤', 'reference_url' => '↗', 'json_api' => '{}', 'legacy_lookup' => '◈'];
+$libIcons = ['article' => '▤', 'shield' => '◈', 'laptop' => '▭', 'cloud' => '☁', 'network' => '⌘', 'book' => '❖', 'scale' => '⚖', 'json' => '{}'];
 $types = ['article_url' => 'Originalartikel laden', 'reference_url' => 'Verlinkte Referenzseite laden', 'json_api' => 'JSON-Schnittstelle (je Kennung)', 'legacy_lookup' => 'Vorhandene Lookup-Quelle nutzen'];
 $p = static fn(string $k, mixed $d = ''): string => V::e((string) ($cur[$k] ?? $d));
 $fx = ['title' => 'Titel', 'description' => 'Beschreibung', 'articleBody' => 'Textauszug', 'author' => 'Autor', 'publishedAt' => 'Veröffentlicht', 'updatedAt' => 'Aktualisiert', 'references' => 'Links'];
@@ -41,15 +54,20 @@ $GLOBALS['__enh'] = $hidden;
   <?php endif; ?>
   <p class="meta">Grenzen je Lauf: höchstens <?= (int) ($en['execution']['maxRequestsPerRun'] ?? 60) ?> Abrufe, Tiefe <?= (int) ($en['execution']['maxDepth'] ?? 2) ?>, <?= (int) ($en['execution']['maxRunSeconds'] ?? 120) ?> s · Zwischenspeicher: <?= V::e((string) ($en['cache']['scope'] ?? 'public-global')) ?>.</p>
   <?php foreach ((array) ($warnings ?? []) as $w): ?><p class="notice" role="status">Hinweis: <?= V::e($w) ?></p><?php endforeach; ?>
-  <?php if (!$rules): ?><p>Noch keine Regeln.</p><?php else: ?>
-  <div class="table-wrap" role="region" aria-label="Anreicherungsregeln" tabindex="0"><table class="checks"><thead><tr><th>Regel</th><th>Typ</th><th>Eingabe → Ziel</th><th>Hängt ab von</th><th>Status</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead><tbody>
-  <?php foreach ($rules as $r): ?>
-    <tr><td><strong><?= V::e($r['name']) ?></strong><br><code><?= V::e($r['id']) ?></code></td><td><?= V::e($types[$r['type']] ?? $r['type']) ?></td>
-      <td><code><?= V::e($r['input']['field']) ?></code> → <code><?= V::e($r['output']['target']) ?></code><?php if (!empty($r['http']['allowedHosts'])): ?><br><span class="meta"><?= V::e(implode(', ', $r['http']['allowedHosts'])) ?></span><?php endif; ?></td>
-      <td><?= V::e(implode(', ', (array) ($r['dependsOn'] ?? [])) ?: '–') ?></td><td><?= !empty($r['enabled']) ? 'aktiv' : 'aus' ?></td>
-      <?php if (!empty($canManage)): ?><td><?= $act('anr-umschalten', $r['id'], !empty($r['enabled']) ? 'Deaktivieren' : 'Aktivieren') ?> <a class="btn" href="<?= $base ?>?tab=anreicherung&amp;test=<?= V::e($r['id']) ?>">Testen</a> <a class="btn" href="<?= $base ?>?tab=anreicherung&amp;edit=<?= V::e($r['id']) ?>">Bearbeiten</a> <?= $act('anr-hoch', $r['id'], '↑') ?> <?= $act('anr-runter', $r['id'], '↓') ?> <?= $act('anr-duplizieren', $r['id'], 'Duplizieren') ?> <?= $act('anr-loeschen', $r['id'], 'Löschen') ?></td><?php endif; ?></tr>
+  <?php if (!$rules): ?><p>Noch keine Regeln. Wähle unten eine Vorlage aus der Bibliothek oder starte den Assistenten.</p><?php else: ?>
+  <h2>Lookup- und Anreicherungsregeln</h2>
+  <p class="meta">Regeln laufen der Reihe nach, abhängige Regeln erst nach ihren Vorgängern.</p>
+  <ul class="enr-rules" aria-label="Anreicherungsregeln">
+  <?php foreach ($rules as $r): $on = !empty($r['enabled']); ?>
+    <li class="enr-rule">
+      <span class="tile" aria-hidden="true"><?= V::e($icons[$r['type']] ?? '•') ?></span>
+      <div class="enr-rule-text"><strong><?= V::e($r['name']) ?></strong><br><span class="meta"><?= V::e($types[$r['type']] ?? $r['type']) ?> · <?= V::e(!empty($r['sourceIds']) ? implode(', ', $r['sourceIds']) : 'alle Quellen') ?><?= !empty($r['dependsOn']) ? ' · nach ' . V::e(implode(', ', $r['dependsOn'])) : '' ?></span><br>
+        <span class="meta"><code><?= V::e($r['input']['field']) ?></code> → <code><?= V::e($r['output']['target']) ?></code><?= !empty($r['http']['allowedHosts']) ? ' · ' . V::e(implode(', ', $r['http']['allowedHosts'])) : '' ?></span></div>
+      <span class="enr-state<?= $on ? ' on' : '' ?>"><span aria-hidden="true"><?= $on ? '✓' : '⏸' ?></span> <?= $on ? 'aktiv' : 'aus' ?></span>
+      <?php if (!empty($canManage)): ?><div class="enr-acts"><?= $act('anr-umschalten', $r['id'], $on ? 'Deaktivieren' : 'Aktivieren') ?> <a class="btn" href="<?= $base ?>?tab=anreicherung&amp;test=<?= V::e($r['id']) ?>">Testen</a> <a class="btn" href="<?= $base ?>?tab=anreicherung&amp;edit=<?= V::e($r['id']) ?>">Bearbeiten</a> <?= $act('anr-hoch', $r['id'], '↑') ?> <?= $act('anr-runter', $r['id'], '↓') ?> <?= $act('anr-duplizieren', $r['id'], 'Duplizieren') ?> <?= $act('anr-loeschen', $r['id'], 'Löschen') ?></div><?php endif; ?>
+    </li>
   <?php endforeach; ?>
-  </tbody></table></div>
+  </ul>
   <?php endif; ?>
 
   <?php if (!empty($test) && in_array($test['rule'], $ids, true)): $tr = $test['res']; $td = $tr['data'] ?? []; ?>
@@ -84,40 +102,65 @@ $GLOBALS['__enh'] = $hidden;
   <?php endif; ?>
 
   <?php if (!empty($canManage)): ?>
-    <?php if (!$wizard): ?><p><a class="btn btn-primary" href="<?= $base ?>?tab=anreicherung&amp;wizard=1">Neue Regel (Assistent)</a></p><?php else: ?>
-    <h2><?= $edit !== '' ? 'Regel bearbeiten' : 'Neue Regel' ?></h2>
-    <?php if (is_array($draft ?? null) && isset($_GET['wizard'])): ?>
-      <section aria-labelledby="anr-prev"><h3 id="anr-prev">Prüfung</h3>
-      <?php if ($draft['error']): ?><p class="notice" role="alert"><?= V::e($draft['error']) ?></p><?php else: ?><p class="notice" role="status">Die Regel ist gültig. Gespeichert wird als neue Catalog-Version, die Regel bleibt deaktiviert.</p><?php endif; ?>
-      <pre><?= V::e(json_encode($draft['rule'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre>
-      <?php if (!$draft['error']): ?><form method="post" action="/admin/catalogs/anr-speichern" class="inline"><?= $hidden ?><button class="btn btn-primary" type="submit">Speichern</button></form><?php endif; ?></section>
-    <?php endif; ?>
+    <?php if (!$wizard): ?>
+    <h2>Lookup-Bibliothek</h2>
+    <p class="meta">Vorkonfigurierte Anreicherungsprofile. „Verwenden“ öffnet den Assistenten mit der Vorlage; gespeichert wird erst nach der Prüfung, die Regel startet deaktiviert.</p>
+    <ul class="enr-lib">
+    <?php foreach ($lib as $t): ?>
+      <li class="enr-tile<?= $t['available'] ? '' : ' off' ?>">
+        <span class="tile" aria-hidden="true"><?= V::e($libIcons[$t['icon']] ?? '•') ?></span>
+        <strong><?= V::e($t['title']) ?></strong><span class="meta"><?= V::e($t['subtitle']) ?></span>
+        <?php if ($t['available']): ?><a class="btn" href="<?= $base ?>?tab=anreicherung&amp;tpl=<?= V::e($t['id']) ?>" aria-label="<?= V::e($t['title']) ?> verwenden">Verwenden</a><?php else: ?><span class="meta">geplant</span><?php endif; ?>
+        <?php if ($t['note'] !== ''): ?><span class="meta"><?= V::e($t['note']) ?></span><?php endif; ?>
+      </li>
+    <?php endforeach; ?>
+    </ul>
+    <p><a class="btn btn-primary" href="<?= $base ?>?tab=anreicherung&amp;wizard=1">Neue Regel (Assistent)</a></p>
+    <?php else:
+      $hasDraft = is_array($draft ?? null) && isset($_GET['wizard']);
+      $steps = ['Typ', 'Quelle', 'Extraktion', 'Limits', 'JSON'];
+      $ctype = (string) ($cur['type'] ?? 'article_url');
+      $radios = ['article_url' => 'Originalartikel laden', 'reference_url' => 'Referenzlinks vertiefen', 'json_api' => 'JSON-API abfragen', 'legacy_lookup' => 'CVE – bestehender Lookup', 'legacy_lookup_ghsa' => 'GHSA – bestehender Lookup'];
+      $curRadio = $ctype === 'legacy_lookup' && (string) ($cur['input']['field'] ?? '') === 'identifiers.ghsa' ? 'legacy_lookup_ghsa' : $ctype;
+    ?>
+    <section class="enr-wiz" data-wizard data-start="<?= $hasDraft ? 5 : 1 ?>" aria-labelledby="wz-h">
+    <h2 id="wz-h"><?= $edit !== '' ? 'Regel bearbeiten' : 'Neue Anreicherungsregel' ?></h2>
+    <ol class="wz-steps" aria-label="Schritte"><?php foreach ($steps as $i => $l): ?><li data-step-label="<?= $i + 1 ?>"><?= V::e($l) ?></li><?php endforeach; ?></ol>
     <form method="post" action="/admin/catalogs/anr-vorschau" class="stack"><?= $hidden ?><input type="hidden" name="rule" value="<?= V::e($edit) ?>">
-      <fieldset><legend>1. Was soll passieren?</legend>
-        <p><label>Typ <select class="field" name="type"><?php foreach ($types as $t => $l): ?><option value="<?= $t ?>"<?= ($cur['type'] ?? '') === $t ? ' selected' : '' ?>><?= V::e($l) ?></option><?php endforeach; ?></select></label></p>
-        <p><label>Kennung der Regel (a–z, 0–9, Bindestrich) <input class="field" name="rule_id" required maxlength="39" pattern="[a-z][a-z0-9\-]{1,38}" value="<?= $p('id') ?>"<?= $edit !== '' ? ' readonly' : '' ?>></label> <label>Name <input class="field" name="name" required maxlength="120" value="<?= $p('name') ?>"></label></p></fieldset>
-      <fieldset><legend>2. Eingabe und Quelle</legend>
-        <p><label>Eingabefeld <input class="field" name="field" required maxlength="40" value="<?= V::e((string) ($cur['input']['field'] ?? 'canonical_url')) ?>" list="anr-fields"></label><datalist id="anr-fields"><option value="canonical_url"><option value="references"><option value="identifiers.cve"><option value="identifiers.ghsa"></datalist>
+      <fieldset data-step="1"><legend>1 · Typ</legend>
+        <p><label>Bezeichnung <input class="field" name="name" required maxlength="120" value="<?= $p('name') ?>"></label>
+        <label>Kennung der Regel (a–z, 0–9, Bindestrich) <input class="field" name="rule_id" required maxlength="39" pattern="[a-z][a-z0-9\-]{1,38}" value="<?= $p('id') ?>"<?= $edit !== '' ? ' readonly' : '' ?>></label></p>
+        <div role="radiogroup" aria-label="Was soll die Regel tun?"><p><strong>Was soll die Regel tun?</strong></p>
+        <?php foreach ($radios as $v => $l): ?><p><label><input type="radio" name="type" value="<?= $v ?>"<?= $curRadio === $v ? ' checked' : '' ?>> <?= V::e($l) ?></label></p><?php endforeach; ?></div></fieldset>
+      <fieldset data-step="2"><legend>2 · Quelle</legend>
+        <p><label>Eingabefeld <input class="field" name="field" maxlength="40" value="<?= V::e((string) ($cur['input']['field'] ?? '')) ?>" list="anr-fields"></label><datalist id="anr-fields"><option value="canonical_url"><option value="references"><option value="identifiers.cve"><option value="identifiers.ghsa"></datalist>
         <label>Ergebnis unter <code>enrichment.</code> <input class="field" name="target" required maxlength="20" pattern="[a-z][a-z_]{1,19}" value="<?= V::e(preg_replace('/^enrichment\./', '', (string) ($cur['output']['target'] ?? 'enrichment.article'))) ?>"></label></p>
         <p>Nur für Einträge aus: <?php foreach ($def['sources'] as $s): if (!empty($s['lookup'])) { continue; } ?><label><input type="checkbox" name="sourceIds[]" value="<?= V::e($s['id']) ?>"<?= in_array($s['id'], (array) ($cur['sourceIds'] ?? []), true) ? ' checked' : '' ?>> <?= V::e($s['name']) ?></label> <?php endforeach; ?> <span class="meta">(keine Auswahl = alle)</span></p>
         <p>Läuft nach: <?php foreach ($ids as $i): if ($i === $edit) { continue; } ?><label><input type="checkbox" name="dependsOn[]" value="<?= V::e($i) ?>"<?= in_array($i, (array) ($cur['dependsOn'] ?? []), true) ? ' checked' : '' ?>> <?= V::e($i) ?></label> <?php endforeach; ?><?= $ids ? '' : '–' ?></p>
-        <p>Nur wenn <input class="field" name="when_field" aria-label="Bedingung: Feld" maxlength="40" placeholder="z. B. identifiers.cve" value="<?= V::e((string) ($cur['when']['field'] ?? '')) ?>"> <select class="field" name="when_op" aria-label="Bedingung: Operator"><option value="">(immer)</option><?php foreach (['not_empty' => 'ist nicht leer', 'empty' => 'ist leer', 'equals' => 'ist gleich', 'contains' => 'enthält'] as $o => $l): ?><option value="<?= $o ?>"<?= ($cur['when']['operator'] ?? '') === $o ? ' selected' : '' ?>><?= V::e($l) ?></option><?php endforeach; ?></select> <input class="field" name="when_value" aria-label="Bedingung: Wert" maxlength="100" value="<?= V::e((string) ($cur['when']['value'] ?? '')) ?>"></p></fieldset>
-      <fieldset><legend>3. Abruf (nicht bei „Lookup-Quelle“)</legend>
-        <p><label>Erlaubte Hosts (einer je Zeile, nur https)<br><textarea class="field" name="hosts" rows="3" maxlength="1000"><?= V::e(implode("\n", (array) ($cur['http']['allowedHosts'] ?? []))) ?></textarea></label></p>
-        <p><label>Höchstgröße (Bytes) <input class="field" type="number" name="maxBytes" min="10000" max="1000000" value="<?= (int) ($cur['http']['maxBytes'] ?? 500000) ?>"></label> <label>Zeitlimit (s) <input class="field" type="number" name="timeout" min="1" max="30" value="<?= (int) ($cur['http']['timeoutSeconds'] ?? 20) ?>"></label> <label>Weiterleitungen <input class="field" type="number" name="maxRedirects" min="0" max="3" value="<?= (int) ($cur['http']['maxRedirects'] ?? 2) ?>"></label></p></fieldset>
-      <fieldset><legend>4a. Extraktion (Artikel/Referenz)</legend>
-        <p><?php foreach ($fx as $k => $l): ?><label><input type="checkbox" name="extract[]" value="<?= $k ?>"<?= !empty($cur['extract'][$k]) ? ' checked' : '' ?>> <?= V::e($l) ?></label> <?php endforeach; ?></p>
-        <p>Kennungen erkennen: <?php foreach (['cve' => 'CVE', 'ghsa' => 'GHSA', 'cwe' => 'CWE', 'mitre_attack' => 'ATT&CK'] as $k => $l): ?><label><input type="checkbox" name="identifiers[]" value="<?= $k ?>"<?= in_array($k, (array) ($cur['extract']['identifiers'] ?? []), true) ? ' checked' : '' ?>> <?= V::e($l) ?></label> <?php endforeach; ?></p></fieldset>
-      <fieldset><legend>4b. JSON-Schnittstelle</legend>
-        <p><label>Adresse mit genau einem <code>{key}</code> <input class="field" name="url" maxlength="300" value="<?= $p('url') ?>"></label></p>
+        <p>Nur wenn <input class="field" name="when_field" aria-label="Bedingung: Feld" maxlength="40" placeholder="z. B. identifiers.cve" value="<?= V::e((string) ($cur['when']['field'] ?? '')) ?>"> <select class="field" name="when_op" aria-label="Bedingung: Operator"><option value="">(immer)</option><?php foreach (['not_empty' => 'ist nicht leer', 'empty' => 'ist leer', 'equals' => 'ist gleich', 'contains' => 'enthält'] as $o => $l): ?><option value="<?= $o ?>"<?= ($cur['when']['operator'] ?? '') === $o ? ' selected' : '' ?>><?= V::e($l) ?></option><?php endforeach; ?></select> <input class="field" name="when_value" aria-label="Bedingung: Wert" maxlength="100" value="<?= V::e((string) ($cur['when']['value'] ?? '')) ?>"></p>
+        <div data-types="legacy_lookup legacy_lookup_ghsa"><p><label>Lookup-Quellen, je Zeile <code>catalog-id/quellen-id</code><br><textarea class="field" name="lookups" rows="3" maxlength="1000"><?php foreach ((array) ($cur['lookupSources'] ?? []) as $l) { echo V::e($l['catalogId'] . '/' . $l['sourceId'] . "\n"); } ?></textarea></label></p></div>
+        <div data-types="article_url reference_url json_api"><p><label>Erlaubte Hosts (einer je Zeile, nur https)<br><textarea class="field" name="hosts" rows="3" maxlength="1000"><?= V::e(implode("\n", (array) ($cur['http']['allowedHosts'] ?? []))) ?></textarea></label></p></div></fieldset>
+      <fieldset data-step="3"><legend>3 · Extraktion</legend>
+        <div data-types="article_url reference_url"><p><?php foreach ($fx as $k => $l): ?><label><input type="checkbox" name="extract[]" value="<?= $k ?>"<?= !empty($cur['extract'][$k]) ? ' checked' : '' ?>> <?= V::e($l) ?></label> <?php endforeach; ?></p>
+        <p>Kennungen erkennen: <?php foreach (['cve' => 'CVE', 'ghsa' => 'GHSA', 'cwe' => 'CWE', 'mitre_attack' => 'ATT&CK'] as $k => $l): ?><label><input type="checkbox" name="identifiers[]" value="<?= $k ?>"<?= in_array($k, (array) ($cur['extract']['identifiers'] ?? []), true) ? ' checked' : '' ?>> <?= V::e($l) ?></label> <?php endforeach; ?></p></div>
+        <div data-types="json_api"><p><label>Adresse mit genau einem <code>{key}</code> <input class="field" name="url" maxlength="300" value="<?= $p('url') ?>"></label></p>
         <p><label>Listenpfad <input class="field" name="items" maxlength="100" value="<?= V::e((string) ($cur['rules']['items'] ?? '')) ?>"></label></p>
-        <p><label>Feldzuordnung (je Zeile <code>feld=pfad</code>)<br><textarea class="field" name="map" rows="3" maxlength="1000"><?php foreach ((array) ($cur['rules']['map'] ?? []) as $k => $pp) { echo V::e($k . '=' . $pp . "\n"); } ?></textarea></label></p></fieldset>
-      <fieldset><legend>4c. Lookup-Quellen</legend>
-        <p><label>Je Zeile <code>catalog-id/quellen-id</code><br><textarea class="field" name="lookups" rows="2" maxlength="1000"><?php foreach ((array) ($cur['lookupSources'] ?? []) as $l) { echo V::e($l['catalogId'] . '/' . $l['sourceId'] . "\n"); } ?></textarea></label></p></fieldset>
-      <fieldset><legend>5. Grenzen</legend>
-        <p><label>Höchstens je Lauf <input class="field" type="number" name="maxPerRun" min="1" max="100" value="<?= (int) ($cur['limits']['maxPerRun'] ?? 30) ?>"></label> <label>Zwischenspeicher (Tage) <input class="field" type="number" name="cacheDays" min="1" max="30" value="<?= (int) ($cur['limits']['cacheDays'] ?? 7) ?>"></label> <label>Pause zwischen Abrufen (ms) <input class="field" type="number" name="minIntervalMs" min="0" max="60000" value="<?= (int) ($cur['limits']['minIntervalMs'] ?? 2000) ?>"></label></p></fieldset>
-      <p><button class="btn btn-primary" type="submit">Prüfen und JSON ansehen</button> <a class="btn" href="<?= $base ?>?tab=anreicherung">Abbrechen</a></p>
+        <p><label>Feldzuordnung (je Zeile <code>feld=pfad</code>)<br><textarea class="field" name="map" rows="3" maxlength="1000"><?php foreach ((array) ($cur['rules']['map'] ?? []) as $k => $pp) { echo V::e($k . '=' . $pp . "\n"); } ?></textarea></label></p></div>
+        <div data-types="legacy_lookup legacy_lookup_ghsa"><p class="meta">Die Extraktion übernimmt die gewählte Lookup-Quelle selbst.</p></div></fieldset>
+      <fieldset data-step="4"><legend>4 · Limits</legend>
+        <p><label>Höchstens je Lauf <input class="field" type="number" name="maxPerRun" min="1" max="100" value="<?= (int) ($cur['limits']['maxPerRun'] ?? 30) ?>"></label> <label>Zwischenspeicher (Tage) <input class="field" type="number" name="cacheDays" min="1" max="30" value="<?= (int) ($cur['limits']['cacheDays'] ?? 7) ?>"></label> <span data-types="article_url reference_url json_api"><label>Pause zwischen Abrufen (ms) <input class="field" type="number" name="minIntervalMs" min="0" max="60000" value="<?= (int) ($cur['limits']['minIntervalMs'] ?? 2000) ?>"></label></span></p>
+        <div data-types="article_url reference_url json_api"><p><label>Höchstgröße (Bytes) <input class="field" type="number" name="maxBytes" min="10000" max="1000000" value="<?= (int) ($cur['http']['maxBytes'] ?? 500000) ?>"></label> <label>Zeitlimit (s) <input class="field" type="number" name="timeout" min="1" max="30" value="<?= (int) ($cur['http']['timeoutSeconds'] ?? 20) ?>"></label> <label>Weiterleitungen <input class="field" type="number" name="maxRedirects" min="0" max="3" value="<?= (int) ($cur['http']['maxRedirects'] ?? 2) ?>"></label></p></div></fieldset>
+      <fieldset data-step="5"><legend>5 · JSON</legend>
+        <?php if ($hasDraft): ?>
+          <section aria-labelledby="anr-prev"><h3 id="anr-prev">Prüfung</h3>
+          <?php if ($draft['error']): ?><p class="notice" role="alert"><?= V::e($draft['error']) ?></p><?php else: ?><p class="notice" role="status">Die Regel ist gültig. Gespeichert wird als neue Catalog-Version, die Regel bleibt deaktiviert.</p><?php endif; ?>
+          <pre><?= V::e(json_encode($draft['rule'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre>
+          <?php if (!$draft['error']): ?><button class="btn btn-primary" type="submit" formaction="/admin/catalogs/anr-speichern">Speichern</button><?php endif; ?></section>
+        <?php else: ?><p class="meta">„Prüfen und JSON ansehen“ validiert die Regel (Hosts, Grenzen, Abhängigkeiten) und zeigt das JSON. Erst danach kannst du speichern.</p><?php endif; ?></fieldset>
+      <p class="wz-nav"><button class="btn" type="button" data-wz-prev hidden>Zurück</button> <button class="btn btn-primary" type="button" data-wz-next hidden>Weiter</button> <button class="btn btn-primary" type="submit" data-wz-submit>Prüfen und JSON ansehen</button> <a class="btn" href="<?= $base ?>?tab=anreicherung">Abbrechen</a></p>
     </form>
+    <script src="/assets/js/catalog-enrich.js?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/js/catalog-enrich.js') ?>" defer></script>
+    </section>
     <?php endif; ?>
   <?php endif; ?>
 <?php endif; ?>
