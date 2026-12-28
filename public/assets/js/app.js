@@ -373,11 +373,30 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/* ---------- Startseite: Menü eingeklappt, auf Wunsch ausklappbar ---------- */
+function toggleHomeMenu(btn, force) {
+  const nav = $('#home-nav');
+  if (!nav) return;
+  const open = force ?? nav.hidden;
+  nav.hidden = !open;
+  (btn || $('[data-home-menu]'))?.setAttribute('aria-expanded', String(open));
+  if (open) $('a', nav)?.focus({ preventScroll: true });
+}
+document.addEventListener('click', (e) => {
+  const nav = $('#home-nav');
+  if (nav && !nav.hidden && (!e.target.closest('#home-nav, [data-home-menu]') || e.target.closest('#home-nav a'))) toggleHomeMenu(null, false);
+});
+document.addEventListener('keydown', (e) => {
+  const nav = $('#home-nav');
+  if (e.key === 'Escape' && nav && !nav.hidden) { toggleHomeMenu(null, false); $('[data-home-menu]')?.focus(); }
+});
+
 /* ---------- Sonstige Klicks ---------- */
 document.addEventListener('click', (e) => {
   const t = e.target.closest('button');
   if (!t) return;
   if (t.matches('[data-theme-toggle]')) { applyTheme(THEMES[(THEMES.indexOf(readTheme()) + 1) % THEMES.length]); }
+  else if (t.matches('[data-home-menu]')) toggleHomeMenu(t);
   else if (t.matches('[data-nav-toggle]')) toggleNav();
   else if (t.matches('[data-list-toggle]')) toggleList();
   else if (t.matches('[data-sheet-open]')) openSheet(t);
