@@ -232,3 +232,13 @@ test('Lookups laufen parallel (ADR-CATALOG-023): verschiedene Hosts gleichzeitig
     assert.equal(maxHost.get('one.example.org'), 1, 'derselbe Host wird nie gleichzeitig angefragt');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Lookup: nach „nicht vorhanden“ (404) nur kurze Pause, nach Erfolg die volle Pause', async () => {
+  const { runLookup } = await import('../src/catalog/lookup.mjs');
+  const src = { id: 'x', type: 'json', url: 'https://nf.example.org/{key}.json', trust: 'official', enabled: true, lookup: { keyType: 'cve', batch: 1, maxPerRun: 4, minIntervalMs: 1000, cacheDays: 7 }, rules: { map: { external_id: 'id', title: 'id' } } };
+  const pauses = [];
+  const fetchImpl = async (u) => (/0002|0003/.test(u) ? resp('{}', 404) : resp(JSON.stringify({ id: 'x' })));
+  const r = await runLookup(src, ['CVE-2026-0001', 'CVE-2026-0002', 'CVE-2026-0003', 'CVE-2026-0004'], { sleep: async (ms) => { pauses.push(ms); }, fetchOpts: { fetchImpl, resolve: pub } });
+  assert.deepEqual(pauses, [1000, 250, 250], 'vor 2 (nach Erfolg): voll; vor 3 und 4 (nach 404): kurz');
+  assert.equal(r.codes.http_404, 2);
+});

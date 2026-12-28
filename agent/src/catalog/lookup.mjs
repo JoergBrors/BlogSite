@@ -47,12 +47,14 @@ export async function runLookup(source, keys, { done = {}, now = Date.now, sleep
   const t = now();
   const todo = dueKeys(source, keys, done, now).slice(0, o.maxPerRun);
   const out = { records: [], tried: todo.length, ok: 0, failed: 0, codes: {} };
+  let lastNotFound = false;
   for (let i = 0; i < todo.length; i += o.batch) {
     const chunk = todo.slice(i, i + o.batch);
     const url = buildUrl(source, chunk); if (!url) { out.failed += chunk.length; out.codes.invalid = (out.codes.invalid ?? 0) + 1; continue; }
-    if (i > 0) await sleep(effectiveInterval(source.url, o.minIntervalMs, process.env, source.auth));
+    if (i > 0) { const iv = effectiveInterval(source.url, o.minIntervalMs, process.env, source.auth); await sleep(lastNotFound ? Math.min(iv, 250) : iv); } // nach „nicht vorhanden“ (404) nur kurze Pause
     const res = await runSource({ ...source, url }, { fetchOpts, retries: 1, retry429: false });
     out.codes[res.code] = (out.codes[res.code] ?? 0) + 1;
+    lastNotFound = res.code === 'http_404';
     if (res.code === 'ok' || res.code === 'not_modified') {
       const got = new Set(res.records.map((r) => r.external_id));
       for (const r of res.records) out.records.push({ ...r, classification: 'lookup' }); // Anreicherung wird in der Auswahl den Haupteinträgen zugeordnet
