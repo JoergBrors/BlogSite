@@ -214,6 +214,7 @@ final class App
             $this->notFound();
             return;
         }
+        Usage::record('article', $section);
         $inSearch = $ctx['in'] === 'suche';
         $kind = $inSearch ? (self::AREAS[$ctx['bereich']] ?? '') : self::AREAS[$section];
         $items = $this->items($this->searchL(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]), $ctx);
@@ -322,6 +323,9 @@ final class App
     private function discovery(string $path): void
     {
         $d = new Discovery(Db::pdo());
+        if ($path !== '/robots.txt' && $path !== '/sitemap.xml') {
+            Usage::record('feed');
+        }
         if ($path === '/robots.txt') {
             [$type, $body] = ['text/plain; charset=utf-8', $d->robots()];
         } elseif ($path === '/sitemap.xml') {
@@ -424,6 +428,7 @@ final class App
         if (!$this->publicLimit('pubapi', 60)) {
             return;
         }
+        Usage::record('api');
         $g = static fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
         $r = (new PublicApi(Db::pdo()))->posts($g('area'), $g('lang'), $g('q'), (int) ($g('limit') ?: 20), (int) $g('offset'));
         header('Content-Type: application/json; charset=utf-8');
@@ -462,6 +467,7 @@ final class App
         if (!$this->publicLimit('pubmcp', 60)) {
             return;
         }
+        Usage::record('mcp');
         [$status, $out] = (new PublicMcp(new PublicApi(Db::pdo())))->handle((string) file_get_contents('php://input', false, null, 0, PublicMcp::MAX_BODY + 1));
         http_response_code($status);
         if ($out !== null) {

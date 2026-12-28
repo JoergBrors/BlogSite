@@ -130,6 +130,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-PUBLIC-001 – Outside: dritter Veröffentlichungsbereich](ADR-PUBLIC-001-outside-bereich.md)
 - [ADR-PUBLIC-002 – Öffentliche Auffindbarkeit: Sitemap, Feeds, Metadaten](ADR-PUBLIC-002-discoverability.md)
 - [ADR-PUBLIC-003 – Öffentliche Lese-API und read-only MCP](ADR-PUBLIC-003-public-api-mcp.md)
+- [ADR-PUBLIC-004 – Reichweite und Nutzung](ADR-PUBLIC-004-nutzung.md)
 - [ADR-PUBLIC-005 – Artikel und markierte Abschnitte teilen](ADR-PUBLIC-005-teilen.md)
 - [ADR-DATA-001 – STRATO Knowledge Store](ADR-DATA-001-knowledge-store.md)
 - [ADR-DATA-002 – Fakten und Beziehungen](ADR-DATA-002-facts-relationships.md)

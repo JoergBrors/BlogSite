@@ -55,6 +55,7 @@ final class Settings
         'LEGAL_RESPONSIBLE' => ['legal', 'Verantwortlich für Inhalte / Datenschutz (optional)', 'text-opt', ''],
         'LEGAL_REVIEWED' => ['legal', 'Angaben und Seiten wurden vom Betreiber rechtlich geprüft', 'bool', 'Erst dann werden Impressum, Datenschutz und Disclaimer angezeigt. Diese Software bietet keine Rechtsberatung.'],
         'PUBLIC_MCP' => ['security', 'Öffentlichen Lese-MCP (/mcp/public) einschalten', 'bool', 'Nur lesend, ohne Anmeldung, nur veröffentlichte Artikel, begrenzt auf 60 Aufrufe/Minute je Aufrufer (ADR-PUBLIC-003). Standard: aus.'],
+        'USAGE_STATS' => ['security', 'Nutzungszähler einschalten (anonyme Tageszähler)', 'bool', 'Zählt Artikel-, Feed-, API- und MCP-Aufrufe je Tag, ohne IP, Referer, User-Agent oder Suchtexte; 90 Tage Aufbewahrung (ADR-PUBLIC-004). Standard: aus.'],
         'SESSION_REVALIDATE_SECONDS' => ['security', 'Rollen-Neubestätigung (Sekunden)', 'int-opt', '300–1800, Standard 600'],
         'DB_ADMIN_EXCEPTION' => ['security', 'Ausnahme: Datenbankbenutzer mit erweiterten Rechten', 'bool', 'Setzt die Prüfung von Fehler auf Warnung (ADR-SEC-001). Ersetzt keine Rechtetrennung.'],
         'SINGLE_PERSON_EXCEPTION' => ['security', 'Vier-Augen-Prinzip ausschalten (Ein-Personen-Freigabe)', 'bool', 'Ist es aus, dürfen Autoren ihre eigenen Entwürfe selbst prüfen und freigeben (auch wer mitbearbeitet hat); im Editor erscheint „Speichern und veröffentlichen“. Veröffentlichen bleibt dem Publisher vorbehalten. Jede Aktion steht weiter im Audit-Protokoll.'],

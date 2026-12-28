@@ -28,6 +28,7 @@ $groups = [
         ['benutzer', '/admin/benutzer', 'Benutzer und Rollen', '♙', 'admin'],
         ['agentbenutzer', '/admin/agent-benutzer', 'Agent-Benutzer', '♙', 'agentusers.manage'],
         ['sicherheit', '/audit', 'Audit-Protokoll', '▤', 'audit.read'],
+        ['nutzung', '/admin/nutzung', 'Reichweite und Nutzung', '▥', 'audit.read'],
     ],
     'System' => [
         ['system', '/admin/system', 'Systemzustand', '●', 'admin'],

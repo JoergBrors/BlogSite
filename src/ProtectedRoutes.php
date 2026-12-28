@@ -142,6 +142,7 @@ final class ProtectedRoutes
             $path === '/admin/benutzer' && $method === 'GET' => $this->usersPage(),
             str_starts_with($path, '/auth/agent') => $this->agentAuth($path, $method),
             (bool) preg_match('#^/admin/agent-benutzer(?:/(\d{1,9})/([a-z]+))?$#', $path, $am) => $this->agentUsersAdmin($method, isset($am[1]) ? (int) $am[1] : 0, $am[2] ?? ''),
+            $path === '/admin/nutzung' && $method === 'GET' => $this->usagePage(),
             $path === '/audit' && $method === 'GET' => $this->auditPage(),
             $path === '/audit/export.csv' && $method === 'GET' => $this->auditExport(),
             default => $this->notFound(),
@@ -453,6 +454,23 @@ final class ProtectedRoutes
             fputcsv($out, array_map(static fn($c) => \BlogSite\Security\AuditReader::csvCell($row[$c]), $cols), ';', '"', '');
         }
         fclose($out);
+    }
+
+    /** Reichweite und Nutzung (ADR-PUBLIC-004): nur aggregierte Zähler, nur lesend. */
+    private function usagePage(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('audit.read')) {
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $pdo = Db::pdo();
+        $this->render('nutzung', 'Reichweite und Nutzung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'enabled' => \BlogSite\Usage::enabled(), 'days' => 30, 'totals' => \BlogSite\Usage::totals($pdo, 30), 'daily' => \BlogSite\Usage::daily($pdo, 'article', 30)]);
     }
 
     private function auditPage(): void
