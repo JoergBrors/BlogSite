@@ -29,3 +29,7 @@ Status: angenommen (ausdrücklich vom Betreiber beauftragt)
 - Schritt 1 „Was möchtest du lesen?“: Bereiche und Themen als Auswahl-Chips (immer sichtbar, Häkchen und Farbe zeigen die Wahl, Tastatur und 44-px-Ziele). Schritt 2: Adresse und ein Knopf. Feed und „Abonnement beenden“ bleiben eingeklappt darunter.
 - Vom Artikel aus (`/abonnieren?area=…&artikel=<slug>`) sind dessen Themen vorgewählt (hat er keine, sein Bereich); ein Hinweis nennt den Artikel.
 - Öffentliche Seiten laden CSS/JS mit `?v=<Änderungszeit>` (wie die Admin-Oberfläche), damit nach einem Deploy keine alten Styles aus dem Browser-Cache erscheinen (ein sichtbarer Honeypot und ungestylte Auswahl waren die Folge).
+
+## Ergänzung: Verwaltungsseite statt Einzel-Abmeldung
+- Der Knopf in Abo-Mails und die Abmelde-Anforderung führen auf `/abo/verwalten?t=…` (HMAC-Token, kein Cookie): Liste aller Abonnements der Adresse, „Auswahl abbestellen“, „Alles abbestellen“ (löscht die Adresse) und bis zu 8 Vorschläge zum Folgen (sofort aktiv). Die Abmelde-Anforderung per Adresse sendet **eine** Mail mit der Liste. `/abo/abmelden` bleibt als Alt-Link gültig und zeigt dieselbe Seite.
+- Same-Origin der Formulare: `Sec-Fetch-Site: same-origin` oder gleiche Adresse (Schema egal); Formularseite mit `Referrer-Policy: same-origin`. Audit: [docs/AUDIT-ABO-TEILEN-KURZLINK-2026-12-28.md](../AUDIT-ABO-TEILEN-KURZLINK-2026-12-28.md).

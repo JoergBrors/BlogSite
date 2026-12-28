@@ -7,7 +7,33 @@ $de = ($lang ?? 'de') !== 'en';
 $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed.atom'], 'blog' => [$de ? 'Technischer Blog' : 'Technical blog', '/blog/feed.atom'], 'outside' => [$de ? 'Persönlicher Blog' : 'Personal blog', '/outside/feed.atom']];
 ?>
 <main class="plain" id="reader" tabindex="-1">
-<?php if ($mode !== 'form'): ?>
+<?php if ($mode === 'manage'): ?>
+  <h1 data-focus tabindex="-1"><?= V::e($de ? 'Deine Abonnements' : 'Your subscriptions') ?></h1>
+  <?php if (!empty($notice)): ?><p class="notice" role="status"><?= V::e($notice) ?></p><?php endif; ?>
+  <?php if ($state === 'gone'): ?>
+    <p><?= V::e($de ? 'Alle Abonnements sind beendet und deine Adresse ist gelöscht. Du erhältst keine Mails mehr.' : 'All subscriptions are ended and your address is deleted. You will not receive any more e-mails.') ?></p>
+    <p><a class="btn" href="/abonnieren"><?= V::e($de ? 'Wieder abonnieren' : 'Subscribe again') ?></a></p>
+  <?php elseif ($state === 'limit'): ?><p class="notice" role="alert"><?= V::e($de ? 'Zu viele Anfragen. Bitte später erneut versuchen.' : 'Too many requests. Please try again later.') ?></p>
+  <?php elseif ($state !== 'ready' || !$manage): ?><p role="alert"><?= V::e($de ? 'Dieser Link ist ungültig oder abgelaufen. Du kannst unten auf der Abo-Seite einen neuen Link anfordern.' : 'This link is invalid or has expired. You can request a new one at the bottom of the subscribe page.') ?></p><p><a class="btn" href="/abonnieren"><?= V::e($de ? 'Zur Abo-Seite' : 'To the subscribe page') ?></a></p>
+  <?php else: ?>
+    <form method="post" action="/abo/verwalten" class="sub-form">
+      <input type="hidden" name="t" value="<?= V::e($token) ?>">
+      <fieldset class="sub-step">
+        <legend><?= V::e($de ? 'Was du abonniert hast' : 'What you follow') ?></legend>
+        <p class="meta"><?= V::e($de ? 'Wähle aus, was du nicht mehr lesen möchtest, oder beende alles.' : 'Select what you no longer want to read, or end everything.') ?></p>
+        <div class="chips"><?php foreach ($manage['subs'] as $x): ?><label class="chip"><input type="checkbox" name="ids[]" value="<?= (int) $x['id'] ?>"><span><?= V::e($x['label']) ?><?= $x['status'] === 'pending' ? V::e($de ? ' (wartet auf Bestätigung)' : ' (awaiting confirmation)') : '' ?></span></label><?php endforeach; ?></div>
+        <p class="sub-send"><button class="btn" type="submit" name="do" value="remove"><?= V::e($de ? 'Auswahl abbestellen' : 'Unsubscribe selected') ?></button><button class="btn btn-primary" type="submit" name="do" value="all"><?= V::e($de ? 'Alles abbestellen' : 'Unsubscribe from everything') ?></button></p>
+      </fieldset>
+      <?php if ($suggest): ?>
+      <fieldset class="sub-step">
+        <legend><?= V::e($de ? 'Vielleicht auch interessant' : 'You might also like') ?></legend>
+        <p class="meta"><?= V::e($de ? 'Ein Klick, und du folgst – ohne weitere Bestätigung.' : 'One click and you follow – no further confirmation.') ?></p>
+        <div class="chips"><?php foreach ($suggest as [$sa, $st, $sl]): ?><button class="chip-btn" type="submit" name="follow" value="<?= V::e($sa . '|' . $st) ?>">+ <?= V::e($sl) ?></button><?php endforeach; ?></div>
+      </fieldset>
+      <?php endif; ?>
+    </form>
+  <?php endif; ?>
+<?php elseif ($mode !== 'form'): ?>
   <h1 data-focus tabindex="-1"><?= V::e($mode === 'unsub' ? ($de ? 'Abonnement beenden' : 'Unsubscribe') : ($de ? 'Abonnement bestätigen' : 'Confirm subscription')) ?></h1>
   <?php if ($state === 'done'): ?>
     <p role="status"><?= V::e($mode === 'unsub' ? ($de ? 'Erledigt: Deine Adresse wurde gelöscht. Du erhältst keine Mails mehr.' : 'Done: your address has been deleted. You will not receive further e-mails.') : ($de ? 'Danke, dein Abonnement ist aktiv.' : 'Thanks, your subscription is active.')) ?></p>

@@ -32,18 +32,83 @@ final class App
     /** Öffentliche Schreibwege (ohne Anmeldung, jeweils mit eigener Prüfung/Begrenzung): Abo-Formulare, Kurz-URL-API, Kurzlink fürs Teilen. */
     public static function publicWrite(string $method, string $path): bool
     {
-        return ($method === 'POST' && preg_match('#^/(abonnieren|abo/(bestaetigen|abmelden)|api/shortlinks|api/teilen/kurzlink)$#', $path) === 1)
+        return ($method === 'POST' && preg_match('#^/(abonnieren|abo/(bestaetigen|abmelden|verwalten)|api/shortlinks|api/teilen/kurzlink)$#', $path) === 1)
             || ($method === 'DELETE' && preg_match('#^/api/shortlinks/[a-z0-9]{4,16}$#', $path) === 1);
     }
 
-    /** Same-Origin für öffentliche Formulare: leer (kein Browser-Aufruf), die Basis-URL oder die Adresse, unter der die Seite gerade aufgerufen wird. */
-    public static function sameOrigin(string $origin, ?string $host = null): bool
+    /**
+     * Verwaltungsseite aus der Mail (Token): alle Abonnements der Adresse, einzeln oder alle beenden, Vorschläge zum Folgen.
+     * @param array<string,mixed> $vars
+     */
+    private function manageSubscriptions(?Subscriptions\Subscriptions $subs, array $vars, string $method): void
     {
-        if ($origin === '' || $origin === Discovery::base()) {
+        header('Cache-Control: no-store');
+        $t = (string) ($method === 'POST' ? ($_POST['t'] ?? '') : ($_GET['t'] ?? ''));
+        $t = preg_match('/^\d{1,9}\.[0-9a-f]{48}$/', $t) === 1 ? $t : '';
+        $info = $subs && $t !== '' ? $subs->manage($t) : null;
+        $vars['state'] = $info ? 'ready' : 'invalid';
+        if ($info && $method === 'POST') {
+            if (!$this->publicLimit('subact', 30)) {
+                $vars['state'] = 'limit';
+            } else {
+                $de = I18n::lang() !== 'en';
+                if (preg_match('/^(recherche|blog|outside)\|(.{0,100})$/su', (string) ($_POST['follow'] ?? ''), $m) === 1) {
+                    try {
+                        $subs->follow($t, $m[1], $m[2]);
+                        $vars['notice'] = $de ? 'Du folgst jetzt „' . Subscriptions\Subscriptions::label($m[1], $m[2], true) . '“.' : 'You now follow “' . Subscriptions\Subscriptions::label($m[1], $m[2], false) . '”.';
+                    } catch (\InvalidArgumentException) {
+                        $vars['notice'] = $de ? 'Dieses Thema gibt es nicht.' : 'This topic does not exist.';
+                    }
+                } elseif (($_POST['do'] ?? '') === 'all' || ($_POST['do'] ?? '') === 'remove') {
+                    $res = ($_POST['do'] ?? '') === 'all' ? $subs->removeAll($t) : $subs->removeSelected($t, array_map('intval', (array) ($_POST['ids'] ?? [])));
+                    $vars['notice'] = $res['removed'] === 0 ? ($de ? 'Nichts ausgewählt.' : 'Nothing selected.') : ($de ? $res['removed'] . ' Abonnement(s) beendet.' : $res['removed'] . ' subscription(s) ended.');
+                    if ($res['removed'] > 0 && $res['token'] === null) {
+                        $vars['state'] = 'gone';
+                        $info = null;
+                    } elseif ($res['removed'] > 0) {
+                        $t = (string) $res['token'];
+                    }
+                }
+                $info = $info ? $subs->manage($t) : null;
+                $vars['state'] = $info ? 'ready' : ($vars['state'] === 'gone' ? 'gone' : 'invalid');
+            }
+        }
+        if ($info) {
+            $followed = array_map(static fn($x) => $x['area'] . '|' . $x['topic'], $info['subs']);
+            $sugg = [];
+            foreach ([['blog', $this->repo->topics(I18n::lang(), '')], ['outside', $this->repo->topics(I18n::lang(), 'outside')]] as [$ak, $list]) {
+                usort($list, static fn($a, $b) => (int) $b['n'] <=> (int) $a['n']);
+                foreach ($list as $tp) {
+                    if (!in_array($ak . '|' . $tp['name'], $followed, true)) {
+                        $sugg[] = [$ak, (string) $tp['name'], Subscriptions\Subscriptions::label($ak, (string) $tp['name'], I18n::lang() !== 'en')];
+                    }
+                }
+            }
+            foreach (Subscriptions\Subscriptions::AREAS as $ak) {
+                if (!in_array($ak . '|', $followed, true)) {
+                    $sugg[] = [$ak, '', Subscriptions\Subscriptions::label($ak, '', I18n::lang() !== 'en')];
+                }
+            }
+            $vars['manage'] = $info;
+            $vars['token'] = $t;
+            $vars['suggest'] = array_slice($sugg, 0, 8);
+        }
+        $this->page('abonnieren', $vars);
+    }
+
+    /** Same-Origin für öffentliche Formulare: leer (kein Browser-Aufruf), die Basis-URL oder die Adresse, unter der die Seite gerade aufgerufen wird. */
+    public static function sameOrigin(string $origin, ?string $host = null, ?string $fetchSite = null): bool
+    {
+        $fetchSite ??= (string) ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '');
+        if ($fetchSite === 'same-origin' || $origin === '' || $origin === Discovery::base()) { // Sec-Fetch-Site setzt der Browser selbst, Seiten können es nicht fälschen
             return true;
         }
         $host ??= (string) ($_SERVER['HTTP_HOST'] ?? '');
-        return $host !== '' && preg_match('#^[A-Za-z0-9.-]+(:\d{1,5})?$#', $host) === 1 && $origin === 'https://' . $host;
+        $p = parse_url($origin);
+        if ($p === false || !isset($p['host']) || $host === '' || preg_match('#^[A-Za-z0-9.-]+(:\d{1,5})?$#', $host) !== 1) {
+            return false; // z. B. "null" (fremde Herkunft oder Referrer-Policy no-referrer) ohne Sec-Fetch-Site
+        }
+        return strcasecmp($p['host'] . (isset($p['port']) ? ':' . $p['port'] : ''), $host) === 0;
     }
 
     private function handle(): void
@@ -105,7 +170,7 @@ final class App
                 $path === '/api/teilen/kurzlink' => $this->apiShareLink((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 (bool) preg_match('#^/([a-z0-9]{8})$#', $path, $m) && ShortLinks\LocalShortLinks::routable($m[1]) => $this->shortRedirect($m[1]),
                 $path === '/favoriten' => $this->page('favoriten', ['title' => I18n::t('fav.title'), 'area' => '', 'type' => 'plain', 'ctx' => []]),
-                $path === '/abonnieren' || $path === '/abo/bestaetigen' || $path === '/abo/abmelden' => $this->subscribe($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
+                $path === '/abonnieren' || $path === '/abo/bestaetigen' || $path === '/abo/abmelden' || $path === '/abo/verwalten' => $this->subscribe($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 $path === '/mcp/public' => $this->publicMcp((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 $path === '/llms.txt' => $this->llms(),
                 $path === '/entdecken' => $this->page('discover', ['title' => I18n::t('disc.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mcpOn' => Env::get('PUBLIC_MCP', '') === '1']),
@@ -495,7 +560,7 @@ final class App
             $fail($method !== 'POST' ? 405 : 403, 'not_allowed');
             return;
         }
-        if (!$this->publicLimit('sharelink', 30)) {
+        if (!$this->publicLimit('sharelink', 30) || !(new Security\RateLimiter(Db::pdo(), (string) Env::get('APP_SECRET', '')))->allow('sharelink-all', 'all', 600, 60)) { // je Aufrufer und insgesamt (schützt die Tabelle vor Massenanlage)
             echo json_encode(['error' => 'rate_limited']);
             return;
         }
@@ -577,7 +642,7 @@ final class App
     private function subscribe(string $path, string $method): void
     {
         $subs = Subscriptions\Subscriptions::fromEnv(Db::pdo());
-        $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'subAreas' => isset($_GET['thema']) && $method === 'GET' ? [] : self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? ($_GET['area'] ?? null))), 'subTopics' => $method === 'GET' ? (isset($_GET['thema']) ? [(($_GET['area'] ?? '') === 'outside' ? 'outside' : 'blog') . '|' . mb_substr((string) $_GET['thema'], 0, 100)] : []) : array_map(static fn($t) => $t[0] . '|' . $t[1], self::pickTopics($_POST['topics'] ?? null)), 'topicsTech' => array_column($this->repo->topics(I18n::lang(), ''), 'name'), 'topicsOut' => array_column($this->repo->topics(I18n::lang(), 'outside'), 'name'), 'token' => '', 'mode' => $path === '/abo/abmelden' ? 'unsub' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form')];
+        $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'subAreas' => isset($_GET['thema']) && $method === 'GET' ? [] : self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? ($_GET['area'] ?? null))), 'subTopics' => $method === 'GET' ? (isset($_GET['thema']) ? [(($_GET['area'] ?? '') === 'outside' ? 'outside' : 'blog') . '|' . mb_substr((string) $_GET['thema'], 0, 100)] : []) : array_map(static fn($t) => $t[0] . '|' . $t[1], self::pickTopics($_POST['topics'] ?? null)), 'topicsTech' => array_column($this->repo->topics(I18n::lang(), ''), 'name'), 'topicsOut' => array_column($this->repo->topics(I18n::lang(), 'outside'), 'name'), 'token' => '', 'mode' => in_array($path, ['/abo/abmelden', '/abo/verwalten'], true) ? 'manage' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form'), 'manage' => null, 'suggest' => [], 'notice' => ''];
         $slug = (string) ($_GET['artikel'] ?? '');
         if ($method === 'GET' && preg_match('/^[a-z0-9][a-z0-9-]{0,120}$/', $slug) === 1) { // vom Artikel aus: dessen Bereich/Themen vorwählen
             foreach (self::AREAS as $section => $kind) {
@@ -591,15 +656,19 @@ final class App
                 }
             }
         }
-        header('Referrer-Policy: no-referrer');
+        header('Referrer-Policy: ' . ($vars['mode'] === 'form' ? 'same-origin' : 'no-referrer')); // Formularseite: Origin bleibt für den Same-Origin-Test erhalten; Token-Seiten geben nie einen Referrer ab
         $mode = $vars['mode'];
+        if ($mode === 'manage') {
+            $this->manageSubscriptions($subs, $vars, $method);
+            return;
+        }
         if ($mode !== 'form') {
             $t = (string) ($method === 'POST' ? ($_POST['t'] ?? '') : ($_GET['t'] ?? ''));
             $vars['token'] = preg_match('/^\d{1,9}\.[0-9a-f]{48}$/', $t) ? $t : '';
             $info = $subs && $vars['token'] !== '' ? $subs->byToken($vars['token']) : null;
             $vars['state'] = $info ? 'ready' : 'invalid';
             if ($method === 'POST' && $info && $this->publicLimit('subact', 20)) {
-                $ok = $mode === 'unsub' ? $subs->unsubscribe($vars['token']) : $subs->confirm($vars['token']);
+                $ok = $subs->confirm($vars['token']);
                 $vars['state'] = $ok ? 'done' : 'invalid';
             }
         } elseif ($method === 'POST' && ($_POST['do'] ?? '') === 'unsub') {

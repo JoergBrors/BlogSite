@@ -169,19 +169,115 @@ final class Subscriptions
         if ($this->secret === '') {
             throw new \RuntimeException('APP_SECRET fehlt.');
         }
-        $s = $this->pdo->prepare('SELECT id, area, topic, lang, email_sha FROM subscriptions WHERE email_sha = ? ORDER BY id LIMIT 20');
+        $s = $this->pdo->prepare('SELECT id, area, topic, lang, email_sha FROM subscriptions WHERE email_sha = ? ORDER BY area, topic, id LIMIT 50');
         $s->execute([$this->shaOf($email)]);
-        foreach ($s->fetchAll() as $r) {
-            $de = $r['lang'] !== 'en';
-            $mail = MailTemplate::render(
-                $de ? 'Abonnement beenden' : 'Unsubscribe',
-                $de ? 'Du hast angefordert, das Abonnement „' . self::label((string) $r['area'], (string) $r['topic'], true) . '“ zu beenden. Mit dem Button löschst du deine Adresse.' : 'You asked to end your subscription to “' . self::label((string) $r['area'], (string) $r['topic'], false) . '”. The button deletes your address.',
-                [[$de ? 'Abonnement' : 'Subscription', self::label((string) $r['area'], (string) $r['topic'], $de)]],
-                [$de ? 'Abonnement beenden' : 'Unsubscribe', $this->abs('/abo/abmelden?t=' . $r['id'] . '.' . $this->tokenFor((int) $r['id'], (string) $r['email_sha']))],
-                $de ? 'Wenn du das nicht angefordert hast, ignoriere diese Nachricht; dein Abonnement bleibt dann unverändert.' : 'If you did not request this, ignore this message; your subscription stays unchanged.',
-            );
-            ($this->send)($email, $de ? 'Abonnement beenden' : 'Unsubscribe', $mail);
+        $rows = $s->fetchAll();
+        if ($rows === []) {
+            return; // nichts verraten, nichts senden
         }
+        $de = $rows[0]['lang'] !== 'en';
+        $details = array_map(fn($r) => [$de ? 'Abonnement' : 'Subscription', self::label((string) $r['area'], (string) $r['topic'], $de)], array_slice($rows, 0, 12));
+        $mail = MailTemplate::render(
+            $de ? 'Deine Abonnements verwalten' : 'Manage your subscriptions',
+            $de ? 'Du hast angefordert, deine Abonnements zu verwalten. Mit dem Button siehst du alle Abonnements dieser Adresse und kannst allen oder einzelnen folgen oder entfolgen.' : 'You asked to manage your subscriptions. The button shows all subscriptions for this address; you can unfollow all or just some of them.',
+            $details,
+            [$de ? 'Abonnements verwalten' : 'Manage subscriptions', $this->abs('/abo/verwalten?t=' . $rows[0]['id'] . '.' . $this->tokenFor((int) $rows[0]['id'], (string) $rows[0]['email_sha']))],
+            $de ? 'Wenn du das nicht angefordert hast, ignoriere diese Nachricht; dein Abonnement bleibt dann unverändert.' : 'If you did not request this, ignore this message; your subscription stays unchanged.',
+        );
+        ($this->send)($email, $de ? 'Deine Abonnements verwalten' : 'Manage your subscriptions', $mail);
+    }
+
+    /**
+     * Verwaltungsseite zum Token: alle Abonnements derselben Adresse (offen und aktiv).
+     * @return ?array{token:string,subs:list<array{id:int,area:string,topic:string,status:string,label:string}>,lang:string}
+     */
+    public function manage(string $t): ?array
+    {
+        $r = $this->byToken($t);
+        if (!$r) {
+            return null;
+        }
+        $q = $this->pdo->prepare('SELECT id, area, topic, status FROM subscriptions WHERE email_sha = ? ORDER BY area, topic, id LIMIT 100');
+        $q->execute([$r['sha']]);
+        $de = $r['lang'] !== 'en';
+        $subs = array_map(fn($x) => ['id' => (int) $x['id'], 'area' => (string) $x['area'], 'topic' => (string) $x['topic'], 'status' => (string) $x['status'], 'label' => self::label((string) $x['area'], (string) $x['topic'], $de)], $q->fetchAll());
+        return ['token' => $t, 'subs' => $subs, 'lang' => $r['lang']];
+    }
+
+    /** Neues Token für ein noch vorhandenes Abonnement derselben Adresse (nach dem Entfernen des Token-Abonnements); null, wenn keines übrig ist. */
+    public function tokenFor1(string $sha): ?string
+    {
+        $q = $this->pdo->prepare('SELECT id FROM subscriptions WHERE email_sha = ? ORDER BY id LIMIT 1');
+        $q->execute([$sha]);
+        $id = $q->fetchColumn();
+        return $id === false ? null : $id . '.' . $this->tokenFor((int) $id, $sha);
+    }
+
+    /**
+     * Entfernt ausgewählte Abonnements der Adresse zum Token (leere Auswahl = nichts). @param list<int> $ids
+     * @return array{removed:int,token:?string} token = Token für die Verwaltungsseite danach (null, wenn nichts mehr übrig ist)
+     */
+    public function removeSelected(string $t, array $ids): array
+    {
+        $r = $this->byToken($t);
+        if (!$r) {
+            return ['removed' => 0, 'token' => null];
+        }
+        $n = 0;
+        foreach (array_slice(array_unique(array_map('intval', $ids)), 0, 100) as $id) {
+            $d = $this->pdo->prepare('DELETE FROM subscriptions WHERE id = ? AND email_sha = ?');
+            $d->execute([$id, $r['sha']]);
+            if ($d->rowCount() === 1) {
+                $this->pdo->prepare('DELETE FROM subscription_sent WHERE subscription_id = ?')->execute([$id]);
+                $n++;
+            }
+        }
+        return ['removed' => $n, 'token' => $this->tokenFor1($r['sha'])];
+    }
+
+    /** @return array{removed:int,token:?string} */
+    public function removeAll(string $t): array
+    {
+        $r = $this->byToken($t);
+        if (!$r) {
+            return ['removed' => 0, 'token' => null];
+        }
+        $q = $this->pdo->prepare('SELECT id FROM subscriptions WHERE email_sha = ?');
+        $q->execute([$r['sha']]);
+        return $this->removeSelected($t, array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /**
+     * Folgen über die Verwaltungsseite: die Adresse ist durch den Link aus der Mail bereits bestätigt, das Abonnement ist sofort aktiv.
+     * @throws \InvalidArgumentException bei unbekanntem Bereich/Thema
+     */
+    public function follow(string $t, string $area, string $topic): bool
+    {
+        $r = $this->byToken($t);
+        if (!$r) {
+            return false;
+        }
+        if ($topic === '' ? !in_array($area, self::AREAS, true) : (!in_array($area, ['blog', 'outside'], true) || mb_strlen($topic) > 100 || !$this->topicExists($topic))) {
+            throw new \InvalidArgumentException('Unbekannter Bereich oder unbekanntes Thema.');
+        }
+        $e = $this->pdo->prepare('SELECT id FROM subscriptions WHERE email_sha = ? AND area = ? AND topic = ?');
+        $e->execute([$r['sha'], $area, $topic]);
+        $own = $this->pdo->prepare('SELECT email FROM subscriptions WHERE id = ?');
+        $own->execute([$r['id']]);
+        $enc = (string) $own->fetchColumn();
+        if ($e->fetchColumn() !== false) {
+            $this->pdo->prepare("UPDATE subscriptions SET status = 'active', confirmed_at = COALESCE(confirmed_at, ?) WHERE email_sha = ? AND area = ? AND topic = ?")->execute([$this->ts(), $r['sha'], $area, $topic]);
+            return true;
+        }
+        $this->pdo->prepare("INSERT INTO subscriptions (email, email_sha, area, topic, lang, token_hash, status, created_at, confirmed_at) VALUES (?,?,?,?,?,?,'active',?,?)")->execute([$enc, $r['sha'], $area, $topic, $r['lang'], '', $this->ts(), $this->ts()]);
+        return true;
+    }
+
+    private function topicExists(string $name): bool
+    {
+        $k = $this->pdo->prepare('SELECT COUNT(*) FROM topics WHERE name = ?');
+        $k->execute([$name]);
+        return (int) $k->fetchColumn() > 0;
     }
 
     /** "Technischer Blog" bzw. "Technischer Blog · Cloud" bei Themen-Abos. */
@@ -195,7 +291,7 @@ final class Subscriptions
         return ['recherche' => $de ? 'KI-Recherche' : 'AI research', 'blog' => $de ? 'Technischer Blog' : 'Technical blog', 'outside' => $de ? 'Persönlicher Blog' : 'Personal blog'][$area] ?? $area;
     }
 
-    /** @return ?array{id:int,status:string,area:string,lang:string} Zeile zum Token (Prüfwert wird zeitkonstant verglichen) */
+    /** @return ?array{id:int,status:string,area:string,lang:string,sha:string} Zeile zum Token (Prüfwert wird zeitkonstant verglichen) */
     public function byToken(string $t): ?array
     {
         if (!preg_match('/^(\d{1,9})\.([0-9a-f]{48})$/', $t, $m)) {
@@ -207,7 +303,7 @@ final class Subscriptions
         if (!$r || $this->secret === '' || !hash_equals($this->tokenFor((int) $r['id'], (string) $r['email_sha']), $m[2])) {
             return null;
         }
-        return ['id' => (int) $r['id'], 'status' => (string) $r['status'], 'area' => (string) $r['area'], 'lang' => (string) $r['lang']];
+        return ['id' => (int) $r['id'], 'status' => (string) $r['status'], 'area' => (string) $r['area'], 'lang' => (string) $r['lang'], 'sha' => (string) $r['email_sha']];
     }
 
     public function confirm(string $t): bool
@@ -273,7 +369,7 @@ final class Subscriptions
                 [$de ? 'Artikel lesen' : 'Read article', $short],
                 $de ? 'Du erhältst diese Nachricht, weil du „' . self::label((string) $sub['area'], (string) $sub['topic'], true) . '“ abonniert hast.' : 'You receive this because you subscribed to “' . self::label((string) $sub['area'], (string) $sub['topic'], false) . '”.',
                 'BlogSite',
-                [$de ? 'Abbestellen' : 'Unsubscribe', $this->abs('/abo/abmelden?t=' . $sub['id'] . '.' . $token)],
+                [$de ? 'Abbestellen' : 'Unsubscribe', $this->abs('/abo/verwalten?t=' . $sub['id'] . '.' . $token)],
             );
             $addr = $this->open((string) $sub['email']);
             if ($addr !== null && ($this->send)($addr, (string) $art['title'], $mail)) {
@@ -294,9 +390,12 @@ final class Subscriptions
         if (!$mailer || !filter_var($from, FILTER_VALIDATE_EMAIL) || !str_starts_with($base, 'https://') || (string) \BlogSite\Env::get('APP_SECRET', '') === '' || !function_exists('sodium_crypto_secretbox')) {
             return null;
         }
-        $send = static fn(string $to, string $subject, array $mail): bool => $mailer instanceof \BlogSite\Agents\HtmlMailer
-            ? $mailer->sendHtml([$to], $from, $subject, $mail['text'], $mail['html'])
-            : $mailer->send([$to], $from, $subject, $mail['text']);
+        $send = static function (string $to, string $subject, array $mail) use ($mailer, $from): bool {
+            $subject = trim((string) preg_replace('/\s+/u', ' ', $subject)); // keine Zeilenumbrüche (Header-Injektion) aus Titeln
+            return $mailer instanceof \BlogSite\Agents\HtmlMailer
+                ? $mailer->sendHtml([$to], $from, $subject, $mail['text'], $mail['html'])
+                : $mailer->send([$to], $from, $subject, $mail['text']);
+        };
         return new self($pdo, $base, $send, static fn(string $u): string => \BlogSite\ShortLinks\ShortLinks::shorten($pdo, $u), null, (string) \BlogSite\Env::get('APP_SECRET', ''));
     }
 }
