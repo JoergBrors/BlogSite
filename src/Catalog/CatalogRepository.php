@@ -169,6 +169,24 @@ final class CatalogRepository
      * @return array{new:int,changed:int,same:int,dropped:int,purged:int}
      * @throws \InvalidArgumentException
      */
+    /** Laufinfo bereinigen: Zähler als int; `c` = Fehlercodes je Abruf (nur [a-z0-9_]{1,24}, höchstens 8, Anzahl als int). @return array<string,mixed> */
+    private static function cleanInfo(array $info): array
+    {
+        $out = array_map('intval', array_intersect_key($info, array_flip(['k', 't', 'ok', 'f', 'p'])));
+        if (is_array($info['c'] ?? null)) {
+            $c = [];
+            foreach ($info['c'] as $code => $n) {
+                if (is_string($code) && preg_match('/^[a-z0-9_]{1,24}$/', $code) === 1 && is_numeric($n) && count($c) < 8) {
+                    $c[$code] = (int) $n;
+                }
+            }
+            if ($c) {
+                $out['c'] = $c;
+            }
+        }
+        return $out;
+    }
+
     public function ingest(string $key, string $sourceId, string $runtime, array $records, bool $drift = false, string $code = 'ok', ?string $next = null, ?array $info = null): array
     {
         $st = $this->pdo->prepare('SELECT id, visibility, current_version, retention_days FROM catalogs WHERE catalog_key = ? AND enabled = 1');
@@ -220,7 +238,7 @@ final class CatalogRepository
             }
         }
         $this->pdo->prepare('INSERT INTO catalog_runs (catalog_id, source_id, runtime, n_new, n_changed, n_same, n_dropped, code, drift, created_at, next_at, info) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$cid, $sourceId, mb_substr($runtime, 0, 80), $n['new'], $n['changed'], $n['same'], $n['dropped'], mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($code)) ?: 'ok', 0, 40), $drift ? 1 : 0, $now, $nextAt, $info === null ? null : json_encode(array_map('intval', array_intersect_key($info, array_flip(['k', 't', 'ok', 'f', 'p']))))]);
+            ->execute([$cid, $sourceId, mb_substr($runtime, 0, 80), $n['new'], $n['changed'], $n['same'], $n['dropped'], mb_substr(preg_replace('/[^a-z0-9_]/', '', strtolower($code)) ?: 'ok', 0, 40), $drift ? 1 : 0, $now, $nextAt, $info === null ? null : json_encode(self::cleanInfo($info))]);
         $ok = preg_replace('/[^a-z0-9_]/', '', strtolower($code)) === 'ok';
         $this->pdo->prepare('UPDATE source_definitions d JOIN catalog_sources s ON s.source_def_id = d.id SET d.check_status = ?, d.checked_at = ? WHERE s.catalog_id = ? AND s.source_id = ?')
             ->execute([$ok && ($n['new'] + $n['changed'] + $n['same']) > 0 ? 'verified' : ($ok ? 'unverified' : 'failed'), $now, $cid, $sourceId]); // Prüfstatus der Registry aus echten Abrufen

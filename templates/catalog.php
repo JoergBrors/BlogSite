@@ -288,7 +288,8 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
       $txt = $m < 1 ? 'jetzt' : ($m < 90 ? $m . ' Min' : ($m < 2880 ? (int) round($m / 60) . ' Std' : (int) round($m / 1440) . ' Tage'));
       return $d >= 0 ? ($m < 1 ? 'jetzt fällig' : 'in ' . $txt) : 'seit ' . $txt . ' überfällig';
   };
-  $li = static fn(?array $i): string => $i === null ? '' : 'Kennungen ' . (int) ($i['k'] ?? 0) . ' · offen ' . (int) ($i['p'] ?? 0) . ' · zuletzt abgerufen ' . (int) ($i['t'] ?? 0) . ' (ohne Ergebnis ' . (int) ($i['f'] ?? 0) . ')';
+  $li = static fn(?array $i): string => $i === null ? '' : 'Kennungen ' . (int) ($i['k'] ?? 0) . ' · offen ' . (int) ($i['p'] ?? 0) . ' · zuletzt abgerufen ' . (int) ($i['t'] ?? 0) . ' (ohne Ergebnis ' . (int) ($i['f'] ?? 0) . ')'
+    . (is_array($i['c'] ?? null) && (int) ($i['f'] ?? 0) > 0 ? ' · Abrufe: ' . implode(', ', array_map(static fn($k, $n) => $k . ' ×' . (int) $n, array_keys($i['c']), $i['c'])) : '');
   ?>
   <h2>Status und Warteschlange</h2>
   <p class="meta">Alle Zeiten in UTC. Die Läufe melden die Agents beim Übertragen der Ergebnisse; ein Abruf, den der Agent noch nicht gemeldet hat, erscheint hier erst nach der nächsten Synchronisation. Private Catalogs melden nur den Lauf, keine Ergebnisse.</p>

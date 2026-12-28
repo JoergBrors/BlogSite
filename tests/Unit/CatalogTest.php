@@ -467,7 +467,7 @@ final class CatalogTest extends TestCase
         $this->assertSame([], array_filter($this->repo->status('tst-st')['sources'], static fn($r) => $r['last_at'] !== null), 'vor dem ersten Lauf nichts gemeldet');
         $this->repo->ingest('tst-st', 'feed-a', 'rt', [$this->rec('a1'), $this->rec('a2')], false, 'ok', '2026-12-27 11:00:00');
         $this->repo->ingest('tst-st', 'feed-a', 'rt', [$this->rec('a1'), $this->rec('a3')], false, 'ok', '2026-12-27 12:00:00');
-        $this->repo->ingest('tst-st', 'nvd-detail', 'rt', [$this->rec('CVE-2026-1', ['classification' => 'lookup'])], false, 'ok', '2026-12-27 10:30:00', ['k' => 12, 't' => 10, 'ok' => 9, 'f' => 1, 'p' => 2, 'x' => 99]);
+        $this->repo->ingest('tst-st', 'nvd-detail', 'rt', [$this->rec('CVE-2026-1', ['classification' => 'lookup'])], false, 'ok', '2026-12-27 10:30:00', ['k' => 12, 't' => 10, 'ok' => 9, 'f' => 1, 'p' => 2, 'x' => 99, 'c' => ['http_429' => 1, 'ok' => '9', 'Bad Code!' => 5, 'a<b' => 1]]);
         $all = $this->repo->statusAll()['tst-st'];
         $this->assertSame(3, $all['runs']);
         $this->assertSame(3, $all['runs24']);
@@ -478,7 +478,7 @@ final class CatalogTest extends TestCase
         $this->assertSame(1, $by['feed-a']['new'], 'letzter Lauf: a3 neu, a1 gleich');
         $this->assertSame(1, $by['feed-a']['same']);
         $this->assertTrue($by['nvd-detail']['lookup']);
-        $this->assertSame(['k' => 12, 't' => 10, 'ok' => 9, 'f' => 1, 'p' => 2], $by['nvd-detail']['info'], 'nur bekannte Zähler, als Zahlen');
+        $this->assertSame(['k' => 12, 't' => 10, 'ok' => 9, 'f' => 1, 'p' => 2, 'c' => ['http_429' => 1, 'ok' => 9]], $by['nvd-detail']['info'], 'nur bekannte Zähler als Zahlen; Fehlercodes nur [a-z0-9_]');
         $this->assertSame(2, $all['open_keys'], 'offene Lookup-Kennungen im Catalog');
         $this->assertSame(1, $all['lookup_sources']);
         $this->assertSame(10, $by['nvd-detail']['maxPerRun']);

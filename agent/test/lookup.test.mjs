@@ -126,7 +126,7 @@ test('Worker meldet die Lookup-Warteschlange (Kennungen, abgerufen, offen) beim 
   try {
     await w.tick();
     const lk = ingests.find((x) => x.source === 'nvd-detail');
-    assert.deepEqual(lk.info, { k: 5, t: 2, ok: 2, f: 0, p: 3 }); assert.equal(ingests.find((x) => x.source === 'kev').info, undefined);
+    assert.deepEqual(lk.info, { k: 5, t: 2, ok: 2, f: 0, p: 3, c: { ok: 2 } }); assert.equal(ingests.find((x) => x.source === 'kev').info, undefined);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

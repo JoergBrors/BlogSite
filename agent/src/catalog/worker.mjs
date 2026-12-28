@@ -118,7 +118,7 @@ export class CatalogWorker {
       try { res = await runLookup(s, keys, { done, now: this.now, fetchOpts: this.fetchOpts }); } catch (e) { await this.#mark(c, s, false); throw e; }
       for (const d of Object.keys(done)) if (this.now() - done[d].at > 30 * 86_400_000) delete done[d]; // Zwischenspeicher begrenzen
       const worst = res.records.length || !res.failed ? 'ok' : (Object.keys(res.codes).find((x) => x !== 'ok') ?? 'network');
-      const info = { k: keys.length, t: res.tried, ok: res.ok, f: res.failed, p: dueKeys(s, keys, done, this.now).length }; // Warteschlange: offene Kennungen nach diesem Lauf
+      const info = { k: keys.length, t: res.tried, ok: res.ok, f: res.failed, p: dueKeys(s, keys, done, this.now).length, c: res.codes }; // Warteschlange: offene Kennungen nach diesem Lauf
       const { up } = await this.#upload(c, s, { records: res.records, code: worst, drift: false, info }, out);
       await this.#mark(c, s, false);
       this.log(`Catalog ${k} (Lookup): ${keys.length} Kennungen, ${res.tried} abgerufen, ${res.records.length} Datensätze, ${res.failed} ohne Ergebnis${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
