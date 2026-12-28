@@ -82,7 +82,10 @@
 
 /* Liste */
 .list-head { display: flex; align-items: center; gap: var(--space-1); position: sticky; top: 0; z-index: 2; padding: var(--space-2) 0; background: var(--bg); }
-.list-head h2 { flex: 1; font-size: 1.25rem; padding-left: var(--space-2); }
+.list-head { flex-wrap: wrap; }
+.list-head h2 { flex: 0 1 auto; font-size: 1.25rem; padding-left: var(--space-2); }
+.list-head h2:not(:has(+ .list-sub)) { flex: 1; }
+.list-sub { margin-right: auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-pill); font-weight: 600; font-size: .875rem; text-decoration: none; color: var(--accent); }
 .list-search input, .search-form input[type="search"], .sheet-filter {
   width: 100%; min-height: var(--touch-min); padding: 0 var(--space-4);
   border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink);

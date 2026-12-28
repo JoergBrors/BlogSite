@@ -49,6 +49,7 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
     <div class="list-head">
       <button class="icon-btn nav-show" type="button" data-nav-toggle aria-expanded="false" aria-label="<?= V::t('nav.show') ?>"><?= V::icon('sidebar') ?></button>
       <h2 id="list-title"><?= V::e($listTitle) ?></h2>
+      <?php if (!$inSearch): ?><a class="btn btn-line list-sub" href="/abonnieren?area=<?= V::e($topicSection) ?>" aria-label="<?= V::e(V::t('sub.title') . ': ' . $listTitle) ?>" title="<?= V::e(V::t('sub.title')) ?>"><?= V::icon('mail') ?><span><?= V::t('sub.title') ?></span></a><?php endif; ?>
       <button class="icon-btn" type="button" data-refresh aria-label="<?= V::t('refresh') ?>" title="<?= V::t('refresh') ?>"><?= V::icon('refresh') ?></button>
       <button class="icon-btn theme-mobile" type="button" data-theme-toggle aria-label="<?= V::t('theme.toggle') ?>"><?= V::icon('theme') ?></button>
       <button class="icon-btn list-collapse" type="button" data-list-toggle aria-expanded="true" aria-controls="list-body" aria-label="<?= V::t('list.collapse') ?>"><?= V::icon('list') ?></button>
