@@ -75,3 +75,6 @@
 </code></pre>
 <h2>Dienst austauschen (Betrieb)</h2>
 <p>In <code>config/.env</code> wählt <code>SHORTLINK_PROVIDER</code> den Dienst: <code>local</code> (Standard, eigene Datenbank), <code>http</code> (anderer Dienst mit derselben API) oder <code>off</code> (nur lange Adressen). <code>SHORTLINK_BASE_URL</code> setzt die Basis der Kurzadressen (leer = <code>APP_URL</code>). Bei <code>http</code> kommen <code>SHORTLINK_ENDPOINT</code> (https) und <code>SHORTLINK_API_KEY</code> des entfernten Dienstes hinzu. Fällt der Dienst aus, bleibt die lange Adresse erhalten.</p>
+<h2>Verwalten im Management Center</h2>
+<p>Unter <strong>Admin → Kurz-URL</strong> suchst du Kurzlinks nach Code, Kurzadresse, Wörtern der Ziel-Adresse oder dem Anfang einer Adresse (<code>https://…</code>). Pro Zeile kopierst du die Kurzadresse, aktivierst oder deaktivierst den Link; mit der Auswahl bearbeitest du bis zu 100 Links auf einmal. Die Liste ist auch bei sehr vielen Links schnell (25 pro Seite, „Weiter“). Dienst, Basis-Adresse und Zugang zu einem fremden Dienst stellst du unter <strong>Einstellungen → Kurz-URL</strong> ein.</p>
+<p>Bereits erstellte Kurzlinks bleiben immer erhalten: Sie funktionieren auch nach einem Wechsel des Dienstes weiter und werden nie gelöscht, nur deaktiviert.</p>
