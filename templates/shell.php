@@ -30,6 +30,8 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
     </ul>
     <ul class="nav-links nav-secondary">
       <li><a href="/outside" data-nav<?= $navArea === 'outside' ? ' aria-current="page"' : '' ?>><?= V::icon('heart') ?><span class="nav-label"><?= V::t('nav.outside') ?></span></a></li>
+      <li><a href="/favoriten" data-nav><?= V::icon('star') ?><span class="nav-label"><?= V::t('fav.title') ?></span></a></li>
+      <li><a href="/abonnieren"><?= V::icon('arrow') ?><span class="nav-label"><?= V::t('sub.title') ?></span></a></li>
     </ul>
     <?php if ($topics): ?>
     <h2 class="nav-heading nav-label"><?= V::t('nav.topics') ?></h2>
@@ -47,6 +49,7 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
     <div class="list-head">
       <button class="icon-btn nav-show" type="button" data-nav-toggle aria-expanded="false" aria-label="<?= V::t('nav.show') ?>"><?= V::icon('sidebar') ?></button>
       <h2 id="list-title"><?= V::e($listTitle) ?></h2>
+      <button class="icon-btn" type="button" data-refresh aria-label="<?= V::t('refresh') ?>" title="<?= V::t('refresh') ?>"><?= V::icon('refresh') ?></button>
       <button class="icon-btn theme-mobile" type="button" data-theme-toggle aria-label="<?= V::t('theme.toggle') ?>"><?= V::icon('theme') ?></button>
       <button class="icon-btn list-collapse" type="button" data-list-toggle aria-expanded="true" aria-controls="list-body" aria-label="<?= V::t('list.collapse') ?>"><?= V::icon('list') ?></button>
     </div>
@@ -80,7 +83,7 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
       <button class="tool switch-btn" type="button" data-sheet-open aria-haspopup="dialog"><?= V::icon('list') ?><span class="tool-label"><?= $inSearch || $ctx['q'] !== '' ? V::t('sheet.others') : V::t('sheet.title') ?></span></button>
     </div>
     <?php $shareBase = (string) \BlogSite\Env::get('APP_URL', ''); $shareBase = preg_match('#^https?://[A-Za-z0-9.:-]+$#', rtrim($shareBase, '/')) === 1 ? rtrim($shareBase, '/') : ''; ?>
-    <article class="doc" data-share-url="<?= V::e($shareBase . '/' . $section . '/' . $article['slug']) ?>" data-share-title="<?= V::e($article['title']) ?>" data-share-copied="<?= V::t('share.copied') ?>" aria-labelledby="doc-title"<?= !empty($article["lang"]) ? " lang=\"" . V::e($article["lang"]) . "\"" : "" ?>>
+    <article class="doc" data-share-url="<?= V::e($shareBase . '/' . $section . '/' . $article['slug']) ?>" data-share-title="<?= V::e($article['title']) ?>"<?= !empty($shortUrl) && str_starts_with((string) $shortUrl, 'https://') ? ' data-short-url="' . V::e((string) $shortUrl) . '"' : '' ?> data-share-copied="<?= V::t('share.copied') ?>" aria-labelledby="doc-title"<?= !empty($article["lang"]) ? " lang=\"" . V::e($article["lang"]) . "\"" : "" ?>>
       <?php if (!empty($article['lang']) && $article['lang'] !== \BlogSite\I18n::lang()): ?><p class="notice" role="note"><?= V::t('lang.fallback') ?></p><?php endif; ?>
       <div class="share-bar glass" data-share-bar role="toolbar" aria-label="<?= V::t('share.bar') ?>" hidden>
         <button class="tool" type="button" data-share-act="link"><?= V::t('share.link') ?></button>
@@ -91,6 +94,7 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
       <header class="doc-head">
         <p class="kicker kicker-<?= V::e($article['kind']) ?>"><?= V::e(V::kindLabel($article['kind'])) ?><?= $article['category'] ? ' · ' . V::e($article['category']) : '' ?></p>
         <h1 id="doc-title" data-focus tabindex="-1"><?= V::e($article['title']) ?></h1>
+        <p class="fav-row"><button class="tool" type="button" data-fav data-path="/<?= V::e($section) ?>/<?= V::e($article['slug']) ?>" data-title="<?= V::e($article['title']) ?>" aria-pressed="false"><?= V::icon('star') ?><span class="fav-label"><?= V::t('fav.add') ?></span></button></p>
         <?php if ($article['summary']): ?><p class="lead"><?= V::e($article['summary']) ?></p><?php endif; ?>
         <ul class="badges" aria-label="<?= V::t('doc.facts') ?>">
           <?php if ($article['published_at']): ?><li><?= V::t('doc.published', ['d' => V::date($article['published_at'])]) ?></li><?php endif; ?>

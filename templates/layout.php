@@ -52,6 +52,7 @@ $tabs = [
 <a class="skip" href="#reader"><?= V::t('skip') ?></a>
 <p id="offline" class="offline-note" role="status" hidden><?= V::t('offline.note') ?></p>
 
+<button class="icon-btn refresh-fab" type="button" data-refresh aria-label="<?= V::t('refresh') ?>" title="<?= V::t('refresh') ?>"><?= V::icon('refresh') ?></button>
 <div id="view" data-title="<?= V::e(($title ?? 'BlogSite') . ' · BlogSite') ?>" data-type="<?= V::e($type) ?>" data-area="<?= V::e($area) ?>" data-list-key="<?= V::e($listKey ?? '') ?>">
 <?= $content ?>
 </div>

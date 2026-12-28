@@ -86,8 +86,8 @@ final class LocalShortLinks implements ShortLinkProvider
             $expires = $this->ts($e);
         }
         $custom = isset($opts['code']) ? (string) $opts['code'] : null;
-        if ($custom !== null && !self::validCode($custom)) {
-            throw new \InvalidArgumentException('code: 4–16 Zeichen aus a–z und 0–9.');
+        if ($custom !== null && !self::routable($custom)) {
+            throw new \InvalidArgumentException('code: genau 8 Zeichen aus a–z und 0–9 mit mindestens einer Ziffer.');
         }
         $ins = $this->pdo->prepare('INSERT INTO short_links (code, target, target_sha, key_id, created_at, expires_at) VALUES (?,?,?,?,?,?)');
         for ($try = 0; $try < 8; $try++) {

@@ -144,14 +144,10 @@ final class Notifier
             return 0;
         }
         $link = rtrim($this->baseUrl, '/') . '/workspace/agenten';
-        $in = implode(',', array_fill(0, count($claimed), '?'));
-        $st2 = $this->pdo->prepare("SELECT COUNT(*) AS n, MIN(created_at) AS oldest, SUM(state = 'open') AS open_n FROM review_tasks WHERE id IN ($in)");
-        $st2->execute($claimed);
-        $agg = $st2->fetch() ?: [];
-        $total = (int) $this->pdo->query("SELECT COUNT(*) FROM review_tasks WHERE state = 'open'")->fetchColumn();
-        $details = [['In dieser Nachricht', (string) count($claimed) . ' Aufgabe(n)'], ['Insgesamt offen', (string) $total]];
+        $agg = $this->pdo->query("SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM review_tasks WHERE state = 'open'")->fetch() ?: [];
+        $details = [['In dieser Nachricht', (string) count($claimed) . ' Aufgabe(n)'], ['Insgesamt offen', (string) (int) ($agg['n'] ?? 0)]];
         if (!empty($agg['oldest'])) {
-            $details[] = ['Ältester Eingang', (string) $agg['oldest'] . ' UTC'];
+            $details[] = ['Ältester offener Eingang', (string) $agg['oldest'] . ' UTC'];
         }
         $mail = MailTemplate::render($subject, sprintf($text, count($claimed)), $details, ['Prüfaufgaben öffnen', $link], 'Diese Nachricht enthält bewusst keine Inhalte, Titel oder Agentennamen. Du erhältst sie, weil du als Empfänger für Prüfaufgaben eingetragen bist.');
         $sent = false;

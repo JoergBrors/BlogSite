@@ -1,0 +1,90 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests;
+
+use BlogSite\Subscriptions\Subscriptions;
+use PHPUnit\Framework\TestCase;
+
+final class SubscriptionsTest extends TestCase
+{
+    private \PDO $pdo;
+    /** @var list<array{string,string,array<string,string>}> */
+    private array $sent = [];
+
+    protected function setUp(): void
+    {
+        if (!extension_loaded('pdo_sqlite')) {
+            $this->markTestSkipped('pdo_sqlite fehlt.');
+        }
+        $this->pdo = new \PDO('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
+        $this->pdo->exec('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, email_sha TEXT, area TEXT, lang TEXT, token_hash TEXT, status TEXT, created_at TEXT, confirmed_at TEXT NULL, UNIQUE (email_sha, area))');
+        $this->pdo->exec('CREATE TABLE subscription_sent (subscription_id INT, article_id INT, sent_at TEXT, PRIMARY KEY (subscription_id, article_id))');
+        $this->pdo->exec("CREATE TABLE articles (id INTEGER PRIMARY KEY, slug TEXT, lang TEXT, kind TEXT, title TEXT, summary TEXT, published_at TEXT, ai_assisted INT, status TEXT, is_test_data INT)");
+        $this->pdo->exec("INSERT INTO articles VALUES (1,'zero-day','de','research','Neue <Lücke>','Kurzfassung','2026-12-28 08:00:00',1,'published',0), (2,'privat','de','outside','Privat','x','2026-12-28 08:00:00',0,'published',0)");
+    }
+
+    private function svc(bool $ok = true): Subscriptions
+    {
+        return new Subscriptions($this->pdo, 'https://brors.org', function (string $to, string $subj, array $mail) use ($ok): bool { $this->sent[] = [$to, $subj, $mail]; return $ok; }, fn(string $u) => 'https://brors.org/ab12cd34', fn() => new \DateTimeImmutable('2026-12-28 10:00:00', new \DateTimeZone('UTC')), 'geheim');
+    }
+
+    private function tokenFrom(array $mail, string $path): string
+    {
+        $this->assertSame(1, preg_match('#' . preg_quote($path, '#') . '\?t=(\d+\.[0-9a-f]{48})#', $mail['text'], $m), $mail['text']);
+        return $m[1];
+    }
+
+    public function testDoubleOptInThenDispatchThenUnsubscribe(): void
+    {
+        $s = $this->svc();
+        $s->subscribe(' Leser@Example.org ', 'recherche', 'de');
+        $this->assertCount(1, $this->sent);
+        $this->assertSame('leser@example.org', $this->sent[0][0]);
+        $this->assertSame(0, $s->notifyArticle('zero-day', 'de'), 'vor der Bestätigung wird nichts gesendet');
+        $t = $this->tokenFrom($this->sent[0][2], '/abo/bestaetigen');
+        $this->assertFalse($s->confirm('1.' . str_repeat('0', 48)));
+        $this->assertTrue($s->confirm($t));
+        $this->sent = [];
+        $this->assertSame(1, $s->notifyArticle('zero-day', 'de'));
+        $this->assertSame(0, $s->notifyArticle('zero-day', 'de'), 'jeder Artikel nur einmal je Abonnent');
+        $this->assertSame(0, $s->notifyArticle('privat', 'de'), 'anderer Bereich');
+        $mail = $this->sent[0][2];
+        $this->assertStringContainsString('https://brors.org/ab12cd34', $mail['html'], 'Kurzadresse im Button');
+        $this->assertStringContainsString('Artikel lesen', $mail['html']);
+        $this->assertStringNotContainsString('<Lücke>', $mail['html'], 'Titel wird maskiert');
+        $unsub = $this->tokenFrom($mail, '/abo/abmelden');
+        $this->assertTrue($s->unsubscribe($unsub));
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM subscriptions')->fetchColumn(), 'Abmeldung löscht die Adresse');
+        $this->assertFalse($s->unsubscribe($unsub));
+    }
+
+    public function testActiveAddressIsNotRevealedAndInvalidInputRejected(): void
+    {
+        $s = $this->svc();
+        $s->subscribe('a@example.org', 'recherche', 'de');
+        $s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen'));
+        $this->sent = [];
+        $s->subscribe('a@example.org', 'recherche', 'de');
+        $this->assertSame([], $this->sent, 'bereits aktive Adresse: keine Mail, gleiche Antwort');
+        foreach (['kaputt', "a@example.org\nBcc: x@example.org", 'a@b.c,d@e.f'] as $bad) {
+            try {
+                $s->subscribe($bad, 'recherche', 'de');
+                $this->fail('erwartet: Ablehnung');
+            } catch (\InvalidArgumentException) {
+                $this->assertTrue(true);
+            }
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        $s->subscribe('b@example.org', 'unbekannt', 'de');
+    }
+
+    public function testFailedSendCanBeRetried(): void
+    {
+        $s = $this->svc();
+        $s->subscribe('c@example.org', 'recherche', 'de');
+        $s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen'));
+        $this->assertSame(0, $this->svc(false)->notifyArticle('zero-day', 'de'));
+        $this->assertSame(1, $s->notifyArticle('zero-day', 'de'), 'nach Fehler erneut möglich');
+    }
+}

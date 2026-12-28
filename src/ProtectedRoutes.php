@@ -852,7 +852,7 @@ final class ProtectedRoutes
     }
 
     /** Öffentliche age-Empfängerschlüssel (ADR-UX-005): nie ein privater Schlüssel. */
-    /** Kurz-URL-Schlüssel verwalten (ADR-PUBLIC-005): Klartext nur einmal nach dem Anlegen, danach nur der Hash. */
+    /** Kurz-URL-Schlüssel verwalten (ADR-PUBLIC-006): Klartext nur einmal nach dem Anlegen, danach nur der Hash. */
     private function shortLinksAdmin(string $method, int $revokeId): void
     {
         $this->session();
@@ -1681,6 +1681,7 @@ final class ProtectedRoutes
                     throw new DraftRejected('Bitte bestätige, dass du den Text gelesen hast und freigibst.');
                 }
                 $r = (new \BlogSite\Editorial\PlainReview($pdo, $this->publishing(), $tasks, new \BlogSite\Mcp\McpMedia($pdo)))->publish($id, $taskId, $_POST);
+                $this->notifySubscribers($r['slug'], (string) ($_POST['lang'] ?? ''), $pdo);
                 $this->audit()->log('freigabe.publish', 'success', $id->oid, (string) $taskId, $r['slug'] . ' v' . $r['version']);
                 $_SESSION['flash'] = ['message' => 'Veröffentlicht: „' . $r['slug'] . '“ (Version ' . $r['version'] . ', als KI-gestützt gekennzeichnet).', 'ok' => true];
                 $to = '/workspace/freigabe';
@@ -2053,6 +2054,7 @@ final class ProtectedRoutes
                     $h->execute([$r['id']]);
                     $pub->approve($id, $r['id'], (string) $h->fetchColumn());
                     $res = $pub->publishStored($id, $r['id']);
+                    $this->notifySubscribers($res['slug'], '', Db::pdo());
                     $this->audit()->log('workflow.publizieren', 'success', $id->oid, $r['id']);
                     $_SESSION['flash'] = ['message' => 'Veröffentlicht: „' . $res['slug'] . '“.', 'ok' => true];
                     $this->redirect('/workspace/artikel');
@@ -2336,6 +2338,21 @@ final class ProtectedRoutes
             $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
         }
         $this->redirect($archive ? '/workspace/artikel' : '/workspace/archiv');
+    }
+
+    /** Meldet einen soeben veröffentlichten Artikel den E-Mail-Abonnenten (ADR-PUBLIC-007); Fehler dürfen die Veröffentlichung nie stören. */
+    private function notifySubscribers(string $slug, string $lang, \PDO $pdo): void
+    {
+        try {
+            $subs = \BlogSite\Subscriptions\Subscriptions::fromEnv($pdo);
+            if ($subs && $slug !== '') {
+                foreach ($lang !== '' ? [$lang] : \BlogSite\I18n::ALL as $l) {
+                    $subs->notifyArticle($slug, $l);
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('BlogSite subscriptions failed: ' . $e::class);
+        }
     }
 
     private function articleMovePost(int $articleId): void
@@ -2640,13 +2657,15 @@ final class ProtectedRoutes
     {
         $f = $_FILES['package'] ?? null;
         if (($f === null || ($f['error'] ?? 0) === UPLOAD_ERR_NO_FILE) && $this->encPolicy()->isPlain('publish')) {
-            $pub->publishStored($id, $draftId); // Klartext-Entwurf: der gespeicherte Text wird veröffentlicht
+            $res = $pub->publishStored($id, $draftId); // Klartext-Entwurf: der gespeicherte Text wird veröffentlicht
+            $this->notifySubscribers($res['slug'], '', Db::pdo());
             return;
         }
         if (!is_array($f) || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $f['tmp_name']) || ($f['size'] ?? 0) > Publishing::MAX_PACKAGE) {
             throw new DraftRejected('Veröffentlichungspaket fehlt oder ist zu groß (max. 12 MB).');
         }
-        $pub->publish($id, $draftId, (string) file_get_contents($f['tmp_name']));
+        $res = $pub->publish($id, $draftId, (string) file_get_contents($f['tmp_name']));
+        $this->notifySubscribers($res['slug'], '', Db::pdo());
     }
 
     private function draftItem(string $draftId, string $action, string $method): void

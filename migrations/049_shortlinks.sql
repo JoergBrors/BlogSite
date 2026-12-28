@@ -1,4 +1,4 @@
--- Kurz-URLs (ADR-PUBLIC-005): Code -> Ziel. Keine IP, kein Referer, kein User-Agent; nur ein Trefferzähler.
+-- Kurz-URLs (ADR-PUBLIC-006): Code -> Ziel. Keine IP, kein Referer, kein User-Agent; nur ein Trefferzähler.
 CREATE TABLE IF NOT EXISTS short_link_keys (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   label VARCHAR(80) NOT NULL,

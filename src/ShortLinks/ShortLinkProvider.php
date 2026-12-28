@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace BlogSite\ShortLinks;
 
 /**
- * Austauschbarer Kurz-URL-Dienst (ADR-PUBLIC-005). Interne Aufrufer (Artikel, E-Mail) nutzen nur diese Schnittstelle;
+ * Austauschbarer Kurz-URL-Dienst (ADR-PUBLIC-006). Interne Aufrufer (Artikel, E-Mail) nutzen nur diese Schnittstelle;
  * die lokale Umsetzung und die HTTP-Umsetzung sprechen denselben Vertrag wie die öffentliche API (docs/API-SHORTLINKS.md).
  */
 interface ShortLinkProvider

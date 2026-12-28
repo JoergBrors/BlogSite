@@ -75,6 +75,8 @@ final class App
                 $path === '/api/public/posts' => $this->apiPosts(),
                 $path === '/api/shortlinks' || (bool) preg_match('#^/api/shortlinks/[a-z0-9]{4,16}$#', $path) => $this->apiShortLinks($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 (bool) preg_match('#^/([a-z0-9]{8})$#', $path, $m) && ShortLinks\LocalShortLinks::routable($m[1]) => $this->shortRedirect($m[1]),
+                $path === '/favoriten' => $this->page('favoriten', ['title' => I18n::t('fav.title'), 'area' => '', 'type' => 'plain', 'ctx' => []]),
+                $path === '/abonnieren' || $path === '/abo/bestaetigen' || $path === '/abo/abmelden' => $this->subscribe($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 $path === '/mcp/public' => $this->publicMcp((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 $path === '/llms.txt' => $this->llms(),
                 $path === '/entdecken' => $this->page('discover', ['title' => I18n::t('disc.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mcpOn' => Env::get('PUBLIC_MCP', '') === '1']),
@@ -226,7 +228,8 @@ final class App
         $inSearch = $ctx['in'] === 'suche';
         $kind = $inSearch ? (self::AREAS[$ctx['bereich']] ?? '') : self::AREAS[$section];
         $items = $this->items($this->searchL(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]), $ctx);
-        $this->shell(['title' => $a['title'], 'area' => $inSearch ? 'suche' : $section, 'section' => $section, 'ctx' => $ctx, 'items' => $items, 'article' => $a, 'alternates' => $a['alternates'] ?? [], 'current' => '/' . $section . '/' . $slug]);
+        $short = empty($a['is_test_data']) ? ShortLinks\ShortLinks::shorten(Db::pdo(), Discovery::abs('/' . $section . '/' . $a['slug'])) : ''; // Kurzadresse zum Teilen (ADR-PUBLIC-006); bei Problemen leer
+        $this->shell(['shortUrl' => $short, 'title' => $a['title'], 'area' => $inSearch ? 'suche' : $section, 'section' => $section, 'ctx' => $ctx, 'items' => $items, 'article' => $a, 'alternates' => $a['alternates'] ?? [], 'current' => '/' . $section . '/' . $slug]);
     }
 
     private function legal(string $pageName): void
@@ -446,7 +449,7 @@ final class App
         echo json_encode($r + ['site' => Discovery::base()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
-    /** Kurz-URL-API (ADR-PUBLIC-005, docs/API-SHORTLINKS.md): nur mit Bearer-Schlüssel, nie mit Cookies, ohne CORS. */
+    /** Kurz-URL-API (ADR-PUBLIC-006, docs/API-SHORTLINKS.md): nur mit Bearer-Schlüssel, nie mit Cookies, ohne CORS. */
     private function apiShortLinks(string $path, string $method): void
     {
         header('Content-Type: application/json; charset=utf-8');
@@ -476,6 +479,43 @@ final class App
         header('Location: ' . $target, true, 302);
         header('Cache-Control: no-store');
         header('Referrer-Policy: no-referrer');
+    }
+
+    /** Abonnieren per E-Mail (ADR-PUBLIC-007): Double-Opt-in, Abmeldung per Link; Feeds ohne personenbezogene Daten. */
+    private function subscribe(string $path, string $method): void
+    {
+        $subs = Subscriptions\Subscriptions::fromEnv(Db::pdo());
+        $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'subArea' => (string) ($_POST['area'] ?? 'recherche'), 'token' => '', 'mode' => $path === '/abo/abmelden' ? 'unsub' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form')];
+        header('Referrer-Policy: no-referrer');
+        $mode = $vars['mode'];
+        if ($mode !== 'form') {
+            $t = (string) ($method === 'POST' ? ($_POST['t'] ?? '') : ($_GET['t'] ?? ''));
+            $vars['token'] = preg_match('/^\d{1,9}\.[0-9a-f]{48}$/', $t) ? $t : '';
+            $info = $subs && $vars['token'] !== '' ? $subs->byToken($vars['token']) : null;
+            $vars['state'] = $info ? 'ready' : 'invalid';
+            if ($method === 'POST' && $info && $this->publicLimit('subact', 20)) {
+                $ok = $mode === 'unsub' ? $subs->unsubscribe($vars['token']) : $subs->confirm($vars['token']);
+                $vars['state'] = $ok ? 'done' : 'invalid';
+            }
+        } elseif ($method === 'POST') {
+            $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+            if (($origin !== '' && $origin !== Discovery::base()) || !$this->publicLimit('subnew', 6)) {
+                http_response_code(429);
+                $vars['state'] = 'limit';
+            } elseif (!$subs || trim((string) ($_POST['website'] ?? '')) !== '') {
+                $vars['state'] = !$subs ? 'off' : 'sent'; // Honeypot: Bots bekommen dieselbe Antwort
+            } else {
+                try {
+                    $subs->subscribe((string) ($_POST['email'] ?? ''), (string) ($_POST['area'] ?? ''), I18n::lang());
+                    $vars['state'] = 'sent';
+                } catch (\InvalidArgumentException) {
+                    http_response_code(422);
+                    $vars['state'] = 'invalid';
+                }
+            }
+        }
+        header('Cache-Control: no-store');
+        $this->page('abonnieren', $vars);
     }
 
     private function llms(): void

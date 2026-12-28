@@ -7,6 +7,7 @@ use BlogSite\View as V; ?>
   <ul>
     <li><a href="/feed.atom"><?= V::t('disc.feed.all') ?></a></li>
     <li><a href="/feed.xml"><?= V::t('disc.feed.rss') ?></a></li>
+    <li><a href="/abonnieren"><?= V::t('sub.link') ?></a></li>
   </ul>
   <h2><?= V::t('disc.api') ?></h2>
   <p><?= V::t('disc.api.text') ?></p>

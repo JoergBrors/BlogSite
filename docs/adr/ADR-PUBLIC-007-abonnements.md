@@ -1,0 +1,14 @@
+# ADR-PUBLIC-007: Abonnements per Feed und E-Mail (Double-Opt-in)
+
+Status: angenommen (ausdrücklich vom Betreiber beauftragt)
+
+## Entscheidung
+- Feeds (Atom/RSS je Bereich) bleiben der Weg ohne personenbezogene Daten; `/abonnieren` verlinkt sie.
+- E-Mail-Abos für die Bereiche KI-Recherche, technischer Blog und persönlicher Blog: Anmeldung auf `/abonnieren`, Aktivierung erst nach Klick und Bestätigung (Double-Opt-in, Bestätigung per POST, damit Link-Scanner nichts aktivieren). Offene Anfragen verfallen nach 3 Tagen.
+- Gespeichert: Adresse, Bereich, Sprache, Zeitpunkte. Der Prüfwert in Bestätigungs- und Abmeldelinks ist ein HMAC (`APP_SECRET`) über Kennung und Adressprüfwert; es gibt keinen gespeicherten Token. Abmeldung löscht die Zeile.
+- Versand je Empfänger eine eigene Mail (kein offener Verteiler), HTML mit Textalternative, ohne Tracking-Pixel und ohne Linkverfolgung; die Artikeladresse ist eine Kurz-URL (ADR-PUBLIC-006). Versand nach der Veröffentlichung (höchstens 100 je Veröffentlichung; je Abonnent und Artikel nur einmal, bei Fehler erneut möglich). Ohne eingerichtete Mail (`NOTIFY_MAIL_FROM`, Mailer, `APP_URL`) bleiben nur Feeds.
+- Antworten verraten nicht, ob eine Adresse bereits existiert; Honeypot, Ursprungsprüfung und Ratenbegrenzung gegen Missbrauch.
+- Datenschutzerklärung (de/en) ergänzt.
+
+## Tests
+`tests/Unit/SubscriptionsTest.php`.

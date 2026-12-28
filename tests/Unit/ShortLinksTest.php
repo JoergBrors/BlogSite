@@ -60,9 +60,9 @@ final class ShortLinksTest extends TestCase
 
     public function testCustomCodeAndCollision(): void
     {
-        $this->svc()->create('https://example.org/x', ['code' => 'mylink1']);
+        $this->svc()->create('https://example.org/x', ['code' => 'mylink01']);
         $this->expectException(\InvalidArgumentException::class);
-        $this->svc(1)->create('https://example.org/y', ['code' => 'mylink1']);
+        $this->svc(1)->create('https://example.org/y', ['code' => 'mylink01']);
     }
 
     public function testExpiryAndDeactivate(): void

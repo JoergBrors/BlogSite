@@ -66,7 +66,7 @@
     if (kind === 'link') copy(sectionLink(url, last), msg.shareCopied);
     else if (kind === 'quote') copy(quote(last, title, url), msg.shareCopied);
     else if (kind === 'system' && navigator.share) navigator.share({ title: title, text: '„' + block(last) + '“', url: sectionLink(url, last) }).catch(function () {});
-    else if (kind === 'article') { if (navigator.share) navigator.share({ title: title, url: url }).catch(function () {}); else copy(url, msg.shareCopied); }
+    else if (kind === 'article') { var whole = msg.shortUrl || url; if (navigator.share) navigator.share({ title: title, url: whole }).catch(function () {}); else copy(whole, msg.shareCopied); }
   }
   document.addEventListener('selectionchange', function () { clearTimeout(timer); timer = setTimeout(update, 120); });
   document.addEventListener('mousedown', function (e) { if (e.target.closest && e.target.closest('[data-share-bar]')) e.preventDefault(); }); // Auswahl beim Klick behalten

@@ -124,12 +124,13 @@ function swapView(next) {
   markTabs(next.dataset.area);
   applyTheme(readTheme());
   syncToggles();
+  syncFavs();
 }
 // Kurzlebiger Speicher für vorab geladene öffentliche Seiten (nur Arbeitsspeicher, nie persistent).
 const prefetched = new Map();
-const PUBLIC_PATH = /^\/(blog|recherche|outside)(\/|$)|^\/suche$|^\/$/;
-function fetchPage(url) {
-  return fetch(url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' }).then(async (res) => {
+const PUBLIC_PATH = /^\/(blog|recherche|outside)(\/|$)|^\/suche$|^\/favoriten$|^\/$/;
+function fetchPage(url, fresh = false) {
+  return fetch(url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin', ...(fresh ? { cache: 'reload' } : {}) }).then(async (res) => {
     if (res.status >= 500) throw new Error('server');
     const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
     if (!$('#view', doc)) throw new Error('shape');
@@ -146,18 +147,19 @@ function prefetch(a) {
   if (prefetched.size > 12) prefetched.delete(prefetched.keys().next().value);
 }
 ['pointerover', 'focusin', 'touchstart'].forEach((t) => document.addEventListener(t, (e) => prefetch(e.target.closest?.('a')), { passive: true }));
-async function navigate(url, { push = true, replace = false, restore = null } = {}) {
+async function navigate(url, { push = true, replace = false, restore = null, fresh = false } = {}) {
   const token = ++navToken;
   closeOverlays();
   if (push || replace) saveScroll();
+  if (restore === 'keep') restore = history.state; // Aktualisieren: Scrollposition behalten
   let doc;
   const view0 = $('#view');
   view0?.setAttribute('aria-busy', 'true'); // sofortige Rückmeldung (gedimmter Reader)
   try {
     const u0 = new URL(url, location.href);
-    const hit = prefetched.get(u0.pathname + u0.search);
+    const hit = fresh ? null : prefetched.get(u0.pathname + u0.search);
     prefetched.delete(u0.pathname + u0.search);
-    doc = await (hit && Date.now() - hit.at < 30000 ? hit.p : fetchPage(url));
+    doc = await (hit && Date.now() - hit.at < 30000 ? hit.p : fetchPage(url, fresh));
   } catch {
     view0?.removeAttribute('aria-busy');
     location.href = url; // Servicearbeiter liefert gespeicherte Seite oder /offline
@@ -407,7 +409,100 @@ if ('serviceWorker' in navigator && isSecureContext) {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 
+/* ---------- Favoriten (nur lokal im Browser, nie zum Server) ---------- */
+const FAV_KEY = 'bs-favs';
+const FAV_PATH = /^\/(blog|recherche|outside)\/[a-z0-9][a-z0-9-]{0,118}$/;
+const favRead = () => {
+  try { const a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return (Array.isArray(a) ? a : []).filter((f) => f && typeof f.p === 'string' && FAV_PATH.test(f.p)).slice(0, 200); } catch { return []; }
+};
+const favWrite = (a) => { try { localStorage.setItem(FAV_KEY, JSON.stringify(a.slice(0, 200))); } catch { /* Speicher voll oder gesperrt */ } };
+function syncFavs() {
+  const have = new Set(favRead().map((f) => f.p));
+  $$('[data-fav]').forEach((b) => {
+    const on = have.has(b.dataset.path);
+    b.setAttribute('aria-pressed', String(on));
+    const l = $('.fav-label', b);
+    if (l) l.textContent = on ? tr('fav.remove', 'Aus Favoriten entfernen') : tr('fav.add', 'Zu Favoriten');
+  });
+  const ul = $('#fav-list');
+  if (!ul) return;
+  const favs = favRead();
+  ul.replaceChildren(...favs.map((f) => {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = f.p; a.setAttribute('data-nav', ''); a.textContent = String(f.t || f.p).slice(0, 200);
+    const rm = document.createElement('button');
+    rm.type = 'button'; rm.className = 'tool'; rm.dataset.favRemove = f.p; rm.textContent = tr('fav.remove', 'Aus Favoriten entfernen');
+    li.append(a, ' ', rm);
+    return li;
+  }));
+  const empty = $('#fav-empty');
+  if (empty) empty.hidden = favs.length > 0;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-fav], [data-fav-remove]');
+  if (!b) return;
+  const path = b.dataset.path || b.dataset.favRemove;
+  if (!FAV_PATH.test(path || '')) return;
+  const all = favRead();
+  const has = all.some((f) => f.p === path);
+  if (has) favWrite(all.filter((f) => f.p !== path));
+  else if (b.matches('[data-fav]')) favWrite([{ p: path, t: String(b.dataset.title || '').slice(0, 200), a: Date.now() }, ...all]);
+  syncFavs();
+});
+addEventListener('storage', (e) => { if (e.key === FAV_KEY) syncFavs(); });
+
+/* ---------- Aktualisieren: Button und Ziehen am Seitenanfang (Touch) ---------- */
+let refreshing = false;
+async function refreshPage() {
+  if (refreshing) return;
+  refreshing = true;
+  const btns = $$('[data-refresh]');
+  btns.forEach((b) => b.classList.add('is-spinning'));
+  try {
+    try { (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* ohne Servicearbeiter */ }
+    prefetched.clear();
+    if (PUBLIC_PATH.test(location.pathname)) await navigate(location.pathname + location.search, { push: false, replace: true, restore: 'keep', fresh: true });
+    else { location.reload(); return; }
+  } finally {
+    refreshing = false;
+    btns.forEach((b) => b.classList.remove('is-spinning'));
+  }
+}
+document.addEventListener('click', (e) => { if (e.target.closest?.('[data-refresh]')) refreshPage(); });
+const ptr = document.createElement('div');
+ptr.className = 'ptr'; ptr.setAttribute('aria-hidden', 'true');
+ptr.innerHTML = '<span></span>';
+document.body.append(ptr);
+const PTR_AT = 80;
+let ptrY0 = 0, ptrDist = 0, ptrOn = false, ptrScroller = null;
+const scrollerOf = (el) => {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight) return n;
+  }
+  return document.scrollingElement || document.documentElement;
+};
+const ptrReset = () => { ptrOn = false; ptrDist = 0; ptr.classList.remove('show', 'ready'); ptr.style.transform = ''; };
+addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 1 || refreshing || e.target.closest?.('dialog[open], input, textarea, select, .video-stage, .editor, [contenteditable]')) return;
+  ptrScroller = scrollerOf(e.target);
+  if (ptrScroller.scrollTop > 0) return;
+  ptrY0 = e.touches[0].clientY; ptrOn = true; ptrDist = 0;
+}, { passive: true });
+addEventListener('touchmove', (e) => {
+  if (!ptrOn) return;
+  ptrDist = e.touches[0].clientY - ptrY0;
+  if (ptrDist <= 8 || ptrScroller.scrollTop > 0) { ptr.classList.remove('show', 'ready'); return; }
+  ptr.classList.add('show');
+  ptr.classList.toggle('ready', ptrDist > PTR_AT);
+  ptr.style.transform = `translate(-50%, ${Math.min(ptrDist / 2.5, 56)}px)`;
+  ptr.firstChild.title = ptrDist > PTR_AT ? tr('refresh.release', 'Loslassen zum Aktualisieren') : tr('refresh.pull', 'Zum Aktualisieren ziehen');
+}, { passive: true });
+addEventListener('touchend', () => { const go = ptrOn && ptrDist > PTR_AT; ptrReset(); if (go) refreshPage(); }, { passive: true });
+addEventListener('touchcancel', ptrReset, { passive: true });
+
 /* ---------- Start ---------- */
+syncFavs();
 applyTheme(readTheme());
 applyLayout();
 if (searchDlg.open) {

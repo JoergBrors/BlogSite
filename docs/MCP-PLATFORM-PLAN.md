@@ -17,3 +17,9 @@ Stufen: dokumentiert · implementiert · getestet (automatisiert) · praktisch g
 | M10 | Doku, Support, Abnahme | umgesetzt (Support de/en) |
 
 Randbedingungen: keine Produktivbereitstellung, keine neuen Agent-Pakete, keine Azure-Ressourcen und keine echten Zugangsdaten ohne ausdrückliche Freigabe. ADRs: CONNECT-010..012, INFRA-008/009, PLATFORM-011/012.
+
+## Artikel per MCP in den persönlichen Blog bringen (ADR-PUBLIC-009)
+1. Der KI-Assistent ruft `article_create_draft` auf, schreibt den vollständigen Artikel selbst in `markdown` und setzt optional `area: "outside"` (persönlicher Blog) oder `blog` (technischer Blog) als **Vorschlag**.
+2. Der Auftrag erscheint in BlogSite unter **Redaktion → Freigabe** als Prüfaufgabe.
+3. Im Freigabeformular wählt der Publisher im Feld **Bereich** endgültig: Technischer Blog, KI-Recherche oder Persönlicher Blog (Outside). Erst „Veröffentlichen“ macht den Text öffentlich.
+4. Später verschieben: **Redaktion → Artikel → Verschieben nach …**. Die alte Adresse leitet dauerhaft (301) in den neuen Bereich weiter; Versionen bleiben unverändert.

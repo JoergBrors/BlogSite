@@ -104,7 +104,7 @@ final class I18n
     {
         $out = [];
         foreach ((self::dict(self::$lang) + self::dict('de')) as $k => $v) {
-            if (preg_match('/^(theme\.|js\.|count\.|sheet\.|search\.hits)/', $k)) {
+            if (preg_match('/^(theme\.|js\.|count\.|sheet\.|search\.hits|fav\.|refresh)/', $k)) {
                 $out[$k] = $v;
             }
         }
