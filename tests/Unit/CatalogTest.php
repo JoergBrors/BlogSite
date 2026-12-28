@@ -473,8 +473,7 @@ final class CatalogTest extends TestCase
         $this->assertSame('A', $st['recent'][1]['name']);
         $html = \BlogSite\View::render('catalog', ['identity' => null, 'csrf' => 'x', 'message' => null, 'ok' => true, 'canManage' => false, 'offline' => [], 'key' => 'tst-st', 'c' => $this->repo->get('tst-st') + ['version_no' => 1], 'tab' => 'status', 'status' => $st,
             'filters' => ['source' => '', 'q' => '', 'class' => '', 'from' => '', 'to' => ''], 'records' => [], 'history' => [], 'recJson' => null, 'versions' => [], 'runs' => [], 'checks' => [], 'src' => '', 'rbForm' => null, 'rb' => null, 'runtimes' => [], 'purgeable' => ['records' => 0, 'revisions' => 0], 'agentStatus' => [], 'gaps' => []]);
-        $this->assertStringContainsString('Als Nächstes dran', $html);
-        $this->assertStringContainsString('2 Kennung(en) offen', $html);
+        $this->assertStringContainsString('2 von 12 Kennungen noch offen', $html);
         $this->assertStringContainsString('offen 2', $html);
     }
 

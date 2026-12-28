@@ -71,7 +71,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
 <?php elseif ($tab === 'regeln'): ?>
   <h2>Regeln</h2>
   <p class="meta">Lege fest, aus welchen Feldern einer Quelle Titel, Adresse und Datum entstehen und was ausgeblendet wird. Nur Feldpfade und feste Filter – es wird kein Code ausgeführt. Die Runtime ruft die Quelle lesend ab; nichts wird gespeichert oder veröffentlicht.</p>
-  <ul class="plain"><?php foreach ($def['sources'] ?? [] as $s): ?><li><a<?= $src === $s['id'] ? ' aria-current="page"' : '' ?> href="<?= $base ?>?tab=regeln&amp;src=<?= V::e($s['id']) ?>"><?= V::e($s['name']) ?></a> <span class="meta">(<?= V::e($s['type']) ?>)</span></li><?php endforeach; ?></ul>
+  <nav class="rb-sources" aria-label="Quelle wählen"><?php foreach ($def['sources'] ?? [] as $s): ?><a class="btn<?= $src === $s['id'] ? ' btn-primary' : '' ?>"<?= $src === $s['id'] ? ' aria-current="page"' : '' ?> href="<?= $base ?>?tab=regeln&amp;src=<?= V::e($s['id']) ?>"><?= V::e($s['name']) ?></a><?php endforeach; ?></nav>
   <?php
   $cur = null;
   foreach ($def['sources'] ?? [] as $s) { if ($s['id'] === $src) { $cur = $s; } }
@@ -80,7 +80,8 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
     $paths = []; if ($fl && $fl['done'] && ($fl['code'] ?? '') === 'ok') { foreach ((array) ($fl['data']['f'] ?? []) as $x) { if (is_array($x) && is_string($x['p'] ?? null)) { $paths[] = $x['p']; } } } ?>
   <h3><?= V::e($cur['name']) ?></h3>
   <?php if (!empty($canManage) && !empty($runtimes)): ?>
-  <form method="post" action="/admin/catalogs/regel-felder" class="stack"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($src) ?>">
+  <details class="help"<?= !empty($rb['fields']) ? ' open' : '' ?>><summary>1 · Felder der Quelle erkennen (optional, erleichtert die Auswahl)</summary>
+  <form method="post" action="/admin/catalogs/regel-felder" class="rb-inline"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($src) ?>">
     <p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $rt): ?><option value="<?= (int) $rt['id'] ?>"><?= V::e($rt['name']) ?></option><?php endforeach; ?></select></label>
        <button class="btn" type="submit">Felder erkennen</button></p>
   </form>
@@ -95,32 +96,43 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
     </tbody></table>
     <?php endif; ?>
   <?php endif; ?>
+  </details>
   <?php if (!empty($canManage)): ?>
-  <form method="post" action="/admin/catalogs/regel-vorschau" class="stack"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($src) ?>">
+  <form method="post" action="/admin/catalogs/regel-vorschau" class="rb-form"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($src) ?>">
     <datalist id="rb-paths"><?php foreach ($paths as $pth): ?><option value="<?= V::e($pth) ?>"><?php endforeach; ?></datalist>
+    <fieldset><legend>2 · Was wird abgerufen?</legend>
     <?php if ($cur['type'] === 'json'): ?><p><label>Pfad zur Eintragsliste (JSON) <input class="field" name="items" list="rb-paths" maxlength="100" value="<?= V::e((string) ($rules['items'] ?? ($fl['data']['l'] ?? ''))) ?>"></label></p><?php endif; ?>
     <?php if (!empty($cur['lookup'])): ?><p><label>Testkennung <input class="field" name="test_key" maxlength="40" value="<?= V::e((string) ($_SESSION['rb_key'] ?? ($cur['lookup']['sample'] ?? \BlogSite\Catalog\CatalogSchema::LOOKUP_KEYS[$cur['lookup']['keyType']] ?? ''))) ?>" pattern="[A-Za-z0-9-]{3,40}"></label>
       <span class="mc-help">Lookup-Quelle (<?= V::e($cur['lookup']['keyType']) ?>): Der Agent ruft die Adresse mit dieser Kennung ab. So lässt sich die Zuordnung ausprobieren und Fehler eingrenzen.</span></p><?php endif; ?>
-    <h4>Feldzuordnung</h4>
+    </fieldset>
+    <fieldset><legend>3 · Feldzuordnung <span class="meta">(leer = automatisch)</span></legend>
+    <div class="rb-grid">
     <?php foreach (\BlogSite\Catalog\CatalogSchema::MAP_TARGETS as $t): ?>
-      <p><label><?= V::e($t) ?> <input class="field" name="map[<?= V::e($t) ?>]" list="rb-paths" maxlength="100" value="<?= V::e((string) ($rules['map'][$t] ?? '')) ?>" placeholder="automatisch"></label></p>
+      <p><label><?= V::e($t) ?> <input class="field" name="map[<?= V::e($t) ?>]" list="rb-paths" maxlength="100" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_.\[\]|:@$-]*" title="Feldpfad, z. B. cve.id – Ersatzpfade mit |" value="<?= V::e((string) ($rules['map'][$t] ?? '')) ?>" placeholder="automatisch"></label></p>
     <?php endforeach; ?>
+    </div>
     <p><label>references <input class="field" name="map[references]" list="rb-paths" maxlength="100" value="<?= V::e((string) ($rules['map']['references'] ?? '')) ?>" placeholder="z. B. cve.references[].url"></label>
       <span class="mc-help">Verweise (Deep Links): Pfad zu einer Liste von Adressen. Der Agent ruft sie nur ab, wenn die Link-Richtlinie des Catalogs den Host freigibt.</span></p>
     <p><label class="mc-check"><input type="checkbox" name="detect_links" value="1"<?= !empty($rules['detectLinks']) ? ' checked' : '' ?>> Links im Text der Zusammenfassung erkennen</label></p>
-    <h4>Kennzahlen (z. B. CVSS, EPSS)</h4>
+    </fieldset>
+    <fieldset><legend>4 · Kennzahlen <span class="meta">(z. B. CVSS, EPSS – nur ausfüllen, was gebraucht wird)</span></legend>
+    <datalist id="rb-names"><?php foreach (['cvss', 'cvss3', 'epss', 'percentile', 'priority', 'status', 'severity'] as $nm): ?><option value="<?= $nm ?>"><?php endforeach; ?></datalist>
     <?php $attrs = []; foreach ((array) ($rules['map'] ?? []) as $mk => $mv) { if (str_starts_with((string) $mk, 'attr:')) { $attrs[] = [substr((string) $mk, 5), $mv]; } } ?>
-    <?php for ($i = 0; $i < 6; $i++): ?><p><input class="field" name="attr_name[]" maxlength="20" aria-label="Name der Kennzahl" placeholder="Name, z. B. cvss" pattern="[a-z][a-z0-9_]{0,19}" value="<?= V::e((string) ($attrs[$i][0] ?? '')) ?>"> <input class="field" name="attr_path[]" list="rb-paths" maxlength="100" aria-label="Feldpfad" placeholder="Feldpfad" value="<?= V::e((string) ($attrs[$i][1] ?? '')) ?>"></p><?php endfor; ?>
-    <h4>Filter (Einträge ausblenden, die nicht passen)</h4>
-    <?php for ($i = 0; $i < 3; $i++): $fr = $rules['filter'][$i] ?? []; ?>
-      <p><select class="field" name="f_field[]" aria-label="Feld"><?php foreach (['title' => 'Titel', 'summary' => 'Zusammenfassung', 'products' => 'Produkte', 'classification' => 'Klasse'] as $k => $l): ?><option value="<?= $k ?>"<?= ($fr['field'] ?? '') === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
+    <?php $na = 0; for ($i = 0; $i < 6; $i++) { if (($attrs[$i][0] ?? '') !== '') { $na = $i + 1; } } $na = min(6, $na + 1); for ($i = 0; $i < $na; $i++): ?><p class="rb-pair"><input class="field" name="attr_name[]" list="rb-names" maxlength="20" aria-label="Name der Kennzahl" placeholder="Name, z. B. cvss" pattern="[a-z][a-z0-9_]{0,19}" value="<?= V::e((string) ($attrs[$i][0] ?? '')) ?>"> <input class="field" name="attr_path[]" list="rb-paths" maxlength="100" aria-label="Feldpfad" placeholder="Feldpfad" value="<?= V::e((string) ($attrs[$i][1] ?? '')) ?>"></p><?php endfor; ?>
+    </fieldset>
+    <fieldset><legend>5 · Filter <span class="meta">(Einträge ausblenden, die nicht passen – leer lassen = keine)</span></legend>
+    <?php $nf = 0; for ($i = 0; $i < 3; $i++) { if (!empty($rules['filter'][$i]['value'])) { $nf = $i + 1; } } $nf = min(3, $nf + 1); for ($i = 0; $i < $nf; $i++): $fr = $rules['filter'][$i] ?? []; ?>
+      <p class="rb-pair"><select class="field" name="f_field[]" aria-label="Feld"><?php foreach (['title' => 'Titel', 'summary' => 'Zusammenfassung', 'products' => 'Produkte', 'classification' => 'Klasse'] as $k => $l): ?><option value="<?= $k ?>"<?= ($fr['field'] ?? '') === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
          <select class="field" name="f_op[]" aria-label="Bedingung"><?php foreach (['contains' => 'enthält', 'not_contains' => 'enthält nicht', 'equals' => 'ist gleich', 'word' => 'enthält Wort'] as $k => $l): ?><option value="<?= $k ?>"<?= ($fr['op'] ?? '') === $k ? ' selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
          <input class="field" name="f_val[]" maxlength="100" aria-label="Wert" value="<?= V::e((string) ($fr['value'] ?? '')) ?>"></p>
     <?php endfor; ?>
+    </fieldset>
+    <div class="rb-actions">
     <?php if (!empty($runtimes)): ?><p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $rt): ?><option value="<?= (int) $rt['id'] ?>"><?= V::e($rt['name']) ?></option><?php endforeach; ?></select></label>
-      <button class="btn btn-primary" type="submit">Vorschau anfordern</button>
-      <button class="btn" type="submit" formaction="/admin/catalogs/regel-speichern">Regeln speichern</button></p>
+      <button class="btn" type="submit">Vorschau anfordern</button>
+      <button class="btn btn-primary" type="submit" formaction="/admin/catalogs/regel-speichern">Regeln speichern</button></p>
     <?php else: ?><p><button class="btn" type="submit" formaction="/admin/catalogs/regel-speichern">Regeln speichern</button></p><?php endif; ?>
+    </div>
   </form>
   <?php if ($cur['type'] === 'json'): ?>
   <details class="help" data-rb-sandbox data-single="<?= !empty($cur['lookup']) ? '1' : '0' ?>" data-trust="<?= V::e((string) ($cur['trust'] ?? 'unknown')) ?>"><summary>Lokale Vorschau im Browser (Sandbox)</summary><div class="help-body stack">
@@ -233,23 +245,14 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   ?>
   <h2>Status und Warteschlange</h2>
   <p class="meta">Alle Zeiten in UTC. Die Läufe melden die Agents beim Übertragen der Ergebnisse; ein Abruf, den der Agent noch nicht gemeldet hat, erscheint hier erst nach der nächsten Synchronisation. Private Catalogs melden nur den Lauf, keine Ergebnisse.</p>
-  <h3>Als Nächstes dran</h3>
-  <?php if (!$stt['queue']): ?><p class="meta">Keine aktive Quelle. Quellen aktivieren, damit sie abgerufen werden.</p><?php else: ?>
-  <div class="table-wrap" role="region" aria-label="Warteschlange" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Fällig</th><th>Wartend</th></tr></thead><tbody>
-    <?php foreach ($stt['queue'] as $q): ?><tr><td><?= V::e($q['name']) ?><?= $q['lookup'] ? ' <span class="meta">(Lookup)</span>' : '' ?><?= !empty($q['running']) ? ' <strong>· läuft gerade</strong>' : '' ?></td>
-      <td><?= $q['next_at'] ? V::e(substr((string) $q['next_at'], 0, 16)) . ' UTC<br><span class="meta">' . V::e($rel((string) $q['next_at'])) . '</span>' : '<span class="meta">' . (!$c['enabled'] ? 'Catalog deaktiviert' : 'noch kein Abruf gemeldet') . '</span>' ?></td>
-      <td><?= $q['lookup'] && $q['pending'] !== null ? (int) $q['pending'] . ' Kennung(en) offen' : ($q['never'] ? 'erster Abruf' : 'Liste wird neu geladen') ?></td></tr><?php endforeach; ?>
-  </tbody></table></div>
-  <?php endif; ?>
   <h3>Quellen</h3>
-  <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Läufe</th><th>Letzter Lauf</th><th>Ergebnis</th><th>Nächster Abruf</th></tr></thead><tbody>
+  <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Letzter Lauf</th><th>Ergebnis</th><th>Nächster Abruf</th></tr></thead><tbody>
     <?php foreach ($stt['sources'] as $x): ?><tr><td><?= V::e($x['name']) ?><br><span class="meta"><?= V::e($x['type']) ?><?= $x['lookup'] ? ', Lookup' : '' ?> · <?= $x['enabled'] ? 'aktiv' : 'deaktiviert' ?></span><?= !empty($x['running']) ? '<br><strong>läuft gerade</strong> <span class="meta">seit ' . V::e(substr((string) $x['running'], 11, 8)) . ' UTC</span>' : '' ?></td>
-      <td><?= (int) $x['runs'] ?> gesamt<br><span class="meta"><?= (int) $x['runs7'] ?> in 7 Tagen</span></td>
-      <td><?php if ($x['last_at']): ?><?= V::e(substr((string) $x['last_at'], 0, 16)) ?> UTC<br><span class="meta"><?= $x['code'] === 'ok' ? '✔ in Ordnung' : '✖ ' . V::e(\BlogSite\Connect\Probes::sourceHint((string) $x['code'])) ?></span><?php else: ?><span class="meta">noch nie gemeldet</span><?php endif; ?></td>
+      <td><?php if ($x['last_at']): ?><?= V::e(substr((string) $x['last_at'], 0, 16)) ?> UTC<br><span class="meta"><?= (int) $x['runs7'] ?> Läufe in 7 Tagen · <?= $x['code'] === 'ok' ? '✔ in Ordnung' : '✖ ' . V::e(\BlogSite\Connect\Probes::sourceHint((string) $x['code'])) ?></span><?php else: ?><span class="meta">noch nie gemeldet</span><?php endif; ?></td>
       <td><?= $x['last_at'] ? (int) $x['new'] . ' neu, ' . (int) $x['changed'] . ' geändert, ' . (int) $x['same'] . ' gleich' . ($x['dropped'] ? ', ' . (int) $x['dropped'] . ' verworfen' : '') : '–' ?><?php if ($x['lookup'] && is_array($x['info'])): $po = (int) ($x['info']['p'] ?? 0); $pk = (int) ($x['info']['k'] ?? 0); $pm = max(1, (int) ($x['maxPerRun'] ?? 20)); $pr = (int) ceil($po / $pm); ?><br><strong><?= $po > 0 ? $po . ' von ' . $pk . ' Kennungen noch offen' : 'alle ' . $pk . ' Kennungen abgearbeitet' ?></strong><?= $po > 0 ? ' <span class="meta">– bei höchstens ' . $pm . ' je Lauf noch ca. ' . $pr . ' Lauf' . ($pr === 1 ? '' : 'e') . '</span>' : '' ?><?php endif; ?><?= $x['info'] ? '<br><span class="meta">' . V::e($li($x['info'])) . '</span>' : '' ?></td>
       <td><?= $x['next_at'] ? V::e(substr((string) $x['next_at'], 0, 16)) . ' UTC<br><span class="meta">' . V::e($rel((string) $x['next_at'])) . '</span>' : '<span class="meta">–</span>' ?></td></tr><?php endforeach; ?>
   </tbody></table></div>
-  <h3>Letzte Läufe</h3>
+  <details class="help"><summary>Letzte Läufe (<?= count($stt['recent']) ?>)</summary>
   <?php if (!$stt['recent']): ?><p class="meta">Noch keine Läufe gemeldet.</p><?php else: ?>
   <div class="table-wrap" role="region" aria-label="Letzte Läufe" tabindex="0"><table class="checks"><thead><tr><th>Zeit (UTC)</th><th>Quelle</th><th>Runtime</th><th>Ergebnis</th><th>Status</th></tr></thead><tbody>
     <?php foreach ($stt['recent'] as $r): ?><tr><td><?= V::e(substr($r['at'], 0, 19)) ?></td><td><?= V::e($r['name']) ?></td><td><?= V::e($r['runtime']) ?></td>
@@ -257,6 +260,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
       <td><?= $r['code'] === 'ok' ? '✔' : '✖ ' . V::e($r['code']) ?></td></tr><?php endforeach; ?>
   </tbody></table></div>
   <?php endif; ?>
+  </details>
 
 <?php elseif ($tab === 'versionen'): ?>
   <table class="checks"><thead><tr><th>Version</th><th>Erstellt</th><th>Prüfsumme</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead><tbody>

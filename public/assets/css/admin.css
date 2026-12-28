@@ -134,3 +134,15 @@ form[data-dirty] { max-width: none; }
 .wiz-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .wiz-modes { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-3) 0; }
 .btn:disabled, button.btn[disabled] { opacity: .45; cursor: not-allowed; filter: grayscale(.6); }
+
+/* Catalog-Regeln und Status: gruppierte, kompakte Formulare */
+.rb-sources { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
+.rb-form { display: grid; gap: var(--space-3); max-width: 60rem; }
+.rb-form fieldset { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--glass-border); border-radius: var(--radius-m); background: var(--surface); }
+.rb-form legend { padding: 0 var(--space-2); font-weight: 600; }
+.rb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-2) var(--space-4); }
+.rb-form .field { width: 100%; max-width: 100%; }
+.rb-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-2); }
+.rb-actions { position: sticky; bottom: 0; padding: var(--space-3) 0; background: var(--bg); border-top: 1px solid var(--line); }
+.rb-actions p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
+.rb-inline p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
