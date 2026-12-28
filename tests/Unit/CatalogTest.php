@@ -470,6 +470,8 @@ final class CatalogTest extends TestCase
         $a = $this->repo->statusAll()['tst-off'];
         $this->assertSame('2026-12-27 12:00:00', $a['next_at'], 'alter Termin der deaktivierten Quelle zählt nicht');
         $this->assertSame(0, $a['failing'], 'Fehler einer deaktivierten Quelle zählt nicht');
+        $this->repo->ingest('tst-off', 'feed-b', 'rt', [$this->rec('b2')], false, 'ok', null, ['k' => 9, 't' => 1, 'ok' => 1, 'f' => 0, 'p' => 8]);
+        $this->assertSame(0, $this->repo->statusAll()['tst-off']['open_keys'], 'offene Kennungen einer deaktivierten Quelle zählen nicht');
     }
 
     public function testProcessingStatusAndQueuePerSource(): void

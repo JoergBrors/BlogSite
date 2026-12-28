@@ -520,10 +520,10 @@ final class CatalogRepository
             }
             $out[$k]['failing'] += $r['code'] !== 'ok' ? 1 : 0;
         }
-        $il = $this->pdo->query("SELECT c.catalog_key, u.info FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id WHERE u.info IS NOT NULL");
+        $il = $this->pdo->query("SELECT c.catalog_key, u.source_id, u.info FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id WHERE u.info IS NOT NULL");
         foreach ($il->fetchAll() as $r) { // offene Lookup-Kennungen: Summe der letzten Lookup-Läufe je Quelle
             $i = json_decode((string) $r['info'], true);
-            if (is_array($i) && isset($out[(string) $r['catalog_key']])) {
+            if (is_array($i) && isset($out[(string) $r['catalog_key']]) && isset($active[(string) $r['catalog_key']][(string) $r['source_id']])) { // nur aktive Quellen
                 $out[(string) $r['catalog_key']]['open_keys'] += (int) ($i['p'] ?? 0);
                 $out[(string) $r['catalog_key']]['lookup_sources']++;
             }
