@@ -214,4 +214,23 @@ final class SubscriptionsTest extends TestCase
         $this->assertNull($all['token']);
         $this->assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM subscriptions')->fetchColumn(), 'nur die andere Adresse bleibt');
     }
+
+    public function testUnknownTopicIsSkippedAndErrorsNameTheReason(): void
+    {
+        $s = $this->svc();
+        $s->subscribeSelection('k@example.org', ['blog'], [['blog', 'GibtEsNicht'], ['blog', 'Cloud']], 'de');
+        $this->assertSame(2, (int) $this->pdo->query('SELECT COUNT(*) FROM subscriptions')->fetchColumn(), 'Bereich und bekanntes Thema, unbekanntes Thema ausgelassen');
+        try {
+            $s->subscribeSelection('kaputt', ['blog'], [], 'de');
+            $this->fail('E-Mail');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame(Subscriptions::E_EMAIL, $e->getCode());
+        }
+        try {
+            $s->subscribeSelection('k2@example.org', [], [['blog', 'GibtEsNicht']], 'de');
+            $this->fail('Auswahl');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame(Subscriptions::E_NONE, $e->getCode());
+        }
+    }
 }
