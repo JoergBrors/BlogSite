@@ -1,0 +1,77 @@
+<p>Kurzadressen wie <code>https://brors.org/au38we8f</code> kürzen lange Adressen. BlogSite nutzt dafür dieselbe Schnittstelle wie externe Systeme; der Dienst ist austauschbar. Kurzlinks erstellst du im Management Center unter <strong>Kurz-URL</strong> oder per API.</p>
+<h2>Zugang</h2>
+<ul>
+<li>API-Schlüssel legt ein Administrator im Management Center unter <strong>Kurz-URL</strong> an. Der Schlüssel beginnt mit <code>slk_</code> und wird nur einmal angezeigt; BlogSite speichert nur seinen SHA-256-Wert. Schlüssel lassen sich jederzeit widerrufen.</li>
+<li>Jede Anfrage trägt den Header <code>Authorization: Bearer slk_…</code>. Es gibt keine Cookies und kein CORS: Aufrufe kommen von Servern, nicht aus Browser-Seiten.</li>
+<li>Je Schlüssel gilt ein Tageslimit neuer Links (Standard 200). Zusätzlich sind 120 Anfragen je Minute und Absender erlaubt.</li>
+<li>Ziele müssen <code>https://</code> verwenden, ohne Zugangsdaten, ohne IP-Adresse oder <code>localhost</code> als Host, höchstens 2000 Zeichen.</li>
+</ul>
+<h2>Kurzlink anlegen</h2>
+<p><code>POST /api/shortlinks</code> mit JSON:</p>
+<pre tabindex="0"><code>{ &quot;url&quot;: &quot;https://example.org/langer/pfad&quot;, &quot;code&quot;: &quot;optional1&quot;, &quot;expiresAt&quot;: &quot;2027-06-30T00:00:00Z&quot; }
+</code></pre>
+<p><code>url</code> ist Pflicht. <code>code</code> ist optional: genau 8 Zeichen aus a–z und 0–9 mit mindestens einer Ziffer; ohne Angabe wird er zufällig erzeugt. <code>expiresAt</code> ist optional (ISO 8601, in der Zukunft, höchstens 5 Jahre). Dasselbe Ziel desselben Schlüssels ergibt denselben Code.</p>
+<p>Antwort <code>201</code> (neu) oder <code>200</code> (vorhanden):</p>
+<pre tabindex="0"><code>{ &quot;code&quot;: &quot;au38we8f&quot;, &quot;short&quot;: &quot;https://brors.org/au38we8f&quot;, &quot;url&quot;: &quot;https://example.org/langer/pfad&quot; }
+</code></pre>
+<h2>Angaben abrufen und deaktivieren</h2>
+<ul>
+<li><code>GET /api/shortlinks/{code}</code> liefert <code>code</code>, <code>url</code>, <code>hits</code> (Trefferzähler), <code>createdAt</code>, <code>expiresAt</code>, <code>active</code> und <code>short</code>. Nur eigene Links.</li>
+<li><code>DELETE /api/shortlinks/{code}</code> deaktiviert den Link. Nur eigene Links.</li>
+</ul>
+<p>Der Aufruf einer Kurzadresse (<code>GET /{code}</code>) leitet mit <code>302</code> zum Ziel weiter. Unbekannte, abgelaufene oder deaktivierte Codes ergeben <code>404</code>. Es werden keine IP-Adresse, kein Referrer und kein Browserkennzeichen gespeichert, nur ein Trefferzähler.</p>
+<h2>Fehlercodes</h2>
+<div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Fehler</th>
+<th>Bedeutung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>400</td>
+<td>invalid_request</td>
+<td>kein JSON oder <code>url</code> fehlt</td>
+</tr>
+<tr>
+<td>401</td>
+<td>unauthorized</td>
+<td>Schlüssel fehlt, ist falsch oder widerrufen</td>
+</tr>
+<tr>
+<td>404</td>
+<td>not_found</td>
+<td>Code unbekannt oder nicht dein Link</td>
+</tr>
+<tr>
+<td>405</td>
+<td>method_not_allowed</td>
+<td>Methode oder Pfad nicht unterstützt</td>
+</tr>
+<tr>
+<td>413</td>
+<td>too_large</td>
+<td>Anfrage größer als 4096 Byte</td>
+</tr>
+<tr>
+<td>422</td>
+<td>invalid_value</td>
+<td>Ziel, Code oder Ablauf ungültig, oder Code vergeben</td>
+</tr>
+<tr>
+<td>429</td>
+<td>rate_limited</td>
+<td>Tageslimit oder Anfragegrenze erreicht</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Beispiel</h2>
+<pre tabindex="0"><code>curl -sS -X POST https://brors.org/api/shortlinks \
+  -H &quot;Authorization: Bearer $SHORTLINK_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;url&quot;:&quot;https://example.org/artikel&quot;}'
+</code></pre>
+<h2>Dienst austauschen (Betrieb)</h2>
+<p>In <code>config/.env</code> wählt <code>SHORTLINK_PROVIDER</code> den Dienst: <code>local</code> (Standard, eigene Datenbank), <code>http</code> (anderer Dienst mit derselben API) oder <code>off</code> (nur lange Adressen). <code>SHORTLINK_BASE_URL</code> setzt die Basis der Kurzadressen (leer = <code>APP_URL</code>). Bei <code>http</code> kommen <code>SHORTLINK_ENDPOINT</code> (https) und <code>SHORTLINK_API_KEY</code> des entfernten Dienstes hinzu. Fällt der Dienst aus, bleibt die lange Adresse erhalten.</p>
