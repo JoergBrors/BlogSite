@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { runSource } from './engine.mjs';
 import { extractKeys, runLookup, dueKeys } from './lookup.mjs';
+import { runEnrichment } from './enrich/engine.mjs';
 
 export class CatalogWorker {
   constructor({ api, dir, now = Date.now, log = () => {}, fetchOpts = {}, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
@@ -138,6 +139,22 @@ export class CatalogWorker {
     if (failed.length) throw failed[0];
   }
 
+  /** Anreicherung (V2, ADR-CATALOG-024): Regeln auf die zwischengespeicherten Listeneinträge anwenden. Nur schemaVersion 2 mit aktivierter Anreicherung; V1 bleibt unberührt. */
+  async #enrich(c, st, forced, out) {
+    const en = c.definition?.enrichment;
+    if (c.definition?.schemaVersion !== 2 || !en?.enabled) return;
+    const k = `${c.key}/@enrich`;
+    if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) return;
+    const records = [];
+    for (const o of c.definition.sources ?? []) { if (!o.enabled || o.lookup) continue; for (const r of this.cache.get(`${c.key}/${o.id}`)?.records ?? []) records.push({ ...r, _src: o.id }); }
+    if (!records.length) return;
+    st.last[k] = this.now(); out.ran++;
+    const findSource = (cid, sid) => { const t = this.catalogs.find((x) => x.key === cid); const s = t?.definition?.sources?.find((x) => x.id === sid); return s ? { source: s, catalogEnabled: t.enabled !== false } : null; };
+    const res = await runEnrichment(c, records, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now });
+    this.lastEnrich = res; // Übertragung der Ergebnisse folgt mit den Server-Operationen (M6)
+    this.log(`Catalog ${c.key} (Anreicherung): ${res.results.length} Ergebnisse, ${res.metrics.requests} Abrufe, ${res.metrics.cacheHits} Cache-Treffer${res.errors.length ? ', Fehler: ' + res.errors[0] : ''}`);
+  }
+
   /** Sofortabruf angefordert (Befehl catalog.fetch): betroffene Catalogs beim nächsten tick() unabhängig vom Takt abrufen. */
   requestFetch(key = null) { (this.forced ??= new Set()).add(key ?? '*'); }
 
@@ -164,6 +181,7 @@ export class CatalogWorker {
         this.log(`Catalog ${k}: ${res.code}, ${res.records.length} Datensätze${res.drift ? ', Schemaänderung' : ''}${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
       }
       await this.#lookups(c, st, forced, memo, out);
+      await this.#enrich(c, st, forced, out);
     }
     this.#save(st); return out;
   }

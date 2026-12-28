@@ -65,9 +65,9 @@ export function pinnedFetch(url, { address, method = 'GET', headers = {}, body, 
 }
 
 /** fetch mit Prüfung jedes Umleitungsschritts (max. 3), Zeit- und Größenlimit. */
-export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllow, fetchImpl, timeoutMs = 15000, maxBytes = 1_000_000, ...init } = {}) {
+export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllow, fetchImpl, timeoutMs = 15000, maxBytes = 1_000_000, maxRedirects = 3, ...init } = {}) {
   let url = raw;
-  for (let hop = 0; hop <= 3; hop++) {
+  for (let hop = 0; hop <= maxRedirects; hop++) {
     const chk = await assertUrlAllowed(url, { allowHosts, resolve, allowHttp, localAllow });
     const signal = AbortSignal.timeout(timeoutMs);
     if (hop > 0 && (init.headers?.apiKey || init.headers?.['X-API-Key']) && new URL(url).hostname !== new URL(raw).hostname) { const { apiKey, 'X-API-Key': xk, ...rest } = init.headers; init = { ...init, headers: rest }; } // Host-Schlüssel folgen keiner Umleitung auf einen anderen Host
@@ -76,7 +76,7 @@ export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllo
     if (res.status >= 300 && res.status < 400 && res.headers?.get?.('location')) { url = new URL(res.headers.get('location'), url).href; continue; }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > maxBytes) throw new Error('Antwort zu groß');
-    return { status: res.status, headers: res.headers, text: buf.toString('utf8') };
+    return { status: res.status, headers: res.headers, text: buf.toString('utf8'), url };
   }
   throw new Error('Zu viele Umleitungen');
 }
