@@ -5,6 +5,10 @@ import { runEnrichment, orderRules } from '../src/catalog/enrich/engine.mjs';
 import { findIdentifiers, htmlMeta, jsonLd, extractLinks, extractArticle, isIdentifier } from '../src/catalog/enrich/extractors.mjs';
 import { fetchPolicy } from '../src/catalog/enrich/policy.mjs';
 import { configHash, cacheKey } from '../src/catalog/enrich/cache.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CatalogWorker } from '../src/catalog/worker.mjs';
 import { providerTypes } from '../src/catalog/enrich/providers.mjs';
 
 const pub = () => [{ address: '93.184.216.34' }];
@@ -157,4 +161,20 @@ test('Extraktoren: Kennungen fest, begrenzte Eingabe, Metadaten, JSON-LD, Links'
   assert.equal(htmlMeta(ARTICLE).canonical, URL1); assert.equal(jsonLd(ARTICLE).author, 'Jane Doe'); assert.equal(jsonLd('<script type="application/ld+json">{kaputt</script>'), null);
   assert.deepEqual(extractLinks('<main><a href="/rel">r</a><a href="javascript:x">j</a><a href="mailto:a@b.c">m</a><a href="https://u:p@x.example/">c</a></main>', 'https://a.example/p'), ['https://a.example/rel']);
   assert.deepEqual(Object.keys(extractArticle('<html></html>', 'https://x.example/', {}).data), []);
+});
+
+test('Worker: V2 öffentlich überträgt Ergebnisse (enrich), V2 privat nie, V1 ohne Anreicherung', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'enr-')); const calls = [];
+  const RSSX = `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><item><title>40C3</title><link>${URL1}</link><guid>${URN}</guid></item></channel></rss>`;
+  const mk = (key, visibility, v2) => ({ key, version: 1, visibility, definition: { ...(v2 ? { schemaVersion: 2, enrichment: cat([RULE]).definition.enrichment } : {}), sources: [{ id: 'a', type: 'rss', url: 'https://feeds.example.org/f', enabled: true }] } });
+  const api = async (path, body) => { calls.push(body); return body.op === 'list' ? { status: 200, body: { catalogs: [mk('v2-pub', 'public', true), mk('v2-priv', 'private', true), mk('v1-pub', 'public', false)] } } : { status: 200, body: { result: {} } }; };
+  const fetchImpl = async (u) => (u.startsWith('https://feeds.example.org') ? resp(RSSX, { type: 'text/xml' }) : resp(ARTICLE));
+  const w = new CatalogWorker({ api, dir, now: () => 10_000_000, fetchOpts: { fetchImpl, resolve: pub } });
+  try {
+    await w.tick();
+    const en = calls.filter((c) => c.op === 'enrich'); assert.equal(en.length, 1); assert.equal(en[0].catalog, 'v2-pub');
+    assert.equal(en[0].results[0].external_id, URN); assert.equal(en[0].results[0].rule, 'heise-article'); assert.match(en[0].results[0].configHash, /^[0-9a-f]{16}$/);
+    assert.equal(en[0].runs[0].requests, 1); assert.ok(!JSON.stringify(en).includes('<script'), 'keine Rohinhalte');
+    assert.equal(calls.filter((c) => c.op === 'enrich' && c.catalog !== 'v2-pub').length, 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

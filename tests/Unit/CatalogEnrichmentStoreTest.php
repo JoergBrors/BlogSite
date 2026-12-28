@@ -1,0 +1,128 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests\Unit;
+
+use BlogSite\Catalog\CatalogRepository;
+use BlogSite\Connect\AgentPush;
+use BlogSite\{Db, Env};
+use PHPUnit\Framework\TestCase;
+
+/** Server-Ablage der Anreicherung (ADR-CATALOG-024): nur öffentliche aktive V2-Catalogs, Hosts der Regel werden erneut erzwungen. */
+final class CatalogEnrichmentStoreTest extends TestCase
+{
+    private \PDO $pdo;
+    private \DateTimeImmutable $t;
+    private CatalogRepository $repo;
+    private AgentPush $push;
+
+    protected function setUp(): void
+    {
+        Env::load(dirname(__DIR__, 2) . '/config');
+        try {
+            $this->pdo = Db::pdo();
+            $this->pdo->query('SELECT 1 FROM catalog_enrichment_results LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Datenbank mit Migration 055.');
+        }
+        $this->t = new \DateTimeImmutable('2026-12-28 10:00:00', new \DateTimeZone('UTC'));
+        $this->repo = new CatalogRepository($this->pdo, fn() => $this->t);
+        $this->push = new AgentPush($this->pdo, fn() => $this->t);
+        $this->clean();
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->pdo)) {
+            $this->clean();
+        }
+    }
+
+    private function clean(): void
+    {
+        $this->pdo->exec("DELETE a FROM catalog_activity a JOIN catalogs c ON c.id = a.catalog_id WHERE c.catalog_key LIKE 'tst-%'");
+        $this->pdo->exec("DELETE FROM catalogs WHERE catalog_key LIKE 'tst-%'");
+    }
+
+    /** @return array<string,mixed> */
+    private function def(string $id, string $vis = 'public', bool $ruleOn = true, bool $enrOn = true): array
+    {
+        $d = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/catalogs/examples/heise-security-article.v2.catalog.json'), true);
+        $d['id'] = $id;
+        $d['visibility'] = $vis;
+        $d['enrichment']['enabled'] = $enrOn;
+        $d['enrichment']['rules'][0]['enabled'] = $ruleOn;
+        $d['enrichment']['rules'] = [$d['enrichment']['rules'][0]];
+        $d['sources'] = [$d['sources'][0]];
+        $d['sources'][0]['enabled'] = true;
+        return $d;
+    }
+
+    private function setup2(string $id, array $args = []): void
+    {
+        $this->repo->save($this->def($id, ...$args), 'oid');
+        $this->repo->setEnabled($id, true);
+        $this->push->catalogs(1, ['op' => 'ingest', 'catalog' => $id, 'source' => 'heise-security', 'records' => [['external_id' => 'urn:bid:5225479', 'title' => 'Titel', 'summary' => 'x', 'canonical_url' => 'https://www.heise.de/news/a-5225479.html', 'published_at' => '2026-12-28T08:00:00Z']]]);
+    }
+
+    /** @return array<string,mixed> */
+    private function res(string $url = 'https://www.heise.de/news/a-5225479.html'): array
+    {
+        return ['external_id' => 'urn:bid:5225479', 'rule' => 'heise-article', 'status' => 'ok', 'code' => 'ok', 'configHash' => 'abcdef0123456789', 'data' => ['url' => $url, 'title' => 'Titel'], 'identifiers' => ['cve' => ['CVE-2026-1111', 'bad; DROP'], 'zzz' => ['x']], 'references' => ['https://vendor.example/a', 'http://insecure.example/', 'https://u:p@x.example/'], 'provenance' => [['field' => 'title', 'method' => 'json-ld']]];
+    }
+
+    public function testStoresValidatedResultsIdentifiersAndReferences(): void
+    {
+        $this->setup2('tst-enr');
+        $r = $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => [$this->res()], 'runs' => [['rule' => 'heise-article', 'requests' => 1, 'cacheHits' => 0, 'ok' => 1, 'bytes' => 1234, 'ms' => 80, 'codes' => ['ok' => 1, 'Bad Code!' => 5]]]])['result'];
+        $this->assertSame(['stored' => 1, 'rejected' => 0, 'runs' => 1], $r);
+        $this->assertSame(['CVE-2026-1111'], $this->pdo->query('SELECT id_value FROM catalog_item_identifiers')->fetchAll(\PDO::FETCH_COLUMN));
+        $this->assertSame(['https://vendor.example/a'], $this->pdo->query('SELECT r.url FROM catalog_item_references r JOIN catalog_records c ON c.id = r.record_id JOIN catalogs k ON k.id = c.catalog_id WHERE k.catalog_key = \'tst-enr\'')->fetchAll(\PDO::FETCH_COLUMN));
+        $this->assertSame('{"ok":1}', $this->pdo->query("SELECT codes FROM catalog_enrichment_runs e JOIN catalogs k ON k.id = e.catalog_id WHERE k.catalog_key = 'tst-enr'")->fetchColumn());
+        $this->assertSame('universal', $this->pdo->query("SELECT kind FROM catalog_enrichment_runs e JOIN catalogs k ON k.id = e.catalog_id WHERE k.catalog_key = 'tst-enr'")->fetchColumn());
+        $again = $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => [$this->res()]])['result']; // idempotent
+        $this->assertSame(1, $again['stored']);
+        $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM catalog_enrichment_results e JOIN catalogs k ON k.id = e.catalog_id WHERE k.catalog_key = 'tst-enr'")->fetchColumn());
+    }
+
+    public function testRejectsForeignHostsUnknownRulesUnknownRecordsAndOversize(): void
+    {
+        $this->setup2('tst-enr');
+        $bad = [$this->res('https://evil.example/x'), $this->res('http://www.heise.de/x'), $this->res('https://u:p@www.heise.de/x'), ['rule' => 'nope'] + $this->res(), ['external_id' => 'unknown'] + $this->res(), ['status' => 'weird'] + $this->res(), ['data' => ['url' => 'https://www.heise.de/a', 'x' => str_repeat('a', 70000)]] + $this->res()];
+        $r = $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => $bad])['result'];
+        $this->assertSame(['stored' => 0, 'rejected' => 7, 'runs' => 0], $r);
+    }
+
+    public function testRefusesPrivateDisabledV1AndInactiveRules(): void
+    {
+        $this->repo->save($this->def('tst-priv', 'private'), 'oid');
+        $this->repo->setEnabled('tst-priv', true);
+        $this->setup2('tst-enroff', ['public', true, false]);
+        $this->repo->save(['id' => 'tst-v1', 'name' => 'V1', 'visibility' => 'public', 'retention_days' => 30, 'sources' => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/f.xml', 'trust' => 'official']], 'processing' => [['type' => 'normalize']]], 'oid');
+        $this->repo->setEnabled('tst-v1', true);
+        foreach (['tst-priv', 'tst-enroff', 'tst-v1', 'tst-unknown'] as $id) {
+            try {
+                $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => $id, 'results' => [$this->res()]]);
+                $this->fail($id . ' darf nicht angenommen werden');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertSame('enrichment_not_allowed', $e->getMessage(), $id);
+            }
+        }
+        $this->setup2('tst-ruleoff', ['public', false]); // Regel aus: nichts wird abgelegt
+        $this->assertSame(['stored' => 0, 'rejected' => 1, 'runs' => 0], $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-ruleoff', 'results' => [$this->res()]])['result']);
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM catalog_enrichment_results')->fetchColumn());
+    }
+
+    public function testCachedReturnsFreshPublicResultAcrossCatalogsOnly(): void
+    {
+        $this->setup2('tst-enr');
+        $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => [$this->res()]]);
+        $u = 'https://www.heise.de/news/a-5225479.html';
+        $hit = $this->push->catalogs(1, ['op' => 'enrich_cached', 'url' => $u, 'configHash' => 'abcdef0123456789'])['cached'];
+        $this->assertSame('Titel', $hit['data']['title']);
+        $this->assertNull($this->push->catalogs(1, ['op' => 'enrich_cached', 'url' => $u, 'configHash' => '0000000000000000'])['cached'], 'andere Konfiguration');
+        $this->assertNull($this->push->catalogs(1, ['op' => 'enrich_cached', 'url' => 'http://www.heise.de/x', 'configHash' => 'abcdef0123456789'])['cached'], 'nur https');
+        $this->t = $this->t->modify('+10 days');
+        $this->assertNull((new AgentPush($this->pdo, fn() => $this->t))->catalogs(1, ['op' => 'enrich_cached', 'url' => $u, 'configHash' => 'abcdef0123456789', 'maxAgeDays' => 7])['cached'], 'abgelaufen');
+    }
+}

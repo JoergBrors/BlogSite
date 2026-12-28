@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { runSource } from './engine.mjs';
 import { extractKeys, runLookup, dueKeys } from './lookup.mjs';
 import { runEnrichment } from './enrich/engine.mjs';
+import { configHash } from './enrich/cache.mjs';
 
 export class CatalogWorker {
   constructor({ api, dir, now = Date.now, log = () => {}, fetchOpts = {}, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
@@ -151,8 +152,17 @@ export class CatalogWorker {
     st.last[k] = this.now(); out.ran++;
     const findSource = (cid, sid) => { const t = this.catalogs.find((x) => x.key === cid); const s = t?.definition?.sources?.find((x) => x.id === sid); return s ? { source: s, catalogEnabled: t.enabled !== false } : null; };
     const res = await runEnrichment(c, records, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now });
-    this.lastEnrich = res; // Übertragung der Ergebnisse folgt mit den Server-Operationen (M6)
-    this.log(`Catalog ${c.key} (Anreicherung): ${res.results.length} Ergebnisse, ${res.metrics.requests} Abrufe, ${res.metrics.cacheHits} Cache-Treffer${res.errors.length ? ', Fehler: ' + res.errors[0] : ''}`);
+    this.lastEnrich = res;
+    let sent = 0;
+    if (c.visibility === 'public' && res.results.length) { // nur öffentliche Catalogs: Ergebnisse (ohne Rohinhalte) und Messwerte an den Server; privat bleibt am Agent
+      const byRule = new Map(en.rules.map((r) => [r.id, r]));
+      const items = res.results.map((x) => ({ external_id: x.recordKey, rule: x.ruleId, status: x.status, code: x.code, configHash: configHash(byRule.get(x.ruleId)), data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance }));
+      const runs = Object.entries(res.metrics.byRule).map(([rule, m]) => ({ rule, requests: m.requests, cacheHits: m.cacheHits, ok: m.ok, failed: m.failed, skipped: m.skipped, bytes: m.bytes, ms: m.ms, codes: m.codes }));
+      for (let i = 0; i < items.length; i += 50) {
+        try { const r = await this.api('/api/connect/agent/catalogs', { op: 'enrich', catalog: c.key, results: items.slice(i, i + 50), runs: i === 0 ? runs : [] }); if (r.status === 200) sent += Math.min(50, items.length - i); else break; } catch { break; }
+      }
+    }
+    this.log(`Catalog ${c.key} (Anreicherung): ${res.results.length} Ergebnisse, ${res.metrics.requests} Abrufe, ${res.metrics.cacheHits} Cache-Treffer${c.visibility === 'public' ? `, ${sent} übertragen` : ', privat (nicht übertragen)'}${res.errors.length ? ', Fehler: ' + res.errors[0] : ''}`);
   }
 
   /** Sofortabruf angefordert (Befehl catalog.fetch): betroffene Catalogs beim nächsten tick() unabhängig vom Takt abrufen. */
