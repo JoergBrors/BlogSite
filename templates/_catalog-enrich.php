@@ -53,6 +53,7 @@ $GLOBALS['__enh'] = $hidden;
   <?php if (!empty($canManage)): ?>
   <form method="post" action="/admin/catalogs/anr-schalter" class="inline"><?= $hidden ?><input type="hidden" name="on" value="<?= !empty($en['enabled']) ? '0' : '1' ?>"><span>Anreicherung dieses Catalogs ist <strong><?= !empty($en['enabled']) ? 'eingeschaltet' : 'ausgeschaltet' ?></strong>.</span> <button class="btn" type="submit"><?= !empty($en['enabled']) ? 'Ausschalten' : 'Einschalten' ?></button></form>
   <?php endif; ?>
+  <?php if (!empty($mon)) { echo V::render('_enrich-monitor', ['en' => $mon, 'heading' => 'Monitoring dieses Catalogs', 'sid' => '-cat', 'more' => '/admin/anreicherung']); } ?>
   <p class="meta">Grenzen je Lauf: höchstens <?= (int) ($en['execution']['maxRequestsPerRun'] ?? 60) ?> Abrufe, Tiefe <?= (int) ($en['execution']['maxDepth'] ?? 2) ?>, <?= (int) ($en['execution']['maxRunSeconds'] ?? 120) ?> s · Zwischenspeicher: <?= V::e((string) ($en['cache']['scope'] ?? 'public-global')) ?>.</p>
   <?php foreach ((array) ($warnings ?? []) as $w): ?><p class="notice" role="status">Hinweis: <?= V::e($w) ?></p><?php endforeach; ?>
   <?php if (!$rules): ?><p>Noch keine Regeln. Wähle unten eine Vorlage aus der Bibliothek oder starte den Assistenten.</p><?php else: ?>

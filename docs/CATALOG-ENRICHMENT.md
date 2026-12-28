@@ -53,3 +53,7 @@ Jede Zeile wird mit dem jeweiligen Commit aktualisiert; „erledigt“ heißt au
 | Sicherheit | siehe M12 | Kein externer Penetrationstest |
 
 **Bewusst nicht umgesetzt (offen):** CSS-Selektor-/XPath-/Wörterbuch-Extraktion, Provider für DOI und Rechtsquellen (Kacheln als „geplant“), KI-Extraktion, Ereignis-Deduplizierung, PDF/JS-Rendering, robots.txt-Auswertung, zentraler serverseitiger HTTP-Cache (`enrich_cached` existiert serverseitig, der Agent ruft ihn noch nicht auf), Auswahlfeld in der Komponenten-UI, Quellenübergreifende Lookup-Ziele in anderen Catalogs im Testlabor (nur der eigene Catalog).
+
+## Zentrale Seite „Anreicherung“
+
+Menüpunkt unter „Agentenplattform“ (`/admin/anreicherung`, Recht `control.view`): Übersicht der V2-Catalogs (Status, aktive Regeln, Läufe der letzten 7 Tage), Monitoring über alle Catalogs, Lookup-Bibliothek mit Zielauswahl und V2-Kopie für V1-Catalogs. Im Reiter „Anreicherung“ eines Catalogs gibt es zusätzlich das Monitoring nur für diesen Catalog. Eine Vorlage wird beim Verwenden kopiert; Anpassungen gelten nur für den Ziel-Catalog und stehen in dessen JSON-Definition (versioniert). Test: `tests/e2e/anreicherung-page.mjs`.

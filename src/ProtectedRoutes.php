@@ -114,6 +114,8 @@ final class ProtectedRoutes
             $path === '/oauth/register' && $method === 'POST' => $this->oauthRegister(),
             $path === '/oauth/revoke' && $method === 'POST' => $this->oauthRevoke(),
             $path === '/admin/catalogs' && $method === 'GET' => $this->catalogsAdmin('', '', $method),
+            $path === '/admin/anreicherung' && $method === 'GET' => $this->enrichmentAdmin(''),
+            $path === '/admin/anreicherung/verwenden' && $method === 'GET' => $this->enrichmentAdmin('verwenden'),
             (bool) preg_match('#^/admin/catalogs/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren|v2-kopie|loeschen|anr-vorschau|anr-speichern|anr-schalter|anr-umschalten|anr-loeschen|anr-duplizieren|anr-hoch|anr-runter|anr-test)$#', $path, $m) && $method === 'POST' => $this->catalogsAdmin('', $m[1], $method),
             $path === '/admin/catalogs/export' && $method === 'GET' => $this->catalogsAdmin('', 'exportall', $method),
             (bool) preg_match('#^/admin/catalogs/([a-z0-9][a-z0-9.-]{2,59})$#', $path, $m) && $method === 'GET' => $this->catalogsAdmin($m[1], '', $method),

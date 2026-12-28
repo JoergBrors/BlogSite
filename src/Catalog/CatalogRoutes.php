@@ -128,10 +128,44 @@ trait CatalogRoutes
         $this->render('catalog', (string) ($c['definition']['name'] ?? 'Catalog'), $common + ['key' => $key, 'c' => $c, 'tab' => $tab, 'filters' => $filters,
             'records' => $tab === 'ergebnisse' ? $repo->records($key, $filters) : [], 'history' => $tab === 'ergebnisse' && $rec > 0 ? $repo->history($rec) : [], 'recJson' => $tab === 'ergebnisse' && $rec > 0 ? $repo->recordJson($key, $rec) : null, 'rec' => $rec,
             'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'queuedFetch' => $repo->queuedFetches()[$key] ?? null, 'status' => $tab === 'status' ? $repo->status($key) : null, 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => in_array($tab, ['pruefung', 'quellen'], true) ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key, 15) : [],
-            'src' => $src, 'rbForm' => $rbForm, 'anrWarnings' => $tab === 'anreicherung' && (int) ($c['definition']['schemaVersion'] ?? 1) === 2 ? \BlogSite\Catalog\CatalogSchemaV2::referenceWarnings($c['definition'], static function (string $id) use ($repo): ?array { $g = $repo->get($id); return $g ? ['enabled' => $g['enabled'], 'definition' => $g['definition']] : null; }) : [], 'draft' => $tab === 'anreicherung' ? ($_SESSION['anr_draft'] ?? null) : null, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
+            'src' => $src, 'rbForm' => $rbForm, 'anrWarnings' => $tab === 'anreicherung' && (int) ($c['definition']['schemaVersion'] ?? 1) === 2 ? \BlogSite\Catalog\CatalogSchemaV2::referenceWarnings($c['definition'], static function (string $id) use ($repo): ?array { $g = $repo->get($id); return $g ? ['enabled' => $g['enabled'], 'definition' => $g['definition']] : null; }) : [], 'mon' => $tab === 'anreicherung' && (int) ($c['definition']['schemaVersion'] ?? 1) === 2 ? (function () use ($key) { try { return (new EnrichmentMonitor(Db::pdo(), $this->clock()))->summary(7, $key); } catch (\Throwable) { return null; } })() : null, 'draft' => $tab === 'anreicherung' ? ($_SESSION['anr_draft'] ?? null) : null, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
             'anrTest' => $tab === 'anreicherung' && preg_match('/^[a-z][a-z0-9-]{1,38}$/', (string) ($_GET['test'] ?? '')) === 1 ? ['rule' => (string) $_GET['test'], 'res' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->enrichTestResult($key, (string) $_GET['test'])] : null,
             'runtimes' => in_array($tab, ['pruefung', 'regeln', 'anreicherung'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
             'purgeable' => $repo->purgeable($c['id']), 'agentStatus' => $tab === 'uebersicht' ? $repo->agentStatus($key) : [], 'gaps' => $tab === 'uebersicht' ? (new \BlogSite\Knowledge\KnowledgeQuery(Db::pdo(), $this->clock()))->gaps($key, 20) : []]);
+    }
+
+    /** GET /admin/anreicherung (zentrale Verwaltung und Monitoring) und /admin/anreicherung/verwenden (Vorlage in einen Catalog übernehmen). */
+    private function enrichmentAdmin(string $verb): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('control.view')) {
+            $this->audit()->log('access.enrichment', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        if ($verb === 'verwenden') { // nur Weiterleitung in den Assistenten des gewählten Catalogs; die Prüfung dort entscheidet
+            $k = (string) ($_GET['catalog'] ?? '');
+            $t = (string) ($_GET['tpl'] ?? '');
+            $ok = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $k) === 1 && preg_match('/^[a-z0-9-]{3,40}$/', $t) === 1 && $this->catalogRepo()->get($k) !== null;
+            $this->redirect($ok ? '/admin/catalogs/' . $k . '?tab=anreicherung&tpl=' . $t : '/admin/anreicherung');
+            return;
+        }
+        $flash = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $mon = new EnrichmentMonitor(Db::pdo(), $this->clock());
+        try {
+            $summary = $mon->summary(7);
+            $ov = $mon->overview();
+        } catch (\Throwable) {
+            $summary = null;
+            $ov = ['v2' => [], 'v1' => []];
+        }
+        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'summary' => $summary, 'ov' => $ov, 'lib' => EnrichmentEditor::library()]);
     }
 
     /** @return string Rücksprungadresse @throws \InvalidArgumentException */
