@@ -14,6 +14,17 @@ final class App
 
     public static function run(): void
     {
+        // Deploy-Sperre: config/deploy.lock wird vom Deploy-Workflow gesetzt und nach Erfolg entfernt.
+        // Während der Übertragung ist der Dateistand gemischt, daher 503. Eine Sperre älter als 45 Minuten gilt als verwaist.
+        $lock = dirname(__DIR__) . '/config/deploy.lock';
+        if (is_file($lock) && time() - (int) @filemtime($lock) < 2700) {
+            http_response_code(503);
+            header('Retry-After: 120');
+            header('Cache-Control: no-store');
+            header('Content-Type: text/plain; charset=utf-8');
+            echo "Wartung: Es wird gerade eine neue Version eingespielt. Bitte in wenigen Minuten erneut versuchen.\nMaintenance: a new version is being deployed. Please retry in a few minutes.\n";
+            return;
+        }
         Env::load(dirname(__DIR__) . '/config');
         (new self())->handle();
     }
