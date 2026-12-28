@@ -143,6 +143,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-RESEARCH-005 – Recherche-Ergebnis als fortlaufend aktualisierter Artikel](ADR-RESEARCH-005-fortlaufender-artikel.md)
 - [ADR-RESEARCH-006 – MCP-Anreicherung, Artikel-Verhalten neu/aktualisieren/ersetzen](ADR-RESEARCH-006-mcp-anreicherung.md)
 - [ADR-RESEARCH-007 – OpenAI Responses-Adapter und begrenzte KI-Websuche](ADR-RESEARCH-007-ki-websuche.md)
+- [ADR-RESEARCH-008 – KI-Websuche auch mit Google und Anthropic](ADR-RESEARCH-008-websuche-weitere-anbieter.md)
 - [ADR-RESEARCH-008 – Öffentliche Vorlagen, Hilfe-Paket und Einreichung ohne Anmeldung](ADR-RESEARCH-008-oeffentliche-vorlagen.md)
 - [ADR-AI-001 – Deterministic-first](ADR-AI-001-deterministic-first.md)
 - [ADR-AI-002 – Modell-Routing und Context Builder](ADR-AI-002-routing-context.md)

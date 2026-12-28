@@ -138,8 +138,8 @@ final class ConfigService
         if (isset($d['research'])) {
             try {
                 $d['research'] = ResearchProfile::validate(is_array($d['research']) ? $d['research'] : []);
-                if (!empty($d['research']['webSearch']) && (string) ($d['provider'] ?? '') !== 'openai') {
-                    $e[] = 'research.webSearch: KI-Websuche gibt es nur mit dem Anbieter „openai“';
+                if (!empty($d['research']['webSearch']) && !in_array((string) ($d['provider'] ?? ''), ResearchProfile::WEBSEARCH_PROVIDERS, true)) {
+                    $e[] = 'research.webSearch: KI-Websuche gibt es nur mit den Anbietern ' . implode(', ', array_map(static fn($p) => '„' . $p . '“', ResearchProfile::WEBSEARCH_PROVIDERS));
                 }
                 if ($d['research']['mode'] === 'batch_only' && !in_array((string) ($d['provider'] ?? ''), ResearchProfile::BATCH_PROVIDERS, true)) {
                     $e[] = 'research.mode: „Ausschließlich Batch“ wird für den Anbieter „' . (string) ($d['provider'] ?? '') . '“ noch nicht unterstützt – „Batch bevorzugen“ oder „Live“ wählen';

@@ -154,9 +154,11 @@ final class ConfigServiceTest extends TestCase
         $this->assertNotContains($nm->fetchColumn(), $names);
     }
 
-    public function testWebSearchOnlyWithOpenai(): void
+    public function testWebSearchOnlyWithSupportedProviders(): void
     {
-        ConfigService::validateDefinition($this->def(['provider' => 'openai', 'research' => ['webSearch' => true]]));
+        foreach (['openai', 'google', 'anthropic'] as $p) {
+            ConfigService::validateDefinition($this->def(['provider' => $p, 'research' => ['webSearch' => true]]));
+        }
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Websuche');
         ConfigService::validateDefinition($this->def(['provider' => 'mock', 'research' => ['webSearch' => true]]));

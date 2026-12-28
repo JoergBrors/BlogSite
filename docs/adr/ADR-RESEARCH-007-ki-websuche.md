@@ -20,3 +20,6 @@ ADR-CATALOG-012 machte Catalogs zur einzigen externen Quelle der Recherche und e
 - Bei aktivierter Websuche setzt der Adapter `tool_choice: "required"` (mindestens ein Suchaufruf) und hängt einen Suchauftrag an die Nutzereingabe an: zuerst Lücken der Catalog-Daten benennen (CVE-Kennung, CVSS, EPSS, bekannte Ausnutzung), gezielt danach suchen, Herkunft (Catalog/Websuche) angeben, Unbelegtes als „nicht belegt“ lassen.
 - Der Adapter zählt `web_search_call`-Einträge der Antwort. Wurde trotz Aktivierung nicht gesucht, steht im Bericht ein ausdrücklicher Hinweis statt der Quellenliste.
 - Test: `runner/test/adapters.test.mjs` (simulierte Antworten, kein echter Aufruf).
+
+## Folge-ADR
+Die Beschränkung auf OpenAI hebt [ADR-RESEARCH-008](ADR-RESEARCH-008-websuche-weitere-anbieter.md) auf (Google und Anthropic).

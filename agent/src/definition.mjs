@@ -1,5 +1,6 @@
 import { validateSchedule } from './schedule.mjs';
 // Deklarative Agentendefinition (ADR-AGENT-001): reine Daten, nie Code. Prüfung vor Speichern/Ausführen.
+export const WEBSEARCH_PROVIDERS = ['openai', 'google', 'anthropic']; // spiegelt src/Connect/ResearchProfile.php (ADR-RESEARCH-008)
 export const PROVIDERS = ['mock', 'direct', 'anthropic', 'openai', 'google', 'azure-foundry'];
 export const COMPONENTS = { research: 1, declarative: 1, 'mcp-worker': 1, 'mcp-workflow': 1, rss: 1, 'web-monitor': 1, 'api-monitor': 1, crawler: 1, custom: 1 };
 export const MONITORS = ['rss', 'web-monitor', 'api-monitor', 'crawler'];
@@ -23,7 +24,7 @@ export function validateDefinition(d) {
   let schedule = { kind: 'manual' };
   if (d.schedule != null) { const sv = validateSchedule(d.schedule); if (!sv.ok) e.push(...sv.errors.map((m) => 'Zeitplan: ' + m)); else schedule = sv.schedule; }
   if (d.catalogs != null && (!Array.isArray(d.catalogs) || d.catalogs.length > 10 || d.catalogs.some((c) => typeof c !== 'string' || !/^[a-z0-9][a-z0-9.-]{2,59}$/.test(c)))) e.push('catalogs ungültig (höchstens 10 Catalog-IDs)');
-  if (d.research != null) { const r = d.research; const inn = (v, a) => typeof v === 'string' && a.includes(v); if (!r || typeof r !== 'object' || !inn(r.depth, ['quick', 'standard', 'detail', 'deep']) || !inn(r.period, ['since_last', '24h', '7d', '30d']) || !inn(r.mode, ['no_ai', 'batch_preferred', 'batch_only', 'adaptive', 'live']) || !(Number.isFinite(r.budgetEur) && r.budgetEur >= 0 && r.budgetEur <= 100)) e.push('research ungültig'); else if (r.webSearch != null && (typeof r.webSearch !== 'boolean' || (r.webSearch && d.provider !== 'openai'))) e.push('research.webSearch: nur true/false und nur mit dem Anbieter openai'); }
+  if (d.research != null) { const r = d.research; const inn = (v, a) => typeof v === 'string' && a.includes(v); if (!r || typeof r !== 'object' || !inn(r.depth, ['quick', 'standard', 'detail', 'deep']) || !inn(r.period, ['since_last', '24h', '7d', '30d']) || !inn(r.mode, ['no_ai', 'batch_preferred', 'batch_only', 'adaptive', 'live']) || !(Number.isFinite(r.budgetEur) && r.budgetEur >= 0 && r.budgetEur <= 100)) e.push('research ungültig'); else if (r.webSearch != null && (typeof r.webSearch !== 'boolean' || (r.webSearch && !WEBSEARCH_PROVIDERS.includes(d.provider)))) e.push('research.webSearch: nur true/false und nur mit den Anbietern ' + WEBSEARCH_PROVIDERS.join(', ')); }
   if (d.delivery != null && !['plain', 'encrypted'].includes(d.delivery)) e.push('delivery: plain oder encrypted');
   if (d.recipients != null && (!Array.isArray(d.recipients) || d.recipients.length > 10 || d.recipients.some((r) => typeof r !== 'string' || !/^age1[02-9ac-hj-np-z]{58}$/.test(r)))) e.push('recipients: öffentliche age-Schlüssel (age1…) erwartet');
   const comp = d.component ?? 'custom';

@@ -117,16 +117,42 @@ test('Ausgabeprüfung nennt die Ursache als festes Kürzel (für das Agent-Proto
   assert.equal(hint('---\ntitle: T\n---\nText'), null);
 });
 
-test('Datum in jeder Anfrage; Provider-Websuche entfällt (nur Catalog-Daten), Denkteile werden verworfen', async () => {
+test('Datum in jeder Anfrage; Google ohne Websuche-Option sendet kein Werkzeug, Denkteile werden verworfen', async () => {
   const e2 = { ...env, GOOGLE_API_KEY: 'g-TESTKEY' };
   const now = () => new Date('2026-12-27T10:00:00Z');
   const resp = () => J({ responseId: 'r2', candidates: [{ content: { parts: [{ text: 'interne Überlegung', thought: true }, { text: GOOD }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 6 } });
   const f = fakeFetch(() => resp());
-  const out = await google({ env: e2, fetchImpl: f, dir, now }).run({ definition: def({ model: 'gemini-x', web_search: true }), signal: new AbortController().signal });
+  const out = await google({ env: e2, fetchImpl: f, dir, now }).run({ definition: def({ model: 'gemini-x' }), signal: new AbortController().signal });
   const body = JSON.parse(f.calls[0].o.body);
   assert.match(body.systemInstruction.parts[0].text, /Heutiges Datum \(UTC\): 2026-12-27/);
-  assert.equal(body.tools, undefined, 'Websuche entfallen, auch wenn die Altoption gesetzt ist');
+  assert.equal(body.tools, undefined, 'ohne Einstellung keine Websuche');
   assert.ok(!out.text.includes('Quellen der Websuche') && !out.text.includes('interne Überlegung'));
+});
+
+test('Google: Websuche (Grounding) nur auf Einstellung, Quellen und Suchzahl aus groundingMetadata (ADR-RESEARCH-008)', async () => {
+  const e2 = { ...env, GOOGLE_API_KEY: 'g-TESTKEY' };
+  const gm = { webSearchQueries: ['a', 'b'], groundingChunks: [{ web: { uri: 'https://example.org/x', title: 'X' } }, { web: { uri: 'http://unsicher.example/y', title: 'Y' } }] };
+  const f = fakeFetch(() => J({ responseId: 'r3', candidates: [{ content: { parts: [{ text: GOOD }] }, groundingMetadata: gm }], usageMetadata: {} }));
+  const out = await google({ env: e2, fetchImpl: f, dir }).run({ definition: def({ model: 'gemini-x', web_search: true }), signal: new AbortController().signal });
+  assert.deepEqual(JSON.parse(f.calls[0].o.body).tools, [{ google_search: {} }]);
+  assert.match(out.text, /Quellen der Websuche/); assert.ok(out.text.includes('https://example.org/x') && !out.text.includes('http://unsicher'));
+  const f0 = fakeFetch(() => J({ responseId: 'r4', candidates: [{ content: { parts: [{ text: GOOD }] } }], usageMetadata: {} }));
+  const o0 = await google({ env: e2, fetchImpl: f0, dir }).run({ definition: def({ model: 'gemini-x', web_search: true }), signal: new AbortController().signal });
+  assert.match(o0.text, /nicht ausgeführt/);
+});
+
+test('Anthropic: Websuche über web_search mit max_uses, Quellen aus Ergebnissen und Zitaten (ADR-RESEARCH-008)', async () => {
+  const f = fakeFetch(() => J({ id: 'msg_1', content: [
+    { type: 'server_tool_use', name: 'web_search', input: { query: 'q' } },
+    { type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://example.org/a', title: 'A' }] },
+    { type: 'text', text: GOOD, citations: [{ type: 'web_search_result_location', url: 'https://example.org/b', title: 'B' }] }], usage: { input_tokens: 1, output_tokens: 1 } }));
+  const out = await anthropic({ env, fetchImpl: f, dir }).run({ definition: def({ web_search: true, web_search_max_calls: 3 }), signal: new AbortController().signal });
+  const body = JSON.parse(f.calls.find((c) => c.url.includes('anthropic.com')).o.body);
+  assert.deepEqual(body.tools, [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }]);
+  assert.ok(out.text.includes('https://example.org/a') && out.text.includes('https://example.org/b')); assert.doesNotMatch(out.text, /nicht ausgeführt/);
+  const f2 = fakeFetch(() => J({ id: 'm2', content: [{ type: 'text', text: GOOD }], usage: {} }));
+  await anthropic({ env, fetchImpl: f2, dir }).run({ definition: def(), signal: new AbortController().signal });
+  assert.equal(JSON.parse(f2.calls.find((c) => c.url.includes('anthropic.com')).o.body).tools, undefined);
 });
 
 test('Anweisungsdatei: @source-Zeilen entfallen (ADR-CATALOG-012) und werden ignoriert', () => {

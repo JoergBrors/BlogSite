@@ -11,6 +11,8 @@ final class ResearchProfile
     public const DEPTH_ITEMS = ['quick' => 10, 'standard' => 25, 'detail' => 40, 'deep' => 60];
     public const PERIOD = ['since_last' => 'Seit dem letzten erfolgreichen Lauf', '24h' => 'Letzte 24 Stunden', '7d' => 'Letzte 7 Tage', '30d' => 'Letzte 30 Tage'];
     /** Anbieter mit geprüfter Batch-Unterstützung (spiegelt agent/src/batch/capabilities.mjs; echte Anbieter noch nicht geprüft, ADR-AI-003). */
+    /** Anbieter mit KI-Websuche (spiegelt agent/src/definition.mjs WEBSEARCH_PROVIDERS; ADR-RESEARCH-008). */
+    public const WEBSEARCH_PROVIDERS = ['openai', 'google', 'anthropic'];
     public const BATCH_PROVIDERS = ['mock', 'openai']; // spiegelt agent/src/batch/capabilities.mjs (ADR-AI-006)
 
     public const ARTICLE_MODE = ['new' => 'Neuer Artikel – jedes Ergebnis ist ein eigener Entwurf', 'update' => 'Artikel aktualisieren – bisheriges Ergebnis einbeziehen, nur Neues einarbeiten', 'replace' => 'Artikel ersetzen – neu aus den aktuellen Einträgen, derselbe Artikel wird überschrieben'];
