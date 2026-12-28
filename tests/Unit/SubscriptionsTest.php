@@ -160,4 +160,14 @@ final class SubscriptionsTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $s->subscribeSelection('t@example.org', [], [['blog', 'GibtEsNicht']], 'de');
     }
+
+    public function testSameOriginAcceptsOwnHostAndRejectsForeign(): void
+    {
+        $this->assertTrue(\BlogSite\App::sameOrigin(''));
+        $this->assertTrue(\BlogSite\App::sameOrigin('https://gast.example.test', 'gast.example.test'));
+        $this->assertFalse(\BlogSite\App::sameOrigin('https://evil.example', 'gast.example.test'));
+        $this->assertFalse(\BlogSite\App::sameOrigin('http://gast.example.test', 'gast.example.test'), 'nur https');
+        $this->assertFalse(\BlogSite\App::sameOrigin('https://gast.example.test', ''));
+        $this->assertFalse(\BlogSite\App::sameOrigin('https://gast.example.test', 'gast.example.test/x'));
+    }
 }

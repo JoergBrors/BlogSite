@@ -22,6 +22,7 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
 <?php else: ?>
   <h1 data-focus tabindex="-1"><?= V::e($de ? 'Abonnieren' : 'Subscribe') ?></h1>
   <?php if ($state === 'sent'): ?><p class="notice" role="status"><?= V::e($de ? 'Fast fertig: Wenn die Adresse gültig ist, haben wir dir eine Mail mit einem Bestätigungslink gesendet. Ein Klick darauf genügt.' : 'Almost done: if the address is valid we sent you an e-mail with a confirmation link. One click is enough.') ?></p>
+  <?php elseif ($state === 'origin'): ?><p class="notice" role="alert"><?= V::e($de ? 'Die Anfrage kam von einer anderen Adresse als diese Seite. Bitte die Seite neu laden und erneut versuchen.' : 'The request came from a different address than this page. Please reload the page and try again.') ?></p>
   <?php elseif ($state === 'limit'): ?><p class="notice" role="alert"><?= V::e($de ? 'Zu viele Anfragen. Bitte später erneut versuchen.' : 'Too many requests. Please try again later.') ?></p>
   <?php elseif (!$mailOn || $state === 'off'): ?><p class="meta"><?= V::e($de ? 'E-Mail-Abos sind derzeit nicht eingerichtet; die Feeds unten funktionieren.' : 'E-mail subscriptions are not set up; the feeds below work.') ?></p>
   <?php else: ?>
