@@ -25,26 +25,24 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
   <?php elseif ($state === 'limit'): ?><p class="notice" role="alert"><?= V::e($de ? 'Zu viele Anfragen. Bitte später erneut versuchen.' : 'Too many requests. Please try again later.') ?></p>
   <?php elseif (!$mailOn || $state === 'off'): ?><p class="meta"><?= V::e($de ? 'E-Mail-Abos sind derzeit nicht eingerichtet; die Feeds unten funktionieren.' : 'E-mail subscriptions are not set up; the feeds below work.') ?></p>
   <?php else: ?>
-    <p class="lead"><?= V::e($de ? 'Neue Artikel per E-Mail: Adresse eingeben, Bereiche wählen, fertig.' : 'New articles by e-mail: enter your address, choose areas, done.') ?></p>
     <?php if ($state === 'invalid'): ?><p class="notice" role="alert"><?= V::e($de ? 'Bitte eine gültige E-Mail-Adresse und mindestens einen Bereich oder ein Thema wählen.' : 'Please enter a valid e-mail address and choose at least one area or topic.') ?></p><?php endif; ?>
-    <form method="post" action="/abonnieren" class="stack sub-form">
-      <p><label for="sub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="sub-mail" type="email" name="email" maxlength="190" required autocomplete="email" autofocus></p>
-      <fieldset class="sub-areas"><legend class="sr-only"><?= V::e($de ? 'Bereiche' : 'Areas') ?></legend>
-        <?php foreach ($areas as $k => $a): ?><label class="sub-area"><input type="checkbox" name="areas[]" value="<?= V::e($k) ?>"<?= in_array($k, $subAreas, true) ? ' checked' : '' ?>> <?= V::e($a[0]) ?></label><?php endforeach; ?>
-      </fieldset>
-      <?php if ($topicsTech || $topicsOut): ?>
-      <details class="sub-more"<?= $subTopics ? ' open' : '' ?>>
-        <summary><?= V::e($de ? 'Nur bestimmte Themen abonnieren' : 'Subscribe to specific topics only') ?></summary>
-        <?php foreach ([['blog', $de ? 'Technischer Blog und KI-Recherche' : 'Technical blog and AI research', $topicsTech], ['outside', $de ? 'Persönlicher Blog' : 'Personal blog', $topicsOut]] as [$ak, $al, $names]): if (!$names) { continue; } ?>
-        <fieldset class="sub-areas"><legend class="meta"><?= V::e($al) ?></legend>
-          <?php foreach ($names as $n): $v = $ak . '|' . $n; ?><label class="sub-area"><input type="checkbox" name="topics[]" value="<?= V::e($v) ?>"<?= in_array($v, $subTopics, true) ? ' checked' : '' ?>> <?= V::e($n) ?></label><?php endforeach; ?>
-        </fieldset>
+    <?php if (!empty($fromArticle)): ?><p class="sub-from" role="note"><?= V::e($de ? 'Vorgewählt nach dem Artikel' : 'Preselected from the article') ?> <strong>„<?= V::e($fromArticle['title']) ?>“</strong><?= $fromArticle['topics'] ? ' (' . V::e(implode(', ', $fromArticle['topics'])) . ')' : '' ?>. <?= V::e($de ? 'Du kannst die Auswahl ändern.' : 'You can change the selection.') ?></p><?php endif; ?>
+    <form method="post" action="/abonnieren" class="sub-form">
+      <fieldset class="sub-step">
+        <legend><span class="sub-num">1</span> <?= V::e($de ? 'Was möchtest du lesen?' : 'What do you want to read?') ?></legend>
+        <p class="meta"><?= V::e($de ? 'Ganze Bereiche' : 'Whole areas') ?></p>
+        <div class="chips"><?php foreach ($areas as $k => $a): ?><label class="chip"><input type="checkbox" name="areas[]" value="<?= V::e($k) ?>"<?= in_array($k, $subAreas, true) ? ' checked' : '' ?>><span><?= V::e($a[0]) ?></span></label><?php endforeach; ?></div>
+        <?php foreach ([['blog', $de ? 'Themen im technischen Blog und in der KI-Recherche' : 'Topics in the technical blog and AI research', $topicsTech], ['outside', $de ? 'Themen im persönlichen Blog' : 'Topics in the personal blog', $topicsOut]] as [$ak, $al, $names]): if (!$names) { continue; } ?>
+        <p class="meta"><?= V::e($al) ?></p>
+        <div class="chips"><?php foreach ($names as $n): $v = $ak . '|' . $n; ?><label class="chip"><input type="checkbox" name="topics[]" value="<?= V::e($v) ?>"<?= in_array($v, $subTopics, true) ? ' checked' : '' ?>><span><?= V::e($n) ?></span></label><?php endforeach; ?></div>
         <?php endforeach; ?>
-      </details>
-      <?php endif; ?>
-      <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
-      <p><button class="btn btn-primary" type="submit"><?= V::e($de ? 'Abonnieren' : 'Subscribe') ?></button></p>
-      <p class="meta"><?= V::e($de ? 'Wir speichern nur Adresse, Bereiche und Zeitpunkt, bis du dich abmeldest. Jede Mail enthält einen Abmeldeknopf.' : 'We store only address, areas and time until you unsubscribe. Every e-mail has an unsubscribe button.') ?> <a href="/datenschutz"><?= V::e($de ? 'Datenschutz' : 'Privacy') ?></a></p>
+      </fieldset>
+      <fieldset class="sub-step">
+        <legend><span class="sub-num">2</span> <?= V::e($de ? 'Wohin sollen die Artikel?' : 'Where should we send them?') ?></legend>
+        <p class="sub-send"><label class="sr-only" for="sub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="sub-mail" type="email" name="email" maxlength="190" required autocomplete="email" placeholder="<?= V::e($de ? 'deine@adresse.de' : 'you@example.org') ?>"><button class="btn btn-primary" type="submit"><?= V::e($de ? 'Abonnieren' : 'Subscribe') ?></button></p>
+        <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
+        <p class="meta"><?= V::e($de ? 'Du bestätigst per Klick in einer Mail. Wir speichern nur Adresse, Auswahl und Zeitpunkt; jede Mail hat einen Abmeldeknopf.' : 'You confirm with one click in an e-mail. We store only address, selection and time; every e-mail has an unsubscribe button.') ?> <a href="/datenschutz"><?= V::e($de ? 'Datenschutz' : 'Privacy') ?></a></p>
+      </fieldset>
     </form>
   <?php endif; ?>
   <details class="sub-more">
@@ -58,8 +56,7 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
       <p class="meta"><?= V::e($de ? 'Jede Abo-Mail enthält einen Abmeldeknopf. Alternativ schicken wir dir hier einen neuen Link.' : 'Every subscription e-mail has an unsubscribe button. Alternatively we can send you a new link here.') ?></p>
       <form method="post" action="/abonnieren" class="stack">
         <input type="hidden" name="do" value="unsub">
-        <p><label for="unsub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="unsub-mail" type="email" name="email" maxlength="190" required autocomplete="email"></p>
-        <p><button class="btn" type="submit"><?= V::e($de ? 'Abmeldelink anfordern' : 'Request unsubscribe link') ?></button></p>
+        <p class="sub-send"><label class="sr-only" for="unsub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="unsub-mail" type="email" name="email" maxlength="190" required autocomplete="email" placeholder="<?= V::e($de ? 'deine@adresse.de' : 'you@example.org') ?>"><button class="btn" type="submit"><?= V::e($de ? 'Abmeldelink anfordern' : 'Request unsubscribe link') ?></button></p>
       </form>
     <?php endif; ?>
   </details>

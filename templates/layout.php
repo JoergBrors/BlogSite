@@ -40,13 +40,13 @@ $tabs = [
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icons/icon-180.png">
-<link rel="stylesheet" href="/assets/css/tokens.css">
-<link rel="stylesheet" href="/assets/css/base.css">
-<link rel="stylesheet" href="/assets/css/layout.css">
-<link rel="stylesheet" href="/assets/css/components.css">
+<link rel="stylesheet" href="/assets/css/tokens.css?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/css/tokens.css') ?>">
+<link rel="stylesheet" href="/assets/css/base.css?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/css/base.css') ?>">
+<link rel="stylesheet" href="/assets/css/layout.css?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/css/layout.css') ?>">
+<link rel="stylesheet" href="/assets/css/components.css?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/css/components.css') ?>">
 <script src="/assets/js/theme.js"></script>
-<script type="module" src="/assets/js/app.js"></script>
-<script src="/assets/js/share.js" defer></script>
+<script type="module" src="/assets/js/app.js?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/js/app.js') ?>"></script>
+<script src="/assets/js/share.js?v=<?= (int) @filemtime(dirname(__DIR__) . '/public/assets/js/share.js') ?>" defer></script>
 </head>
 <body data-type="<?= V::e($type) ?>" data-area="<?= V::e($area) ?>">
 <a class="skip" href="#reader"><?= V::t('skip') ?></a>
