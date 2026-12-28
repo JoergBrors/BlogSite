@@ -198,4 +198,15 @@ final class CatalogEnrichmentStoreTest extends TestCase
         $this->assertFalse($s['empty']);
         $this->assertIsInt($s['cache_rate']);
     }
+
+    public function testComponentContextCarriesIdentifiersAndReferencesAsData(): void
+    {
+        $this->setup2('tst-enr');
+        $this->pdo->exec("UPDATE catalog_records SET published_at = NOW(), retrieved_at = NOW() WHERE external_id = 'urn:bid:5225479'");
+        $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => [$this->res()]]);
+        $rows = (new \BlogSite\Knowledge\KnowledgeQuery($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))))->select(['tst-enr'], gmdate('Y-m-d H:i:s', time() - 86400), 10);
+        $this->assertCount(1, $rows);
+        $this->assertSame(['cve:CVE-2026-1111'], $rows[0]['identifiers']);
+        $this->assertSame(['https://vendor.example/a'], $rows[0]['references']);
+    }
 }

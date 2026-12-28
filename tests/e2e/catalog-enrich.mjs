@@ -52,6 +52,10 @@ try {
   ok(await has(page, /Artikel \(bearb\.\)/), 'Bearbeiten speichert');
   await page.locator('li.enr-rule >> nth=0 >> button:has-text("Löschen")').click(); await settle(page); ok(await page.locator('li.enr-rule').count() === 1, 'Regel löschen');
   await page.click('button:has-text("Einschalten")'); await settle(page); ok(await has(page, /eingeschaltet/), 'Anreicherung einschalten');
+  // V2→V1-Export: mit Regeln abgelehnt (Meldung), ohne Regeln als V1-Datei
+  const ex = await page.request.get(`${WS}/admin/catalogs/tst-e2e-v1-v2/export?format=v1`, { maxRedirects: 0, failOnStatusCode: false });
+  ok(ex.status() === 302, 'V1-Export mit Regeln: abgelehnt (Weiterleitung mit Meldung)');
+  await page.goto(V2); ok(await has(page, /V1 nicht abbilden/), 'V1-Export: Meldung nennt die nicht abbildbaren Funktionen');
   // Bibliothek: Kacheln, Vorlage öffnet den Assistenten mit vorbelegter Regel
   await page.goto(V2); ok((await page.locator('li.enr-tile').count()) === 8 && (await page.locator('li.enr-tile.off').count()) === 2, 'Bibliothek: 8 Kacheln, 2 als geplant markiert');
   if (SHOT) await page.screenshot({ path: SHOT + '/library-desktop.png', fullPage: true });
@@ -70,6 +74,10 @@ try {
   }
   await mp.goto(V2); const small = await mp.evaluate(() => [...document.querySelectorAll('.enr-acts button, .enr-acts a.btn')].filter((b) => b.getBoundingClientRect().height < 32).length);
   ok(small === 0, `Mobil: Aktionsknöpfe mindestens 32px hoch (${small} zu klein)`);
+  // V1-Export ohne Regeln
+  await page.goto(V2); await page.locator('li.enr-rule >> nth=0 >> button:has-text("Löschen")').click(); await settle(page);
+  const ok1 = await page.request.get(`${WS}/admin/catalogs/tst-e2e-v1-v2/export?format=v1`); const j1 = await ok1.json().catch(() => null);
+  ok(ok1.status() === 200 && j1?.schemaVersion === 1 && !j1.enrichment, 'V1-Export ohne Regeln: V1-Datei ohne Anreicherung');
   // Löschen
   await page.goto(`${WS}/admin/catalogs/tst-e2e-v1-v2`);
   await page.fill('input[name=confirm]', 'falsch'); await page.click('button:has-text("Endgültig löschen")'); await settle(page); await page.waitForSelector('.notice');

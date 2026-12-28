@@ -82,7 +82,20 @@ trait CatalogRoutes
                 $this->plain(404, 'Catalog unbekannt.');
                 return;
             }
-            $fmt = in_array($_GET['format'] ?? '', ['opml', 'csv'], true) ? (string) $_GET['format'] : 'json';
+            $fmt = in_array($_GET['format'] ?? '', ['opml', 'csv', 'v1'], true) ? (string) $_GET['format'] : 'json';
+            if ($fmt === 'v1') { // V2 → V1 nur verlustfrei; sonst Liste der nicht abbildbaren Funktionen (ADR-CATALOG-024)
+                $conv = (int) ($c['definition']['schemaVersion'] ?? 1) === 2 ? CatalogSchemaV2::toV1($c['definition']) : ['ok' => true, 'lost' => [], 'definition' => $c['definition']];
+                if (!$conv['ok']) {
+                    $_SESSION['flash'] = ['message' => 'V1-Export nicht möglich, weil V1 diese Funktionen nicht kennt: ' . implode('; ', $conv['lost']) . '. Entferne sie oder exportiere als V2 (.catalog.json).', 'ok' => false];
+                    $this->redirect('/admin/catalogs/' . $key . '?tab=anreicherung');
+                    return;
+                }
+                header('Content-Type: application/json; charset=utf-8');
+                header('Content-Disposition: attachment; filename="' . $key . '.v1.catalog.json"');
+                echo json_encode(CatalogSchema::validate($conv['definition']), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                $this->audit()->log('catalog.export', 'success', $id->oid, $key, 'v1');
+                return;
+            }
             header('Content-Type: ' . ['json' => 'application/json', 'opml' => 'text/x-opml', 'csv' => 'text/csv'][$fmt] . '; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . $key . ['json' => '.catalog.json', 'opml' => '.opml', 'csv' => '.csv'][$fmt] . '"');
             echo match ($fmt) {

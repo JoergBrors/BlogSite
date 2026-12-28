@@ -49,6 +49,7 @@ $GLOBALS['__enh'] = $hidden;
   </form>
   <?php endif; ?>
 <?php else: ?>
+  <p class="meta"><a class="btn" href="<?= $base ?>/export?format=v1">Als V1 exportieren</a> Nur möglich, wenn der Catalog keine Anreicherungsregeln enthält; sonst nennt die Meldung, was V1 nicht abbilden kann.</p>
   <?php if (!empty($canManage)): ?>
   <form method="post" action="/admin/catalogs/anr-schalter" class="inline"><?= $hidden ?><input type="hidden" name="on" value="<?= !empty($en['enabled']) ? '0' : '1' ?>"><span>Anreicherung dieses Catalogs ist <strong><?= !empty($en['enabled']) ? 'eingeschaltet' : 'ausgeschaltet' ?></strong>.</span> <button class="btn" type="submit"><?= !empty($en['enabled']) ? 'Ausschalten' : 'Einschalten' ?></button></form>
   <?php endif; ?>
