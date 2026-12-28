@@ -248,4 +248,30 @@ final class SubscriptionsTest extends TestCase
         $this->assertStringNotContainsString('Topics', $this->sent[0][2]['text'], 'ohne Themen keine Themenzeile');
         $this->assertStringContainsString('Whole areas', $this->sent[0][2]['text']);
     }
+
+    public function testArticleSubscriptionNeedsOnlyAddressAndGetsActivationMailWithSummary(): void
+    {
+        $s = $this->svc();
+        $s->subscribeSelection('a@example.org', ['recherche'], [], 'de', 'Azure Radar'); // vom Artikel aus: nur Bereich, kein Thema
+        $this->assertCount(1, $this->sent);
+        $this->assertTrue($s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen')));
+        $this->assertCount(2, $this->sent, 'nach der Bestätigung folgt eine Abschlussmail');
+        [$to, $subject, $mail] = $this->sent[1];
+        $this->assertSame('a@example.org', $to);
+        $this->assertSame('Dein Abonnement ist aktiv', $subject);
+        foreach (['Ganze Bereiche', 'KI-Recherche', 'Du erhältst', 'a@example.org'] as $needle) {
+            $this->assertStringContainsString($needle, $mail['text'], $needle);
+        }
+        $this->assertStringNotContainsString('Themen:', $mail['text'], 'ohne Thema keine Themenzeile');
+        $m = $s->manage($this->tokenFrom($mail, '/abo/verwalten'));
+        $this->assertCount(1, $m['subs'], 'der Verwaltungsknopf der Abschlussmail funktioniert');
+        $this->assertTrue($s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen')));
+        $this->assertCount(2, $this->sent, 'zweiter Klick auf denselben Link sendet nichts erneut');
+        // mit Thema parallel: Themenzeile erscheint
+        $this->sent = [];
+        $s->subscribeSelection('b@example.org', ['blog'], [['blog', 'Cloud']], 'en');
+        $s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen'));
+        $this->assertSame('Your subscription is active', $this->sent[1][1]);
+        $this->assertStringContainsString('Technical blog · Cloud', $this->sent[1][2]['text']);
+    }
 }

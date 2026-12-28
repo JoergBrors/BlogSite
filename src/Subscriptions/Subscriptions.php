@@ -334,10 +334,54 @@ final class Subscriptions
             return false;
         }
         // Der Link bestätigt alle offenen Anfragen derselben Adresse (eine Mail für mehrere Bereiche)
-        $sha = $this->pdo->prepare('SELECT email_sha FROM subscriptions WHERE id = ?');
-        $sha->execute([$r['id']]);
-        $this->pdo->prepare("UPDATE subscriptions SET status = 'active', confirmed_at = ? WHERE email_sha = ? AND status = 'pending'")->execute([$this->ts(), (string) $sha->fetchColumn()]);
+        $sha = $r['sha'];
+        $open = $this->pdo->prepare("SELECT id, email, area, topic, lang FROM subscriptions WHERE email_sha = ? AND status = 'pending' ORDER BY area, topic, id");
+        $open->execute([$sha]);
+        $new = $open->fetchAll();
+        $this->pdo->prepare("UPDATE subscriptions SET status = 'active', confirmed_at = ? WHERE email_sha = ? AND status = 'pending'")->execute([$this->ts(), $sha]);
+        if ($new !== []) {
+            $this->sendActivated($new, $sha); // nur bei neu aktivierten Abonnements; ein zweiter Klick auf den Link sendet nichts
+        }
         return true;
+    }
+
+    /**
+     * Abschlussmail nach der Bestätigung: Abonnement ist aktiv, mit Zusammenfassung (Bereiche, Themen) und Knopf zur Verwaltung.
+     * @param list<array<string,mixed>> $rows
+     */
+    private function sendActivated(array $rows, string $sha): void
+    {
+        $addr = $this->open((string) $rows[0]['email']);
+        if ($addr === null) {
+            return;
+        }
+        $de = $rows[0]['lang'] !== 'en';
+        $areas = [];
+        $topics = [];
+        foreach ($rows as $x) {
+            if ((string) $x['topic'] === '') {
+                $areas[] = self::areaName((string) $x['area'], $de);
+            } else {
+                $topics[] = self::label((string) $x['area'], (string) $x['topic'], $de);
+            }
+        }
+        $details = [];
+        if ($areas !== []) {
+            $details[] = [$de ? 'Ganze Bereiche' : 'Whole areas', implode(', ', $areas)];
+        }
+        if ($topics !== []) {
+            $details[] = [$de ? 'Themen' : 'Topics', implode(', ', $topics)];
+        }
+        $details[] = [$de ? 'Du erhältst' : 'You will receive', $de ? 'eine Mail je neuem Artikel, mit Abbestellknopf' : 'one e-mail per new article, with an unsubscribe button'];
+        $details[] = [$de ? 'Adresse' : 'Address', $addr];
+        $mail = MailTemplate::render(
+            $de ? 'Dein Abonnement ist aktiv' : 'Your subscription is active',
+            $de ? 'Danke, die Bestätigung hat geklappt. Das hast du abonniert:' : 'Thank you, the confirmation worked. This is what you subscribed to:',
+            $details,
+            [$de ? 'Abonnements verwalten' : 'Manage subscriptions', $this->abs('/abo/verwalten?t=' . $rows[0]['id'] . '.' . $this->tokenFor((int) $rows[0]['id'], $sha))],
+            $de ? 'Mit dem Button kannst du jederzeit Abonnements beenden oder weiteren Themen folgen.' : 'With the button you can end subscriptions or follow more topics at any time.',
+        );
+        ($this->send)($addr, $de ? 'Dein Abonnement ist aktiv' : 'Your subscription is active', $mail);
     }
 
     public function unsubscribe(string $t): bool
