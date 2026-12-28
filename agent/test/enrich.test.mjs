@@ -9,6 +9,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CatalogWorker } from '../src/catalog/worker.mjs';
+import { enrichTest } from '../src/catalog/enrich/lab.mjs';
+import { runProbe } from '../src/probes.mjs';
 import { providerTypes } from '../src/catalog/enrich/providers.mjs';
 
 const pub = () => [{ address: '93.184.216.34' }];
@@ -177,4 +179,21 @@ test('Worker: V2 öffentlich überträgt Ergebnisse (enrich), V2 privat nie, V1 
     assert.equal(en[0].runs[0].requests, 1); assert.ok(!JSON.stringify(en).includes('<script'), 'keine Rohinhalte');
     assert.equal(calls.filter((c) => c.op === 'enrich' && c.catalog !== 'v2-pub').length, 0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Testlabor: testet auch deaktivierte Regeln samt Abhängigkeiten, ohne Zustand/Übertragung, mit kompakter Antwort', async () => {
+  const dep = { ...RULE, id: 'second', name: 'Zweite', dependsOn: ['heise-article'], enabled: false, when: { field: 'identifiers.cve', operator: 'not_empty' }, type: 'reference_url', input: { field: 'references' }, http: { ...RULE.http, allowedHosts: ['vendor.example'] }, output: { target: 'enrichment.reference', includeProvenance: true, persistRawBody: false } };
+  const c = cat([{ ...RULE, enabled: false }, dep]); c.definition.schemaVersion = 2; c.definition.sources = [];
+  const f = counting((u) => resp(u.startsWith('https://vendor.example') ? '<html><head><title>Advisory</title></head><body><main>CVE-2026-3333</main></body></html>' : ARTICLE));
+  const r = await enrichTest(c, { rule: 'second', url: URL1 }, { fetchImpl: f, resolve: pub });
+  assert.equal(r.code, 'ok'); assert.deepEqual(f.calls, [URL1, 'https://vendor.example/advisory/1']);
+  assert.deepEqual(r.data.steps.map((x) => x.r), ['heise-article', 'second']); assert.equal(r.data.req, 2);
+  assert.ok(r.data.after.ident.cve >= 2 && !r.data.before.ident.cve, 'Vorher/Nachher'); assert.ok(JSON.stringify(r).length < 2000, 'passt in die Befehlsantwort');
+  assert.equal(c.definition.enrichment.rules[0].enabled, false, 'Definition bleibt unverändert');
+  assert.equal((await enrichTest(c, { rule: 'nope', url: URL1 }, {})).code, 'unknown_rule');
+  assert.equal((await enrichTest({ definition: { schemaVersion: 1 } }, { rule: 'x' }, {})).code, 'not_v2');
+  const blocked = await enrichTest(c, { rule: 'heise-article', url: 'https://evil.example/x' }, { fetchImpl: f, resolve: pub }); assert.equal(blocked.code, 'host_not_allowed');
+  const via = await runProbe({ type: 'catalog', catalog: 'blogsite.security-community', mode: 'enrich_test', rule: 'heise-article', url: URL1 }, { catalogs: { find: async () => c }, fetchOpts: { fetchImpl: f, resolve: pub } }); assert.equal(via.code, 'ok');
+  assert.equal((await runProbe({ type: 'catalog', catalog: 'blogsite.security-community', mode: 'enrich_test', rule: 'x y', url: URL1 }, { catalogs: { find: async () => c } })).code, 'unsupported');
+  assert.equal((await runProbe({ type: 'catalog', catalog: 'blogsite.security-community', mode: 'enrich_test', rule: 'heise-article', url: 'http://x.example/' }, { catalogs: { find: async () => c } })).code, 'unsupported');
 });

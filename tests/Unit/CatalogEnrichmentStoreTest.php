@@ -149,4 +149,34 @@ final class CatalogEnrichmentStoreTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         CatalogRepository::v2Copy($copy, 'tst-v3');
     }
+
+    public function testEnrichTestProbeIsValidatedAndResultIsShownWithoutSideEffects(): void
+    {
+        $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?, 'docker', 'active', 'agent.sync', 'x', NOW())")->execute(['tst-rt-' . bin2hex(random_bytes(3))]);
+        $conn = (int) $this->pdo->lastInsertId();
+        try {
+            $pr = new \BlogSite\Connect\Probes($this->pdo, fn() => $this->t);
+            $id = $pr->request($conn, 'catalog', ['catalog' => 'tst-lab', 'mode' => 'enrich_test', 'rule' => 'heise-article', 'url' => 'https://www.heise.de/news/a-1.html'], 'oid');
+            foreach ([['rule' => 'Bad Rule'], ['rule' => 'x'], ['rule' => 'heise-article', 'url' => 'http://www.heise.de/x'], ['rule' => 'heise-article', 'url' => 'https://x.example/' . str_repeat('a', 300)]] as $bad) {
+                try {
+                    $pr->request($conn, 'catalog', ['catalog' => 'tst-lab', 'mode' => 'enrich_test'] + $bad, 'oid');
+                    $this->fail('akzeptiert');
+                } catch (\InvalidArgumentException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+            $this->assertSame([], $pr->catalogResults('tst-lab'), 'Testlabor erscheint nicht im Health-Check');
+            $this->assertFalse($pr->enrichTestResult('tst-lab', 'heise-article')['done']);
+            $this->pdo->prepare("UPDATE connect_commands SET status = 'acknowledged', result_code = 'ok', result_data = ? WHERE id = ?")->execute([json_encode(['rec' => 'T', 'steps' => [['r' => 'heise-article', 's' => 'ok', 'c' => 'ok', 'q' => 1, 'h' => 0, 'b' => 10, 'ms' => 5]], 'req' => 1]), $id]);
+            $this->assertSame('T', $pr->enrichTestResult('tst-lab', 'heise-article')['data']['rec']);
+            $this->assertNull($pr->enrichTestResult('tst-lab', 'other'));
+            $c = ['definition' => json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/catalogs/examples/heise-security-article.v2.catalog.json'), true), 'version_no' => 1, 'enabled' => true];
+            $html = \BlogSite\View::render('_catalog-enrich', ['c' => $c, 'key' => 'x', 'base' => '/admin/catalogs/x', 'hidden' => '', 'canManage' => true, 'draft' => null, 'csrf' => 't', 'warnings' => [], 'runtimes' => [['id' => $conn, 'name' => 'rt']], 'test' => ['rule' => 'heise-article', 'res' => $pr->enrichTestResult('tst-lab', 'heise-article')]]);
+            $this->assertStringContainsString('Testlabor', $html);
+            $this->assertStringContainsString('Vorher / Nachher', $html);
+            $this->assertStringContainsString('Test starten', $html);
+        } finally {
+            $this->pdo->prepare('DELETE FROM connect_connections WHERE id = ?')->execute([$conn]);
+        }
+    }
 }

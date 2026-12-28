@@ -116,7 +116,8 @@ trait CatalogRoutes
             'records' => $tab === 'ergebnisse' ? $repo->records($key, $filters) : [], 'history' => $tab === 'ergebnisse' && $rec > 0 ? $repo->history($rec) : [], 'recJson' => $tab === 'ergebnisse' && $rec > 0 ? $repo->recordJson($key, $rec) : null, 'rec' => $rec,
             'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'queuedFetch' => $repo->queuedFetches()[$key] ?? null, 'status' => $tab === 'status' ? $repo->status($key) : null, 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => in_array($tab, ['pruefung', 'quellen'], true) ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key, 15) : [],
             'src' => $src, 'rbForm' => $rbForm, 'anrWarnings' => $tab === 'anreicherung' && (int) ($c['definition']['schemaVersion'] ?? 1) === 2 ? \BlogSite\Catalog\CatalogSchemaV2::referenceWarnings($c['definition'], static function (string $id) use ($repo): ?array { $g = $repo->get($id); return $g ? ['enabled' => $g['enabled'], 'definition' => $g['definition']] : null; }) : [], 'draft' => $tab === 'anreicherung' ? ($_SESSION['anr_draft'] ?? null) : null, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
-            'runtimes' => in_array($tab, ['pruefung', 'regeln'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
+            'anrTest' => $tab === 'anreicherung' && preg_match('/^[a-z][a-z0-9-]{1,38}$/', (string) ($_GET['test'] ?? '')) === 1 ? ['rule' => (string) $_GET['test'], 'res' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->enrichTestResult($key, (string) $_GET['test'])] : null,
+            'runtimes' => in_array($tab, ['pruefung', 'regeln', 'anreicherung'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
             'purgeable' => $repo->purgeable($c['id']), 'agentStatus' => $tab === 'uebersicht' ? $repo->agentStatus($key) : [], 'gaps' => $tab === 'uebersicht' ? (new \BlogSite\Knowledge\KnowledgeQuery(Db::pdo(), $this->clock()))->gaps($key, 20) : []]);
     }
 
@@ -240,6 +241,11 @@ trait CatalogRoutes
             }
             $back = '/admin/catalogs/' . $key . '?tab=anreicherung';
             $rid = (string) ($_POST['rule'] ?? '');
+            if ($verb === 'anr-test') { // Testlabor: nur lesend am Agent, ohne Speichern
+                (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->request((int) ($_POST['connection'] ?? 0), 'catalog', ['catalog' => $key, 'mode' => 'enrich_test', 'rule' => $rid, 'url' => trim((string) ($_POST['test_url'] ?? ''))], $oid);
+                $_SESSION['flash'] = ['message' => 'Test angefordert. Das Ergebnis erscheint nach der nächsten Synchronisation der Runtime (Seite neu laden). Es wird nichts gespeichert.', 'ok' => true];
+                return $back . '&test=' . rawurlencode($rid);
+            }
             if ($verb === 'anr-vorschau') { // Regel aus dem Assistenten prüfen und als JSON zeigen, noch nichts speichern
                 $rule = \BlogSite\Catalog\EnrichmentEditor::buildRule($_POST);
                 $_SESSION['anr_draft'] = ['rule' => $rule, 'edit' => $rid];

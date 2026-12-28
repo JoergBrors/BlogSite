@@ -2,6 +2,7 @@
 // und kurze, unkritische Angaben (nie Schlüssel, Tokens oder Inhalte). Befehl `probe` mit {type, ...}.
 import { discoverFeed } from './feed-discovery.mjs';
 import { runSource } from './catalog/engine.mjs';
+import { enrichTest } from './catalog/enrich/lab.mjs';
 import { discoverFields, previewRules, lookupTarget } from './catalog/discover.mjs';
 import { HttpClient } from './gateway/mcp-client.mjs';
 import { safeFetch } from './gateway/ssrf.mjs';
@@ -98,6 +99,11 @@ export async function runProbe(p, ctx = {}) {
     }
     case 'catalog':
       if (!ctx.catalogs || !/^[a-z0-9][a-z0-9.-]{2,59}$/.test(String(p.catalog ?? '')) || (p.source != null && !/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(p.source)))) return { code: 'unsupported' };
+      if (p.mode === 'enrich_test') { // Testlabor der Anreicherung: nur lesend, ohne Speichern
+        if (!/^[a-z][a-z0-9-]{1,38}$/.test(String(p.rule ?? '')) || (p.url != null && !/^https:\/\/[^\s]{4,300}$/.test(String(p.url)))) return { code: 'unsupported' };
+        const cat = await ctx.catalogs.find(p.catalog); if (!cat) return { code: 'unknown_catalog' };
+        return enrichTest(cat, { rule: p.rule, url: p.url }, ctx.fetchOpts ?? {});
+      }
       if (p.mode === 'fields' || p.mode === 'preview') { // Rule Builder (ADR-CATALOG-004): Quelle zwingend angeben
         if (!p.source) return { code: 'unsupported' };
         const cat = await ctx.catalogs.find(p.catalog); const src = cat?.definition?.sources?.find((x) => x.id === p.source);

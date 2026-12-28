@@ -47,9 +47,40 @@ $GLOBALS['__enh'] = $hidden;
     <tr><td><strong><?= V::e($r['name']) ?></strong><br><code><?= V::e($r['id']) ?></code></td><td><?= V::e($types[$r['type']] ?? $r['type']) ?></td>
       <td><code><?= V::e($r['input']['field']) ?></code> → <code><?= V::e($r['output']['target']) ?></code><?php if (!empty($r['http']['allowedHosts'])): ?><br><span class="meta"><?= V::e(implode(', ', $r['http']['allowedHosts'])) ?></span><?php endif; ?></td>
       <td><?= V::e(implode(', ', (array) ($r['dependsOn'] ?? [])) ?: '–') ?></td><td><?= !empty($r['enabled']) ? 'aktiv' : 'aus' ?></td>
-      <?php if (!empty($canManage)): ?><td><?= $act('anr-umschalten', $r['id'], !empty($r['enabled']) ? 'Deaktivieren' : 'Aktivieren') ?> <a class="btn" href="<?= $base ?>?tab=anreicherung&amp;edit=<?= V::e($r['id']) ?>">Bearbeiten</a> <?= $act('anr-hoch', $r['id'], '↑') ?> <?= $act('anr-runter', $r['id'], '↓') ?> <?= $act('anr-duplizieren', $r['id'], 'Duplizieren') ?> <?= $act('anr-loeschen', $r['id'], 'Löschen') ?></td><?php endif; ?></tr>
+      <?php if (!empty($canManage)): ?><td><?= $act('anr-umschalten', $r['id'], !empty($r['enabled']) ? 'Deaktivieren' : 'Aktivieren') ?> <a class="btn" href="<?= $base ?>?tab=anreicherung&amp;test=<?= V::e($r['id']) ?>">Testen</a> <a class="btn" href="<?= $base ?>?tab=anreicherung&amp;edit=<?= V::e($r['id']) ?>">Bearbeiten</a> <?= $act('anr-hoch', $r['id'], '↑') ?> <?= $act('anr-runter', $r['id'], '↓') ?> <?= $act('anr-duplizieren', $r['id'], 'Duplizieren') ?> <?= $act('anr-loeschen', $r['id'], 'Löschen') ?></td><?php endif; ?></tr>
   <?php endforeach; ?>
   </tbody></table></div>
+  <?php endif; ?>
+
+  <?php if (!empty($test) && in_array($test['rule'], $ids, true)): $tr = $test['res']; $td = $tr['data'] ?? []; ?>
+    <section aria-labelledby="anr-test"><h2 id="anr-test">Testlabor: <code><?= V::e($test['rule']) ?></code></h2>
+    <p class="meta">Führt die Regel (mit ihren Abhängigkeiten, auch wenn sie deaktiviert ist) am Agent aus, mit derselben Prüfung der Adressen wie im Lauf. Es wird nichts gespeichert und nichts übertragen.</p>
+    <?php if (!empty($canManage) && !empty($runtimes)): ?>
+    <form method="post" action="/admin/catalogs/anr-test" class="stack"><?= $hidden ?><input type="hidden" name="rule" value="<?= V::e($test['rule']) ?>">
+      <p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $rt): ?><option value="<?= (int) $rt['id'] ?>"><?= V::e($rt['name']) ?></option><?php endforeach; ?></select></label>
+      <label>Test-Adresse (optional, https; sonst erster Eintrag der Quelle) <input class="field" name="test_url" maxlength="300" type="url"></label>
+      <button class="btn btn-primary" type="submit">Test starten</button></p>
+    </form>
+    <?php elseif (empty($runtimes)): ?><p class="notice" role="status">Keine aktive Runtime gekoppelt.</p><?php endif; ?>
+    <?php if ($tr === null): ?><p>Noch kein Test angefordert.</p>
+    <?php elseif (!$tr['done']): ?><p class="notice" role="status">Angefordert (<?= V::e($tr['at']) ?> UTC), wartet auf <?= V::e($tr['runtime']) ?>. Seite neu laden.</p>
+    <?php else: ?>
+      <p class="notice" role="<?= $tr['code'] === 'ok' ? 'status' : 'alert' ?>">Ergebnis von <?= V::e($tr['runtime']) ?> (<?= V::e($tr['at']) ?> UTC): <strong><?= V::e((string) $tr['code']) ?></strong> – <?= V::e(\BlogSite\Connect\Probes::sourceHint((string) $tr['code'])) ?></p>
+      <?php if ($td): ?>
+      <p class="meta">Eintrag: <?= V::e((string) ($td['rec'] ?? '')) ?> · <code><?= V::e((string) ($td['url'] ?? '')) ?></code> · <?= (int) ($td['req'] ?? 0) ?> Abruf(e)</p>
+      <div class="table-wrap" role="region" aria-label="Schritte" tabindex="0"><table class="checks"><thead><tr><th>Regel</th><th>Status</th><th>Code</th><th>Abrufe</th><th>Cache</th><th>Bytes</th><th>ms</th></tr></thead><tbody>
+      <?php foreach ((array) ($td['steps'] ?? []) as $st): ?><tr><td><code><?= V::e((string) $st['r']) ?></code></td><td><?= V::e((string) $st['s']) ?></td><td><?= V::e((string) $st['c']) ?></td><td><?= (int) $st['q'] ?></td><td><?= (int) $st['h'] ?></td><td><?= (int) $st['b'] ?></td><td><?= (int) $st['ms'] ?></td></tr><?php endforeach; ?>
+      </tbody></table></div>
+      <h3>Vorher / Nachher</h3>
+      <div class="table-wrap" role="region" aria-label="Vorher und Nachher" tabindex="0"><table class="checks"><thead><tr><th></th><th>Vorher (Eintrag)</th><th>Nachher (angereichert)</th></tr></thead><tbody>
+        <tr><th scope="row">Kennungen</th><td><?= V::e(json_encode($td['before']['ident'] ?? new stdClass())) ?></td><td><?= V::e(json_encode($td['after']['ident'] ?? new stdClass())) ?></td></tr>
+        <tr><th scope="row">Links</th><td>–</td><td><?= (int) ($td['after']['refs'] ?? 0) ?></td></tr>
+        <tr><th scope="row">Felder</th><td>–</td><td><?= V::e(implode(', ', (array) ($td['after']['fields'] ?? [])) ?: '–') ?></td></tr>
+        <tr><th scope="row">Titel</th><td><?= V::e((string) ($td['rec'] ?? '')) ?></td><td><?= V::e((string) ($td['after']['title'] ?? '')) ?></td></tr>
+      </tbody></table></div>
+      <?php if (!empty($td['prov'])): ?><p class="meta">Herkunft: <?= V::e(implode(' · ', (array) $td['prov'])) ?></p><?php endif; ?>
+      <?php endif; ?>
+    <?php endif; ?></section>
   <?php endif; ?>
 
   <?php if (!empty($canManage)): ?>
