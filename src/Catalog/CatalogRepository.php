@@ -500,12 +500,25 @@ final class CatalogRepository
         foreach ($st->fetchAll() as $r) {
             $out[(string) $r['catalog_key']] = ['runs' => (int) $r['runs'], 'runs24' => (int) $r['runs24'], 'last_at' => $r['last_at'] === null ? null : (string) $r['last_at'], 'next_at' => null, 'failing' => 0, 'running' => [], 'queued' => null, 'open_keys' => 0, 'lookup_sources' => 0, 'enabled' => (bool) $r['enabled']];
         }
-        $lt = $this->pdo->query("SELECT c.catalog_key, MIN(u.next_at) AS next_at, SUM(u.code <> 'ok') AS failing  FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id GROUP BY c.id, c.catalog_key");
-        foreach ($lt->fetchAll() as $r) {
-            if (isset($out[(string) $r['catalog_key']])) {
-                $out[(string) $r['catalog_key']]['next_at'] = $r['next_at'] === null ? null : (string) $r['next_at'];
-                $out[(string) $r['catalog_key']]['failing'] = (int) $r['failing'];
+        // Nur Quellen, die in der aktuellen Version aktiv sind: deaktivierte Quellen haben alte Abrufzeiten und dürfen weder „überfällig“ noch „Fehler“ auslösen.
+        $active = [];
+        foreach ($this->pdo->query('SELECT c.catalog_key, v.definition FROM catalogs c JOIN catalog_versions v ON v.catalog_id = c.id AND v.version_no = c.current_version')->fetchAll() as $r) {
+            foreach (json_decode((string) $r['definition'], true)['sources'] ?? [] as $src) {
+                if (!empty($src['enabled'])) {
+                    $active[(string) $r['catalog_key']][(string) ($src['id'] ?? '')] = true;
+                }
             }
+        }
+        $lt = $this->pdo->query("SELECT c.catalog_key, u.source_id, u.next_at, u.code FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id");
+        foreach ($lt->fetchAll() as $r) {
+            $k = (string) $r['catalog_key'];
+            if (!isset($out[$k]) || !isset($active[$k][(string) $r['source_id']])) {
+                continue;
+            }
+            if ($r['next_at'] !== null && ($out[$k]['next_at'] === null || (string) $r['next_at'] < $out[$k]['next_at'])) {
+                $out[$k]['next_at'] = (string) $r['next_at'];
+            }
+            $out[$k]['failing'] += $r['code'] !== 'ok' ? 1 : 0;
         }
         $il = $this->pdo->query("SELECT c.catalog_key, u.info FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id WHERE u.info IS NOT NULL");
         foreach ($il->fetchAll() as $r) { // offene Lookup-Kennungen: Summe der letzten Lookup-Läufe je Quelle

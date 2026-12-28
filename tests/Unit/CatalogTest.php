@@ -458,6 +458,20 @@ final class CatalogTest extends TestCase
         $this->repo->activity('tst-run', 'feed-a', 'rt', false);
     }
 
+    public function testDisabledSourcesDoNotMakeCatalogOverdueOrFailing(): void
+    {
+        $this->repo->save($this->def('tst-off', ['sources' => [
+            ['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/feed.xml', 'trust' => 'official', 'enabled' => true],
+            ['id' => 'feed-b', 'name' => 'B', 'type' => 'rss', 'url' => 'https://example.org/b.xml', 'trust' => 'official', 'enabled' => false],
+        ]]), 'x');
+        $this->repo->setEnabled('tst-off', true);
+        $this->repo->ingest('tst-off', 'feed-a', 'rt', [$this->rec('a1')], false, 'ok', '2026-12-27 12:00:00');
+        $this->repo->ingest('tst-off', 'feed-b', 'rt', [$this->rec('b1')], false, 'http_500', '2020-01-01 00:00:00');
+        $a = $this->repo->statusAll()['tst-off'];
+        $this->assertSame('2026-12-27 12:00:00', $a['next_at'], 'alter Termin der deaktivierten Quelle zählt nicht');
+        $this->assertSame(0, $a['failing'], 'Fehler einer deaktivierten Quelle zählt nicht');
+    }
+
     public function testProcessingStatusAndQueuePerSource(): void
     {
         $def = $this->def('tst-st', ['sources' => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/feed.xml', 'trust' => 'official', 'enabled' => true], $this->lookupSource(['enabled' => true])]]);
