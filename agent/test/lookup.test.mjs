@@ -203,3 +203,10 @@ test('API-Schlüssel per Variablenname aus dem Catalog (ADR-CATALOG-022): nur an
   assert.deepEqual(authHeaders('https://api.acme.test/x', { ACME_API_KEY: key, ACME_API_KEY_HOSTS: 'api.acme.test' }, { envVar: 'HOME', header: 'apiKey' }), {}, 'beliebige Variablen sind nicht erlaubt');
   assert.deepEqual(authHeaders('https://api.acme.test/x', { PATH: key, PATH_HOSTS: 'api.acme.test' }, { envVar: 'PATH', header: 'apiKey' }), {});
 });
+
+test('Kennungstyp adv: erkennt MSRC-Advisories, normiert auf Großbuchstaben', async () => {
+  const { extractKeys, KEY_TYPES } = await import('../src/catalog/lookup.mjs');
+  assert.equal(KEY_TYPES.adv.sample, 'ADV260003');
+  const keys = extractKeys([{ title: 'siehe adv260003 und ADV990001, nicht ADV12345 oder XADV260003', summary: '' }], 'adv');
+  assert.deepEqual([...keys].sort(), ['ADV260003', 'ADV990001']);
+});

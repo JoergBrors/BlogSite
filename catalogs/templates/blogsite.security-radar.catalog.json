@@ -93,6 +93,37 @@
       "enabled": false
     },
     {
+      "id": "msrc-adv-detail",
+      "name": "Microsoft MSRC – Einzelabruf je Advisory (ADV)",
+      "type": "json",
+      "url": "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}",
+      "trust": "official",
+      "lookup": {
+        "keyType": "adv",
+        "sample": "ADV260003",
+        "batch": 1,
+        "maxPerRun": 10,
+        "minIntervalMs": 1000,
+        "cacheDays": 7,
+        "priority": 30
+      },
+      "rules": {
+        "map": {
+          "external_id": "cveNumber",
+          "title": "cveTitle",
+          "summary": "unformattedDescription",
+          "published_at": "releaseDate",
+          "updated_at": "latestRevisionDate",
+          "classification": "severity",
+          "products": "tag",
+          "attr:cvss": "baseScore",
+          "attr:impact": "impact",
+          "attr:exploited": "exploited"
+        }
+      },
+      "enabled": false
+    },
+    {
       "id": "cert-bund",
       "name": "BSI CERT-Bund Sicherheitshinweise",
       "type": "rss",

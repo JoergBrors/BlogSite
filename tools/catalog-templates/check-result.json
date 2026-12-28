@@ -1,5 +1,5 @@
 {
- "checkedAt": "2026-12-28T01:26:51.302Z",
+ "checkedAt": "2026-12-28T01:42:51.745Z",
  "results": {
   "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json": {
    "code": "ok",
@@ -704,9 +704,9 @@
   "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}": {
    "code": "ok",
    "count": 1,
-   "newest": "2024-05-14T07:00:00.000Z",
-   "sample": "CVE-2024-30051",
-   "withUrl": 1
+   "newest": "2026-12-23T16:00:00.000Z",
+   "sample": "SMB AES-GMAC Signing Nonce Reuse (CVE-2026-126983)",
+   "withUrl": 0
   },
   "https://ubuntu.com/security/cves/{key}.json": {
    "code": "ok",

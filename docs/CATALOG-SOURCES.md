@@ -12,6 +12,7 @@ Nur Quellen mit Status **ok** und mindestens einem Eintrag sind in die Templates
 | [SANS Internet Storm Center](https://isc.sans.edu/rssfeed.xml) | rss | ✔ übernommen | 10 | 2026-12-27 |
 | [Microsoft Security Response Center](https://api.msrc.microsoft.com/update-guide/rss) | rss | ✔ übernommen | 200 | 2026-12-23 |
 | [Microsoft Security Advisories (ADV, ohne CVE-Patchday)](https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability?$filter=vulnType%20eq%20%27Security%20Advisory%27&$orderby=latestRevisionDate%20desc&$top=30) | json | ✔ übernommen | 30 | 2026-12-23 |
+| [Microsoft MSRC – Einzelabruf je Advisory (ADV)](https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}) | json | ✔ übernommen | 1 | 2026-12-23 |
 | [BSI CERT-Bund Sicherheitshinweise](https://wid.cert-bund.de/content/public/securityAdvisory/rss) | rss | ✔ übernommen | 200 | 2026-12-24 |
 | [Cisco Security Advisories](https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml) | rss | ✔ übernommen | 50 | 2026-12-21 |
 | [Fortinet PSIRT](https://filestore.fortinet.com/fortiguard/rss/ir.xml) | rss | ✔ übernommen | 50 | 2026-12-14 |
@@ -22,7 +23,7 @@ Nur Quellen mit Status **ok** und mindestens einem Eintrag sind in die Templates
 | [NVD – Einzelabruf je CVE (CVSS, Beschreibung, Verweise)](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={key}) | json | ✔ übernommen | 1 | 2024-03-29 |
 | [FIRST EPSS – Einzelabruf je CVE (Wahrscheinlichkeit der Ausnutzung)](https://api.first.org/data/v1/epss?cve={key}) | json | ✔ übernommen | 1 | 2026-12-27 |
 | [CVE Program – Eintrag je CVE (offizielle Beschreibung, Produkte, Verweise)](https://cveawg.mitre.org/api/cve/{key}) | json | ✔ übernommen | 1 | 2024-03-29 |
-| [Microsoft MSRC – Einzelabruf je CVE (ausgenutzt?, Einstufung, CVSS)](https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}) | json | ✔ übernommen | 1 | 2024-05-14 |
+| [Microsoft MSRC – Einzelabruf je CVE (ausgenutzt?, Einstufung, CVSS)](https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}) | json | ✔ übernommen | 1 | 2026-12-23 |
 | [Ubuntu – Einzelabruf je CVE (Priorität, Status, CVSS)](https://ubuntu.com/security/cves/{key}.json) | json | ✔ übernommen | 1 | 2024-03-29 |
 | [Red Hat – Einzelabruf je CVE (Einstufung, CVSS, Status)](https://access.redhat.com/hydra/rest/securitydata/cve/{key}.json) | json | ✔ übernommen | 1 | 2024-03-29 |
 | [CVE Program – neu veröffentlichte CVEs (cvelistV5)](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json) | json | ✔ übernommen | 1 | – |

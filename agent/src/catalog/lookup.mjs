@@ -7,6 +7,7 @@ import { effectiveInterval } from './hostauth.mjs';
 export const KEY_TYPES = Object.freeze({
   cve: { re: /\bCVE-\d{4}-\d{4,7}\b/gi, norm: (v) => v.toUpperCase(), sample: 'CVE-2024-3094' },
   ghsa: { re: /\bGHSA(?:-[2-9cfghjmpqrvwx]{4}){3}\b/gi, norm: (v) => 'GHSA' + v.slice(4).toLowerCase(), sample: 'GHSA-jfh8-c2jp-5v3q' },
+  adv: { re: /\bADV\d{6}\b/gi, norm: (v) => v.toUpperCase(), sample: 'ADV260003' },
 });
 export const LOOKUP_DEFAULTS = Object.freeze({ batch: 1, maxPerRun: 20, minIntervalMs: 1000, cacheDays: 7 });
 

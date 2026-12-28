@@ -15,8 +15,8 @@ final class CatalogSchema
     public const TRUST = ['official', 'community', 'unknown'];
     public const MAP_TARGETS = ['external_id', 'title', 'summary', 'canonical_url', 'published_at', 'updated_at', 'effective_at', 'vendor', 'products', 'classification'];
     /** Kennungsmuster der Lookup-Typen (spiegeln agent/src/catalog/lookup.mjs KEY_TYPES; Plattform-Vokabular, kein Catalog-Code). */
-    public const KEY_PATTERNS = ['cve' => '/CVE-\d{4}-\d{4,7}/i', 'ghsa' => '/GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}/i'];
-    public const LOOKUP_KEYS = ['cve' => 'CVE-2024-3094', 'ghsa' => 'GHSA-jfh8-c2jp-5v3q']; // Kennungstypen (feste Muster am Agent) mit Beispiel
+    public const KEY_PATTERNS = ['cve' => '/CVE-\d{4}-\d{4,7}/i', 'ghsa' => '/GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}/i', 'adv' => '/\bADV\d{6}\b/i'];
+    public const LOOKUP_KEYS = ['cve' => 'CVE-2024-3094', 'ghsa' => 'GHSA-jfh8-c2jp-5v3q', 'adv' => 'ADV260003']; // Kennungstypen (feste Muster am Agent) mit Beispiel
     public const DEFAULT_RETENTION = 90;
     private const FORBIDDEN_KEY = '/secret|passw|credential|api[-_]?key|^(.*[_-])?(token|authorization|bearer|scripts?|exec|command|eval|shell)([_-].*)?$/i';
 
@@ -214,7 +214,7 @@ final class CatalogSchema
             return $n;
         };
         $sample = (string) ($l['sample'] ?? '');
-        if ($sample !== '' && preg_match($kt === 'cve' ? '/^CVE-\d{4}-\d{4,7}$/' : '/^GHSA(-[2-9cfghjmpqrvwx]{4}){3}$/', $sample) !== 1) {
+        if ($sample !== '' && preg_match(['cve' => '/^CVE-\d{4}-\d{4,7}$/', 'ghsa' => '/^GHSA(-[2-9cfghjmpqrvwx]{4}){3}$/', 'adv' => '/^ADV\d{6}$/'][$kt], $sample) !== 1) {
             throw new \InvalidArgumentException('Lookup-Quelle: Beispielkennung passt nicht zum Kennungstyp: ' . $id);
         }
         return ($sample !== '' ? ['sample' => $sample] : []) + ['keyType' => $kt, 'batch' => $int($l['batch'] ?? null, 1, 1, 50, 'Kennungen je Abruf'), 'maxPerRun' => $int($l['maxPerRun'] ?? null, 20, 1, 100, 'Abrufe je Lauf'),
