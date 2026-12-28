@@ -11,7 +11,7 @@ use BlogSite\Auth\TokenSource;
  * Application Access Policy auf genau dieses Postfach beschränkt werden, sonst könnte die App als beliebiges Postfach senden.
  * Es wird nichts im Gesendet-Ordner gespeichert und nichts außer Betreff/Text/Empfängern übertragen.
  */
-final class GraphMailer implements Mailer
+final class GraphMailer implements HtmlMailer
 {
     /** Letzter Fehler zur Diagnose (Stufe, HTTP-Status, Graph-/Entra-Fehlercode) – nie Token, Zertifikate oder Inhalte. */
     private ?string $lastError = null;
@@ -29,6 +29,17 @@ final class GraphMailer implements Mailer
 
     public function send(array $to, string $from, string $subject, string $body): bool
     {
+        return $this->deliver($to, $from, $subject, $body, false);
+    }
+
+    /** Graph kennt keine Textalternative: gesendet wird die HTML-Fassung. */
+    public function sendHtml(array $to, string $from, string $subject, string $text, string $html): bool
+    {
+        return $this->deliver($to, $from, $subject, $html, true);
+    }
+
+    private function deliver(array $to, string $from, string $subject, string $body, bool $html): bool
+    {
         $this->lastError = null;
         $ok = static fn(string $v): bool => !preg_match('/[\r\n\x00,<>]/', $v) && filter_var($v, FILTER_VALIDATE_EMAIL) !== false;
         if (!$to || !$ok($from) || count(array_filter($to, $ok)) !== count($to) || preg_match('/[\r\n\x00]/', $subject)) {
@@ -37,7 +48,7 @@ final class GraphMailer implements Mailer
         }
         try {
             $json = json_encode([
-                'message' => ['subject' => $subject, 'body' => ['contentType' => 'Text', 'content' => $body], 'toRecipients' => array_map(static fn($a) => ['emailAddress' => ['address' => $a]], $to)],
+                'message' => ['subject' => $subject, 'body' => ['contentType' => $html ? 'HTML' : 'Text', 'content' => $body], 'toRecipients' => array_map(static fn($a) => ['emailAddress' => ['address' => $a]], $to)],
                 'saveToSentItems' => false,
             ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             $token = $this->tokens->token($this->asSignedInUser ? 'https://graph.microsoft.com/Mail.Send' : 'https://graph.microsoft.com/.default');

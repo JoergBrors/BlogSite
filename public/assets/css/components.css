@@ -377,3 +377,19 @@ form.inline { display: inline; }
 .share-bar[hidden] { display: none; }
 .share-bar--bottom { left: var(--space-3); right: var(--space-3); top: auto; bottom: calc(var(--tabbar-h, 4rem) + var(--space-3)); justify-content: center; }
 .share-bar .tool { font-size: 0.875rem; }
+
+/* Favoriten, Aktualisieren und Ziehen zum Aktualisieren */
+.fav-row { margin: 0 0 .5rem; }
+.fav-row .tool[aria-pressed="true"] svg { fill: currentColor; }
+.fav-list { list-style: none; padding: 0; display: grid; gap: .6rem; }
+.fav-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.icon-btn.is-spinning svg { animation: bs-spin .8s linear infinite; }
+@keyframes bs-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .icon-btn.is-spinning svg { animation: none; opacity: .5; } }
+.refresh-fab { display: none; position: fixed; z-index: 30; top: max(.6rem, env(safe-area-inset-top)); right: .6rem; }
+@media (display-mode: standalone) { .refresh-fab { display: inline-flex; } }
+.ptr { position: fixed; z-index: 40; top: calc(env(safe-area-inset-top) - 36px); left: 50%; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transform: translate(-50%, 0); }
+.ptr.show { opacity: 1; }
+.ptr span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; transition: transform .2s; }
+.ptr.ready span { transform: rotate(180deg); border-top-color: currentColor; }
+@media (pointer: coarse) { html, body { overscroll-behavior-y: contain; } }

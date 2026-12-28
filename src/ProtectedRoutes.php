@@ -32,7 +32,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(mcp/public|api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|vorlagen/einreichen|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen|oeffentlich))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|veroeffentlichen|synchronisieren|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(mcp/public|api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren|verschieben)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/kurzlinks(/\d{1,9}/widerrufen)?|vorlagen/einreichen|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen|oeffentlich))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|veroeffentlichen|synchronisieren|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -69,6 +69,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/(archivieren|reaktivieren)$#', $path, $m) && $method === 'POST' => $this->articleArchivePost((int) $m[1], $m[2] === 'archivieren'),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/(versionen|vergleich)$#', $path, $m) && $method === 'GET' => $this->articleVersions((int) $m[1], $m[2]),
             (bool) preg_match('#^/workspace/zugriff/(entwurf|artikel)/([0-9A-Z]{1,26})$#', $path, $m) && in_array($method, ['GET', 'POST'], true) => $this->accessPage($m[1], $m[2], $method),
+            (bool) preg_match('#^/workspace/artikel/(\d{1,9})/verschieben$#', $path, $m) && $method === 'POST' => $this->articleMovePost((int) $m[1]),
             (bool) preg_match('#^/workspace/artikel/(\d{1,9})/bearbeiten$#', $path, $m) && $method === 'POST' => $this->articleEdit((int) $m[1]),
             (bool) preg_match('#^/workspace/entwuerfe/([0-9A-Z]{26})/(chiffrat|loeschen)$#', $path, $m) => $this->draftItem($m[1], $m[2], $method),
             $path === '/workspace/pruefungen' && $method === 'GET' => $this->queuePage('pruefungen'),
@@ -98,6 +99,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/veroeffentlichen$#', $path, $m) && $method === 'POST' => $this->templatesAdmin('veroeffentlichen', $m[1], 0, 'POST'),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/einreichen$#', $path, $m) && $method === 'POST' => $this->templatesAdmin('einreichen', $m[1], 0, 'POST'),
             $path === '/admin/komponenten/neu' && $method === 'GET' => $this->componentsAdmin('assistent', '', $method),
+            (bool) preg_match('#^/admin/kurzlinks(?:/(\d{1,9})/widerrufen)?$#', $path, $km) => $this->shortLinksAdmin($method, isset($km[1]) ? (int) $km[1] : 0),
             (bool) preg_match('#^/admin/empfaenger(?:/(\d{1,9})/(stilllegen|rotieren))?$#', $path, $rm) => $this->recipientsAdmin($method, isset($rm[1]) ? (int) $rm[1] : 0, $rm[2] ?? ''),
             $path === '/admin/komponenten' && $method === 'GET' => $this->componentsAdmin('liste', '', $method),
             $path === '/admin/komponenten/vorschau' && $method === 'POST' => $this->componentsAdmin('vorschau', '', $method),
@@ -850,6 +852,54 @@ final class ProtectedRoutes
     }
 
     /** Öffentliche age-Empfängerschlüssel (ADR-UX-005): nie ein privater Schlüssel. */
+    /** Kurz-URL-Schlüssel verwalten (ADR-PUBLIC-006): Klartext nur einmal nach dem Anlegen, danach nur der Hash. */
+    private function shortLinksAdmin(string $method, int $revokeId): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('admin')) {
+            $this->audit()->log('access.shortlinks', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $pdo = Db::pdo();
+        if ($method === 'POST') {
+            if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+                $this->plain(403, 'Ungültige Anfrage.');
+                return;
+            }
+            if (!$this->limiter()->allow('connect-admin', $id->oid, 30, 60)) {
+                $this->plain(429, 'Zu viele Aktionen.');
+                return;
+            }
+            try {
+                if ($revokeId > 0) {
+                    $pdo->prepare('UPDATE short_link_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')->execute([gmdate('Y-m-d H:i:s'), $revokeId]);
+                    $this->audit()->log('shortlink.key_revoke', 'success', $id->oid, (string) $revokeId);
+                    $_SESSION['flash'] = ['message' => 'Schlüssel widerrufen.', 'ok' => true];
+                } else {
+                    $k = \BlogSite\ShortLinks\ShortLinkApi::createKey($pdo, (string) ($_POST['label'] ?? ''), (int) ($_POST['max_per_day'] ?? 200));
+                    $this->audit()->log('shortlink.key_create', 'success', $id->oid, (string) $k['id']);
+                    $_SESSION['shortlink_new_key'] = $k['key'];
+                    $_SESSION['flash'] = ['message' => 'Schlüssel angelegt. Er wird nur jetzt einmal angezeigt.', 'ok' => true];
+                }
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            $this->redirect('/admin/kurzlinks');
+            return;
+        }
+        $message = $_SESSION['flash'] ?? null;
+        $newKey = $_SESSION['shortlink_new_key'] ?? null;
+        unset($_SESSION['flash'], $_SESSION['shortlink_new_key']);
+        $keys = $pdo->query('SELECT k.id, k.label, k.max_per_day, k.created_at, k.last_used_at, k.revoked_at, (SELECT COUNT(*) FROM short_links l WHERE l.key_id = k.id) AS links FROM short_link_keys k ORDER BY k.id DESC LIMIT 100')->fetchAll();
+        $this->render('admin-kurzlinks', 'Kurz-URL', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'keys' => $keys, 'newKey' => $newKey, 'provider' => strtolower((string) Env::get('SHORTLINK_PROVIDER', 'local')), 'base' => rtrim((string) (Env::get('SHORTLINK_BASE_URL', '') ?: Env::get('APP_URL', '')), '/')]);
+    }
+
     private function recipientsAdmin(string $method, int $rid, string $verb): void
     {
         $this->session();
@@ -1631,6 +1681,7 @@ final class ProtectedRoutes
                     throw new DraftRejected('Bitte bestätige, dass du den Text gelesen hast und freigibst.');
                 }
                 $r = (new \BlogSite\Editorial\PlainReview($pdo, $this->publishing(), $tasks, new \BlogSite\Mcp\McpMedia($pdo)))->publish($id, $taskId, $_POST);
+                $this->notifySubscribers($r['slug'], (string) ($_POST['lang'] ?? ''), $pdo);
                 $this->audit()->log('freigabe.publish', 'success', $id->oid, (string) $taskId, $r['slug'] . ' v' . $r['version']);
                 $_SESSION['flash'] = ['message' => 'Veröffentlicht: „' . $r['slug'] . '“ (Version ' . $r['version'] . ', als KI-gestützt gekennzeichnet).', 'ok' => true];
                 $to = '/workspace/freigabe';
@@ -2003,6 +2054,7 @@ final class ProtectedRoutes
                     $h->execute([$r['id']]);
                     $pub->approve($id, $r['id'], (string) $h->fetchColumn());
                     $res = $pub->publishStored($id, $r['id']);
+                    $this->notifySubscribers($res['slug'], '', Db::pdo());
                     $this->audit()->log('workflow.publizieren', 'success', $id->oid, $r['id']);
                     $_SESSION['flash'] = ['message' => 'Veröffentlicht: „' . $res['slug'] . '“.', 'ok' => true];
                     $this->redirect('/workspace/artikel');
@@ -2288,6 +2340,49 @@ final class ProtectedRoutes
         $this->redirect($archive ? '/workspace/artikel' : '/workspace/archiv');
     }
 
+    /** Meldet einen soeben veröffentlichten Artikel den E-Mail-Abonnenten (ADR-PUBLIC-007); Fehler dürfen die Veröffentlichung nie stören. */
+    private function notifySubscribers(string $slug, string $lang, \PDO $pdo): void
+    {
+        try {
+            $subs = \BlogSite\Subscriptions\Subscriptions::fromEnv($pdo);
+            if ($subs && $slug !== '') {
+                foreach ($lang !== '' ? [$lang] : \BlogSite\I18n::ALL as $l) {
+                    $subs->notifyArticle($slug, $l);
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('BlogSite subscriptions failed: ' . $e::class);
+        }
+    }
+
+    private function articleMovePost(int $articleId): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if (!$this->limiter()->allow('workflow', $id->oid, 60, 60)) {
+            $this->plain(429, 'Zu viele Anfragen.');
+            return;
+        }
+        $area = (string) ($_POST['area'] ?? '');
+        try {
+            $this->publishing()->moveArticle($id, $articleId, $area);
+            $this->audit()->log('article.move', 'success', $id->oid, (string) $articleId, $area);
+            $_SESSION['flash'] = ['message' => 'Artikel verschoben nach „' . (['blog' => 'Technischer Blog', 'recherche' => 'KI-Recherche', 'outside' => 'Persönlicher Blog'][$area] ?? $area) . '“. Die alte Adresse leitet weiter.', 'ok' => true];
+        } catch (WorkflowDenied | DraftRejected $e) {
+            $this->audit()->log('article.move', 'denied', $id->oid, (string) $articleId, 'rule');
+            $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+        }
+        $this->redirect('/workspace/artikel');
+    }
+
     private function articleEdit(int $articleId): void
     {
         $id = $this->authorOrDeny('article-edit');
@@ -2562,13 +2657,15 @@ final class ProtectedRoutes
     {
         $f = $_FILES['package'] ?? null;
         if (($f === null || ($f['error'] ?? 0) === UPLOAD_ERR_NO_FILE) && $this->encPolicy()->isPlain('publish')) {
-            $pub->publishStored($id, $draftId); // Klartext-Entwurf: der gespeicherte Text wird veröffentlicht
+            $res = $pub->publishStored($id, $draftId); // Klartext-Entwurf: der gespeicherte Text wird veröffentlicht
+            $this->notifySubscribers($res['slug'], '', Db::pdo());
             return;
         }
         if (!is_array($f) || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $f['tmp_name']) || ($f['size'] ?? 0) > Publishing::MAX_PACKAGE) {
             throw new DraftRejected('Veröffentlichungspaket fehlt oder ist zu groß (max. 12 MB).');
         }
-        $pub->publish($id, $draftId, (string) file_get_contents($f['tmp_name']));
+        $res = $pub->publish($id, $draftId, (string) file_get_contents($f['tmp_name']));
+        $this->notifySubscribers($res['slug'], '', Db::pdo());
     }
 
     private function draftItem(string $draftId, string $action, string $method): void

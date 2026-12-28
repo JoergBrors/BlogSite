@@ -76,11 +76,12 @@ test('applyPrevious hängt den bisherigen Artikel an vorhandene Datenblöcke an 
   const none = { catalog_docs: [], instructions_text: 'B' }; applyPrevious(none, {}, 'x'); assert.equal(none.catalog_docs.length, 0); assert.equal(none.instructions_text, 'B');
 });
 
-test('webSearch: Standard aus, nur boolean, nur mit Anbieter openai', () => {
+test('webSearch: Standard aus, nur boolean, nur mit openai/google/anthropic', () => {
   assert.equal(normalizeResearch({}).webSearch, false); assert.equal(normalizeResearch({ webSearch: true }).webSearch, true);
   const base = { name: 'x', task: 'Aufgabe', instructions: 'Anweisung', component: 'research', catalogs: ['sec.cat'], review: true };
   const r = { depth: 'deep', period: '7d', mode: 'live', budgetEur: 1 };
   assert.equal(validateDefinition({ ...base, provider: 'openai', research: { ...r, webSearch: true } }).ok, true);
+  for (const p of ['google', 'anthropic']) assert.equal(validateDefinition({ ...base, provider: p, research: { ...r, webSearch: true } }).ok, true);
   assert.equal(validateDefinition({ ...base, provider: 'mock', research: { ...r, webSearch: true } }).ok, false);
   assert.equal(validateDefinition({ ...base, provider: 'openai', research: { ...r, webSearch: 'ja' } }).ok, false);
 });

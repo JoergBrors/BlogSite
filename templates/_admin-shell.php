@@ -15,6 +15,7 @@ $groups = [
         ['catalogs', '/admin/catalogs', 'Catalogs', '❖', 'control.view'],
         ['empfaenger', '/admin/empfaenger', 'Empfängerschlüssel', '⚿', 'control.view'],
         ['provider', '/admin/provider', 'KI-Provider', '✦', 'control.view'],
+        ['kurzlinks', '/admin/kurzlinks', 'Kurz-URL', '⛓', 'admin'],
         ['mcp', '/admin/agenten/mcp-quellen', 'MCP-Integrationen', '⌘', 'control.view'],
         ['azure', '/admin/azure', 'Azure und Gruppen', '☁', 'control.view'],
         ['pruefungen', '/admin/pruefungen', 'Prüfungen', '✔', 'control.view'],

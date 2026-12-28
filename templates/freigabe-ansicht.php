@@ -63,6 +63,7 @@ $text = (string) ($task['plain_text'] ?? '');
     <p><label for="rv-slug">Adresse (Slug)</label><input class="field" id="rv-slug" name="slug" maxlength="120" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value="<?= V::e($d['slug']) ?>"></p>
     <p><label for="rv-lang">Sprache</label><select class="field" id="rv-lang" name="lang"><?php foreach (I18n::ALL as $l): ?><option value="<?= V::e($l) ?>"<?= $l === $d['lang'] ? ' selected' : '' ?>><?= V::e(strtoupper($l)) ?></option><?php endforeach; ?></select></p>
     <?php endif; ?>
+    <p><label for="rv-area">Bereich (wo erscheint der Artikel?)</label><select class="field" id="rv-area" name="area"><?php foreach (['blog' => 'Technischer Blog', 'recherche' => 'KI-Recherche', 'outside' => 'Persönlicher Blog (Outside)'] as $av => $al): ?><option value="<?= V::e($av) ?>"<?= $av === $d['area'] ? ' selected' : '' ?>><?= V::e($al) ?></option><?php endforeach; ?></select></p>
     <p><label for="rv-sum">Zusammenfassung</label><textarea class="field" id="rv-sum" name="summary" rows="3" maxlength="500"><?= V::e($d['summary']) ?></textarea></p>
     <?php if ($topicSet): ?><fieldset><legend>Themen</legend><div class="rv-topics">
       <?php foreach ($topicSet as $t): ?><label class="mc-check"><input type="checkbox" name="topics[]" value="<?= V::e($t) ?>"<?= in_array($t, $d['topics'], true) ? ' checked' : '' ?>> <?= V::e($t) ?></label><?php endforeach; ?></div></fieldset><?php endif; ?>

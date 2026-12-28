@@ -91,7 +91,7 @@ final class PlainReview
         if ($slug === '' || !$revise) {
             $slug = $meta['slug'] !== '' ? (string) $meta['slug'] : self::slugify($meta['title'] !== '' ? $meta['title'] : (string) ($p['topic'] ?? ''));
         }
-        $area = 'blog';
+        $area = in_array((string) ($p['area'] ?? ''), ['blog', 'outside'], true) ? (string) $p['area'] : 'blog'; // vom MCP-Aufrufer vorgeschlagen; bei der Freigabe wählbar
         if (self::isResearch($task)) { // Recherche-Komponente: Ziel „KI-Recherche“ und fortlaufend aktualisierter Artikel (ADR-RESEARCH-005)
             $local = $this->localKey((string) ($task['agent_key'] ?? '')); // Agent-Schlüssel der Runtime (c<Verbindung>-<Komponente>) → Komponentenschlüssel
             $rp = $this->researchProfile($local);
@@ -163,7 +163,7 @@ final class PlainReview
         }
         $d = $this->defaults($task);
         $md = ArticleForm::compose(['title' => $d['title'] !== '' ? $d['title'] : 'Ohne Titel', 'slug' => $d['slug'] !== '' ? $d['slug'] : 'ohne-titel-' . substr(bin2hex(random_bytes(3)), 0, 6), 'lang' => $d['lang'],
-            'summary' => $d['summary'], 'topics' => $d['topics'], 'sources' => $d['sources'], 'area' => 'blog', 'ai' => true, 'body' => $d['body']]);
+            'summary' => $d['summary'], 'topics' => $d['topics'], 'sources' => $d['sources'], 'area' => $d['area'], 'ai' => true, 'body' => $d['body']]);
         $draft = $this->tasks->adopt($actor, $taskId, $md);
         $this->lastMarkdown = $md;
         return $draft;
@@ -200,7 +200,7 @@ final class PlainReview
         $topics = array_values(array_unique(array_filter(array_map('trim', array_merge((array) ($in['topics'] ?? []), [(string) ($in['new_topic'] ?? '')])), static fn($t) => $t !== '')));
         $sources = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) ($in['sources'] ?? '')) ?: []), static fn($l) => $l !== ''));
         $meta = ['title' => trim((string) ($in['title'] ?? '')), 'slug' => $d['revise'] && $d['existing'] !== null ? $d['slug'] : trim((string) ($in['slug'] ?? '')),
-            'lang' => $d['revise'] && $d['existing'] !== null ? $d['lang'] : strtolower(trim((string) ($in['lang'] ?? 'de'))), 'area' => $d['area'], 'summary' => trim((string) ($in['summary'] ?? '')), 'topics' => $topics, 'sources' => $sources];
+            'lang' => $d['revise'] && $d['existing'] !== null ? $d['lang'] : strtolower(trim((string) ($in['lang'] ?? 'de'))), 'area' => Areas::normalize((string) ($in['area'] ?? $d['area'])), 'summary' => trim((string) ($in['summary'] ?? '')), 'topics' => $topics, 'sources' => $sources];
         if ($d['revise'] && $d['existing'] === null) {
             throw new DraftRejected('Der zu überarbeitende Artikel ist nicht (mehr) veröffentlicht. Bitte zurückweisen und einen neuen Entwurf anfordern.');
         }

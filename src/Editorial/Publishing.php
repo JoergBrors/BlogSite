@@ -265,6 +265,9 @@ final class Publishing
             }
             $parsed = Frontmatter::parse($ver['body_md']);
             $pub = Frontmatter::validatePublic($parsed['meta']);
+            $k = $this->pdo->prepare('SELECT kind FROM articles WHERE id = ?');
+            $k->execute([$articleId]);
+            $pub['kind'] = (string) $k->fetchColumn(); // ein verschobener Artikel bleibt im aktuellen Bereich
             $paths = Bundle::imagePaths($ver['body_md']);
             $media = [];
             foreach ($paths as $path) {
@@ -296,6 +299,22 @@ final class Publishing
                 $this->pdo->rollBack();
             }
             throw $e;
+        }
+    }
+
+    /** Verschiebt einen veröffentlichten Artikel zwischen technischem Blog, Recherche und persönlichem Blog (Outside). Versionen bleiben unverändert. */
+    public function moveArticle(Identity $actor, int $articleId, string $area): void
+    {
+        if (!$actor->can('publish') || in_array(\BlogSite\Auth\Authorization::AGENT, $actor->roles, true)) {
+            throw new WorkflowDenied('Berechtigung fehlt.');
+        }
+        if (!Areas::valid($area)) {
+            throw new DraftRejected('Bereich unbekannt.');
+        }
+        $u = $this->pdo->prepare("UPDATE articles SET kind = ? WHERE id = ? AND status = 'published' AND kind <> ?");
+        $u->execute([Areas::kind($area), $articleId, Areas::kind($area)]);
+        if ($u->rowCount() !== 1) {
+            throw new DraftRejected('Der Artikel ist nicht veröffentlicht oder liegt bereits in diesem Bereich.');
         }
     }
 

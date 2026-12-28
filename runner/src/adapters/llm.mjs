@@ -110,10 +110,10 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       const url = typeof spec.endpoint === 'function'
         ? spec.endpoint({ model: definition.model, env: credentials?.endpoint && spec.name === 'azure' ? { ...env, AZURE_AI_ENDPOINT: credentials.endpoint } : env })
         : (credentials?.endpoint ?? spec.endpoint);
-      // Websuche des Anbieters (ADR-RESEARCH-007): nur auf ausdrückliche Einstellung, nur OpenAI im Responses-Format; sonst nie.
+      // Websuche des Anbieters (ADR-RESEARCH-007/008): nur auf ausdrückliche Einstellung und nur bei Adaptern mit supportsWebSearch (OpenAI Responses, Google, Anthropic); sonst nie.
       const wantSearch = definition.web_search === true;
-      if (wantSearch && spec.name === 'openai' && spec.supportsWebSearch?.(url) !== true) throw new ProviderError('runner_error', false, undefined, 'websuche_nicht_unterstuetzt'); // Gateway im Chat-Format
-      const webSearch = wantSearch && spec.name === 'openai'; // andere Anbieter: Altoption wirkungslos
+      if (wantSearch && typeof spec.supportsWebSearch === 'function' && spec.supportsWebSearch(url) !== true) throw new ProviderError('runner_error', false, undefined, 'websuche_nicht_unterstuetzt'); // z. B. Gateway im Chat-Format
+      const webSearch = wantSearch && typeof spec.supportsWebSearch === 'function'; // andere Anbieter: Altoption wirkungslos
       const maxToolCalls = Number.isInteger(definition.web_search_max_calls) ? Math.min(10, Math.max(1, definition.web_search_max_calls)) : 4;
       const msg = buildMessages({ system, docs, now: now(), webSearch });
       const reqBody = spec.body({ model: definition.model, ...msg, url, webSearch, maxToolCalls, maxTokens: Number.isInteger(definition.max_output_tokens) ? Math.min(32000, Math.max(512, definition.max_output_tokens)) : 4096 });
