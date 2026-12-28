@@ -73,6 +73,8 @@ final class App
                 $path === '/api/public/index.json' => $this->apiIndex(),
                 $path === '/api/public/ping' => $this->apiPing(),
                 $path === '/api/public/posts' => $this->apiPosts(),
+                $path === '/api/shortlinks' || (bool) preg_match('#^/api/shortlinks/[a-z0-9]{4,16}$#', $path) => $this->apiShortLinks($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
+                (bool) preg_match('#^/([a-z0-9]{8})$#', $path, $m) && ShortLinks\LocalShortLinks::routable($m[1]) => $this->shortRedirect($m[1]),
                 $path === '/mcp/public' => $this->publicMcp((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 $path === '/llms.txt' => $this->llms(),
                 $path === '/entdecken' => $this->page('discover', ['title' => I18n::t('disc.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mcpOn' => Env::get('PUBLIC_MCP', '') === '1']),
@@ -211,6 +213,12 @@ final class App
         $ctx = $this->ctx();
         $a = $this->repo->find(self::AREAS[$section], $slug, I18n::lang());
         if (!$a) {
+            foreach (self::AREAS as $other => $kind) { // verschobener Artikel: alte Adresse leitet dauerhaft zum neuen Bereich weiter
+                if ($other !== $section && $this->repo->find($kind, $slug, I18n::lang())) {
+                    header('Location: /' . $other . '/' . $slug, true, 301);
+                    return;
+                }
+            }
             $this->notFound();
             return;
         }
@@ -436,6 +444,38 @@ final class App
         header('Access-Control-Allow-Origin: *');
         header('X-Content-Type-Options: nosniff');
         echo json_encode($r + ['site' => Discovery::base()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Kurz-URL-API (ADR-PUBLIC-005, docs/API-SHORTLINKS.md): nur mit Bearer-Schlüssel, nie mit Cookies, ohne CORS. */
+    private function apiShortLinks(string $path, string $method): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        header('X-Content-Type-Options: nosniff');
+        if (!$this->publicLimit('shortapi', 120)) {
+            echo json_encode(['error' => 'rate_limited', 'message' => 'Zu viele Anfragen.']);
+            return;
+        }
+        $base = rtrim((string) (Env::get('SHORTLINK_BASE_URL', '') ?: Discovery::base()), '/');
+        [$st, $out] = (new ShortLinks\ShortLinkApi(Db::pdo(), $base))->handle($method, $path, (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? ''), (string) file_get_contents('php://input', false, null, 0, ShortLinks\ShortLinkApi::MAX_BODY + 1));
+        http_response_code($st);
+        echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Weiterleitung einer Kurzadresse (302, nicht zwischenspeichern, kein Referrer an das Ziel). */
+    private function shortRedirect(string $code): void
+    {
+        if (!$this->publicLimit('shortgo', 300)) {
+            return;
+        }
+        $target = (new ShortLinks\LocalShortLinks(Db::pdo(), Discovery::base()))->resolve($code);
+        if ($target === null) {
+            $this->notFound();
+            return;
+        }
+        header('Location: ' . $target, true, 302);
+        header('Cache-Control: no-store');
+        header('Referrer-Policy: no-referrer');
     }
 
     private function llms(): void
