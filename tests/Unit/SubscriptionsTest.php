@@ -18,7 +18,11 @@ final class SubscriptionsTest extends TestCase
             $this->markTestSkipped('pdo_sqlite fehlt.');
         }
         $this->pdo = new \PDO('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
-        $this->pdo->exec('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, email_sha TEXT, area TEXT, lang TEXT, token_hash TEXT, status TEXT, created_at TEXT, confirmed_at TEXT NULL, UNIQUE (email_sha, area))');
+        $this->pdo->exec('CREATE TABLE subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, email_sha TEXT, area TEXT, topic TEXT NOT NULL DEFAULT "", lang TEXT, token_hash TEXT, status TEXT, created_at TEXT, confirmed_at TEXT NULL, UNIQUE (email_sha, area, topic))');
+        $this->pdo->exec('CREATE TABLE topics (id INTEGER PRIMARY KEY, name TEXT)');
+        $this->pdo->exec('CREATE TABLE article_topics (article_id INT, topic_id INT)');
+        $this->pdo->exec("INSERT INTO topics VALUES (1,'Cloud'), (2,'Karriere')");
+        $this->pdo->exec('INSERT INTO article_topics VALUES (1,1), (2,2)');
         $this->pdo->exec('CREATE TABLE subscription_sent (subscription_id INT, article_id INT, sent_at TEXT, PRIMARY KEY (subscription_id, article_id))');
         $this->pdo->exec("CREATE TABLE articles (id INTEGER PRIMARY KEY, slug TEXT, lang TEXT, kind TEXT, title TEXT, summary TEXT, published_at TEXT, ai_assisted INT, status TEXT, is_test_data INT)");
         $this->pdo->exec("INSERT INTO articles VALUES (1,'zero-day','de','research','Neue <Lücke>','Kurzfassung','2026-12-28 08:00:00',1,'published',0), (2,'privat','de','outside','Privat','x','2026-12-28 08:00:00',0,'published',0)");
@@ -130,5 +134,30 @@ final class SubscriptionsTest extends TestCase
         $this->assertFalse(\BlogSite\App::publicWrite('DELETE', '/abonnieren'));
         $this->assertFalse(\BlogSite\App::publicWrite('POST', '/blog/x'));
         $this->assertFalse(\BlogSite\App::publicWrite('PUT', '/api/shortlinks/ab12cd34'));
+    }
+
+    public function testTopicSubscriptionGetsOnlyMatchingArticlesAndNoDuplicates(): void
+    {
+        $this->pdo->exec("INSERT INTO articles VALUES (3,'cloud-blog','de','blog','Cloud Artikel','x','2026-12-28 09:00:00',0,'published',0), (4,'karriere-blog','de','blog','Karriere Artikel','x','2026-12-28 09:00:00',0,'published',0)");
+        $this->pdo->exec('INSERT INTO article_topics VALUES (3,1), (4,2)');
+        $s = $this->svc();
+        $s->subscribeSelection('t@example.org', [], [['blog', 'Cloud']], 'de');
+        $this->assertCount(1, $this->sent);
+        $this->assertStringContainsString('Technischer Blog · Cloud', $this->sent[0][2]['text']);
+        $this->assertTrue($s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen')));
+        $this->sent = [];
+        $this->assertSame(1, $s->notifyArticle('cloud-blog', 'de'));
+        $this->assertSame(0, $s->notifyArticle('karriere-blog', 'de'), 'anderes Thema');
+        $this->assertSame(0, $s->notifyArticle('privat', 'de'), 'anderer Bereich');
+        // Bereich + Thema derselben Adresse: nur eine Mail je Artikel
+        $s->subscribeSelection('t@example.org', ['blog'], [], 'de');
+        $this->assertTrue($s->confirm($this->tokenFrom($this->sent[1][2], '/abo/bestaetigen')));
+        $this->pdo->exec("INSERT INTO articles VALUES (5,'cloud-zwei','de','blog','Cloud zwei','x','2026-12-28 10:00:00',0,'published',0)");
+        $this->pdo->exec('INSERT INTO article_topics VALUES (5,1)');
+        $this->sent = [];
+        $this->assertSame(1, $s->notifyArticle('cloud-zwei', 'de'));
+        $this->assertCount(1, $this->sent);
+        $this->expectException(\InvalidArgumentException::class);
+        $s->subscribeSelection('t@example.org', [], [['blog', 'GibtEsNicht']], 'de');
     }
 }

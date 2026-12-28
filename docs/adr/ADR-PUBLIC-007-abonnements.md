@@ -19,3 +19,8 @@ Status: angenommen (ausdrücklich vom Betreiber beauftragt)
 - Mehrere Bereiche erzeugen **eine** Bestätigungsmail; der Link bestätigt alle offenen Anfragen derselben Adresse (`subscribeAreas`, `confirm`).
 - Artikelseite: Knopf „Abonnieren“ neben dem Stern und ein kleines Formular (nur Adresse) am Ende des Artikels, Bereich = Bereich des Artikels.
 - Der Honeypot ist per CSS-Klasse `.hp` versteckt (die CSP erlaubt keine Inline-Styles; zuvor war das Feld sichtbar).
+
+## Ergänzung: Themen abonnieren
+- Migration 052: `subscriptions.topic` (leer = ganzer Bereich), Eindeutigkeit `(email_sha, area, topic)`. Themen-Abos gelten für `blog` (technischer Blog inklusive KI-Recherche) oder `outside` (persönlicher Blog) und für Artikel mit diesem Thema.
+- Auf einer Themen-Liste (`?thema=…`) führt „Thema abonnieren“ zu `/abonnieren?area=…&thema=…`; das Formular bietet unter „Nur bestimmte Themen“ alle Themen als Kästchen. Themen werden gegen die Themenliste geprüft.
+- Eine Bestätigungsmail für alle Auswahlen; hat dieselbe Adresse Bereich und Thema abonniert, kommt jeder Artikel nur einmal.

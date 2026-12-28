@@ -62,7 +62,8 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
       </form>
       <?php if ($ctx['thema'] !== ''): ?>
       <p class="active-filter"><?= V::t('list.topic') ?>: <strong><?= V::e($ctx['thema']) ?></strong>
-        <a href="<?= V::e($base . App::query(array_filter(['q' => $ctx['q'], 'in' => $inSearch ? 'suche' : '']))) ?>" data-nav><?= V::t('list.remove_filter') ?></a></p>
+        <a href="<?= V::e($base . App::query(array_filter(['q' => $ctx['q'], 'in' => $inSearch ? 'suche' : '']))) ?>" data-nav><?= V::t('list.remove_filter') ?></a>
+        <a href="/abonnieren?area=<?= $topicSection === 'outside' ? 'outside' : 'blog' ?>&amp;thema=<?= rawurlencode($ctx['thema']) ?>"><?= V::icon('mail') ?> <?= V::t('sub.topic') ?></a></p>
       <?php endif; ?>
       <p class="count" id="list-count" role="status" aria-live="polite"><?= $countText ?></p>
       <ul class="hits" id="list-hits">
