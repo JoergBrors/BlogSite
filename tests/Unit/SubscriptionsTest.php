@@ -233,4 +233,19 @@ final class SubscriptionsTest extends TestCase
             $this->assertSame(Subscriptions::E_NONE, $e->getCode());
         }
     }
+
+    public function testConfirmationMailShowsSummaryWithAreasTopicsAndArticle(): void
+    {
+        $s = $this->svc();
+        $s->subscribeSelection('s@example.org', ['recherche'], [['blog', 'Cloud']], 'de', 'Azure <Radar>');
+        $m = $this->sent[0][2];
+        foreach (['Ganze Bereiche', 'KI-Recherche', 'Themen', 'Technischer Blog · Cloud', 'Ausgelöst vom Artikel', 'Azure <Radar>', 'Du erhältst', 's@example.org'] as $needle) {
+            $this->assertStringContainsString($needle, $m['text'], $needle);
+        }
+        $this->assertStringContainsString('Azure &lt;Radar&gt;', $m['html'], 'Titel wird maskiert');
+        $this->sent = [];
+        $s->subscribeSelection('t@example.org', ['blog'], [], 'en');
+        $this->assertStringNotContainsString('Topics', $this->sent[0][2]['text'], 'ohne Themen keine Themenzeile');
+        $this->assertStringContainsString('Whole areas', $this->sent[0][2]['text']);
+    }
 }

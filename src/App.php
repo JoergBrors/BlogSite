@@ -648,10 +648,9 @@ final class App
             foreach (self::AREAS as $section => $kind) {
                 $art = $this->repo->find($kind, $slug, I18n::lang());
                 if ($art) {
-                    $ta = $kind === 'outside' ? 'outside' : 'blog';
-                    $vars['subTopics'] = array_map(static fn($t) => $ta . '|' . $t, array_values(array_intersect((array) ($art['topics'] ?? []), $ta === 'outside' ? $vars['topicsOut'] : $vars['topicsTech'])));
-                    $vars['subAreas'] = $vars['subTopics'] === [] ? [$section] : [];
-                    $vars['fromArticle'] = ['title' => (string) $art['title'], 'topics' => array_values((array) ($art['topics'] ?? []))];
+                    $vars['subTopics'] = []; // Themen sind nie vorgewählt und nie nötig; der Bereich des Artikels genügt
+                    $vars['subAreas'] = [$section];
+                    $vars['fromArticle'] = ['title' => (string) $art['title'], 'slug' => $slug, 'area' => Subscriptions\Subscriptions::areaName($section, I18n::lang() !== 'en')];
                     break;
                 }
             }
@@ -693,7 +692,18 @@ final class App
                 $vars['state'] = !$subs ? 'off' : 'sent'; // Honeypot: Bots bekommen dieselbe Antwort
             } else {
                 try {
-                    $subs->subscribeSelection((string) ($_POST['email'] ?? ''), self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false), self::pickTopics($_POST['topics'] ?? null), I18n::lang());
+                    $from = (string) ($_POST['from'] ?? ''); // Artikel, von dem aus abonniert wurde: nur der Titel erscheint als Zusammenfassung in der Bestätigungsmail
+                    $fromTitle = null;
+                    if (preg_match('/^[a-z0-9][a-z0-9-]{0,120}$/', $from) === 1) {
+                        foreach (self::AREAS as $kind) {
+                            $fa = $this->repo->find($kind, $from, I18n::lang());
+                            if ($fa) {
+                                $fromTitle = (string) $fa['title'];
+                                break;
+                            }
+                        }
+                    }
+                    $subs->subscribeSelection((string) ($_POST['email'] ?? ''), self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false), self::pickTopics($_POST['topics'] ?? null), I18n::lang(), $fromTitle);
                     $vars['state'] = 'sent';
                 } catch (\InvalidArgumentException $e) {
                     http_response_code(422);

@@ -98,7 +98,7 @@ final class Subscriptions
      * @param list<string> $areas @param list<array{0:string,1:string}> $topics
      * @throws \InvalidArgumentException bei ungültiger Eingabe
      */
-    public function subscribeSelection(string $email, array $areas, array $topics, string $lang): void
+    public function subscribeSelection(string $email, array $areas, array $topics, string $lang, ?string $articleTitle = null): void
     {
         $email = strtolower(trim($email));
         $areas = array_values(array_unique(array_filter($areas, 'is_string')));
@@ -127,7 +127,8 @@ final class Subscriptions
         }
         $sha = $this->shaOf($email);
         $ids = [];
-        $names = [];
+        $areaNames = [];
+        $topicNames = [];
         foreach ($items as [$area, $topic]) {
             $s = $this->pdo->prepare('SELECT id, status FROM subscriptions WHERE email_sha = ? AND area = ? AND topic = ?');
             $s->execute([$sha, $area, $topic]);
@@ -142,7 +143,11 @@ final class Subscriptions
                 $this->pdo->prepare('INSERT INTO subscriptions (email, email_sha, area, topic, lang, token_hash, status, created_at) VALUES (?,?,?,?,?,?,?,?)')->execute([$this->seal($email), $sha, $area, $topic, $lang, '', 'pending', $this->ts()]);
                 $ids[] = (int) $this->pdo->lastInsertId();
             }
-            $names[] = self::label($area, $topic, $lang !== 'en');
+            if ($topic === '') {
+                $areaNames[] = self::areaName($area, $lang !== 'en');
+            } else {
+                $topicNames[] = self::label($area, $topic, $lang !== 'en');
+            }
         }
         if ($ids === []) {
             return;
@@ -150,11 +155,22 @@ final class Subscriptions
         $id = $ids[0];
         $token = $this->tokenFor($id, $sha);
         $de = $lang !== 'en';
-        $list = implode(', ', $names);
+        $rows = [];
+        if ($areaNames !== []) {
+            $rows[] = [$de ? 'Ganze Bereiche' : 'Whole areas', implode(', ', $areaNames)];
+        }
+        if ($topicNames !== []) {
+            $rows[] = [$de ? 'Themen' : 'Topics', implode(', ', $topicNames)];
+        }
+        if ($articleTitle !== null && $articleTitle !== '') {
+            $rows[] = [$de ? 'Ausgelöst vom Artikel' : 'Started from article', mb_substr($articleTitle, 0, 120)];
+        }
+        $rows[] = [$de ? 'Du erhältst' : 'You will receive', $de ? 'eine Mail je neuem Artikel, mit Abbestellknopf' : 'one e-mail per new article, with an unsubscribe button'];
+        $rows[] = [$de ? 'Adresse' : 'Address', $email];
         $mail = MailTemplate::render(
             $de ? 'Bitte Abonnement bestätigen' : 'Please confirm your subscription',
-            $de ? 'Du hast neue Artikel aus „' . $list . '“ angefordert. Ohne Bestätigung wird nichts gesendet; die Anfrage verfällt nach ' . self::PENDING_DAYS . ' Tagen.' : 'You requested new articles from “' . $list . '”. Nothing is sent without confirmation; the request expires after ' . self::PENDING_DAYS . ' days.',
-            [[$de ? 'Bereiche' : 'Areas', $list], [$de ? 'Adresse' : 'Address', $email]],
+            $de ? 'Das hast du ausgewählt. Mit dem Button bestätigst du alles auf einmal; ohne Bestätigung wird nichts gesendet, die Anfrage verfällt nach ' . self::PENDING_DAYS . ' Tagen.' : 'This is what you selected. The button confirms everything at once; nothing is sent without confirmation and the request expires after ' . self::PENDING_DAYS . ' days.',
+            $rows,
             [$de ? 'Abonnement bestätigen' : 'Confirm subscription', $this->abs('/abo/bestaetigen?t=' . $id . '.' . $token)],
             $de ? 'Wenn du das nicht warst, ignoriere diese Nachricht; es wird dann nichts gespeichert, was über diese Anfrage hinausgeht.' : 'If this was not you, ignore this message.',
         );
