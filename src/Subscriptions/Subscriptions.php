@@ -376,7 +376,7 @@ final class Subscriptions
         if ($area !== self::ARTICLE) {
             return self::label($area, $topic, $de);
         }
-        $q = $this->pdo->prepare("SELECT title FROM articles WHERE slug = ? AND lang = ? AND status = 'published' LIMIT 1");
+        $q = $this->pdo->prepare("SELECT title FROM articles WHERE slug = ? AND status = 'published' ORDER BY (lang = ?) DESC LIMIT 1"); // ohne Übersetzung gilt die vorhandene Fassung
         $q->execute([$topic, $lang]);
         $title = $q->fetchColumn();
         return ($de ? 'Artikel' : 'Article') . ': ' . ($title !== false ? mb_substr((string) $title, 0, 90) : $topic);
@@ -495,8 +495,8 @@ final class Subscriptions
             return 0;
         }
         $area = ['research' => 'recherche', 'outside' => 'outside'][(string) $art['kind']] ?? 'blog';
-        $q = $this->pdo->prepare("SELECT s.id, s.email, s.email_sha, s.lang, s.area, s.topic FROM subscriptions s WHERE s.status = 'active' AND s.lang = ? AND ((s.area = 'artikel' AND s.topic = ?) OR (s.area <> 'artikel' AND ((s.topic = '' AND s.area = ?) OR (s.topic <> '' AND s.area = ? AND s.topic IN (SELECT t.name FROM topics t JOIN article_topics atp ON atp.topic_id = t.id WHERE atp.article_id = ?))) AND NOT EXISTS (SELECT 1 FROM subscription_sent x WHERE x.subscription_id = s.id AND x.article_id = ?))) ORDER BY s.id LIMIT " . self::BATCH);
-        $q->execute([(string) $art['lang'], (string) $art['slug'], $area, $area === 'outside' ? 'outside' : 'blog', (int) $art['id'], (int) $art['id']]);
+        $q = $this->pdo->prepare("SELECT s.id, s.email, s.email_sha, s.lang, s.area, s.topic FROM subscriptions s WHERE s.status = 'active' AND ((s.area = 'artikel' AND s.topic = ? AND (s.lang = ? OR NOT EXISTS (SELECT 1 FROM articles o WHERE o.slug = s.topic AND o.lang = s.lang AND o.status = 'published'))) OR (s.area <> 'artikel' AND s.lang = ? AND ((s.topic = '' AND s.area = ?) OR (s.topic <> '' AND s.area = ? AND s.topic IN (SELECT t.name FROM topics t JOIN article_topics atp ON atp.topic_id = t.id WHERE atp.article_id = ?))) AND NOT EXISTS (SELECT 1 FROM subscription_sent x WHERE x.subscription_id = s.id AND x.article_id = ?))) ORDER BY s.id LIMIT " . self::BATCH);
+        $q->execute([(string) $art['slug'], (string) $art['lang'], (string) $art['lang'], $area, $area === 'outside' ? 'outside' : 'blog', (int) $art['id'], (int) $art['id']]);
         $url = $this->abs('/' . ['recherche' => 'recherche', 'outside' => 'outside', 'blog' => 'blog'][$area] . '/' . $art['slug']);
         $short = $this->short ? ($this->short)($url) : $url;
         $n = 0;
