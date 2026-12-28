@@ -65,13 +65,14 @@ final class App
             $this->page('abonnieren', $vars);
             return;
         }
-        $t = $subs && $sid !== '' ? (string) $subs->tokenOfSession($sid) : '';
-        if ($t === '' && $subs && $mailT !== '' && $method === 'GET') {
+        if ($subs && $mailT !== '' && $method === 'GET') { // ein Link mit Token zeigt nie die Verwaltung selbst, auch nicht mit offener Sitzung: nur "öffnen" (unbenutzt) oder "schon benutzt"
+            header('Referrer-Policy: no-referrer');
             $vars['state'] = $subs->byToken($mailT) === null ? 'invalid' : ($subs->linkUsed($mailT) ? 'used' : 'open');
             $vars['linkToken'] = $mailT;
             $this->page('abonnieren', $vars);
             return;
         }
+        $t = $subs && $sid !== '' ? (string) $subs->tokenOfSession($sid) : '';
         $info = $subs && $t !== '' ? $subs->manage($t) : null;
         $vars['state'] = $info ? 'ready' : ($mailT === '' && $sid === '' ? 'none' : 'invalid');
         if ($info && $method === 'POST') {
