@@ -1,6 +1,6 @@
 # Catalog-Quellen: geprüfte Quellen und Kandidaten
 
-Stand der Abrufprüfung: 2026-12-27 (`tools/catalog-templates/check-sources.mjs`, echte GET-Abrufe mit der Parser-Engine des Agents).
+Stand der Abrufprüfung: 2026-12-28 (`tools/catalog-templates/check-sources.mjs`, echte GET-Abrufe mit der Parser-Engine des Agents).
 Nur Quellen mit Status **ok** und mindestens einem Eintrag sind in die Templates übernommen; alle Quellen starten in BlogSite **deaktiviert**. Nutzungsbedingungen, Urheberrecht und Abruflimits der Anbieter sind vor dem Aktivieren zu prüfen. Community-Quellen liefern Hinweise und Erfahrungsberichte, keine bestätigten Fakten.
 
 ## Security Radar (`blogsite.security-radar`)
@@ -11,6 +11,7 @@ Nur Quellen mit Status **ok** und mindestens einem Eintrag sind in die Templates
 | [GitHub Advisory Database](https://api.github.com/advisories?per_page=40) | json | ✔ übernommen | 40 | 2026-12-23 |
 | [SANS Internet Storm Center](https://isc.sans.edu/rssfeed.xml) | rss | ✔ übernommen | 10 | 2026-12-27 |
 | [Microsoft Security Response Center](https://api.msrc.microsoft.com/update-guide/rss) | rss | ✔ übernommen | 200 | 2026-12-23 |
+| [Microsoft Security Advisories (ADV, ohne CVE-Patchday)](https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability?$filter=vulnType%20eq%20%27Security%20Advisory%27&$orderby=latestRevisionDate%20desc&$top=30) | json | ✔ übernommen | 30 | 2026-12-23 |
 | [BSI CERT-Bund Sicherheitshinweise](https://wid.cert-bund.de/content/public/securityAdvisory/rss) | rss | ✔ übernommen | 200 | 2026-12-24 |
 | [Cisco Security Advisories](https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml) | rss | ✔ übernommen | 50 | 2026-12-21 |
 | [Fortinet PSIRT](https://filestore.fortinet.com/fortiguard/rss/ir.xml) | rss | ✔ übernommen | 50 | 2026-12-14 |

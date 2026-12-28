@@ -70,6 +70,29 @@
       "rules": {}
     },
     {
+      "id": "msrc-advisories",
+      "name": "Microsoft Security Advisories (ADV, ohne CVE-Patchday)",
+      "type": "json",
+      "url": "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability?$filter=vulnType%20eq%20%27Security%20Advisory%27&$orderby=latestRevisionDate%20desc&$top=30",
+      "trust": "official",
+      "rules": {
+        "items": "value",
+        "map": {
+          "external_id": "cveNumber",
+          "title": "cveTitle",
+          "summary": "unformattedDescription",
+          "published_at": "releaseDate",
+          "updated_at": "latestRevisionDate",
+          "classification": "severity",
+          "products": "tag",
+          "attr:cvss": "baseScore",
+          "attr:impact": "impact",
+          "attr:exploited": "exploited"
+        }
+      },
+      "enabled": false
+    },
+    {
       "id": "cert-bund",
       "name": "BSI CERT-Bund Sicherheitshinweise",
       "type": "rss",

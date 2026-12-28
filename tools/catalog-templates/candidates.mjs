@@ -12,6 +12,7 @@ export const TEMPLATES = [
     json('github-advisories', 'GitHub Advisory Database', 'https://api.github.com/advisories?per_page=40', 'official', { map: { external_id: 'ghsa_id', title: 'summary', summary: 'description', canonical_url: 'html_url', published_at: 'published_at', updated_at: 'updated_at', classification: 'severity', 'attr:cve': 'cve_id' } }),
     rss('sans-isc', 'SANS Internet Storm Center', 'https://isc.sans.edu/rssfeed.xml', 'community'),
     rss('msrc', 'Microsoft Security Response Center', 'https://api.msrc.microsoft.com/update-guide/rss'),
+    json('msrc-advisories', 'Microsoft Security Advisories (ADV, ohne CVE-Patchday)', "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability?$filter=vulnType%20eq%20%27Security%20Advisory%27&$orderby=latestRevisionDate%20desc&$top=30", 'official', { items: 'value', map: { external_id: 'cveNumber', title: 'cveTitle', summary: 'unformattedDescription', published_at: 'releaseDate', updated_at: 'latestRevisionDate', classification: 'severity', products: 'tag', 'attr:cvss': 'baseScore', 'attr:impact': 'impact', 'attr:exploited': 'exploited' } }),
     rss('cert-bund', 'BSI CERT-Bund Sicherheitshinweise', 'https://wid.cert-bund.de/content/public/securityAdvisory/rss'),
     rss('cisco-psirt', 'Cisco Security Advisories', 'https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml'),
     rss('fortinet-psirt', 'Fortinet PSIRT', 'https://filestore.fortinet.com/fortiguard/rss/ir.xml'),
