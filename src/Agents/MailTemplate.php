@@ -12,13 +12,17 @@ final class MailTemplate
     /**
      * @param list<array{0:string,1:string}> $details Bezeichnung/Wert
      * @param array{0:string,1:string}|null $button Beschriftung, https-Adresse
+     * @param array{0:string,1:string}|null $small kleiner Button im Fuß (z. B. Abmelden), Beschriftung und https-Adresse
      * @return array{text:string,html:string}
      */
-    public static function render(string $title, string $intro, array $details = [], ?array $button = null, string $footer = '', string $brand = 'BlogSite'): array
+    public static function render(string $title, string $intro, array $details = [], ?array $button = null, string $footer = '', string $brand = 'BlogSite', ?array $small = null): array
     {
         $e = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         if ($button !== null && !preg_match('#^https://[^\s<>"\']+$#', $button[1])) {
             $button = null;
+        }
+        if ($small !== null && !preg_match('#^https://[^\s<>"\']+$#', $small[1])) {
+            $small = null;
         }
         $rows = '';
         foreach ($details as [$k, $v]) {
@@ -35,7 +39,7 @@ final class MailTemplate
             . '<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#1b2430">' . nl2br($e($intro)) . '</p>'
             . ($rows !== '' ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 8px;border-top:1px solid #e1e5ea;border-bottom:1px solid #e1e5ea;width:100%">' . $rows . '</table>' : '')
             . $btn . '</td></tr>'
-            . ($footer !== '' ? '<tr><td style="padding:14px 28px;border-top:1px solid #e1e5ea;font-size:12px;line-height:1.5;color:#5b6472">' . nl2br($e($footer)) . '</td></tr>' : '')
+            . ($footer !== '' || $small ? '<tr><td style="padding:14px 28px;border-top:1px solid #e1e5ea;font-size:12px;line-height:1.5;color:#5b6472">' . nl2br($e($footer)) . ($small ? '<p style="margin:10px 0 0"><a href="' . $e($small[1]) . '" style="display:inline-block;border:1px solid #9aa4b2;color:#1b2430;text-decoration:none;font-size:13px;padding:6px 12px;border-radius:6px">' . $e($small[0]) . '</a></p>' : '') . '</td></tr>' : '')
             . '</table></td></tr></table></body></html>';
         $text = $title . "\n\n" . $intro . "\n";
         foreach ($details as [$k, $v]) {
@@ -44,8 +48,8 @@ final class MailTemplate
         if ($button) {
             $text .= "\n\n" . $button[0] . ': ' . $button[1];
         }
-        if ($footer !== '') {
-            $text .= "\n\n-- \n" . $footer;
+        if ($footer !== '' || $small) {
+            $text .= "\n\n-- \n" . $footer . ($small ? ($footer !== '' ? "\n" : '') . $small[0] . ': ' . $small[1] : '');
         }
         return ['text' => $text . "\n", 'html' => $html];
     }

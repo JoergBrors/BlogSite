@@ -53,6 +53,7 @@ final class SubscriptionsTest extends TestCase
         $this->assertStringContainsString('https://brors.org/ab12cd34', $mail['html'], 'Kurzadresse im Button');
         $this->assertStringContainsString('Artikel lesen', $mail['html']);
         $this->assertStringNotContainsString('<Lücke>', $mail['html'], 'Titel wird maskiert');
+        $this->assertMatchesRegularExpression('#<a href="https://brors\.org/abo/abmelden\?t=\d+\.[0-9a-f]{48}"[^>]*>Abbestellen</a>#', $mail['html'], 'kleiner Abbestellen-Button in der HTML-Mail');
         $unsub = $this->tokenFrom($mail, '/abo/abmelden');
         $this->assertTrue($s->unsubscribe($unsub));
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM subscriptions')->fetchColumn(), 'Abmeldung löscht die Adresse');

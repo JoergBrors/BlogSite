@@ -213,7 +213,9 @@ final class Subscriptions
                 (string) ($art['summary'] ?? '') !== '' ? (string) $art['summary'] : ($de ? 'Neuer Artikel veröffentlicht.' : 'New article published.'),
                 array_values(array_filter([[$de ? 'Bereich' : 'Area', self::areaName($area, $de)], [$de ? 'Veröffentlicht' : 'Published', substr((string) $art['published_at'], 0, 10)], (int) $art['ai_assisted'] === 1 ? [$de ? 'Hinweis' : 'Note', $de ? 'KI-gestützt erstellt und von einem Menschen geprüft' : 'AI-assisted, reviewed by a person'] : null])),
                 [$de ? 'Artikel lesen' : 'Read article', $short],
-                ($de ? 'Du erhältst diese Nachricht, weil du „' . self::areaName($area, true) . '“ abonniert hast. Abmelden: ' : 'You receive this because you subscribed to “' . self::areaName($area, false) . '”. Unsubscribe: ') . $this->abs('/abo/abmelden?t=' . $sub['id'] . '.' . $token),
+                $de ? 'Du erhältst diese Nachricht, weil du „' . self::areaName($area, true) . '“ abonniert hast.' : 'You receive this because you subscribed to “' . self::areaName($area, false) . '”.',
+                'BlogSite',
+                [$de ? 'Abbestellen' : 'Unsubscribe', $this->abs('/abo/abmelden?t=' . $sub['id'] . '.' . $token)],
             );
             $addr = $this->open((string) $sub['email']);
             if ($addr !== null && ($this->send)($addr, (string) $art['title'], $mail)) {
