@@ -252,6 +252,34 @@ final class CatalogTest extends TestCase
             'rules' => ['items' => 'vulnerabilities', 'map' => ['external_id' => 'cve.id', 'title' => 'cve.id', 'references' => 'cve.references[].url', 'attr:cvss' => 'cve.metrics.cvssMetricV31[0].cvssData.baseScore']]], $over);
     }
 
+    public function testDisplayRulesComeFromCatalogJsonAndKeyTypesFromLookupSources(): void
+    {
+        $kev = ['id' => 'kev', 'name' => 'K', 'type' => 'json', 'url' => 'https://example.org/k.json', 'trust' => 'official', 'enabled' => true, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'id']],
+            'display' => ['badge' => 'Aktiv ausgenutzt', 'summary' => 'Wert {summary:percent} / {attr:cvss}', 'hideClassification' => true]];
+        $ghsa = $this->lookupSource(['id' => 'ghsa-detail', 'enabled' => true, 'lookup' => ['keyType' => 'ghsa'], 'url' => 'https://example.org/api?id={key}']);
+        $def = CatalogSchema::validate($this->def('tst-dp', ['sources' => [$kev, $ghsa]]));
+        $this->assertSame(['badge' => 'Aktiv ausgenutzt', 'summary' => 'Wert {summary:percent} / {attr:cvss}', 'hideClassification' => true], $def['sources'][0]['display']);
+        foreach ([['display' => ['summary' => '{unbekannt}']], ['display' => ['badge' => '<b>x</b>']], ['display' => []], ['display' => ['summary' => '{summary:html}']], ['display' => ['badge' => str_repeat('a', 61)]]] as $bad) {
+            try {
+                CatalogSchema::validate($this->def('tst-dp', ['sources' => [array_merge($kev, $bad)]]));
+                $this->fail('muss abgelehnt werden');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->repo->save($def, 'x');
+        $this->repo->setEnabled('tst-dp', true);
+        $this->repo->ingest('tst-dp', 'kev', 'rt', [$this->rec('A1', ['title' => 'Fund CVE-2026-5000 und GHSA-jfh8-c2jp-5v3q', 'published_at' => gmdate('c', time() - 3600)])], false, 'ok', null);
+        $this->repo->ingest('tst-dp', 'ghsa-detail', 'rt', [$this->rec('GHSA-jfh8-c2jp-5v3q', ['summary' => 'Advisory-Text', 'classification' => 'lookup', 'attributes' => ['severity' => 'high']])], false, 'ok', null);
+        $this->repo->ingest('tst-dp', 'ghsa-detail', 'rt', [$this->rec('CVE-2026-5000', ['summary' => 'sollte nicht dienen', 'classification' => 'lookup'])], false, 'ok', null);
+        $rows = (new \BlogSite\Knowledge\KnowledgeQuery($this->pdo, fn() => $this->t))->select(['tst-dp'], gmdate('Y-m-d H:i:s', time() - 86400), 20);
+        $this->assertCount(1, $rows);
+        $this->assertSame('Aktiv ausgenutzt', $rows[0]['display']['badge'], 'Darstellung aus der Catalog-Definition');
+        $ids = array_column($rows[0]['enrich'] ?? [], 'id');
+        $this->assertContains('GHSA-jfh8-c2jp-5v3q', $ids, 'Kennungstyp ghsa stammt aus der Lookup-Quelle des Catalogs');
+        $this->assertNotContains('CVE-2026-5000', $ids, 'cve wird nicht angereichert, weil der Catalog keine cve-Lookup-Quelle hat');
+    }
+
     public function testSourceAttributionIsValidatedAndServedFromEnabledSourcesOnly(): void
     {
         $src = static fn(array $x) => ['sources' => [array_merge(['id' => 'feed-j', 'name' => 'J', 'type' => 'json', 'url' => 'https://example.org/a.json', 'trust' => 'official', 'enabled' => true, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'id']]], $x)]];

@@ -92,15 +92,41 @@ final class KnowledgeQuery
             unset($rows);
         }
         usort($mix, static fn($a, $b) => strcmp((string) $b['published_at'], (string) $a['published_at']));
+        // Darstellungsregeln und Kennungstypen kommen aus der Catalog-Definition (JSON), nicht aus dem Code
+        $repo = new \BlogSite\Catalog\CatalogRepository($this->pdo, $this->now);
+        $meta = [];
+        foreach (array_unique(array_map(static fn($r) => (string) $r['catalog'], $mix)) as $ck) {
+            $def = $repo->get($ck)['definition'] ?? [];
+            $meta[$ck] = ['display' => [], 'types' => []];
+            foreach ((array) ($def['sources'] ?? []) as $s) {
+                if (!empty($s['display'])) {
+                    $meta[$ck]['display'][(string) $s['id']] = $s['display'];
+                }
+                if (!empty($s['enabled']) && !empty($s['lookup']['keyType'])) {
+                    $meta[$ck]['types'][(string) $s['lookup']['keyType']] = true;
+                }
+            }
+        }
         // Anreicherung (Lookup-Quellen, ADR-CATALOG-016): Kennzahlen und Beschreibung je Kennung (CVE) den Einträgen zuordnen
         $eq = $this->pdo->prepare("SELECT r.source_id, r.summary, r.attributes FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND c.enabled = 1 AND r.classification = 'lookup' AND r.external_id = ? ORDER BY r.source_id LIMIT 6");
         $cache = [];
         foreach ($mix as &$m) {
             $at = json_decode((string) $m['attributes'], true);
             $m['attributes'] = is_array($at) ? array_slice($at, 0, 8) : [];
-            preg_match_all('/CVE-\d{4}-\d{4,7}/i', (string) $m['external_id'] . ' ' . (string) $m['title'] . ' ' . implode(' ', array_map('strval', $m['attributes'])), $ids);
+            $disp = $meta[(string) $m['catalog']]['display'][(string) $m['source']] ?? null;
+            if ($disp) {
+                $m['display'] = $disp;
+            }
+            $hay = (string) $m['external_id'] . ' ' . (string) $m['title'] . ' ' . implode(' ', array_map('strval', $m['attributes']));
+            $found = [];
+            foreach (array_keys($meta[(string) $m['catalog']]['types']) as $type) { // nur Kennungstypen, für die der Catalog eine Lookup-Quelle hat
+                preg_match_all(\BlogSite\Catalog\CatalogSchema::KEY_PATTERNS[$type], $hay, $ids);
+                foreach ($ids[0] as $x) {
+                    $found[] = $type === 'ghsa' ? 'GHSA' . strtolower(substr($x, 4)) : strtoupper($x);
+                }
+            }
             $m['enrich'] = [];
-            foreach (array_slice(array_unique(array_map('strtoupper', $ids[0])), 0, 3) as $cve) {
+            foreach (array_slice(array_unique($found), 0, 3) as $cve) {
                 $ck = $m['catalog'] . '|' . $cve;
                 if (!isset($cache[$ck])) {
                     $eq->execute([(string) $m['catalog'], $cve]);

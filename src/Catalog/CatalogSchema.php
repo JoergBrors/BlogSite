@@ -14,6 +14,8 @@ final class CatalogSchema
     public const FILTER_OPS = ['contains', 'not_contains', 'equals', 'word'];
     public const TRUST = ['official', 'community', 'unknown'];
     public const MAP_TARGETS = ['external_id', 'title', 'summary', 'canonical_url', 'published_at', 'updated_at', 'effective_at', 'vendor', 'products', 'classification'];
+    /** Kennungsmuster der Lookup-Typen (spiegeln agent/src/catalog/lookup.mjs KEY_TYPES; Plattform-Vokabular, kein Catalog-Code). */
+    public const KEY_PATTERNS = ['cve' => '/CVE-\d{4}-\d{4,7}/i', 'ghsa' => '/GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}/i'];
     public const LOOKUP_KEYS = ['cve' => 'CVE-2024-3094', 'ghsa' => 'GHSA-jfh8-c2jp-5v3q']; // Kennungstypen (feste Muster am Agent) mit Beispiel
     public const DEFAULT_RETENTION = 90;
     private const FORBIDDEN_KEY = '/secret|passw|credential|api[-_]?key|^(.*[_-])?(token|authorization|bearer|scripts?|exec|command|eval|shell)([_-].*)?$/i';
@@ -168,6 +170,9 @@ final class CatalogSchema
             }
             $out['attribution'] = $attr;
         }
+        if (isset($s['display'])) {
+            $out['display'] = self::display((array) $s['display'], $id);
+        }
         $terms = trim((string) ($s['terms_url'] ?? ''));
         if ($terms !== '') {
             if (preg_match('#^https://[a-z0-9.-]{3,100}(/[^\s<>"]{0,150})?$#i', $terms) !== 1) {
@@ -212,6 +217,43 @@ final class CatalogSchema
      * @param array<string,mixed> $rules @return array{map:array<string,string>,filter:list<array<string,string>>,items?:string}
      * @throws \InvalidArgumentException
      */
+    /**
+     * Darstellungsregeln einer Quelle im Recherche-Kontext (reine Daten): Kennzeichen am Titel und Vorlage für die Zusammenfassung.
+     * Platzhalter: {summary}, {summary:percent}, {classification}, {classification:percent}, {attr:<name>}; percent = Zahl 0–1 als Prozent.
+     * @param array<string,mixed> $d @return array<string,mixed> @throws \InvalidArgumentException
+     */
+    public static function display(array $d, string $id): array
+    {
+        $out = [];
+        $badge = trim((string) ($d['badge'] ?? ''));
+        if ($badge !== '') {
+            if (mb_strlen($badge) > 60 || preg_match('/[<>\[\]\x00-\x1f]/u', $badge) === 1) {
+                throw new \InvalidArgumentException('Kennzeichen (display.badge): höchstens 60 Zeichen, nur Text: ' . $id);
+            }
+            $out['badge'] = $badge;
+        }
+        $tpl = trim((string) ($d['summary'] ?? ''));
+        if ($tpl !== '') {
+            if (mb_strlen($tpl) > 240 || preg_match('/[<>\x00-\x1f]/u', $tpl) === 1) {
+                throw new \InvalidArgumentException('Zusammenfassungsvorlage (display.summary): höchstens 240 Zeichen, nur Text: ' . $id);
+            }
+            preg_match_all('/\{([^{}]*)\}/', $tpl, $m);
+            foreach ($m[1] as $ph) {
+                if (preg_match('/^(summary|classification)(:percent)?$|^attr:[a-z][a-z0-9_]{0,19}$/', $ph) !== 1) {
+                    throw new \InvalidArgumentException('Unbekannter Platzhalter {' . $ph . '} in display.summary: ' . $id);
+                }
+            }
+            $out['summary'] = $tpl;
+        }
+        if (($d['hideClassification'] ?? false) === true) {
+            $out['hideClassification'] = true;
+        }
+        if ($out === []) {
+            throw new \InvalidArgumentException('display ist leer: ' . $id);
+        }
+        return $out;
+    }
+
     /** Feldpfad oder bis zu vier Ersatzpfade mit „|“ (erster nichtleerer Wert gilt, z. B. CVSS 3.1 | 4.0 | 3.0 | 2.0). */
     private static function pathOk(string $path): bool
     {

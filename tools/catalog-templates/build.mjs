@@ -26,4 +26,26 @@ md.push('## Bewusst nicht enthalten', '', '- **Microsoft 365 Message Center** (G
   '- **NIST NVD**: die API liefert ohne Datumsfenster die ältesten CVE zuerst; dynamische Zeitfenster (`pubStartDate`) sind mit festen Quell-URLs nicht abbildbar.', '- **FIRST EPSS und CVE Program**: nur als Listen der *Top-100* (EPSS) bzw. des *letzten Deltas* (cvelistV5) enthalten – keine Abfrage einzelner CVEs und keine vollständige Historie; OSV bleibt außen vor (Abfrage-API).', '- **Nicht abrufbar oder ohne Feed (geprüft)**: Google Project Zero und Google Cloud Security Bulletins (Weiterleitung auf nicht erlaubten Host), OpenSSL, Apache, SAP, Apple Security Releases und Broadcom/VMware Advisories (kein öffentlicher Feed gefunden), Shadowserver, Reddit (r/netsec, r/cybersecurity), ENISA, BSI-Kurzinformationen (HTTP 404). Diese brauchen Rule-Builder-Regeln für HTML-Seiten oder eine Freigabe des Hosts.',
   '- **Reddit, Anthropic, ENISA, BSI, Proxmox, Microsoft Tech Community (Boards)**: bei der Prüfung nicht abrufbar (siehe Tabellen); Adressen müssen beim Anbieter erfragt werden.', '- **Azure Architecture Center, Microsoft Adoption, Cisco/Fortinet-Webseiten**: kein Feed – HTML-Adapter folgt.', '');
 writeFileSync(new URL('../../docs/CATALOG-SOURCES.md', import.meta.url), md.join('\n'));
+// Übersicht der Lookup-Quellen, Darstellungsregeln und Link-Richtlinien je Catalog (aus den Catalog-JSONs erzeugt, nichts von Hand gepflegt).
+{
+  const AUTH = { 'services.nvd.nist.gov': 'NVD_API_KEY (agent.env)' };
+  const lk = ['# Lookups, Darstellungsregeln und Link-Richtlinien je Catalog', '', 'Erzeugt aus `catalogs/templates/*.catalog.json` (`node tools/catalog-templates/build.mjs`). Alle Logik steht im JSON des Catalogs; im Code liegen nur das Vokabular (Kennungstypen `cve`, `ghsa`, Zielfelder, Platzhalter) und die Host-Schlüssel-Zuordnung (ADR-CATALOG-020).', ''];
+  let any = false;
+  for (const t of TEMPLATES) {
+    let def; try { def = JSON.parse(readFileSync(new URL(`${t.id}.catalog.json`, dir), 'utf8')); } catch { continue; }
+    const lks = def.sources.filter((x) => x.lookup), dsp = def.sources.filter((x) => x.display), lp = def.linkPolicy?.enabled ? def.linkPolicy : null;
+    if (!lks.length && !dsp.length && !lp) continue; any = true;
+    lk.push(`## ${def.name} (\`${def.id}\`)`, '');
+    if (lks.length) {
+      lk.push('| Lookup-Quelle | Kennung | Host | je Lauf | Pause | Zwischenspeicher | Kennzahlen | Hinweis / Schlüssel |', '|---|---|---|---|---|---|---|---|');
+      for (const x of lks) { const host = new URL(x.url).hostname, at = Object.keys(x.rules?.map ?? {}).filter((k) => k.startsWith('attr:')).map((k) => k.slice(5)).join(', ');
+        lk.push(`| \`${x.id}\` – ${x.name} | ${x.lookup.keyType} | ${host} | ${x.lookup.maxPerRun ?? 20} | ${(x.lookup.minIntervalMs ?? 1000) / 1000} s | ${x.lookup.cacheDays ?? 7} Tage | ${at || '–'}${x.rules?.map?.references ? ', Verweise' : ''}${x.rules?.detectLinks ? ', Link-Erkennung' : ''} | ${[x.attribution ? 'Quellenhinweis' : '', AUTH[host] ? `optional ${AUTH[host]}` : ''].filter(Boolean).join('; ') || '–'} |`); }
+      lk.push('');
+    }
+    if (dsp.length) { lk.push('Darstellung im Recherche-Kontext (`display`): ' + dsp.map((x) => `\`${x.id}\`${x.display.badge ? ` → Kennzeichen „${x.display.badge}“` : ''}${x.display.summary ? ', Vorlage für die Zusammenfassung' : ''}`).join('; ') + '.', ''); }
+    if (lp) lk.push(`Link-Richtlinie: Detailseiten dürfen von ${lp.hosts.map((h) => `\`${h}\``).join(', ')} gelesen werden (höchstens ${lp.maxLinks} je Eintrag, ${Math.round(lp.maxBytes / 1000)} KB).`, '');
+    const att = def.sources.filter((x) => x.attribution); if (att.length) lk.push('Quellenhinweise: ' + att.map((x) => `\`${x.id}\``).join(', ') + ' (werden Berichten automatisch angehängt).', '');
+  }
+  if (any) writeFileSync(new URL('../../docs/CATALOG-LOOKUPS.md', import.meta.url), lk.join('\n'));
+}
 console.log(`Quellen übernommen: ${kept}, nicht übernommen: ${dropped}`);

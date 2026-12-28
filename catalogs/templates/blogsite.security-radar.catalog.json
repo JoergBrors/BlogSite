@@ -26,6 +26,9 @@
           "products": "product"
         }
       },
+      "display": {
+        "badge": "CISA KEV: aktiv ausgenutzt"
+      },
       "enabled": false
     },
     {
@@ -135,6 +138,10 @@
           "published_at": "date",
           "classification": "percentile"
         }
+      },
+      "display": {
+        "hideClassification": true,
+        "summary": "EPSS (Wahrscheinlichkeit der Ausnutzung in 30 Tagen): {summary:percent}, Perzentil {classification:percent}"
       },
       "enabled": false
     },

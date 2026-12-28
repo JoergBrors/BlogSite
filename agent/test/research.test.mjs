@@ -86,7 +86,7 @@ test('webSearch: Standard aus, nur boolean, nur mit Anbieter openai', () => {
 });
 
 test('Kontext nennt CVE-Kennungen aus external_id und markiert CISA-KEV; Kopf zählt erkannte Kennungen', () => {
-  const items = [{ source: 'cisa-kev', external_id: 'CVE-2026-1111', title: 'Apple AirDrop Vulnerability', published_at: '2026-12-23' }, { source: 'cert-bund', external_id: 'WID-SEC-2026-1', title: 'PaperCut: Schwachstelle', summary: 'betrifft CVE-2026-2222 und cve-2026-2222', published_at: '2026-12-24' }, { source: 'x', title: 'ohne', published_at: '2026-12-25' }];
+  const items = [{ source: 'cisa-kev', display: { badge: 'CISA KEV: aktiv ausgenutzt' }, external_id: 'CVE-2026-1111', title: 'Apple AirDrop Vulnerability', published_at: '2026-12-23' }, { source: 'cert-bund', external_id: 'WID-SEC-2026-1', title: 'PaperCut: Schwachstelle', summary: 'betrifft CVE-2026-2222 und cve-2026-2222', published_at: '2026-12-24' }, { source: 'x', title: 'ohne', published_at: '2026-12-25' }];
   const c = buildContext(items);
   assert.match(c.text, /CVE-2026-1111 – Apple AirDrop Vulnerability \[CISA KEV: aktiv ausgenutzt\]/);
   assert.match(c.text, /CVE-2026-2222 – PaperCut/); assert.equal((c.text.match(/CVE-2026-2222/g) ?? []).length, 3, 'einmal je Zeile, Zusammenfassung, Kopf – ohne Duplikat in der Kennungsliste');
@@ -94,7 +94,7 @@ test('Kontext nennt CVE-Kennungen aus external_id und markiert CISA-KEV; Kopf z�
 });
 
 test('Kontext macht EPSS-Werte lesbar (Prozent statt nackter Zahl)', () => {
-  const c = buildContext([{ source: 'epss-top', external_id: 'CVE-2026-9999', title: 'CVE-2026-9999', summary: '0.973000000', classification: '0.998', published_at: '2026-12-27' }]);
+  const c = buildContext([{ source: 'epss-top', display: { hideClassification: true, summary: 'EPSS (Wahrscheinlichkeit der Ausnutzung in 30 Tagen): {summary:percent}, Perzentil {classification:percent}' }, external_id: 'CVE-2026-9999', title: 'CVE-2026-9999', summary: '0.973000000', classification: '0.998', published_at: '2026-12-27' }]);
   assert.match(c.text, /\] CVE-2026-9999 \(epss-top\)/); assert.match(c.text, /EPSS \(Wahrscheinlichkeit der Ausnutzung in 30 Tagen\): 97,3 %, Perzentil 99,8 %/);
   assert.ok(!/epss-top, ?,/.test(c.text));
 });
