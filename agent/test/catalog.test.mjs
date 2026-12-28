@@ -217,3 +217,15 @@ test('Worker: Deep Links neuer Einträge werden abgelegt, Fehler als Lücke geme
   now += 4_000_000; const before = hits.filter((u) => String(u).includes('/docs/')).length; await w.tick();
   assert.equal(hits.filter((u) => String(u).includes('/docs/')).length, before, 'erfolgreiche Dokumente (7 Tage) und Fehler (1 Tag) werden nicht erneut abgerufen');
 });
+
+test('Worker.find: neue Quelle im Catalog ist für Prüfungen sofort bekannt (Liste nicht älter als 20 s)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cw-'));
+  let defs = [{ key: 'tst-find', definition: { sources: [{ id: 'a' }] } }]; let t = 1_000_000;
+  const api = async () => ({ status: 200, body: { catalogs: defs } });
+  const w = new CatalogWorker({ api, dir, now: () => t });
+  assert.equal((await w.find('tst-find')).definition.sources.length, 1);
+  defs = [{ key: 'tst-find', definition: { sources: [{ id: 'a' }, { id: 'b' }] } }];
+  t += 5_000; assert.equal((await w.find('tst-find')).definition.sources.length, 1, 'innerhalb von 20 s: Zwischenspeicher');
+  t += 30_000; assert.equal((await w.find('tst-find')).definition.sources.length, 2, 'danach: aktuelle Definition');
+  rmSync(dir, { recursive: true, force: true });
+});

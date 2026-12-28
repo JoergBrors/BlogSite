@@ -15,7 +15,7 @@ export class CatalogWorker {
 
   /** Catalog-Definition (aktiv, vom Server) für Prüfungen; aktualisiert die Liste bei Bedarf. */
   async find(key) {
-    if (!this.catalogs.some((c) => c.key === key)) await this.#refreshList();
+    if (!this.catalogs.some((c) => c.key === key) || this.now() - this.lastList > 20_000) await this.#refreshList(); // Prüfungen sehen neue/geänderte Quellen sofort (nicht erst nach dem 10-Minuten-Takt)
     const hit = this.catalogs.find((c) => c.key === key); if (hit) return hit;
     try { const r = await this.api('/api/connect/agent/catalogs', { op: 'get', catalog: key }); return r.status === 200 ? (r.body?.catalog ?? null) : null; } catch { return null; }
   }
