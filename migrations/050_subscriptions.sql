@@ -1,8 +1,8 @@
 -- E-Mail-Abonnements fuer veroeffentlichte Artikel (ADR-PUBLIC-007): Double-Opt-in, Token nur als Hash, Abmeldung loescht die Zeile.
 CREATE TABLE IF NOT EXISTS subscriptions (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  email VARCHAR(190) NOT NULL,
-  email_sha CHAR(64) NOT NULL,
+  email VARCHAR(500) NOT NULL,          -- verschluesselt (libsodium secretbox), nie Klartext
+  email_sha CHAR(64) NOT NULL,          -- HMAC-SHA256 der Adresse (Suche/Eindeutigkeit), nicht umkehrbar ohne Geheimnis
   area VARCHAR(12) NOT NULL,
   lang CHAR(2) NOT NULL DEFAULT 'de',
   token_hash CHAR(64) NOT NULL,

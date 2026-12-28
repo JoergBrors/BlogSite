@@ -38,5 +38,15 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
       <p><button class="btn btn-primary" type="submit"><?= V::e($de ? 'Abonnieren' : 'Subscribe') ?></button></p>
     </form>
   <?php endif; ?>
+  <h2><?= V::e($de ? 'Abonnement beenden' : 'Unsubscribe') ?></h2>
+  <?php if ($state === 'unsub-sent'): ?><p role="status"><?= V::e($de ? 'Wenn zu dieser Adresse ein Abonnement besteht, haben wir dir eine Mail mit einem Abmeldelink gesendet.' : 'If a subscription exists for this address, we sent you an e-mail with an unsubscribe link.') ?></p>
+  <?php elseif ($mailOn): ?>
+    <p class="meta"><?= V::e($de ? 'Jede Abo-Mail enthält einen Abmeldelink. Alternativ schicken wir dir hier einen neuen Link.' : 'Every subscription e-mail contains an unsubscribe link. Alternatively we can send you a new one here.') ?></p>
+    <form method="post" action="/abonnieren" class="stack">
+      <input type="hidden" name="do" value="unsub">
+      <p><label for="unsub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="unsub-mail" type="email" name="email" maxlength="190" required autocomplete="email"></p>
+      <p><button class="btn" type="submit"><?= V::e($de ? 'Abmeldelink anfordern' : 'Request unsubscribe link') ?></button></p>
+    </form>
+  <?php endif; ?>
 <?php endif; ?>
 </main>

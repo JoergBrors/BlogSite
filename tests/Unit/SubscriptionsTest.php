@@ -87,4 +87,21 @@ final class SubscriptionsTest extends TestCase
         $this->assertSame(0, $this->svc(false)->notifyArticle('zero-day', 'de'));
         $this->assertSame(1, $s->notifyArticle('zero-day', 'de'), 'nach Fehler erneut möglich');
     }
+
+    public function testSelfServiceUnsubscribeIsNeutralAndWorks(): void
+    {
+        $s = $this->svc();
+        $s->subscribe('d@example.org', 'recherche', 'de');
+        $s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen'));
+        $this->sent = [];
+        $s->requestUnsubscribe('unbekannt@example.org', 'de');
+        $this->assertSame([], $this->sent, 'unbekannte Adresse: keine Mail, gleiche Antwort');
+        $s->requestUnsubscribe('D@Example.org', 'de');
+        $this->assertCount(1, $this->sent);
+        $this->assertSame('d@example.org', $this->sent[0][0]);
+        $this->assertTrue($s->unsubscribe($this->tokenFrom($this->sent[0][2], '/abo/abmelden')));
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM subscriptions')->fetchColumn());
+        $this->expectException(\InvalidArgumentException::class);
+        $s->requestUnsubscribe('kaputt', 'de');
+    }
 }

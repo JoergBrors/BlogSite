@@ -497,6 +497,18 @@ final class App
                 $ok = $mode === 'unsub' ? $subs->unsubscribe($vars['token']) : $subs->confirm($vars['token']);
                 $vars['state'] = $ok ? 'done' : 'invalid';
             }
+        } elseif ($method === 'POST' && ($_POST['do'] ?? '') === 'unsub') {
+            if (!$subs || !$this->publicLimit('subunsub', 6)) {
+                $vars['state'] = $subs ? 'limit' : 'off';
+            } else {
+                try {
+                    $subs->requestUnsubscribe((string) ($_POST['email'] ?? ''), I18n::lang());
+                    $vars['state'] = 'unsub-sent';
+                } catch (\InvalidArgumentException) {
+                    http_response_code(422);
+                    $vars['state'] = 'invalid';
+                }
+            }
         } elseif ($method === 'POST') {
             $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
             if (($origin !== '' && $origin !== Discovery::base()) || !$this->publicLimit('subnew', 6)) {

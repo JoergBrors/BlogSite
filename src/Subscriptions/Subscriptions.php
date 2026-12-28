@@ -33,6 +33,37 @@ final class Subscriptions
         return substr(hash_hmac('sha256', 'sub|' . $id . '|' . $emailSha, $this->secret), 0, 48);
     }
 
+    /** Suchwert der Adresse: HMAC mit dem Server-Geheimnis (kein einfacher Hash, der sich per Wörterbuch erraten ließe). */
+    private function shaOf(string $email): string
+    {
+        return hash_hmac('sha256', 'sub-email|' . $email, $this->secret);
+    }
+
+    private function key(): string
+    {
+        return hash_hmac('sha256', 'sub-email-key-v1', $this->secret, true);
+    }
+
+    /** Die Adresse muss zum Versand lesbar bleiben (ein Hash allein reicht dafür nicht): verschlüsselt gespeichert (libsodium, Schlüssel aus APP_SECRET). */
+    private function seal(string $email): string
+    {
+        $n = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        return 'v1:' . base64_encode($n . sodium_crypto_secretbox($email, $n, $this->key()));
+    }
+
+    private function open(string $stored): ?string
+    {
+        if (!str_starts_with($stored, 'v1:')) {
+            return null;
+        }
+        $raw = base64_decode(substr($stored, 3), true);
+        if ($raw === false || strlen($raw) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES) {
+            return null;
+        }
+        $p = sodium_crypto_secretbox_open(substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $this->key());
+        return $p === false ? null : $p;
+    }
+
     private function abs(string $path): string
     {
         return rtrim($this->baseUrl, '/') . $path;
@@ -52,7 +83,10 @@ final class Subscriptions
         }
         $lang = $lang === 'en' ? 'en' : 'de';
         $this->pdo->prepare('DELETE FROM subscriptions WHERE status = ? AND created_at < ?')->execute(['pending', (new \DateTimeImmutable($this->ts()))->modify('-' . self::PENDING_DAYS . ' days')->format('Y-m-d H:i:s')]);
-        $sha = hash('sha256', $email);
+        if ($this->secret === '') {
+            throw new \RuntimeException('APP_SECRET fehlt.');
+        }
+        $sha = $this->shaOf($email);
         $s = $this->pdo->prepare('SELECT id, status FROM subscriptions WHERE email_sha = ? AND area = ?');
         $s->execute([$sha, $area]);
         $row = $s->fetch();
@@ -63,7 +97,7 @@ final class Subscriptions
             $this->pdo->prepare('UPDATE subscriptions SET lang = ?, created_at = ? WHERE id = ?')->execute([$lang, $this->ts(), $row['id']]);
             $id = (int) $row['id'];
         } else {
-            $this->pdo->prepare('INSERT INTO subscriptions (email, email_sha, area, lang, token_hash, status, created_at) VALUES (?,?,?,?,?,?,?)')->execute([$email, $sha, $area, $lang, '', 'pending', $this->ts()]);
+            $this->pdo->prepare('INSERT INTO subscriptions (email, email_sha, area, lang, token_hash, status, created_at) VALUES (?,?,?,?,?,?,?)')->execute([$this->seal($email), $sha, $area, $lang, '', 'pending', $this->ts()]);
             $id = (int) $this->pdo->lastInsertId();
         }
         $token = $this->tokenFor($id, $sha);
@@ -76,6 +110,34 @@ final class Subscriptions
             $de ? 'Wenn du das nicht warst, ignoriere diese Nachricht; es wird dann nichts gespeichert, was über diese Anfrage hinausgeht.' : 'If this was not you, ignore this message.',
         );
         ($this->send)($email, $de ? 'Bitte Abonnement bestätigen' : 'Please confirm your subscription', $mail);
+    }
+
+    /**
+     * Selbstbedienung: schickt für jedes Abonnement der Adresse eine Mail mit Abmeldelink. Antwortet nie, ob die Adresse bekannt ist.
+     * @throws \InvalidArgumentException bei ungültiger Adresse
+     */
+    public function requestUnsubscribe(string $email, string $lang): void
+    {
+        $email = strtolower(trim($email));
+        if (!self::validEmail($email)) {
+            throw new \InvalidArgumentException('Bitte eine gültige E-Mail-Adresse angeben.');
+        }
+        if ($this->secret === '') {
+            throw new \RuntimeException('APP_SECRET fehlt.');
+        }
+        $s = $this->pdo->prepare('SELECT id, area, lang, email_sha FROM subscriptions WHERE email_sha = ? ORDER BY id LIMIT 5');
+        $s->execute([$this->shaOf($email)]);
+        foreach ($s->fetchAll() as $r) {
+            $de = $r['lang'] !== 'en';
+            $mail = MailTemplate::render(
+                $de ? 'Abonnement beenden' : 'Unsubscribe',
+                $de ? 'Du hast angefordert, das Abonnement „' . self::areaName((string) $r['area'], true) . '“ zu beenden. Mit dem Button löschst du deine Adresse.' : 'You asked to end your subscription to “' . self::areaName((string) $r['area'], false) . '”. The button deletes your address.',
+                [[$de ? 'Bereich' : 'Area', self::areaName((string) $r['area'], $de)]],
+                [$de ? 'Abonnement beenden' : 'Unsubscribe', $this->abs('/abo/abmelden?t=' . $r['id'] . '.' . $this->tokenFor((int) $r['id'], (string) $r['email_sha']))],
+                $de ? 'Wenn du das nicht angefordert hast, ignoriere diese Nachricht; dein Abonnement bleibt dann unverändert.' : 'If you did not request this, ignore this message; your subscription stays unchanged.',
+            );
+            ($this->send)($email, $de ? 'Abonnement beenden' : 'Unsubscribe', $mail);
+        }
     }
 
     public static function areaName(string $area, bool $de): string
@@ -132,7 +194,7 @@ final class Subscriptions
             return 0;
         }
         $area = ['research' => 'recherche', 'outside' => 'outside'][(string) $art['kind']] ?? 'blog';
-        $q = $this->pdo->prepare("SELECT s.id, s.email, s.lang FROM subscriptions s WHERE s.status = 'active' AND s.area = ? AND s.lang = ? AND NOT EXISTS (SELECT 1 FROM subscription_sent x WHERE x.subscription_id = s.id AND x.article_id = ?) ORDER BY s.id LIMIT " . self::BATCH);
+        $q = $this->pdo->prepare("SELECT s.id, s.email, s.email_sha, s.lang FROM subscriptions s WHERE s.status = 'active' AND s.area = ? AND s.lang = ? AND NOT EXISTS (SELECT 1 FROM subscription_sent x WHERE x.subscription_id = s.id AND x.article_id = ?) ORDER BY s.id LIMIT " . self::BATCH);
         $q->execute([$area, (string) $art['lang'], (int) $art['id']]);
         $url = $this->abs('/' . ['recherche' => 'recherche', 'outside' => 'outside', 'blog' => 'blog'][$area] . '/' . $art['slug']);
         $short = $this->short ? ($this->short)($url) : $url;
@@ -144,7 +206,7 @@ final class Subscriptions
             } catch (\PDOException) {
                 continue; // parallel bereits belegt
             }
-            $token = $this->tokenFor((int) $sub['id'], hash('sha256', (string) $sub['email']));
+            $token = $this->tokenFor((int) $sub['id'], (string) $sub['email_sha']);
             $de = $sub['lang'] !== 'en';
             $mail = MailTemplate::render(
                 (string) $art['title'],
@@ -153,7 +215,8 @@ final class Subscriptions
                 [$de ? 'Artikel lesen' : 'Read article', $short],
                 ($de ? 'Du erhältst diese Nachricht, weil du „' . self::areaName($area, true) . '“ abonniert hast. Abmelden: ' : 'You receive this because you subscribed to “' . self::areaName($area, false) . '”. Unsubscribe: ') . $this->abs('/abo/abmelden?t=' . $sub['id'] . '.' . $token),
             );
-            if (($this->send)((string) $sub['email'], (string) $art['title'], $mail)) {
+            $addr = $this->open((string) $sub['email']);
+            if ($addr !== null && ($this->send)($addr, (string) $art['title'], $mail)) {
                 $n++;
             } else {
                 $this->pdo->prepare('DELETE FROM subscription_sent WHERE subscription_id = ? AND article_id = ?')->execute([$sub['id'], $art['id']]);
@@ -168,7 +231,7 @@ final class Subscriptions
         $from = (string) \BlogSite\Env::get('NOTIFY_MAIL_FROM');
         $base = (string) \BlogSite\Env::get('APP_URL');
         $mailer = \BlogSite\Agents\MailerFactory::fromEnv();
-        if (!$mailer || !filter_var($from, FILTER_VALIDATE_EMAIL) || !str_starts_with($base, 'https://')) {
+        if (!$mailer || !filter_var($from, FILTER_VALIDATE_EMAIL) || !str_starts_with($base, 'https://') || (string) \BlogSite\Env::get('APP_SECRET', '') === '' || !function_exists('sodium_crypto_secretbox')) {
             return null;
         }
         $send = static fn(string $to, string $subject, array $mail): bool => $mailer instanceof \BlogSite\Agents\HtmlMailer
