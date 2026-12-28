@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 2,
+  "id": "example.apple-macos-releases",
+  "name": "Beispiel: Apple macOS Releases mit Support-Seiten",
+  "version": "2.0.0",
+  "category": "endpoint",
+  "visibility": "public",
+  "description": "Apple-Release-Feeds; Release-Notes laden und verlinkte Support-Artikel (z. B. Sicherheitsinhalte) mit CVE-Erkennung vertiefen.",
+  "retention_days": 90,
+  "history_days": 90,
+  "compatibility": {
+    "legacyLookup": true
+  },
+  "sources": [
+    {
+      "id": "apple-dev-news",
+      "name": "Apple Developer News",
+      "type": "rss",
+      "url": "https://developer.apple.com/news/rss/news.rss",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "apple-dev-releases",
+      "name": "Apple Developer Releases",
+      "type": "rss",
+      "url": "https://developer.apple.com/news/releases/rss/releases.rss",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "enrichment": {
+    "enabled": true,
+    "execution": {
+      "mode": "deterministic",
+      "maxRequestsPerRun": 60,
+      "maxDepth": 2,
+      "maxConcurrency": 2,
+      "maxRunSeconds": 120
+    },
+    "cache": {
+      "enabled": true,
+      "scope": "public-global",
+      "negativeCacheHours": 6,
+      "respectHttpCacheHeaders": true
+    },
+    "rules": [
+      {
+        "id": "apple-release-notes",
+        "name": "Release-Notes und Support-Artikel",
+        "type": "article_url",
+        "enabled": false,
+        "sourceIds": [
+          "apple-dev-releases",
+          "apple-dev-news"
+        ],
+        "input": {
+          "field": "canonical_url"
+        },
+        "http": {
+          "method": "GET",
+          "allowedHosts": [
+            "developer.apple.com",
+            "support.apple.com"
+          ],
+          "allowedContentTypes": [
+            "text/html"
+          ],
+          "maxBytes": 500000,
+          "timeoutSeconds": 20,
+          "maxRedirects": 2
+        },
+        "limits": {
+          "maxPerRun": 30,
+          "cacheDays": 7,
+          "minIntervalMs": 2000
+        },
+        "extract": {
+          "title": true,
+          "description": true,
+          "articleBody": true,
+          "author": true,
+          "publishedAt": true,
+          "updatedAt": true,
+          "references": true,
+          "identifiers": [
+            "cve",
+            "ghsa",
+            "cwe",
+            "mitre_attack"
+          ]
+        },
+        "output": {
+          "target": "enrichment.article",
+          "includeProvenance": true,
+          "persistRawBody": false
+        }
+      },
+      {
+        "id": "apple-references",
+        "name": "Verlinkte Apple-Supportseiten",
+        "type": "reference_url",
+        "enabled": false,
+        "dependsOn": [
+          "apple-release-notes"
+        ],
+        "when": {
+          "field": "references",
+          "operator": "not_empty"
+        },
+        "input": {
+          "field": "references"
+        },
+        "http": {
+          "method": "GET",
+          "allowedHosts": [
+            "support.apple.com"
+          ],
+          "allowedContentTypes": [
+            "text/html"
+          ],
+          "maxBytes": 500000,
+          "timeoutSeconds": 20,
+          "maxRedirects": 2
+        },
+        "limits": {
+          "maxPerRun": 10,
+          "cacheDays": 14,
+          "minIntervalMs": 2000
+        },
+        "extract": {
+          "title": true,
+          "description": true,
+          "identifiers": [
+            "cve"
+          ],
+          "references": false
+        },
+        "output": {
+          "target": "enrichment.reference",
+          "includeProvenance": true,
+          "persistRawBody": false
+        }
+      }
+    ]
+  },
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

@@ -141,4 +141,23 @@ final class CatalogV2Test extends TestCase
         $diff = \BlogSite\Catalog\CatalogImport::diff($p['definition'], CatalogSchema::validate(array_replace($this->example(), ['schemaVersion' => 1, 'enrichment' => null])));
         $this->assertStringContainsString('Anreicherungsregeln', implode('|', $diff));
     }
+
+    public function testShippedExamplesAreValidInactiveAndSchemaFileParses(): void
+    {
+        $files = glob(dirname(__DIR__, 2) . '/catalogs/examples/*.v2.catalog.json') ?: [];
+        $this->assertGreaterThanOrEqual(4, count($files));
+        foreach ($files as $f) {
+            $d = CatalogSchema::validate(json_decode((string) file_get_contents($f), true));
+            $this->assertSame(2, $d['schemaVersion'], basename($f));
+            foreach ($d['sources'] as $s) {
+                $this->assertFalse($s['enabled'], basename($f) . ' Quelle muss deaktiviert starten');
+            }
+            foreach ($d['enrichment']['rules'] as $r) {
+                $this->assertFalse($r['enabled'], basename($f) . '/' . $r['id'] . ' muss deaktiviert starten');
+                $this->assertFalse($r['output']['persistRawBody'] ?? false);
+            }
+        }
+        $schema = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/docs/schema/catalog-v2.schema.json'), true);
+        $this->assertSame(2, $schema['properties']['schemaVersion']['const']);
+    }
 }

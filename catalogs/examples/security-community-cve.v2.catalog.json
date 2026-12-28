@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 2,
+  "id": "example.security-community-cve",
+  "name": "Beispiel: Security Community mit CVE-Anreicherung",
+  "version": "2.0.0",
+  "category": "security",
+  "visibility": "public",
+  "description": "Drei Security-Feeds; Originalartikel laden, CVEs erkennen, über NVD und EPSS anreichern. Alle Regeln starten deaktiviert.",
+  "retention_days": 90,
+  "history_days": 90,
+  "compatibility": {
+    "legacyLookup": true
+  },
+  "sources": [
+    {
+      "id": "bleepingcomputer",
+      "name": "BleepingComputer",
+      "type": "rss",
+      "url": "https://www.bleepingcomputer.com/feed/",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "krebs",
+      "name": "KrebsOnSecurity",
+      "type": "rss",
+      "url": "https://krebsonsecurity.com/feed/",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "heise-security",
+      "name": "Heise Security",
+      "type": "rss",
+      "url": "https://www.heise.de/security/feed.xml",
+      "trust": "community",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "nvd-detail",
+      "name": "NVD – Batch-Abruf je CVE (CVSS, Beschreibung, Verweise)",
+      "type": "json",
+      "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveIds={key}",
+      "trust": "official",
+      "lookup": {
+        "keyType": "cve",
+        "batch": 20,
+        "maxPerRun": 100,
+        "minIntervalMs": 7000,
+        "cacheDays": 14,
+        "priority": 10
+      },
+      "rules": {
+        "items": "vulnerabilities",
+        "map": {
+          "external_id": "cve.id",
+          "title": "cve.id",
+          "summary": "cve.descriptions[0].value",
+          "published_at": "cve.published",
+          "updated_at": "cve.lastModified",
+          "references": "cve.references[].url",
+          "canonical_url": "cve.references[0].url",
+          "attr:cvss": "cve.metrics.cvssMetricV31[0].cvssData.baseScore|cve.metrics.cvssMetricV40[0].cvssData.baseScore|cve.metrics.cvssMetricV30[0].cvssData.baseScore|cve.metrics.cvssMetricV2[0].cvssData.baseScore",
+          "attr:severity": "cve.metrics.cvssMetricV31[0].cvssData.baseSeverity|cve.metrics.cvssMetricV40[0].cvssData.baseSeverity|cve.metrics.cvssMetricV30[0].cvssData.baseSeverity|cve.metrics.cvssMetricV2[0].baseSeverity",
+          "attr:vector": "cve.metrics.cvssMetricV31[0].cvssData.vectorString|cve.metrics.cvssMetricV40[0].cvssData.vectorString|cve.metrics.cvssMetricV30[0].cvssData.vectorString|cve.metrics.cvssMetricV2[0].cvssData.vectorString",
+          "attr:cwe": "cve.weaknesses[0].description[0].value",
+          "attr:status": "cve.vulnStatus"
+        }
+      },
+      "attribution": "This product uses the NVD API but is not endorsed or certified by the NVD.",
+      "terms_url": "https://nvd.nist.gov/developers/terms-of-use",
+      "auth": {
+        "envVar": "NVD_API_KEY",
+        "header": "apiKey"
+      },
+      "enabled": false
+    }
+  ],
+  "enrichment": {
+    "enabled": true,
+    "execution": {
+      "mode": "deterministic",
+      "maxRequestsPerRun": 60,
+      "maxDepth": 2,
+      "maxConcurrency": 2,
+      "maxRunSeconds": 120
+    },
+    "cache": {
+      "enabled": true,
+      "scope": "public-global",
+      "negativeCacheHours": 6,
+      "respectHttpCacheHeaders": true
+    },
+    "rules": [
+      {
+        "id": "article-originals",
+        "name": "Originalartikel (Security-Blogs)",
+        "type": "article_url",
+        "enabled": false,
+        "sourceIds": [
+          "bleepingcomputer",
+          "krebs",
+          "heise-security"
+        ],
+        "input": {
+          "field": "canonical_url"
+        },
+        "http": {
+          "method": "GET",
+          "allowedHosts": [
+            "www.bleepingcomputer.com",
+            "krebsonsecurity.com",
+            "www.heise.de",
+            "heise.de"
+          ],
+          "allowedContentTypes": [
+            "text/html"
+          ],
+          "maxBytes": 500000,
+          "timeoutSeconds": 20,
+          "maxRedirects": 2
+        },
+        "limits": {
+          "maxPerRun": 30,
+          "cacheDays": 7,
+          "minIntervalMs": 2000
+        },
+        "extract": {
+          "title": true,
+          "description": true,
+          "articleBody": true,
+          "author": true,
+          "publishedAt": true,
+          "updatedAt": true,
+          "references": true,
+          "identifiers": [
+            "cve",
+            "ghsa",
+            "cwe",
+            "mitre_attack"
+          ]
+        },
+        "output": {
+          "target": "enrichment.article",
+          "includeProvenance": true,
+          "persistRawBody": false
+        }
+      },
+      {
+        "id": "nvd-for-cves",
+        "name": "Erkannte CVEs über NVD anreichern",
+        "type": "legacy_lookup",
+        "enabled": false,
+        "dependsOn": [
+          "article-originals"
+        ],
+        "when": {
+          "field": "identifiers.cve",
+          "operator": "not_empty"
+        },
+        "input": {
+          "field": "identifiers.cve"
+        },
+        "lookupSources": [
+          {
+            "catalogId": "example.security-community-cve",
+            "sourceId": "nvd-detail"
+          }
+        ],
+        "output": {
+          "target": "enrichment.vulnerabilities",
+          "includeProvenance": true
+        }
+      },
+      {
+        "id": "epss-for-cves",
+        "name": "EPSS je CVE",
+        "type": "json_api",
+        "enabled": false,
+        "dependsOn": [
+          "article-originals"
+        ],
+        "when": {
+          "field": "identifiers.cve",
+          "operator": "not_empty"
+        },
+        "input": {
+          "field": "identifiers.cve"
+        },
+        "url": "https://api.first.org/data/v1/epss?cve={key}",
+        "http": {
+          "method": "GET",
+          "allowedHosts": [
+            "api.first.org"
+          ],
+          "allowedContentTypes": [
+            "application/json"
+          ],
+          "maxBytes": 500000,
+          "timeoutSeconds": 20,
+          "maxRedirects": 2
+        },
+        "rules": {
+          "items": "data",
+          "map": {
+            "external_id": "cve",
+            "title": "cve",
+            "summary": "epss"
+          }
+        },
+        "limits": {
+          "maxPerRun": 20,
+          "cacheDays": 1,
+          "minIntervalMs": 1000
+        },
+        "output": {
+          "target": "enrichment.epss",
+          "includeProvenance": true,
+          "persistRawBody": false
+        }
+      }
+    ]
+  },
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

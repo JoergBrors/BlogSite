@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 2,
+  "id": "example.vendor-advisories",
+  "name": "Beispiel: Hersteller-Advisories",
+  "version": "2.0.0",
+  "category": "security",
+  "visibility": "public",
+  "description": "Cisco- und Fortinet-PSIRT-Feeds; Advisory-Seite laden, CVE/CWE erkennen. Weitere Hersteller werden nur durch Hosts und Quellen ergänzt.",
+  "retention_days": 90,
+  "history_days": 90,
+  "compatibility": {
+    "legacyLookup": true
+  },
+  "sources": [
+    {
+      "id": "cisco-psirt",
+      "name": "Cisco Security Advisories",
+      "type": "rss",
+      "url": "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    },
+    {
+      "id": "fortinet-psirt",
+      "name": "Fortinet PSIRT",
+      "type": "rss",
+      "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
+      "trust": "official",
+      "enabled": false,
+      "rules": {}
+    }
+  ],
+  "enrichment": {
+    "enabled": true,
+    "execution": {
+      "mode": "deterministic",
+      "maxRequestsPerRun": 60,
+      "maxDepth": 2,
+      "maxConcurrency": 2,
+      "maxRunSeconds": 120
+    },
+    "cache": {
+      "enabled": true,
+      "scope": "public-global",
+      "negativeCacheHours": 6,
+      "respectHttpCacheHeaders": true
+    },
+    "rules": [
+      {
+        "id": "vendor-advisory-page",
+        "name": "Hersteller-Advisory-Seiten",
+        "type": "article_url",
+        "enabled": false,
+        "sourceIds": [
+          "cisco-psirt",
+          "fortinet-psirt"
+        ],
+        "input": {
+          "field": "canonical_url"
+        },
+        "http": {
+          "method": "GET",
+          "allowedHosts": [
+            "sec.cloudapps.cisco.com",
+            "tools.cisco.com",
+            "www.fortiguard.com",
+            "fortiguard.com"
+          ],
+          "allowedContentTypes": [
+            "text/html"
+          ],
+          "maxBytes": 500000,
+          "timeoutSeconds": 20,
+          "maxRedirects": 2
+        },
+        "limits": {
+          "maxPerRun": 30,
+          "cacheDays": 7,
+          "minIntervalMs": 2000
+        },
+        "extract": {
+          "title": true,
+          "description": true,
+          "articleBody": false,
+          "publishedAt": true,
+          "updatedAt": true,
+          "references": true,
+          "identifiers": [
+            "cve",
+            "cwe"
+          ]
+        },
+        "output": {
+          "target": "enrichment.article",
+          "includeProvenance": true,
+          "persistRawBody": false
+        }
+      }
+    ]
+  },
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}
