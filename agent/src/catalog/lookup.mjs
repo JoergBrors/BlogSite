@@ -1,6 +1,7 @@
 // Lookup-Quellen (ADR-CATALOG-016): reichern Einträge anhand einer Kennung an (z. B. CVE → NVD/EPSS). Die Quelle ist reine Daten:
 // eine https-Adresse mit genau einem Platzhalter {key}, ein benannter Kennungstyp (kein freier regulärer Ausdruck), Limits und die übliche Feldzuordnung.
 import { runSource } from './engine.mjs';
+import { effectiveInterval } from './hostauth.mjs';
 
 /** Erlaubte Kennungstypen: feste Muster (keine frei wählbaren regulären Ausdrücke → kein ReDoS). */
 export const KEY_TYPES = Object.freeze({
@@ -48,7 +49,7 @@ export async function runLookup(source, keys, { done = {}, now = Date.now, sleep
   for (let i = 0; i < todo.length; i += o.batch) {
     const chunk = todo.slice(i, i + o.batch);
     const url = buildUrl(source, chunk); if (!url) { out.failed += chunk.length; out.codes.invalid = (out.codes.invalid ?? 0) + 1; continue; }
-    if (i > 0) await sleep(o.minIntervalMs);
+    if (i > 0) await sleep(effectiveInterval(source.url, o.minIntervalMs));
     const res = await runSource({ ...source, url }, { fetchOpts, retries: 1 });
     out.codes[res.code] = (out.codes[res.code] ?? 0) + 1;
     if (res.code === 'ok' || res.code === 'not_modified') {

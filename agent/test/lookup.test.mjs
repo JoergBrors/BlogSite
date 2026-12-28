@@ -138,3 +138,29 @@ test('Ersatzpfade „a|b|c“: NVD-Antwort nur mit CVSS 4.0 liefert trotzdem Ken
   const v31 = structuredClone(nvd); v31.cve.metrics.cvssMetricV31 = [{ cvssData: { baseScore: 9.8, baseSeverity: 'CRITICAL', vectorString: 'CVSS:3.1/x' } }];
   assert.equal(normalizeItem(v31, { trust: 'official' }, map).attributes.cvss, '9.8', 'der erste vorhandene Pfad gewinnt');
 });
+
+test('Host-Schlüssel (agent.env): NVD-Schlüssel nur an den NVD-Host, nur gültige Form, nie aus dem Catalog; kürzere Pause nur mit Schlüssel', async () => {
+  const { authHeaders, effectiveInterval, hasAuth } = await import('../src/catalog/hostauth.mjs');
+  const key = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', env = { NVD_API_KEY: key, OPENAI_API_KEY: 'sk-geheim-geheim-geheim-geheim' };
+  assert.deepEqual(authHeaders('https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-1', env), { apiKey: key });
+  assert.deepEqual(authHeaders('https://example.org/x', env), {}, 'anderer Host: nichts');
+  assert.deepEqual(authHeaders('http://services.nvd.nist.gov/x', env), {}, 'nur https');
+  assert.deepEqual(authHeaders('https://services.nvd.nist.gov/x', { NVD_API_KEY: 'zu kurz' }), {}, 'ungültige Form wird nicht gesendet');
+  assert.deepEqual(authHeaders('https://services.nvd.nist.gov/x', {}), {});
+  assert.equal(effectiveInterval('https://services.nvd.nist.gov/x', 7000, env), 700); assert.equal(effectiveInterval('https://services.nvd.nist.gov/x', 7000, {}), 7000);
+  assert.equal(effectiveInterval('https://services.nvd.nist.gov/x', 300, env), 300, 'kürzere Catalog-Vorgabe bleibt'); assert.equal(hasAuth('https://example.org/', env), false);
+  const seen = []; const old = process.env.NVD_API_KEY; process.env.NVD_API_KEY = key;
+  try {
+    const fetchImpl = async (u, o) => { seen.push([new URL(u).hostname, o.headers.apiKey]); return resp('{"vulnerabilities":[]}'); };
+    await runSource({ id: 'nvd', type: 'json', url: 'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-1', rules: { items: 'vulnerabilities' } }, { fetchOpts: { fetchImpl, resolve: pub } });
+    await runSource({ id: 'x', type: 'json', url: 'https://example.org/a.json', rules: {} }, { fetchOpts: { fetchImpl, resolve: pub } });
+  } finally { if (old === undefined) delete process.env.NVD_API_KEY; else process.env.NVD_API_KEY = old; }
+  assert.deepEqual(seen, [['services.nvd.nist.gov', key], ['example.org', undefined]]);
+});
+
+test('Host-Schlüssel wird bei Umleitung auf einen anderen Host nicht mitgesendet', async () => {
+  const { safeFetch } = await import('../src/gateway/ssrf.mjs'); const seen = [];
+  const fetchImpl = async (u, o) => { seen.push([new URL(u).hostname, o.headers.apiKey]); return seen.length === 1 ? { status: 302, headers: new Headers({ location: 'https://www.example.org/b' }), arrayBuffer: async () => new ArrayBuffer(0) } : resp('{}'); };
+  await safeFetch('https://example.org/a', { allowHosts: ['example.org', 'www.example.org'], resolve: pub, fetchImpl, headers: { apiKey: 'geheim' } });
+  assert.deepEqual(seen, [['example.org', 'geheim'], ['www.example.org', undefined]]);
+});

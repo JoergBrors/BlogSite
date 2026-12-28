@@ -70,6 +70,7 @@ export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllo
   for (let hop = 0; hop <= 3; hop++) {
     const chk = await assertUrlAllowed(url, { allowHosts, resolve, allowHttp, localAllow });
     const signal = AbortSignal.timeout(timeoutMs);
+    if (hop > 0 && init.headers?.apiKey && new URL(url).hostname !== new URL(raw).hostname) { const { apiKey, ...rest } = init.headers; init = { ...init, headers: rest }; } // Host-Schlüssel folgen keiner Umleitung auf einen anderen Host
     // Ohne eingespeiste fetch-Funktion (Produktion) wird an die geprüfte IP gepinnt; Tests dürfen fetchImpl setzen.
     const res = fetchImpl ? await fetchImpl(url, { ...init, redirect: 'manual', signal }) : await pinnedFetch(url, { ...init, address: chk.addresses[0], signal });
     if (res.status >= 300 && res.status < 400 && res.headers?.get?.('location')) { url = new URL(res.headers.get('location'), url).href; continue; }
