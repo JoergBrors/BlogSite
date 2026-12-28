@@ -65,13 +65,14 @@ final class App
             $this->page('abonnieren', $vars);
             return;
         }
-        $t = $subs && $sid !== '' ? (string) $subs->tokenOfSession($sid) : '';
-        if ($t === '' && $subs && $mailT !== '' && $method === 'GET') {
+        if ($subs && $mailT !== '' && $method === 'GET') { // ein Link mit Token zeigt nie die Verwaltung selbst, auch nicht mit offener Sitzung: nur "öffnen" (unbenutzt) oder "schon benutzt"
+            header('Referrer-Policy: no-referrer');
             $vars['state'] = $subs->byToken($mailT) === null ? 'invalid' : ($subs->linkUsed($mailT) ? 'used' : 'open');
             $vars['linkToken'] = $mailT;
             $this->page('abonnieren', $vars);
             return;
         }
+        $t = $subs && $sid !== '' ? (string) $subs->tokenOfSession($sid) : '';
         $info = $subs && $t !== '' ? $subs->manage($t) : null;
         $vars['state'] = $info ? 'ready' : ($mailT === '' && $sid === '' ? 'none' : 'invalid');
         if ($info && $method === 'POST') {
@@ -123,6 +124,16 @@ final class App
                     'outside' => 'outside',
                     default => $x['topic'] === '' ? 'blog' : '', // Themen im technischen Blog umfassen auch KI-Recherchen
                 };
+                if ($x['area'] === Subscriptions\Subscriptions::ARTICLE) {
+                    foreach (self::AREAS as $section => $kd) {
+                        $one = $this->repo->find($kd, $x['topic'], I18n::lang());
+                        if ($one) {
+                            $arts[$x['id']] = [['title' => (string) $one['title'], 'date' => substr((string) ($one['published_at'] ?? ''), 0, 10), 'href' => '/' . $section . '/' . $x['topic']]];
+                            break;
+                        }
+                    }
+                    continue;
+                }
                 $arts[$x['id']] = array_map(static fn($r) => ['title' => (string) $r['title'], 'date' => substr((string) $r['published_at'], 0, 10), 'href' => '/' . ((string) $r['kind'] === 'research' ? 'recherche' : ((string) $r['kind'] === 'outside' ? 'outside' : 'blog')) . '/' . $r['slug']], $this->repo->search(['lang' => I18n::lang(), 'kind' => $kind, 'thema' => $x['topic'], 'all' => $x['area'] === 'outside'], 5));
             }
             $vars['manage'] = $info;
@@ -685,8 +696,8 @@ final class App
             foreach (self::AREAS as $section => $kind) {
                 $art = $this->repo->find($kind, $slug, I18n::lang());
                 if ($art) {
-                    $vars['subTopics'] = []; // Themen sind nie vorgewählt und nie nötig; der Bereich des Artikels genügt
-                    $vars['subAreas'] = [$section];
+                    $vars['subTopics'] = []; // vom Artikel aus ist nur dieser Artikel vorgewählt, nie Bereich oder Thema
+                    $vars['subAreas'] = [];
                     $vars['fromArticle'] = ['title' => (string) $art['title'], 'slug' => $slug, 'area' => Subscriptions\Subscriptions::areaName($section, I18n::lang() !== 'en')];
                     break;
                 }
@@ -742,12 +753,13 @@ final class App
                             }
                         }
                     }
+                    if ($fromArea !== null) {
+                        $vars['fromArticle'] = ['title' => (string) $fromTitle, 'slug' => $from, 'area' => ''];
+                    }
                     $pickedAreas = self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false);
                     $pickedTopics = self::pickTopics($_POST['topics'] ?? null);
-                    if ($pickedAreas === [] && $pickedTopics === [] && $fromArea !== null) {
-                        $pickedAreas = [$fromArea]; // vom Artikel aus genügt die Adresse: ohne Auswahl gilt der Bereich des Artikels
-                    }
-                    $subs->subscribeSelection((string) ($_POST['email'] ?? ''), $pickedAreas, $pickedTopics, I18n::lang(), $fromTitle);
+                    $onlyArticle = $fromArea !== null && (isset($_POST['only_article']) || ($pickedAreas === [] && $pickedTopics === [])); // vom Artikel aus genügt die Adresse: ohne weitere Auswahl gilt nur dieser Artikel
+                    $subs->subscribeSelection((string) ($_POST['email'] ?? ''), $pickedAreas, $pickedTopics, I18n::lang(), $fromTitle, $onlyArticle ? $from : null);
                     $vars['state'] = 'sent';
                 } catch (\InvalidArgumentException $e) {
                     http_response_code(422);

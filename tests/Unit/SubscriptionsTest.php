@@ -24,7 +24,7 @@ final class SubscriptionsTest extends TestCase
         $this->pdo->exec("INSERT INTO topics VALUES (1,'Cloud'), (2,'Karriere')");
         $this->pdo->exec('INSERT INTO article_topics VALUES (1,1), (2,2)');
         $this->pdo->exec('CREATE TABLE subscription_sent (subscription_id INT, article_id INT, sent_at TEXT, PRIMARY KEY (subscription_id, article_id))');
-        $this->pdo->exec('CREATE TABLE subscription_links_used (link_sha TEXT PRIMARY KEY, used_at TEXT)');
+        $this->pdo->exec('CREATE TABLE subscription_links_used (link_sha TEXT PRIMARY KEY, uses INT NOT NULL DEFAULT 1, used_at TEXT)');
         $this->pdo->exec('CREATE TABLE subscription_sessions (sess_sha TEXT PRIMARY KEY, email_sha TEXT, expires_at TEXT)');
         $this->pdo->exec("CREATE TABLE articles (id INTEGER PRIMARY KEY, slug TEXT, lang TEXT, kind TEXT, title TEXT, summary TEXT, published_at TEXT, ai_assisted INT, status TEXT, is_test_data INT)");
         $this->pdo->exec("INSERT INTO articles VALUES (1,'zero-day','de','research','Neue <Lücke>','Kurzfassung','2026-12-28 08:00:00',1,'published',0), (2,'privat','de','outside','Privat','x','2026-12-28 08:00:00',0,'published',0)");
@@ -277,7 +277,7 @@ final class SubscriptionsTest extends TestCase
         $this->assertStringContainsString('Technical blog · Cloud', $this->sent[1][2]['text']);
     }
 
-    public function testManageLinkWorksOnlyOnceAndOpensShortSession(): void
+    public function testManageLinkWorksTwiceAndOpensShortSession(): void
     {
         $s = $this->svc();
         $s->subscribeSelection('einmal@example.org', ['recherche'], [], 'de');
@@ -286,12 +286,33 @@ final class SubscriptionsTest extends TestCase
         $this->assertFalse($s->linkUsed($t));
         $sid = $s->openLink($t);
         $this->assertNotNull($sid);
+        $this->assertFalse($s->linkUsed($t), 'nach der ersten Nutzung noch eine übrig');
+        $sid2 = $s->openLink($t);
+        $this->assertNotNull($sid2, 'zweite Nutzung über den Dialog erlaubt');
         $this->assertTrue($s->linkUsed($t));
-        $this->assertNull($s->openLink($t), 'zweiter Aufruf mit demselben Link');
+        $this->assertNull($s->openLink($t), 'dritter Aufruf mit demselben Link'); 
         $this->assertNotNull($s->tokenOfSession($sid));
         $this->assertNull($s->tokenOfSession(str_repeat('0', 48)));
         $this->assertNotNull($s->manage((string) $s->tokenOfSession($sid)));
         $s->endSession($sid);
         $this->assertNull($s->tokenOfSession($sid));
+    }
+
+    public function testSingleArticleSubscriptionOnlyGetsThatArticleAndItsUpdates(): void
+    {
+        $s = $this->svc();
+        $s->subscribeSelection('solo@example.org', [], [], 'de', 'Neue <Lücke>', 'zero-day');
+        $s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen'));
+        $this->assertStringContainsString('Nur dieser Artikel', $this->sent[1][2]['text']);
+        $m = $s->manage($this->tokenFrom($this->sent[1][2], '/abo/verwalten'));
+        $this->assertSame([['artikel', 'zero-day']], array_map(static fn($x) => [$x['area'], $x['topic']], $m['subs']));
+        $this->assertStringContainsString('Neue <Lücke>', $m['subs'][0]['label']);
+        $this->sent = [];
+        $this->assertSame(1, $s->notifyArticle('zero-day', 'de'), 'Meldung für den abonnierten Artikel');
+        $this->assertSame(0, $s->notifyArticle('zero-day', 'de'), 'Doppelaufruf kurz danach sendet nichts');
+        $this->assertSame(0, $s->notifyArticle('privat', 'de'), 'andere Artikel (auch im selben Bereich) nicht');
+        $this->pdo->exec("UPDATE subscription_sent SET sent_at = '2026-12-28 08:00:00'");
+        $this->assertSame(1, $s->notifyArticle('zero-day', 'de'), 'eine spätere Aktualisierung meldet sich erneut');
+        $this->assertSame(0, $s->notifyArticle('zero-day', 'en'), 'nur in der abonnierten Sprache');
     }
 }
