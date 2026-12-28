@@ -122,4 +122,26 @@ final class EnrichmentEditorTest extends TestCase
         $this->assertSame('identifiers.cve', E::buildRule(['type' => 'legacy_lookup', 'rule_id' => 'g', 'name' => 'G', 'target' => 'g', 'lookups' => 'a/b'])['input']['field']);
         $this->assertSame('legacy_lookup', E::buildRule(['type' => 'legacy_lookup_ghsa', 'rule_id' => 'g', 'name' => 'G', 'target' => 'g'])['type']);
     }
+
+    public function testHostAndUrlTricksAreRejected(): void
+    {
+        foreach (['evil.example/path', '*.example.com', 'user@evil.example', 'evil.example:8443', 'localhost.', 'internal', '169.254.169.254', '[::1]', '0x7f000001', '2130706433', 'exa mple.com', 'example..com', 'ex\u{e4}mple.com', 'https://evil.example'] as $h) {
+            try {
+                E::apply($this->def(), 'add', ['rule' => E::buildRule($this->form(['hosts' => $h]))]);
+                $this->fail('Host akzeptiert: ' . json_encode($h));
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame(['evil.example'], E::buildRule($this->form(['hosts' => "evil.example\0"]))['http']['allowedHosts'], 'Steuerzeichen werden abgeschnitten, nie gespeichert');
+        $api = ['type' => 'json_api', 'rule_id' => 'a', 'name' => 'A', 'field' => 'identifiers.cve', 'target' => 'a', 'hosts' => 'api.first.org', 'items' => 'data', 'map' => 'external_id=cve'];
+        foreach (['https://{key}.api.first.org/x', 'https://user:pw@api.first.org/x?c={key}', 'https://api.first.org/x?c={key}&d={key}', 'http://api.first.org/x?c={key}', 'https://evil.example/x?c={key}', 'https://api.first.org:8443/x?c={key}'] as $u) {
+            try {
+                E::apply($this->def(), 'add', ['rule' => E::buildRule($api + ['url' => $u])]);
+                $this->fail('URL akzeptiert: ' . $u);
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

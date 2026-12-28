@@ -15,6 +15,41 @@ Architektur: [ADR-CATALOG-024](adr/ADR-CATALOG-024-universal-enrichment.md). Alt
 | M9 | Testlabor | erledigt: Probe-Modus `enrich_test` (`lab.mjs`, gleiche Engine und URL-Richtlinie, leerer Cache, keine Übertragung, Antwort ≤ 2 KB), Bedienung je Regel („Testen“) mit Schritten, Vorher/Nachher und Herkunft. Getestet mit synthetischen Fixtures; **kein Durchlauf mit echtem Agent/Runtime** (Befehlsweg Server→Agent nur per Unit-Test der Teile) |
 | M10 (Teil) | Bibliothek | Kachelraster mit 8 Vorlagen aus `catalogs/enrichment-templates/*.json` (6 nutzbar, DOI/Rechtsquellen als „geplant“, weil die Provider fehlen); Vorlage öffnet den Assistenten vorbelegt. V2→V1-Export (`?format=v1`, nur verlustfrei, sonst Meldung mit den nicht abbildbaren Funktionen); Komponenten-Kontext (`KnowledgeQuery::select` und Recherche-Werkzeug liefern erkannte Kennungen und Referenzen zusätzlich, additiv). **Nicht umgesetzt:** optionales Auswahlfeld in der Komponenten-UI (der Zusatz ist immer an) |
 | M11 | Monitoring | erledigt: Abschnitt „Enrichment Operations“ im Cockpit aus `catalog_enrichment_runs` (nur gemessene Werte, Leerzustand ohne Läufe, Legacy und Universal getrennt, Tabellenalternative). KI-Kosten stehen fest auf 0,00 € (deterministisch). Browser: `tests/e2e/cockpit-enrich.mjs` mit synthetischen Messwerten, nicht mit echten Läufen |
-| M11–M13 | Monitoring, Sicherheits-/Regressionstests, Doku | offen |
+| M12 | Sicherheits- und Regressionstests | erledigt: Agent-Test „Sicherheit“ (Zugangsdaten/IP-Literale/Fremdhosts in Adressen, Herabstufung auf http, Weiterleitung auf Metadaten-Adresse, Weiterleitungsschleife, Inhalte als Daten), PHP `testHostAndUrlTricksAreRejected`, Browser `tests/e2e/catalog-enrich-security.mjs` (je neue Aktion: ohne Anmeldung, ohne CSRF, Redakteur, Auditor; Löschbestätigung; Escaping; CSP/Inline-Skripte). V1-Regression: Golden-Snapshot und bestehende Catalog-/Lookup-Tests unverändert grün |
+| M13 | Betriebsdoku, Nachweis | erledigt: Abschnitte „Betrieb“, „Nachweis und Grenzen“ unten |
 
 Jede Zeile wird mit dem jeweiligen Commit aktualisiert; „erledigt“ heißt automatisiert (synthetisch) getestet, nicht live gegen das Internet.
+
+
+## Betrieb
+
+**Reihenfolge der Einführung (nichts davon ist ohne ausdrückliche Freigabe geschehen):**
+1. Branch prüfen und nach `main` bringen (PR, CI).
+2. Migration `055_catalog_enrichment.sql` anwenden (additiv: vier neue Tabellen, keine Änderung bestehender). Der Migrator macht das beim Deploy; ohne Migration blendet das Cockpit den Abschnitt aus und `enrich` meldet einen Fehler, bestehende Funktionen laufen weiter.
+3. Neuen **Agent** ausrollen (`agent/`). Erst dann führen V2-Regeln etwas aus. Ein älterer Agent kennt den Block `enrichment` nicht und führt keine Anreicherung aus; ob er V2-Catalogs sonst unverändert wie V1 liest, ist **nicht getestet** – V2-Catalogs deshalb erst nach dem Agent-Update aktivieren.
+4. V2-Catalog anlegen (Reiter „Anreicherung“ → „Als V2-Kopie anlegen“ oder Import einer `*.v2.catalog.json`), Regeln anlegen oder aus der Bibliothek übernehmen, mit „Testen“ prüfen, Regel aktivieren, Anreicherung einschalten, Catalog aktivieren.
+
+**Ablauf je Zyklus (Agent):** Listenquellen lesen → Lookups (V1-Verhalten) → `#enrich`: Regeln in Abhängigkeitsreihenfolge, je Eintrag Eingabe prüfen, Zwischenspeicher, Abruf nur über `safeFetch`/`fetchPolicy`, Ergebnisse (ohne Rohinhalte) und Messwerte an `enrich` (nur öffentliche Catalogs). Private Catalogs bleiben vollständig am Agent.
+
+**Grenzen (Standard, Obergrenzen im Schema):** 60 Abrufe/Lauf (max. 200), Tiefe 2 (max. 3), 120 s (max. 600), je Regel 30 Einträge/Lauf, Antwort ≤ 500 kB (max. 1 MB), 20 s Zeitlimit, ≤ 2 Weiterleitungen (max. 3). Bei HTTP 429 hält die Regel an. Negativ-Cache 6 h.
+
+**Störungen:** Regel testen (Reiter „Anreicherung“ → „Testen“). Codes: `host_not_allowed`/`blocked` (Host nicht in `allowedHosts`, private Adresse, Weiterleitung), `type_not_allowed`, `too_large`, `rate_limited`, `http_<n>`, `network`, `format` (Seite ohne verwertbare Metadaten), `no_input`, `condition_false`, `dependency:<regel>`, `target_missing`/`target_disabled` (Lookup-Quelle fehlt/aus). Notbremse: „Ausschalten“ im Reiter (ein Klick, neue Catalog-Version) oder Regel deaktivieren; Wiederherstellen früherer Versionen im Reiter „Versionen“.
+
+**Löschen:** Catalog löschen entfernt Versionen, Ergebnisse, Kennungen, Referenzen und Messwerte (Kaskade). Belege im Wissensspeicher bleiben und verlieren nur den Catalog-Bezug. Nicht umkehrbar.
+
+**Datenschutz:** Ergebnisse enthalten Titel, Beschreibung, Autor, Datum, Textauszug (≤ 2000 Zeichen), Kennungen, Links und die Herkunft je Feld; nie den vollständigen Seiteninhalt, nie Zugangsdaten.
+
+## Nachweis und Grenzen
+
+| Bereich | Nachweis | Grenze |
+|---|---|---|
+| V1-Kompatibilität | Golden-Snapshot aller 13 Vorlagen, bestehende Catalog-/Lookup-Tests, Agent-Tests (191+) | – |
+| Schema, Validierung | `CatalogV2Test`, `EnrichmentEditorTest` | – |
+| Engine, Provider, SSRF | `agent/test/enrich.test.mjs` mit eingespielten fetch-/DNS-Funktionen | **Kein Live-Abruf** gegen echte Seiten oder APIs; Verhalten gegen reale Heise-/NVD-/Apple-Seiten ist nicht belegt |
+| Serverablage | `CatalogEnrichmentStoreTest` gegen die lokale Datenbank | Migration nur lokal angewandt |
+| Oberfläche | Browser-Skripte (Edge, 1280/390, Tastatur) | Keine förmliche Abnahme nach `DESIGN-ACCEPTANCE.md`; nur Edge; keine Messung der Mauswege |
+| Testlabor | Agent-/PHP-Tests der Teile | **Kein Durchlauf Server → echte Runtime → Antwort** |
+| Monitoring | Browser mit synthetischen Messwerten | Keine echten Läufe gesehen |
+| Sicherheit | siehe M12 | Kein externer Penetrationstest |
+
+**Bewusst nicht umgesetzt (offen):** CSS-Selektor-/XPath-/Wörterbuch-Extraktion, Provider für DOI und Rechtsquellen (Kacheln als „geplant“), KI-Extraktion, Ereignis-Deduplizierung, PDF/JS-Rendering, robots.txt-Auswertung, zentraler serverseitiger HTTP-Cache (`enrich_cached` existiert serverseitig, der Agent ruft ihn noch nicht auf), Auswahlfeld in der Komponenten-UI, Quellenübergreifende Lookup-Ziele in anderen Catalogs im Testlabor (nur der eigene Catalog).
