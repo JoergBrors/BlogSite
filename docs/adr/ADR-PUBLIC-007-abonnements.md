@@ -47,3 +47,8 @@ Status: angenommen (ausdrücklich vom Betreiber beauftragt)
 - Ein benutzter Link zeigt „schon benutzt“ und verweist auf die Anforderung eines neuen Links. Der Abmelde-Alt-Link `/abo/abmelden` ist davon nicht betroffen. Da das Token je Abonnement stabil ist, entwertet die Nutzung auch ältere Mails desselben Abonnements; ein neuer Link lässt sich jederzeit per Adresse anfordern.
 - Die Verwaltungsseite zeigt je Abonnement (Bereich oder Thema) die bis zu 5 neuesten zugeordneten Artikel mit Link. Migration `053_subscription_links_sessions.sql`.
 - Test: `SubscriptionsTest::testManageLinkWorksOnlyOnceAndOpensShortSession`.
+
+## Ergänzung: Abo vom Artikel aus gilt nur für diesen Artikel
+- Wer vom Artikel aus abonniert, abonniert **nur diesen Artikel**: Zeile `area = 'artikel'`, `topic = <Slug>` (keine Migration, vorhandene Spalten). Bereiche und Themen sind nicht vorgewählt und bleiben optional; die Auswahl „Nur dieser Artikel“ ist vorgewählt und abwählbar. Ohne jede Auswahl gilt der Artikel.
+- `notifyArticle` meldet Einzelartikel-Abos bei jeder (erneuten) Veröffentlichung dieses Artikels in der abonnierten Sprache; ein Doppelaufruf binnen 10 Minuten sendet nichts. Bereichs- und Themenabos werden weiter nur einmal je Artikel benachrichtigt.
+- Bestätigungs-, Abschluss- und Verwaltungsseite zeigen „Artikel: <Titel>“ mit Link; die Verwaltungsseite erlaubt das Beenden einzeln. Test: `SubscriptionsTest::testSingleArticleSubscriptionOnlyGetsThatArticleAndItsUpdates`.

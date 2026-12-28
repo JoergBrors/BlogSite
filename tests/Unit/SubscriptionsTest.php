@@ -294,4 +294,22 @@ final class SubscriptionsTest extends TestCase
         $s->endSession($sid);
         $this->assertNull($s->tokenOfSession($sid));
     }
+
+    public function testSingleArticleSubscriptionOnlyGetsThatArticleAndItsUpdates(): void
+    {
+        $s = $this->svc();
+        $s->subscribeSelection('solo@example.org', [], [], 'de', 'Neue <Lücke>', 'zero-day');
+        $s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen'));
+        $this->assertStringContainsString('Nur dieser Artikel', $this->sent[1][2]['text']);
+        $m = $s->manage($this->tokenFrom($this->sent[1][2], '/abo/verwalten'));
+        $this->assertSame([['artikel', 'zero-day']], array_map(static fn($x) => [$x['area'], $x['topic']], $m['subs']));
+        $this->assertStringContainsString('Neue <Lücke>', $m['subs'][0]['label']);
+        $this->sent = [];
+        $this->assertSame(1, $s->notifyArticle('zero-day', 'de'), 'Meldung für den abonnierten Artikel');
+        $this->assertSame(0, $s->notifyArticle('zero-day', 'de'), 'Doppelaufruf kurz danach sendet nichts');
+        $this->assertSame(0, $s->notifyArticle('privat', 'de'), 'andere Artikel (auch im selben Bereich) nicht');
+        $this->pdo->exec("UPDATE subscription_sent SET sent_at = '2026-12-28 08:00:00'");
+        $this->assertSame(1, $s->notifyArticle('zero-day', 'de'), 'eine spätere Aktualisierung meldet sich erneut');
+        $this->assertSame(0, $s->notifyArticle('zero-day', 'en'), 'nur in der abonnierten Sprache');
+    }
 }
