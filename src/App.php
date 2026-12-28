@@ -694,16 +694,23 @@ final class App
                 try {
                     $from = (string) ($_POST['from'] ?? ''); // Artikel, von dem aus abonniert wurde: nur der Titel erscheint als Zusammenfassung in der Bestätigungsmail
                     $fromTitle = null;
+                    $fromArea = null;
                     if (preg_match('/^[a-z0-9][a-z0-9-]{0,120}$/', $from) === 1) {
-                        foreach (self::AREAS as $kind) {
+                        foreach (self::AREAS as $section => $kind) {
                             $fa = $this->repo->find($kind, $from, I18n::lang());
                             if ($fa) {
                                 $fromTitle = (string) $fa['title'];
+                                $fromArea = $section;
                                 break;
                             }
                         }
                     }
-                    $subs->subscribeSelection((string) ($_POST['email'] ?? ''), self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false), self::pickTopics($_POST['topics'] ?? null), I18n::lang(), $fromTitle);
+                    $pickedAreas = self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false);
+                    $pickedTopics = self::pickTopics($_POST['topics'] ?? null);
+                    if ($pickedAreas === [] && $pickedTopics === [] && $fromArea !== null) {
+                        $pickedAreas = [$fromArea]; // vom Artikel aus genügt die Adresse: ohne Auswahl gilt der Bereich des Artikels
+                    }
+                    $subs->subscribeSelection((string) ($_POST['email'] ?? ''), $pickedAreas, $pickedTopics, I18n::lang(), $fromTitle);
                     $vars['state'] = 'sent';
                 } catch (\InvalidArgumentException $e) {
                     http_response_code(422);
