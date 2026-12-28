@@ -1,0 +1,16 @@
+# Catalog-Anreicherung (SchemaVersion 2) – Schema, Stand, Betrieb
+
+Architektur: [ADR-CATALOG-024](adr/ADR-CATALOG-024-universal-enrichment.md). Altbestand: [CATALOG-LOOKUPS.md](CATALOG-LOOKUPS.md).
+
+## Stand je Meilenstein
+| Meilenstein | Inhalt | Stand |
+|---|---|---|
+| M0 | Bestandsanalyse, ADR, V1-Golden-Snapshot | erledigt |
+| M1 | V2-Schema, Validator, Zyklen/Referenzen, Import/Export | offen |
+| M2–M5 | Agent-Engine, Provider, Extraktion, Ketten | offen |
+| M6 | Migration 055, Ablage, Cache | offen |
+| M7 | Beispiel-Catalogs, Schemadatei | offen |
+| M8–M10 | Oberfläche, Testlabor, Bibliothek | offen |
+| M11–M13 | Monitoring, Sicherheits-/Regressionstests, Doku | offen |
+
+Jede Zeile wird mit dem jeweiligen Commit aktualisiert; „erledigt“ heißt automatisiert (synthetisch) getestet, nicht live gegen das Internet.

@@ -1,0 +1,1798 @@
+{
+    "blogsite.apple-macos.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.apple-macos",
+        "name": "Apple & macOS",
+        "version": "1.0.0",
+        "category": "endpoint",
+        "visibility": "public",
+        "description": "Betriebssysteme, Sicherheitsupdates und Mac Administration.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "apple-dev-news",
+                "name": "Apple Developer News",
+                "type": "rss",
+                "url": "https://developer.apple.com/news/rss/news.rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "apple-dev-releases",
+                "name": "Apple Developer Releases",
+                "type": "rss",
+                "url": "https://developer.apple.com/news/releases/rss/releases.rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "apple-newsroom",
+                "name": "Apple Newsroom",
+                "type": "rss",
+                "url": "https://www.apple.com/newsroom/rss-feed.rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "sofa-macos",
+                "name": "MacAdmins SOFA (macOS-Versionen)",
+                "type": "json",
+                "url": "https://sofafeed.macadmins.io/v2/macos_data_feed.json",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "Latest.ProductVersion",
+                        "title": "OSVersion",
+                        "summary": "Latest.ProductVersion",
+                        "published_at": "Latest.ReleaseDate"
+                    },
+                    "filter": [],
+                    "items": "OSVersions"
+                }
+            },
+            {
+                "id": "derflounder",
+                "name": "Der Flounder",
+                "type": "rss",
+                "url": "https://derflounder.wordpress.com/feed/",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "eclectic-light",
+                "name": "The Eclectic Light Company",
+                "type": "rss",
+                "url": "https://eclecticlight.co/feed/",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "mr-macintosh",
+                "name": "Mr. Macintosh",
+                "type": "rss",
+                "url": "https://mrmacintosh.com/feed/",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "macrumors",
+                "name": "MacRumors",
+                "type": "rss",
+                "url": "https://feeds.macrumors.com/MacRumors-All",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.artificial-intelligence.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.artificial-intelligence",
+        "name": "Artificial Intelligence",
+        "version": "1.0.0",
+        "category": "ai",
+        "visibility": "public",
+        "description": "Neue Modelle, APIs, Agenten und Frameworks.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "openai-news",
+                "name": "OpenAI News",
+                "type": "rss",
+                "url": "https://openai.com/news/rss.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "google-ai",
+                "name": "Google AI Blog",
+                "type": "rss",
+                "url": "https://blog.google/technology/ai/rss/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "deepmind",
+                "name": "Google DeepMind",
+                "type": "rss",
+                "url": "https://deepmind.google/blog/rss.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "huggingface",
+                "name": "Hugging Face Blog",
+                "type": "rss",
+                "url": "https://huggingface.co/blog/feed.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "claude-code",
+                "name": "Claude Code Releases",
+                "type": "atom",
+                "url": "https://github.com/anthropics/claude-code/releases.atom",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "anthropic-sdk",
+                "name": "Anthropic SDK (Python) Releases",
+                "type": "atom",
+                "url": "https://github.com/anthropics/anthropic-sdk-python/releases.atom",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.compliance-privacy.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.compliance-privacy",
+        "name": "Compliance & Datenschutz",
+        "version": "1.0.0",
+        "category": "compliance",
+        "visibility": "public",
+        "description": "IT-Regulierung, Datenschutz und Sicherheitsanforderungen.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "edpb-news",
+                "name": "EDPB News",
+                "type": "rss",
+                "url": "https://www.edpb.europa.eu/feed/news_en",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.developer-technologies.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.developer-technologies",
+        "name": "Developer Technologies",
+        "version": "1.0.0",
+        "category": "development",
+        "visibility": "public",
+        "description": "Programmiersprachen, APIs und Entwicklungswerkzeuge.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "php-releases",
+                "name": "PHP Releases",
+                "type": "rss",
+                "url": "https://www.php.net/releases/feed.php",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "php-news",
+                "name": "PHP.net News",
+                "type": "atom",
+                "url": "https://www.php.net/feed.atom",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "python-blog",
+                "name": "Python Insider",
+                "type": "rss",
+                "url": "https://blog.python.org/feeds/posts/default?alt=rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "python-peps",
+                "name": "Python PEPs",
+                "type": "rss",
+                "url": "https://peps.python.org/peps.rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "nodejs-blog",
+                "name": "Node.js Blog",
+                "type": "rss",
+                "url": "https://nodejs.org/en/feed/blog.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "dotnet-blog",
+                "name": ".NET Blog",
+                "type": "rss",
+                "url": "https://devblogs.microsoft.com/dotnet/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "vscode-updates",
+                "name": "Visual Studio Code Updates",
+                "type": "rss",
+                "url": "https://code.visualstudio.com/feed.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.devops-opensource.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.devops-opensource",
+        "name": "DevOps & Open Source",
+        "version": "1.0.0",
+        "category": "development",
+        "visibility": "public",
+        "description": "Container, Kubernetes, GitHub und Software-Releases.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "cncf-blog",
+                "name": "CNCF Blog",
+                "type": "rss",
+                "url": "https://www.cncf.io/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "kubernetes-blog",
+                "name": "Kubernetes Blog",
+                "type": "rss",
+                "url": "https://kubernetes.io/feed.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "kubernetes-releases",
+                "name": "Kubernetes Releases (GitHub)",
+                "type": "atom",
+                "url": "https://github.com/kubernetes/kubernetes/releases.atom",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "docker-releases",
+                "name": "Moby/Docker Engine Releases (GitHub)",
+                "type": "atom",
+                "url": "https://github.com/moby/moby/releases.atom",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "github-changelog",
+                "name": "GitHub Changelog",
+                "type": "atom",
+                "url": "https://blog.github.com/changelog/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.identity-endpoint.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.identity-endpoint",
+        "name": "Identity & Endpoint Management",
+        "version": "1.0.0",
+        "category": "endpoint",
+        "visibility": "public",
+        "description": "Entra ID, Intune, Defender und Conditional Access.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "ms-security-blog",
+                "name": "Microsoft Security Blog",
+                "type": "rss",
+                "url": "https://www.microsoft.com/en-us/security/blog/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "ms-learn-entra",
+                "name": "Microsoft Learn – Entra Neuigkeiten",
+                "type": "atom",
+                "url": "https://learn.microsoft.com/api/search/rss?search=entra&locale=en-us",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.microsoft-365.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.microsoft-365",
+        "name": "Microsoft 365 / Office 365",
+        "version": "1.0.0",
+        "category": "cloud",
+        "visibility": "public",
+        "description": "Roadmap, Teams, Exchange, SharePoint und Copilot (öffentliche Quellen; das Message Center ist privat und nicht enthalten).",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "m365-roadmap",
+                "name": "Microsoft 365 Roadmap",
+                "type": "rss",
+                "url": "https://www.microsoft.com/releasecommunications/api/v2/m365/rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "m365-dev-blog",
+                "name": "Microsoft 365 Developer Blog",
+                "type": "rss",
+                "url": "https://devblogs.microsoft.com/microsoft365dev/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "ms-security-blog",
+                "name": "Microsoft Security Blog",
+                "type": "rss",
+                "url": "https://www.microsoft.com/en-us/security/blog/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.microsoft-azure.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.microsoft-azure",
+        "name": "Microsoft Azure",
+        "version": "1.0.0",
+        "category": "cloud",
+        "visibility": "public",
+        "description": "Neue Dienste, Preview, General Availability und Retirements.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "azure-updates",
+                "name": "Azure Updates",
+                "type": "rss",
+                "url": "https://www.microsoft.com/releasecommunications/api/v2/azure/rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "azure-blog",
+                "name": "Azure Blog",
+                "type": "rss",
+                "url": "https://azure.microsoft.com/en-us/blog/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "azure-announcements",
+                "name": "Azure Announcements",
+                "type": "rss",
+                "url": "https://azure.microsoft.com/en-us/blog/content-type/announcements/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "azure-devops-blog",
+                "name": "Azure DevOps Blog",
+                "type": "rss",
+                "url": "https://devblogs.microsoft.com/devops/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "azure-sdk",
+                "name": "Azure SDK Releases",
+                "type": "atom",
+                "url": "https://azure.github.io/azure-sdk/feed.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "azure-sdk-blog",
+                "name": "Azure SDK Blog",
+                "type": "rss",
+                "url": "https://devblogs.microsoft.com/azure-sdk/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.multi-cloud.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.multi-cloud",
+        "name": "Multi-Cloud",
+        "version": "1.0.0",
+        "category": "cloud",
+        "visibility": "public",
+        "description": "Neuerungen bei AWS und Google Cloud.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "aws-whats-new",
+                "name": "AWS What's New",
+                "type": "rss",
+                "url": "https://aws.amazon.com/about-aws/whats-new/recent/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "gcp-release-notes",
+                "name": "Google Cloud Release Notes",
+                "type": "rss",
+                "url": "https://docs.cloud.google.com/feeds/gcp-release-notes.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "aws-security-blog",
+                "name": "AWS Security Blog",
+                "type": "rss",
+                "url": "https://aws.amazon.com/blogs/security/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.networking-infrastructure.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.networking-infrastructure",
+        "name": "Networking & Infrastructure",
+        "version": "1.0.0",
+        "category": "infrastructure",
+        "visibility": "public",
+        "description": "Netzwerke, Firewalls, Virtualisierung und Storage.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "cisco-psirt",
+                "name": "Cisco Security Advisories",
+                "type": "rss",
+                "url": "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "fortinet-psirt",
+                "name": "Fortinet PSIRT",
+                "type": "rss",
+                "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "vmware-blog",
+                "name": "VMware / Broadcom Blog",
+                "type": "rss",
+                "url": "https://blogs.vmware.com/feed",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "packet-pushers",
+                "name": "Packet Pushers",
+                "type": "rss",
+                "url": "https://feeds.packetpushers.net/packetpushersfullfeed/",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "servethehome",
+                "name": "ServeTheHome",
+                "type": "rss",
+                "url": "https://www.servethehome.com/feed/",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.security-community.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.security-community",
+        "name": "Security Community & Threat Intelligence",
+        "version": "1.0.0",
+        "category": "security",
+        "visibility": "public",
+        "description": "Fachpresse, unabhängige Forschung und Threat-Intelligence-Blogs (Community-Meldungen sind keine bestätigten Fakten).",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "bleepingcomputer",
+                "name": "BleepingComputer",
+                "type": "rss",
+                "url": "https://www.bleepingcomputer.com/feed/",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "hackernews-thn",
+                "name": "The Hacker News",
+                "type": "rss",
+                "url": "https://feeds.feedburner.com/TheHackersNews",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "krebs",
+                "name": "KrebsOnSecurity",
+                "type": "rss",
+                "url": "https://krebsonsecurity.com/feed/",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "heise-security",
+                "name": "Heise Security",
+                "type": "rss",
+                "url": "https://www.heise.de/security/feed.xml",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "securityweek",
+                "name": "SecurityWeek",
+                "type": "rss",
+                "url": "https://www.securityweek.com/feed/",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "therecord",
+                "name": "The Record",
+                "type": "rss",
+                "url": "https://therecord.media/feed",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "abusech",
+                "name": "abuse.ch Blog",
+                "type": "rss",
+                "url": "https://abuse.ch/blog/rss/",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "greynoise",
+                "name": "GreyNoise Labs",
+                "type": "rss",
+                "url": "https://www.labs.greynoise.io/grimoire/index.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "rapid7",
+                "name": "Rapid7 Blog",
+                "type": "rss",
+                "url": "https://www.rapid7.com/blog/rss/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "tenable",
+                "name": "Tenable Blog",
+                "type": "rss",
+                "url": "https://www.tenable.com/blog/feed",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "qualys",
+                "name": "Qualys Blog",
+                "type": "rss",
+                "url": "https://blog.qualys.com/feed",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "crowdstrike",
+                "name": "CrowdStrike Blog",
+                "type": "rss",
+                "url": "https://www.crowdstrike.com/blog/feed",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "mandiant",
+                "name": "Google Threat Intelligence / Mandiant",
+                "type": "rss",
+                "url": "https://cloudblog.withgoogle.com/topics/threat-intelligence/rss/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "unit42",
+                "name": "Unit 42 (Palo Alto Networks)",
+                "type": "rss",
+                "url": "https://unit42.paloaltonetworks.com/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "talos",
+                "name": "Cisco Talos Intelligence",
+                "type": "rss",
+                "url": "https://blog.talosintelligence.com/rss/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "huntress",
+                "name": "Huntress Blog",
+                "type": "rss",
+                "url": "https://www.huntress.com/blog/rss.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "wiz",
+                "name": "Wiz Research",
+                "type": "rss",
+                "url": "https://www.wiz.io/feed/rss.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.security-radar.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.security-radar",
+        "name": "Security Radar",
+        "version": "1.0.0",
+        "category": "security",
+        "visibility": "public",
+        "description": "CVE, Schwachstellen, Bedrohungen und Sicherheitsupdates.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "cisa-kev",
+                "name": "CISA Known Exploited Vulnerabilities",
+                "type": "json",
+                "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cveID",
+                        "title": "vulnerabilityName",
+                        "summary": "shortDescription",
+                        "published_at": "dateAdded",
+                        "vendor": "vendorProject",
+                        "products": "product"
+                    },
+                    "filter": [],
+                    "items": "vulnerabilities"
+                },
+                "display": {
+                    "badge": "CISA KEV: aktiv ausgenutzt"
+                }
+            },
+            {
+                "id": "github-advisories",
+                "name": "GitHub Advisory Database",
+                "type": "json",
+                "url": "https://api.github.com/advisories?per_page=40",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "ghsa_id",
+                        "title": "summary",
+                        "summary": "description",
+                        "canonical_url": "html_url",
+                        "published_at": "published_at",
+                        "updated_at": "updated_at",
+                        "classification": "severity",
+                        "attr:cve": "cve_id"
+                    },
+                    "filter": []
+                }
+            },
+            {
+                "id": "sans-isc",
+                "name": "SANS Internet Storm Center",
+                "type": "rss",
+                "url": "https://isc.sans.edu/rssfeed.xml",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "msrc",
+                "name": "Microsoft Security Response Center",
+                "type": "rss",
+                "url": "https://api.msrc.microsoft.com/update-guide/rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "msrc-advisories",
+                "name": "Microsoft Security Advisories (ADV, ohne CVE-Patchday)",
+                "type": "json",
+                "url": "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability?$filter=vulnType%20eq%20%27Security%20Advisory%27&$orderby=latestRevisionDate%20desc&$top=30",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cveNumber",
+                        "title": "cveTitle",
+                        "summary": "unformattedDescription",
+                        "published_at": "releaseDate",
+                        "updated_at": "latestRevisionDate",
+                        "classification": "severity",
+                        "products": "tag",
+                        "attr:cvss": "baseScore",
+                        "attr:impact": "impact",
+                        "attr:exploited": "exploited"
+                    },
+                    "filter": [],
+                    "items": "value"
+                }
+            },
+            {
+                "id": "msrc-adv-detail",
+                "name": "Microsoft MSRC – Einzelabruf je Advisory (ADV)",
+                "type": "json",
+                "url": "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cveNumber",
+                        "title": "cveTitle",
+                        "summary": "unformattedDescription",
+                        "published_at": "releaseDate",
+                        "updated_at": "latestRevisionDate",
+                        "classification": "severity",
+                        "products": "tag",
+                        "attr:cvss": "baseScore",
+                        "attr:impact": "impact",
+                        "attr:exploited": "exploited"
+                    },
+                    "filter": []
+                },
+                "lookup": {
+                    "sample": "ADV260003",
+                    "keyType": "adv",
+                    "batch": 1,
+                    "maxPerRun": 20,
+                    "minIntervalMs": 1000,
+                    "cacheDays": 7,
+                    "priority": 30
+                }
+            },
+            {
+                "id": "cert-bund",
+                "name": "BSI CERT-Bund Sicherheitshinweise",
+                "type": "rss",
+                "url": "https://wid.cert-bund.de/content/public/securityAdvisory/rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "cisco-psirt",
+                "name": "Cisco Security Advisories",
+                "type": "rss",
+                "url": "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "fortinet-psirt",
+                "name": "Fortinet PSIRT",
+                "type": "rss",
+                "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "cert-eu",
+                "name": "CERT-EU Security Advisories",
+                "type": "rss",
+                "url": "https://cert.europa.eu/publications/security-advisories-rss",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "ncsc-uk",
+                "name": "UK NCSC",
+                "type": "rss",
+                "url": "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "cert-at",
+                "name": "CERT.at Warnungen",
+                "type": "rss",
+                "url": "https://www.cert.at/cert-at.de.warnings.rss_2.0.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "epss-top",
+                "name": "FIRST EPSS (höchste Ausnutzungswahrscheinlichkeit)",
+                "type": "json",
+                "url": "https://api.first.org/data/v1/epss?order=!epss&limit=100&envelope=true",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cve",
+                        "title": "cve",
+                        "summary": "epss",
+                        "published_at": "date",
+                        "classification": "percentile"
+                    },
+                    "filter": [],
+                    "items": "data"
+                },
+                "display": {
+                    "summary": "EPSS (Wahrscheinlichkeit der Ausnutzung in 30 Tagen): {summary:percent}, Perzentil {classification:percent}",
+                    "hideClassification": true
+                }
+            },
+            {
+                "id": "nvd-detail",
+                "name": "NVD – Batch-Abruf je CVE (CVSS, Beschreibung, Verweise)",
+                "type": "json",
+                "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveIds={key}",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cve.id",
+                        "title": "cve.id",
+                        "summary": "cve.descriptions[0].value",
+                        "published_at": "cve.published",
+                        "updated_at": "cve.lastModified",
+                        "references": "cve.references[].url",
+                        "canonical_url": "cve.references[0].url",
+                        "attr:cvss": "cve.metrics.cvssMetricV31[0].cvssData.baseScore|cve.metrics.cvssMetricV40[0].cvssData.baseScore|cve.metrics.cvssMetricV30[0].cvssData.baseScore|cve.metrics.cvssMetricV2[0].cvssData.baseScore",
+                        "attr:severity": "cve.metrics.cvssMetricV31[0].cvssData.baseSeverity|cve.metrics.cvssMetricV40[0].cvssData.baseSeverity|cve.metrics.cvssMetricV30[0].cvssData.baseSeverity|cve.metrics.cvssMetricV2[0].baseSeverity",
+                        "attr:vector": "cve.metrics.cvssMetricV31[0].cvssData.vectorString|cve.metrics.cvssMetricV40[0].cvssData.vectorString|cve.metrics.cvssMetricV30[0].cvssData.vectorString|cve.metrics.cvssMetricV2[0].cvssData.vectorString",
+                        "attr:cwe": "cve.weaknesses[0].description[0].value",
+                        "attr:status": "cve.vulnStatus"
+                    },
+                    "filter": [],
+                    "items": "vulnerabilities"
+                },
+                "lookup": {
+                    "keyType": "cve",
+                    "batch": 20,
+                    "maxPerRun": 100,
+                    "minIntervalMs": 7000,
+                    "cacheDays": 14,
+                    "priority": 10
+                },
+                "attribution": "This product uses the NVD API but is not endorsed or certified by the NVD.",
+                "auth": {
+                    "envVar": "NVD_API_KEY",
+                    "header": "apiKey"
+                },
+                "terms_url": "https://nvd.nist.gov/developers/terms-of-use"
+            },
+            {
+                "id": "epss-lookup",
+                "name": "FIRST EPSS – Einzelabruf je CVE (Wahrscheinlichkeit der Ausnutzung)",
+                "type": "json",
+                "url": "https://api.first.org/data/v1/epss?cve={key}",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cve",
+                        "title": "cve",
+                        "published_at": "date",
+                        "attr:epss": "epss",
+                        "attr:percentile": "percentile"
+                    },
+                    "filter": [],
+                    "items": "data"
+                },
+                "lookup": {
+                    "keyType": "cve",
+                    "batch": 50,
+                    "maxPerRun": 100,
+                    "minIntervalMs": 1000,
+                    "cacheDays": 1,
+                    "priority": 15
+                }
+            },
+            {
+                "id": "cveorg-record",
+                "name": "CVE Program – Eintrag je CVE (offizielle Beschreibung, Produkte, Verweise)",
+                "type": "json",
+                "url": "https://cveawg.mitre.org/api/cve/{key}",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cveMetadata.cveId",
+                        "title": "cveMetadata.cveId",
+                        "summary": "containers.cna.descriptions[0].value",
+                        "published_at": "cveMetadata.datePublished",
+                        "updated_at": "cveMetadata.dateUpdated",
+                        "vendor": "containers.cna.affected[0].vendor",
+                        "products": "containers.cna.affected[0].product",
+                        "references": "containers.cna.references[].url",
+                        "attr:state": "cveMetadata.state"
+                    },
+                    "filter": []
+                },
+                "lookup": {
+                    "keyType": "cve",
+                    "batch": 1,
+                    "maxPerRun": 100,
+                    "minIntervalMs": 1000,
+                    "cacheDays": 14,
+                    "priority": 20
+                }
+            },
+            {
+                "id": "msrc-cve",
+                "name": "Microsoft MSRC – Einzelabruf je CVE (ausgenutzt?, Einstufung, CVSS)",
+                "type": "json",
+                "url": "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/{key}",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cveNumber",
+                        "title": "cveNumber",
+                        "summary": "cveTitle",
+                        "published_at": "releaseDate",
+                        "updated_at": "latestRevisionDate",
+                        "canonical_url": "mitreUrl",
+                        "attr:severity": "severity",
+                        "attr:cvss": "baseScore",
+                        "attr:exploited": "exploited",
+                        "attr:disclosed": "publiclyDisclosed",
+                        "attr:impact": "impact",
+                        "attr:status": "latestSoftwareRelease"
+                    },
+                    "filter": []
+                },
+                "lookup": {
+                    "sample": "CVE-2024-30051",
+                    "keyType": "cve",
+                    "batch": 1,
+                    "maxPerRun": 50,
+                    "minIntervalMs": 1000,
+                    "cacheDays": 7,
+                    "priority": 30,
+                    "stopIfFound": true
+                }
+            },
+            {
+                "id": "ubuntu-cve",
+                "name": "Ubuntu – Einzelabruf je CVE (Priorität, Status, CVSS)",
+                "type": "json",
+                "url": "https://ubuntu.com/security/cves/{key}.json",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "id",
+                        "title": "id",
+                        "summary": "description",
+                        "published_at": "published",
+                        "updated_at": "updated_at",
+                        "attr:priority": "priority",
+                        "attr:cvss": "cvss3",
+                        "attr:status": "status"
+                    },
+                    "filter": []
+                },
+                "lookup": {
+                    "keyType": "cve",
+                    "batch": 1,
+                    "maxPerRun": 100,
+                    "minIntervalMs": 1000,
+                    "cacheDays": 14,
+                    "priority": 50
+                }
+            },
+            {
+                "id": "redhat-cve",
+                "name": "Red Hat – Einzelabruf je CVE (Einstufung, CVSS, Status)",
+                "type": "json",
+                "url": "https://access.redhat.com/hydra/rest/securitydata/cve/{key}.json",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "name",
+                        "title": "name",
+                        "summary": "bugzilla.description",
+                        "published_at": "public_date",
+                        "canonical_url": "bugzilla.url",
+                        "attr:severity": "threat_severity",
+                        "attr:cvss": "cvss3.cvss3_base_score",
+                        "attr:vector": "cvss3.cvss3_scoring_vector"
+                    },
+                    "filter": []
+                },
+                "lookup": {
+                    "keyType": "cve",
+                    "batch": 1,
+                    "maxPerRun": 50,
+                    "minIntervalMs": 1000,
+                    "cacheDays": 14,
+                    "priority": 40
+                }
+            },
+            {
+                "id": "cvelist-new",
+                "name": "CVE Program – neu veröffentlichte CVEs (cvelistV5)",
+                "type": "json",
+                "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cveId",
+                        "title": "cveId",
+                        "canonical_url": "githubLink",
+                        "published_at": "dateUpdated"
+                    },
+                    "filter": [],
+                    "items": "new"
+                }
+            },
+            {
+                "id": "cvelist-updated",
+                "name": "CVE Program – aktualisierte CVEs (cvelistV5)",
+                "type": "json",
+                "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/delta.json",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": {
+                        "external_id": "cveId",
+                        "title": "cveId",
+                        "canonical_url": "githubLink",
+                        "published_at": "dateUpdated"
+                    },
+                    "filter": [],
+                    "items": "updated"
+                }
+            },
+            {
+                "id": "paloalto-psirt",
+                "name": "Palo Alto Networks Security Advisories",
+                "type": "rss",
+                "url": "https://security.paloaltonetworks.com/rss.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "ubuntu-usn",
+                "name": "Ubuntu Security Notices",
+                "type": "rss",
+                "url": "https://ubuntu.com/security/notices/rss.xml",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "debian-dsa",
+                "name": "Debian Security Advisories",
+                "type": "rss",
+                "url": "https://www.debian.org/security/dsa",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "aws-security",
+                "name": "AWS Security Bulletins",
+                "type": "rss",
+                "url": "https://aws.amazon.com/security/security-bulletins/feed/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "redhat-security",
+                "name": "Red Hat Security (Blog-Kanal)",
+                "type": "rss",
+                "url": "https://www.redhat.com/en/rss/blog/channel/security",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "cloudflare-security",
+                "name": "Cloudflare Security Blog",
+                "type": "rss",
+                "url": "https://blog.cloudflare.com/tag/security/rss/",
+                "trust": "official",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    },
+    "blogsite.tech-communities.catalog.json": {
+        "schemaVersion": 1,
+        "id": "blogsite.tech-communities",
+        "name": "Tech Communities",
+        "version": "1.0.0",
+        "category": "community",
+        "visibility": "public",
+        "description": "Diskussionen, Erfahrungen, technische Probleme und Trends. Meldungen sind Hinweise und Erfahrungsberichte, keine bestätigten Fakten.",
+        "retention_days": 90,
+        "history_days": 90,
+        "sources": [
+            {
+                "id": "hacker-news",
+                "name": "Hacker News (Front Page)",
+                "type": "rss",
+                "url": "https://news.ycombinator.com/rss",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "serverfault",
+                "name": "Server Fault",
+                "type": "rss",
+                "url": "https://serverfault.com/feeds",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            },
+            {
+                "id": "security-se",
+                "name": "Information Security Stack Exchange",
+                "type": "rss",
+                "url": "https://security.stackexchange.com/feeds",
+                "trust": "community",
+                "enabled": false,
+                "rules": {
+                    "map": [],
+                    "filter": []
+                }
+            }
+        ],
+        "processing": [
+            {
+                "type": "fetch"
+            },
+            {
+                "type": "parse"
+            },
+            {
+                "type": "map"
+            },
+            {
+                "type": "filter"
+            },
+            {
+                "type": "normalize"
+            },
+            {
+                "type": "deduplicate"
+            }
+        ],
+        "policy": {
+            "reviewRequired": true,
+            "autoPublish": false
+        }
+    }
+}
