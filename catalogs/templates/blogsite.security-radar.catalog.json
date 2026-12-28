@@ -156,7 +156,8 @@
         "batch": 1,
         "maxPerRun": 60,
         "minIntervalMs": 7000,
-        "cacheDays": 14
+        "cacheDays": 14,
+        "priority": 10
       },
       "rules": {
         "items": "vulnerabilities",
@@ -190,7 +191,8 @@
         "batch": 50,
         "maxPerRun": 100,
         "minIntervalMs": 1000,
-        "cacheDays": 1
+        "cacheDays": 1,
+        "priority": 15
       },
       "rules": {
         "items": "data",
@@ -215,7 +217,8 @@
         "batch": 1,
         "maxPerRun": 20,
         "minIntervalMs": 1000,
-        "cacheDays": 14
+        "cacheDays": 14,
+        "priority": 20
       },
       "rules": {
         "map": {
@@ -244,7 +247,9 @@
         "batch": 1,
         "maxPerRun": 20,
         "minIntervalMs": 1000,
-        "cacheDays": 7
+        "cacheDays": 7,
+        "priority": 30,
+        "stopIfFound": true
       },
       "rules": {
         "map": {
@@ -275,7 +280,8 @@
         "batch": 1,
         "maxPerRun": 20,
         "minIntervalMs": 1000,
-        "cacheDays": 14
+        "cacheDays": 14,
+        "priority": 50
       },
       "rules": {
         "map": {
@@ -302,7 +308,8 @@
         "batch": 1,
         "maxPerRun": 20,
         "minIntervalMs": 1000,
-        "cacheDays": 14
+        "cacheDays": 14,
+        "priority": 40
       },
       "rules": {
         "map": {

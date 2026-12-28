@@ -303,6 +303,24 @@ final class CatalogTest extends TestCase
         $this->assertSame([], $push->catalogs(0, ['op' => 'attributions', 'catalogs' => ['tst-at']])['attributions'], 'deaktivierte Quellen liefern keinen Hinweis');
     }
 
+    public function testLookupPriorityAndStopIfFoundAreValidated(): void
+    {
+        $ok = CatalogSchema::validate($this->def('tst-pr', ['sources' => [$this->lookupSource(['lookup' => ['priority' => 10, 'stopIfFound' => true]])]]));
+        $this->assertSame(10, $ok['sources'][0]['lookup']['priority']);
+        $this->assertTrue($ok['sources'][0]['lookup']['stopIfFound']);
+        $dflt = CatalogSchema::validate($this->def('tst-pr', ['sources' => [$this->lookupSource()]]));
+        $this->assertSame(50, $dflt['sources'][0]['lookup']['priority'], 'Standardpriorität');
+        $this->assertArrayNotHasKey('stopIfFound', $dflt['sources'][0]['lookup']);
+        foreach ([0, 101, 'x'] as $bad) {
+            try {
+                CatalogSchema::validate($this->def('tst-pr', ['sources' => [$this->lookupSource(['lookup' => ['priority' => $bad]])]]));
+                $this->fail('Priorität muss abgelehnt werden: ' . $bad);
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testMapPathAlternativesAreValidatedStrictly(): void
     {
         $mk = static fn(string $path) => ['sources' => [['id' => 'feed-j', 'name' => 'J', 'type' => 'json', 'url' => 'https://example.org/a.json', 'trust' => 'official', 'enabled' => false, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'id', 'attr:cvss' => $path]]]]];

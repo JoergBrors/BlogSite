@@ -168,3 +168,27 @@ test('Host-Schlüssel wird bei Umleitung auf einen anderen Host nicht mitgesende
   await safeFetch('https://example.org/a', { allowHosts: ['example.org', 'www.example.org'], resolve: pub, fetchImpl, headers: { apiKey: 'geheim' } });
   assert.deepEqual(seen, [['example.org', 'geheim'], ['www.example.org', undefined]]);
 });
+
+test('Priorität und „stopIfFound“: höher priorisierte Lookups laufen zuerst; gefundene Kennungen werden von späteren Quellen nicht mehr abgefragt', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pr-'));
+  const kev = { id: 'kev', type: 'json', url: 'https://kev.example.org/k.json', trust: 'official', enabled: true, rules: { items: 'v', map: { external_id: 'id', title: 'name', published_at: 'd' } } };
+  const mk = (id, host, priority, extra = {}) => ({ id, name: id, type: 'json', url: `https://${host}/api?k={key}`, trust: 'official', enabled: true, lookup: { keyType: 'cve', batch: 1, maxPerRun: 10, minIntervalMs: 0, cacheDays: 7, priority, ...extra }, rules: { items: 'd', map: { external_id: 'id', title: 'id', 'attr:s': 'sev' }, }, });
+  const late = mk('spaet', 'late.example.org', 50), first = mk('zuerst', 'first.example.org', 10, { stopIfFound: true }); // im JSON „spaet“ zuerst, Priorität dreht die Reihenfolge
+  const def = { name: 'P', sources: [kev, late, first] };
+  const api = async (p, b) => (b.op === 'list' ? { status: 200, body: { catalogs: [{ key: 'prio-cat', version: 1, visibility: 'public', definition: def }] } } : { status: 200, body: {} });
+  const order = [];
+  const fetchImpl = async (u) => {
+    const url = new URL(u); order.push(`${url.hostname}:${url.searchParams.get('k') ?? ''}`.replace(/:$/, ''));
+    if (url.hostname === 'kev.example.org') return resp(JSON.stringify({ v: [{ id: 'CVE-2026-0001', name: 'Eins', d: '2026-12-02' }, { id: 'CVE-2026-0002', name: 'Zwei', d: '2026-12-01' }] }));
+    if (url.hostname === 'first.example.org') return url.searchParams.get('k') === 'CVE-2026-0001' ? resp(JSON.stringify({ d: [{ id: 'CVE-2026-0001', sev: 'high' }] })) : resp('{}', 404);
+    return resp(JSON.stringify({ d: [{ id: url.searchParams.get('k'), sev: 'low' }] }));
+  };
+  const w = new CatalogWorker({ api, dir, now: () => 30_000_000, fetchOpts: { fetchImpl, resolve: pub } });
+  try {
+    await w.tick();
+    const lookups = order.filter((x) => !x.startsWith('kev.'));
+    assert.deepEqual(lookups.filter((x) => x.startsWith('first.')).length, 2, 'beide Kennungen bei der Quelle mit Priorität 10');
+    assert.ok(order.findIndex((x) => x.startsWith('first.')) < order.findIndex((x) => x.startsWith('late.')), 'Priorität bestimmt die Reihenfolge');
+    assert.deepEqual(lookups.filter((x) => x.startsWith('late.')), ['late.example.org:CVE-2026-0002'], 'gefundene Kennung (0001) wird nicht erneut abgefragt');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -11,6 +11,8 @@ Der Security-Radar-Catalog enthielt Sonderfälle im Code: Quellenkennungen `cisa
 3. **Quellenhinweise** (`attribution`, `terms_url`, ADR-CATALOG-020) stammen ebenfalls aus dem JSON.
 4. **Übersicht:** `docs/CATALOG-LOOKUPS.md` wird aus den Catalog-JSONs erzeugt (Lookups, Limits, Kennzahlen, Schlüssel, Darstellung, Link-Richtlinien); nichts davon wird von Hand gepflegt.
 
+5. **Priorität und Abbruch bei Fund** (`lookup.priority` 1–100, Standard 50, kleinere Zahl zuerst; `lookup.stopIfFound`): Der Agent führt die Lookups eines Catalogs nach Priorität aus. Ist eine Kennung bei einer Quelle mit `stopIfFound` gefunden (Datensatz vorhanden, im Zwischenspeicher als Erfolg), fragen spätere Quellen desselben Kennungstyps sie nicht mehr ab. Beispiel Security Radar: MSRC (Priorität 30, Stopp bei Fund) – für Microsoft-CVEs entfallen Red Hat und Ubuntu. Nicht gefundene Kennungen laufen weiter durch alle Quellen.
+
 ## Was bewusst im Code bleibt (Plattform-Vokabular und Sicherheit)
 - Kennungstypen und ihre Muster (`cve`, `ghsa`; `KEY_TYPES`/`KEY_PATTERNS`), Zielfelder der Zuordnung, Platzhalter von `display`: festes, geprüftes Vokabular. Neue Typen brauchen eine Code-Änderung samt Test.
 - Zuordnung Host → Schlüsselvariable (`hostauth.mjs`): Sicherheitsgrenze, darf nie ein Catalog bestimmen.

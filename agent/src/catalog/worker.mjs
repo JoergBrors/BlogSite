@@ -95,7 +95,8 @@ export class CatalogWorker {
   /** Lookup-Quellen eines Catalogs (nach den Listenquellen): Kennungen aus den Datensätzen sammeln, abrufen, zwischenspeichern, übertragen. */
   async #lookups(c, st, forced, memo, out) {
     const isDue = (x) => forced.has('*') || forced.has(c.key) || this.now() - (st.last[`${c.key}/${x.id}`] ?? 0) >= this.sourceEveryMs;
-    const lookups = (c.definition?.sources ?? []).filter((x) => x.enabled && x.lookup && isDue(x));
+    const allLookups = (c.definition?.sources ?? []).filter((x) => x.enabled && x.lookup).map((x, i) => [x, i]).sort((a, b) => (a[0].lookup.priority ?? 50) - (b[0].lookup.priority ?? 50) || a[1] - b[1]).map((p) => p[0]); // Priorität: kleinere Zahl zuerst
+    const lookups = allLookups.filter(isDue);
     if (!lookups.length) return; // nichts fällig: die Listenquellen nicht (nach einem Neustart: alle) erneut lesen
     const base = [];
     for (const o of c.definition.sources) {
@@ -110,7 +111,8 @@ export class CatalogWorker {
       if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
       st.last[k] = this.now(); out.ran++;
       const done = (st.lookups[k] ??= {});
-      const keys = extractKeys(base, s.lookup.keyType);
+      const stoppers = allLookups.slice(0, allLookups.indexOf(s)).filter((e) => e.lookup.stopIfFound && e.lookup.keyType === s.lookup.keyType); // höher priorisierte Quellen mit „stopIfFound“
+      const keys = extractKeys(base, s.lookup.keyType).filter((k) => !stoppers.some((e) => st.lookups[`${c.key}/${e.id}`]?.[k]?.ok === true)); // bereits gefunden: kein weiterer Lookup für diese Kennung
       await this.#mark(c, s, true);
       let res;
       try { res = await runLookup(s, keys, { done, now: this.now, fetchOpts: this.fetchOpts }); } catch (e) { await this.#mark(c, s, false); throw e; }

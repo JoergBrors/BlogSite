@@ -37,9 +37,9 @@ writeFileSync(new URL('../../docs/CATALOG-SOURCES.md', import.meta.url), md.join
     if (!lks.length && !dsp.length && !lp) continue; any = true;
     lk.push(`## ${def.name} (\`${def.id}\`)`, '');
     if (lks.length) {
-      lk.push('| Lookup-Quelle | Kennung | Host | je Lauf | Pause | Zwischenspeicher | Kennzahlen | Hinweis / Schlüssel |', '|---|---|---|---|---|---|---|---|');
-      for (const x of lks) { const host = new URL(x.url).hostname, at = Object.keys(x.rules?.map ?? {}).filter((k) => k.startsWith('attr:')).map((k) => k.slice(5)).join(', ');
-        lk.push(`| \`${x.id}\` – ${x.name} | ${x.lookup.keyType} | ${host} | ${x.lookup.maxPerRun ?? 20} | ${(x.lookup.minIntervalMs ?? 1000) / 1000} s | ${x.lookup.cacheDays ?? 7} Tage | ${at || '–'}${x.rules?.map?.references ? ', Verweise' : ''}${x.rules?.detectLinks ? ', Link-Erkennung' : ''} | ${[x.attribution ? 'Quellenhinweis' : '', AUTH[host] ? `optional ${AUTH[host]}` : ''].filter(Boolean).join('; ') || '–'} |`); }
+      lk.push('| Prio | Lookup-Quelle | Kennung | Host | je Lauf | Pause | Zwischenspeicher | Kennzahlen | Hinweis / Schlüssel |', '|---|---|---|---|---|---|---|---|---|');
+      for (const x of [...lks].sort((a, b) => (a.lookup.priority ?? 50) - (b.lookup.priority ?? 50))) { const host = new URL(x.url).hostname, at = Object.keys(x.rules?.map ?? {}).filter((k) => k.startsWith('attr:')).map((k) => k.slice(5)).join(', ');
+        lk.push(`| ${x.lookup.priority ?? 50}${x.lookup.stopIfFound ? ' (Stopp bei Fund)' : ''} | \`${x.id}\` – ${x.name} | ${x.lookup.keyType} | ${host} | ${x.lookup.maxPerRun ?? 20} | ${(x.lookup.minIntervalMs ?? 1000) / 1000} s | ${x.lookup.cacheDays ?? 7} Tage | ${at || '–'}${x.rules?.map?.references ? ', Verweise' : ''}${x.rules?.detectLinks ? ', Link-Erkennung' : ''} | ${[x.attribution ? 'Quellenhinweis' : '', AUTH[host] ? `optional ${AUTH[host]}` : ''].filter(Boolean).join('; ') || '–'} |`); }
       lk.push('');
     }
     if (dsp.length) { lk.push('Darstellung im Recherche-Kontext (`display`): ' + dsp.map((x) => `\`${x.id}\`${x.display.badge ? ` → Kennzeichen „${x.display.badge}“` : ''}${x.display.summary ? ', Vorlage für die Zusammenfassung' : ''}`).join('; ') + '.', ''); }

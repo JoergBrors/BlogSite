@@ -209,7 +209,8 @@ final class CatalogSchema
             throw new \InvalidArgumentException('Lookup-Quelle: Beispielkennung passt nicht zum Kennungstyp: ' . $id);
         }
         return ($sample !== '' ? ['sample' => $sample] : []) + ['keyType' => $kt, 'batch' => $int($l['batch'] ?? null, 1, 1, 50, 'Kennungen je Abruf'), 'maxPerRun' => $int($l['maxPerRun'] ?? null, 20, 1, 100, 'Abrufe je Lauf'),
-            'minIntervalMs' => $int($l['minIntervalMs'] ?? null, 1000, 0, 60000, 'Pause in Millisekunden'), 'cacheDays' => $int($l['cacheDays'] ?? null, 7, 1, 30, 'Zwischenspeicher in Tagen')];
+            'minIntervalMs' => $int($l['minIntervalMs'] ?? null, 1000, 0, 60000, 'Pause in Millisekunden'), 'cacheDays' => $int($l['cacheDays'] ?? null, 7, 1, 30, 'Zwischenspeicher in Tagen'),
+            'priority' => $int($l['priority'] ?? null, 50, 1, 100, 'Priorität (1 = zuerst)')] + (($l['stopIfFound'] ?? false) === true ? ['stopIfFound' => true] : []);
     }
 
     /**
