@@ -146,3 +146,6 @@ form[data-dirty] { max-width: none; }
 .rb-actions { position: sticky; bottom: 0; padding: var(--space-3) 0; background: var(--bg); border-top: 1px solid var(--line); }
 .rb-actions p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
 .rb-inline p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.rb-order { list-style: none; padding: 0; counter-reset: rb; }
+.rb-order li { display: inline-flex; align-items: center; gap: var(--space-1); counter-increment: rb; }
+.rb-order li::before { content: counter(rb) "."; font-weight: 600; }

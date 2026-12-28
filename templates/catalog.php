@@ -70,7 +70,19 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
 <?php elseif ($tab === 'regeln'): ?>
   <h2>Regeln</h2>
   <p class="meta">Lege fest, aus welchen Feldern einer Quelle Titel, Adresse und Datum entstehen und was ausgeblendet wird. Nur Feldpfade und feste Filter – es wird kein Code ausgeführt. Die Runtime ruft die Quelle lesend ab; nichts wird gespeichert oder veröffentlicht.</p>
-  <nav class="rb-sources" aria-label="Quelle wählen"><?php foreach ($def['sources'] ?? [] as $s): ?><a class="btn<?= $src === $s['id'] ? ' btn-primary' : '' ?>"<?= $src === $s['id'] ? ' aria-current="page"' : '' ?> href="<?= $base ?>?tab=regeln&amp;src=<?= V::e($s['id']) ?>"><?= V::e($s['name']) ?></a><?php endforeach; ?></nav>
+  <?php
+  $lkList = []; $plain = [];
+  foreach ($def['sources'] ?? [] as $s) { if (!empty($s['lookup'])) { $lkList[] = $s; } else { $plain[] = $s; } }
+  usort($lkList, static fn($x, $y) => ((int) ($x['lookup']['priority'] ?? 50)) <=> ((int) ($y['lookup']['priority'] ?? 50)));
+  $srcBtn = static fn(array $s, string $extra = ''): string => '<a class="btn' . ($GLOBALS['__rbsrc'] === $s['id'] ? ' btn-primary' : '') . '"' . ($GLOBALS['__rbsrc'] === $s['id'] ? ' aria-current="page"' : '') . ' href="' . $GLOBALS['__rbbase'] . '?tab=regeln&amp;src=' . V::e($s['id']) . '">' . $extra . V::e($s['name']) . '</a>';
+  $GLOBALS['__rbsrc'] = $src; $GLOBALS['__rbbase'] = $base;
+  ?>
+  <h3>Listenquellen <span class="meta">(liefern viele Einträge auf einmal)</span></h3>
+  <nav class="rb-sources" aria-label="Listenquellen"><?php foreach ($plain as $s): ?><?= $srcBtn($s) ?><?php endforeach; ?></nav>
+  <?php if ($lkList): ?>
+  <h3>Lookups <span class="meta">(rufen je Kennung, z. B. CVE, einen Eintrag ab – in dieser Reihenfolge; ein Abbruch-Symbol ⛔ bedeutet „bei Fund keine weiteren Lookups“)</span></h3>
+  <ol class="rb-sources rb-order" aria-label="Lookups in Reihenfolge"><?php foreach ($lkList as $s): ?><li><?= $srcBtn($s, '<span class="meta">Prio ' . (int) ($s['lookup']['priority'] ?? 50) . '</span> ') ?><?= !empty($s['lookup']['stopIfFound']) ? ' <span title="Bei Fund werden keine weiteren Lookups für diese Kennung ausgeführt">⛔</span>' : '' ?></li><?php endforeach; ?></ol>
+  <?php endif; ?>
   <?php
   $cur = null;
   foreach ($def['sources'] ?? [] as $s) { if ($s['id'] === $src) { $cur = $s; } }
@@ -104,6 +116,13 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
     <?php if (!empty($cur['lookup'])): ?><p><label>Testkennung <input class="field" name="test_key" maxlength="40" value="<?= V::e((string) ($_SESSION['rb_key'] ?? ($cur['lookup']['sample'] ?? \BlogSite\Catalog\CatalogSchema::LOOKUP_KEYS[$cur['lookup']['keyType']] ?? ''))) ?>" pattern="[A-Za-z0-9-]{3,40}"></label>
       <span class="mc-help">Lookup-Quelle (<?= V::e($cur['lookup']['keyType']) ?>): Der Agent ruft die Adresse mit dieser Kennung ab. So lässt sich die Zuordnung ausprobieren und Fehler eingrenzen.</span></p><?php endif; ?>
     </fieldset>
+    <?php if (!empty($cur['lookup'])): ?>
+    <fieldset><legend>Lookup: Reihenfolge und Abbruch</legend>
+      <p><label>Priorität (1 = zuerst, 100 = zuletzt) <input class="field" type="number" name="lk_priority" min="1" max="100" step="1" required value="<?= (int) ($cur['lookup']['priority'] ?? 50) ?>"></label>
+        <span class="mc-help">Je Kennung (<?= V::e($cur['lookup']['keyType']) ?>) werden die Lookups von klein nach groß abgearbeitet.</span></p>
+      <p><label class="mc-check"><input type="checkbox" name="lk_stop" value="1"<?= !empty($cur['lookup']['stopIfFound']) ? ' checked' : '' ?>> Bei Fund abbrechen: Hat diese Quelle die Kennung gefunden, fragen weniger priorisierte Lookups sie nicht mehr ab.</label></p>
+    </fieldset>
+    <?php endif; ?>
     <fieldset><legend>3 · Feldzuordnung <span class="meta">(leer = automatisch)</span></legend>
     <div class="rb-grid">
     <?php foreach (\BlogSite\Catalog\CatalogSchema::MAP_TARGETS as $t): ?>
