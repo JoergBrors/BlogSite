@@ -8,7 +8,7 @@ namespace BlogSite\Agents;
  * Office 365 / Exchange Online, "SMTP.SendAsApp") oder per PLAIN (nur wenn der Server es erlaubt; Passwort nur in der geschützten Konfiguration).
  * Zugangsdaten und Token erscheinen nie in Fehlern oder Logs. Text wird Base64-kodiert (keine Zeilen-/Punkt-Probleme).
  */
-final class SmtpMailer implements Mailer
+final class SmtpMailer implements HtmlMailer
 {
     /** @param \Closure():SmtpChannel $connect @param \Closure():string $secret Passwort oder Zugriffstoken (erst nach TLS abgefragt) */
     public function __construct(
@@ -21,6 +21,16 @@ final class SmtpMailer implements Mailer
     }
 
     public function send(array $to, string $from, string $subject, string $body): bool
+    {
+        return $this->deliver($to, $from, $subject, $body, null);
+    }
+
+    public function sendHtml(array $to, string $from, string $subject, string $text, string $html): bool
+    {
+        return $this->deliver($to, $from, $subject, $text, $html);
+    }
+
+    private function deliver(array $to, string $from, string $subject, string $body, ?string $html): bool
     {
         $ok = static fn(string $v): bool => !preg_match('/[\r\n\x00,<>]/', $v) && filter_var($v, FILTER_VALIDATE_EMAIL) !== false;
         if (!$to || !$ok($from) || count(array_filter($to, $ok)) !== count($to) || preg_match('/[\r\n\x00]/', $subject) || !in_array($this->auth, ['xoauth2', 'plain'], true)) {
@@ -58,7 +68,9 @@ final class SmtpMailer implements Mailer
             }
             $this->cmd($ch, 'DATA', '354');
             $msg = "From: {$from}\r\nTo: " . implode(', ', $to) . "\r\nSubject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\nDate: " . gmdate('D, d M Y H:i:s') . " +0000\r\nMessage-ID: <" . bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@'), 1) . ">\r\n"
-                . "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\nAuto-Submitted: auto-generated\r\n\r\n" . chunk_split(base64_encode($body), 76, "\r\n");
+                . ($html === null
+                    ? "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\nAuto-Submitted: auto-generated\r\n\r\n" . chunk_split(base64_encode($body), 76, "\r\n")
+                    : (static function () use ($body, $html): string { [$ct, $rumpf] = Mime::alternative($body, $html); return "MIME-Version: 1.0\r\nContent-Type: {$ct}\r\nAuto-Submitted: auto-generated\r\n\r\n" . $rumpf; })());
             $ch->write($msg . ".\r\n");
             $this->expect($ch, '250');
             $ch->write("QUIT\r\n");

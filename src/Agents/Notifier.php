@@ -94,10 +94,11 @@ final class Notifier
         if (!$claimed) {
             return 0;
         }
-        $body = "Zertifikate benötigen Aufmerksamkeit:\n" . implode("\n", $lines) . "\n\nAblauf: docs/SECRET-ROTATION.md (Abschnitt 3). Details unter " . rtrim($this->baseUrl, '/') . "/admin\n\nDiese Nachricht enthält bewusst keine Geheimnisse.\n";
+        $details = array_map(static fn(string $l): array => (($p = strpos($l, ': ')) !== false) ? [ltrim(substr($l, 0, $p), '- '), substr($l, $p + 2)] : ['Hinweis', ltrim($l, '- ')], $lines);
+        $mail = MailTemplate::render('Zertifikat läuft ab', 'Mindestens ein Zertifikat benötigt Aufmerksamkeit. Ablauf der Erneuerung: docs/SECRET-ROTATION.md (Abschnitt 3).', $details, ['Verwaltung öffnen', rtrim($this->baseUrl, '/') . '/admin'], 'Diese Nachricht enthält bewusst keine Geheimnisse, Pfade oder Fingerabdrücke.');
         $sent = false;
         try {
-            $sent = $this->mailer->send($this->to, $this->from, '[BlogSite] Zertifikat läuft ab', $body);
+            $sent = $this->deliver('[BlogSite] Zertifikat läuft ab', $mail);
         } catch (\Throwable $e) {
             error_log('BlogSite notify failed: ' . $e::class);
         }
@@ -109,6 +110,14 @@ final class Notifier
             return 0;
         }
         return count($claimed);
+    }
+
+    /** @param array{text:string,html:string} $mail HTML mit Textalternative, wenn der Versandweg es kann; sonst nur Text */
+    private function deliver(string $subject, array $mail): bool
+    {
+        return $this->mailer instanceof HtmlMailer
+            ? $this->mailer->sendHtml($this->to, $this->from, $subject, $mail['text'], $mail['html'])
+            : $this->mailer->send($this->to, $this->from, $subject, $mail['text']);
     }
 
     private function run(string $kind, string $cond, array $args, string $subject, string $text): int
@@ -134,10 +143,20 @@ final class Notifier
         if (!$claimed) {
             return 0;
         }
-        $body = sprintf($text, count($claimed)) . "\n\nAnsehen: " . rtrim($this->baseUrl, '/') . "/workspace/agenten\n\nDiese Nachricht enthält bewusst keine Inhalte.\n";
+        $link = rtrim($this->baseUrl, '/') . '/workspace/agenten';
+        $in = implode(',', array_fill(0, count($claimed), '?'));
+        $st2 = $this->pdo->prepare("SELECT COUNT(*) AS n, MIN(created_at) AS oldest, SUM(state = 'open') AS open_n FROM review_tasks WHERE id IN ($in)");
+        $st2->execute($claimed);
+        $agg = $st2->fetch() ?: [];
+        $total = (int) $this->pdo->query("SELECT COUNT(*) FROM review_tasks WHERE state = 'open'")->fetchColumn();
+        $details = [['In dieser Nachricht', (string) count($claimed) . ' Aufgabe(n)'], ['Insgesamt offen', (string) $total]];
+        if (!empty($agg['oldest'])) {
+            $details[] = ['Ältester Eingang', (string) $agg['oldest'] . ' UTC'];
+        }
+        $mail = MailTemplate::render($subject, sprintf($text, count($claimed)), $details, ['Prüfaufgaben öffnen', $link], 'Diese Nachricht enthält bewusst keine Inhalte, Titel oder Agentennamen. Du erhältst sie, weil du als Empfänger für Prüfaufgaben eingetragen bist.');
         $sent = false;
         try {
-            $sent = $this->mailer->send($this->to, $this->from, '[BlogSite] ' . $subject, $body);
+            $sent = $this->deliver('[BlogSite] ' . $subject, $mail);
         } catch (\Throwable $e) {
             error_log('BlogSite notify failed: ' . $e::class);
         }
