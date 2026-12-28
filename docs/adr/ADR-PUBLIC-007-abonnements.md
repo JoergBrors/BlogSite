@@ -24,3 +24,8 @@ Status: angenommen (ausdrücklich vom Betreiber beauftragt)
 - Migration 052: `subscriptions.topic` (leer = ganzer Bereich), Eindeutigkeit `(email_sha, area, topic)`. Themen-Abos gelten für `blog` (technischer Blog inklusive KI-Recherche) oder `outside` (persönlicher Blog) und für Artikel mit diesem Thema.
 - Auf einer Themen-Liste (`?thema=…`) führt „Thema abonnieren“ zu `/abonnieren?area=…&thema=…`; das Formular bietet unter „Nur bestimmte Themen“ alle Themen als Kästchen. Themen werden gegen die Themenliste geprüft.
 - Eine Bestätigungsmail für alle Auswahlen; hat dieselbe Adresse Bereich und Thema abonniert, kommt jeder Artikel nur einmal.
+
+## Ergänzung: Abo-Seite in zwei Schritten
+- Schritt 1 „Was möchtest du lesen?“: Bereiche und Themen als Auswahl-Chips (immer sichtbar, Häkchen und Farbe zeigen die Wahl, Tastatur und 44-px-Ziele). Schritt 2: Adresse und ein Knopf. Feed und „Abonnement beenden“ bleiben eingeklappt darunter.
+- Vom Artikel aus (`/abonnieren?area=…&artikel=<slug>`) sind dessen Themen vorgewählt (hat er keine, sein Bereich); ein Hinweis nennt den Artikel.
+- Öffentliche Seiten laden CSS/JS mit `?v=<Änderungszeit>` (wie die Admin-Oberfläche), damit nach einem Deploy keine alten Styles aus dem Browser-Cache erscheinen (ein sichtbarer Honeypot und ungestylte Auswahl waren die Folge).

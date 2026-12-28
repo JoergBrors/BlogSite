@@ -569,6 +569,19 @@ final class App
     {
         $subs = Subscriptions\Subscriptions::fromEnv(Db::pdo());
         $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'subAreas' => isset($_GET['thema']) && $method === 'GET' ? [] : self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? ($_GET['area'] ?? null))), 'subTopics' => $method === 'GET' ? (isset($_GET['thema']) ? [(($_GET['area'] ?? '') === 'outside' ? 'outside' : 'blog') . '|' . mb_substr((string) $_GET['thema'], 0, 100)] : []) : array_map(static fn($t) => $t[0] . '|' . $t[1], self::pickTopics($_POST['topics'] ?? null)), 'topicsTech' => array_column($this->repo->topics(I18n::lang(), ''), 'name'), 'topicsOut' => array_column($this->repo->topics(I18n::lang(), 'outside'), 'name'), 'token' => '', 'mode' => $path === '/abo/abmelden' ? 'unsub' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form')];
+        $slug = (string) ($_GET['artikel'] ?? '');
+        if ($method === 'GET' && preg_match('/^[a-z0-9][a-z0-9-]{0,120}$/', $slug) === 1) { // vom Artikel aus: dessen Bereich/Themen vorwählen
+            foreach (self::AREAS as $section => $kind) {
+                $art = $this->repo->find($kind, $slug, I18n::lang());
+                if ($art) {
+                    $ta = $kind === 'outside' ? 'outside' : 'blog';
+                    $vars['subTopics'] = array_map(static fn($t) => $ta . '|' . $t, array_values(array_intersect((array) ($art['topics'] ?? []), $ta === 'outside' ? $vars['topicsOut'] : $vars['topicsTech'])));
+                    $vars['subAreas'] = $vars['subTopics'] === [] ? [$section] : [];
+                    $vars['fromArticle'] = ['title' => (string) $art['title'], 'topics' => array_values((array) ($art['topics'] ?? []))];
+                    break;
+                }
+            }
+        }
         header('Referrer-Policy: no-referrer');
         $mode = $vars['mode'];
         if ($mode !== 'form') {
