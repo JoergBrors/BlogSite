@@ -101,7 +101,7 @@ final class Probes
                     $p['rules'] = \BlogSite\Catalog\CatalogSchema::rules((array) ($in['rules'] ?? []), $src);
                     $g = (new \BlogSite\Catalog\CatalogRepository($this->pdo, $this->now))->get((string) $p['catalog']);
                     foreach ((array) ($g['definition']['sources'] ?? []) as $ss) { // unveränderte Regeln: der Agent nimmt die gespeicherten (lange Ersatzpfade passen sonst nicht in den Befehl)
-                        if (($ss['id'] ?? '') === $src && json_encode($ss['rules'] ?? new \stdClass()) === json_encode($p['rules'])) {
+                        if (($ss['id'] ?? '') === $src && self::canon($ss['rules'] ?? []) === self::canon($p['rules'])) {
                             unset($p['rules']);
                             $p['stored'] = 1;
                         }
@@ -306,5 +306,21 @@ final class Probes
             'unsupported' => 'Diese Runtime-Version kann das nicht.',
             default => 'Fehlercode ' . $code . ': Runtime-Log prüfen.',
         };
+    }
+
+    /** Reihenfolge-unabhängiger Vergleich von Regeln (Schlüsselreihenfolge der Zuordnungen spielt keine Rolle). */
+    private static function canon(mixed $v): string
+    {
+        $n = static function (mixed $x) use (&$n): mixed {
+            if (!is_array($x)) {
+                return $x;
+            }
+            $x = array_map($n, $x);
+            if (!array_is_list($x)) {
+                ksort($x);
+            }
+            return $x;
+        };
+        return (string) json_encode($n($v));
     }
 }
