@@ -9,19 +9,13 @@ use BlogSite\View as V;
 <?php if (empty($catalogs)): ?><p class="meta">Noch keine Catalogs angelegt.</p><?php else: ?>
 <?php $busy = false; foreach ($processing as $pp) { if (!empty($pp['queued']) || !empty($pp['running'])) { $busy = true; } } ?>
 <?php if ($busy): ?><p class="meta" role="status" data-autoreload="8">Ein Abruf wartet oder läuft – die Seite aktualisiert sich automatisch alle 8 Sekunden.</p><?php endif; ?>
-<table class="checks">
-  <thead><tr><th>Name</th><th>Kategorie</th><th>Sichtbarkeit</th><th>Version</th><th>Aufbewahrung</th><th>Ergebnisse</th><th>Verarbeitungen</th><th>Status</th><?php if (!empty($canManage)): ?><th>Abruf</th><?php endif; ?></tr></thead>
+<div class="table-wrap" role="region" aria-label="Catalogs" tabindex="0"><table class="checks">
+  <thead><tr><th>Catalog</th><th>Status</th><th>Ergebnisse</th><th>Verarbeitung</th><?php if (!empty($canManage)): ?><th>Abruf</th><?php endif; ?></tr></thead>
   <tbody>
   <?php foreach ($catalogs as $c): ?>
     <tr>
-      <td><a href="/admin/catalogs/<?= V::e($c['catalog_key']) ?>"><strong><?= V::e($c['name']) ?></strong></a><br><span class="meta"><code><?= V::e($c['catalog_key']) ?></code></span></td>
-      <td><?= V::e($c['category']) ?></td>
-      <td><?= $c['visibility'] === 'public' ? 'öffentlich' : 'privat (keine Ergebnisse auf dem Server)' ?></td>
-      <td><?= (int) $c['current_version'] ?></td>
-      <td><?= (int) $c['retention_days'] ?> Tage</td>
-      <td><?= (int) $c['records'] ?></td>
+      <td><a href="/admin/catalogs/<?= V::e($c['catalog_key']) ?>"><strong><?= V::e($c['name']) ?></strong></a><br><span class="meta"><?= V::e($c['category']) ?> · <?= $c['visibility'] === 'public' ? 'öffentlich' : 'privat (keine Ergebnisse auf dem Server)' ?> · Version <?= (int) $c['current_version'] ?></span></td>
       <?php $ps = $processing[$c['catalog_key']] ?? null; ?>
-      <td><?php if ($ps && $ps['runs'] > 0): ?><a href="/admin/catalogs/<?= V::e($c['catalog_key']) ?>?tab=status"><?= (int) $ps['runs'] ?> Läufe</a> (<?= (int) $ps['runs24'] ?> in 24 h)<br><span class="meta">zuletzt <?= V::e(substr((string) $ps['last_at'], 0, 16)) ?> UTC<?= $ps['next_at'] ? ' · nächster ' . V::e(substr((string) $ps['next_at'], 0, 16)) . ' UTC' : '' ?><?= $ps['failing'] ? ' · ' . (int) $ps['failing'] . ' Quelle(n) mit Fehler' : '' ?></span><?php if (!empty($ps['lookup_sources'])): ?><br><span class="meta"><?= (int) $ps['open_keys'] > 0 ? '<strong>' . (int) $ps['open_keys'] . '</strong> Lookup-Kennung(en) offen' : 'alle Lookups abgearbeitet' ?></span><?php endif; ?><?php else: ?><span class="meta"><?= $c['enabled'] ? 'noch kein Lauf gemeldet' : '–' ?></span><?php endif; ?></td>
       <?php
       if (!$c['enabled']) { $st = ['deaktiviert', 'Catalog ist ausgeschaltet.']; }
       elseif (!empty($ps['queued']) && empty($ps['running'])) { $st = [$ps['queued']['state'] === 'pending' ? 'in Warteschlange' : 'wird gestartet', 'Sofortabruf angefordert um ' . substr((string) $ps['queued']['since'], 11, 8) . ' UTC' . ($ps['queued']['state'] === 'pending' ? '; der Agent holt ihn bei der nächsten Synchronisation (ca. 20 s).' : '; der Agent hat ihn übernommen.') . (!empty($offline) ? ' Achtung: ein Agent ist offline, der Abruf wartet.' : '')]; }
@@ -33,15 +27,17 @@ use BlogSite\View as V;
       elseif ($ps['runs24'] < 1) { $st = ['ruhig', 'Seit 24 Stunden kein Lauf.']; }
       else { $st = ['läuft', 'Letzter Lauf ohne Fehler, nächster Abruf geplant.']; }
       ?>
-      <td><span title="<?= V::e($st[1]) ?>"><?= V::e($st[0]) ?></span></td>
+      <td><strong><?= V::e($st[0]) ?></strong><br><span class="meta"><?= V::e($st[1]) ?></span></td>
+      <td><?= (int) $c['records'] ?><br><span class="meta">Aufbewahrung <?= (int) $c['retention_days'] ?> Tage</span></td>
+      <td><?php if ($ps && $ps['runs'] > 0): ?><a href="/admin/catalogs/<?= V::e($c['catalog_key']) ?>?tab=status"><?= (int) $ps['runs'] ?> Läufe</a> (<?= (int) $ps['runs24'] ?> in 24 h)<br><span class="meta">zuletzt <?= V::e(substr((string) $ps['last_at'], 0, 16)) ?> UTC<?= $ps['next_at'] ? ' · nächster ' . V::e(substr((string) $ps['next_at'], 0, 16)) . ' UTC' : '' ?><?= $ps['failing'] ? ' · ' . (int) $ps['failing'] . ' Quelle(n) mit Fehler' : '' ?></span><?php if (!empty($ps['lookup_sources'])): ?><br><span class="meta"><?= (int) $ps['open_keys'] > 0 ? '<strong>' . (int) $ps['open_keys'] . '</strong> Lookup-Kennung(en) offen' : 'alle Lookups abgearbeitet' ?></span><?php endif; ?><?php else: ?><span class="meta"><?= $c['enabled'] ? 'noch kein Lauf gemeldet' : '–' ?></span><?php endif; ?></td>
       <?php if (!empty($canManage)): ?><td><?php if ($c['enabled'] && !empty($ps['queued'])): ?><span class="meta">angefordert …</span><?php elseif ($c['enabled']): ?><form method="post" action="/admin/catalogs/ausfuehren" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="key" value="<?= V::e($c['catalog_key']) ?>"><button class="btn" type="submit">Jetzt ausführen</button></form><?php else: ?><span class="meta">–</span><?php endif; ?></td><?php endif; ?>
     </tr>
   <?php endforeach; ?>
   </tbody>
-</table>
+</table></div>
 <?php endif; ?>
 <?php if (!empty($canManage) && !empty($templates)): ?>
-<h2>Template-Bibliothek</h2>
+<details class="help"><summary>Template-Bibliothek (<?= count($templates) ?> Vorlagen)</summary><div class="help-body">
 <p class="meta">Mitgelieferte Vorlagen mit real geprüften Quellen (Stand siehe <code>docs/CATALOG-SOURCES.md</code>). Beim Übernehmen bleiben Catalog und alle Quellen deaktiviert; Nutzungsbedingungen und Abruflimits der Anbieter prüfst du vor dem Aktivieren.</p>
 <table class="checks">
   <thead><tr><th>Vorlage</th><th>Quellen</th><th></th></tr></thead>
@@ -52,9 +48,10 @@ use BlogSite\View as V;
   <?php endforeach; ?>
   </tbody>
 </table>
+</div></details>
 <?php endif; ?>
 <?php if (!empty($canManage)): ?>
-<h2>Catalog importieren oder anlegen</h2>
+<details class="help"><summary>Catalog importieren oder anlegen</summary><div class="help-body">
 <form method="post" action="/admin/catalogs/vorschau" enctype="multipart/form-data" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <p><label>Format <select class="field" name="format"><?php foreach (\BlogSite\Catalog\CatalogImport::FORMATS as $k => $l): ?><option value="<?= V::e($k) ?>"><?= V::e($l) ?></option><?php endforeach; ?></select></label>
@@ -68,12 +65,14 @@ use BlogSite\View as V;
   <p class="meta">Zugangsdaten, Skripte und Befehle werden abgelehnt. Quellen starten deaktiviert. Du siehst erst eine Vorschau mit den Änderungen.</p>
   <button class="btn btn-primary" type="submit">Vorschau</button> <a class="btn" href="/admin/catalogs/export">Alle exportieren (Bundle)</a>
 </form>
+</div></details>
 <?php endif; ?>
-<h2>Quellenregister</h2>
+<details class="help"><summary>Quellenregister (<?= count($registry ?? []) ?>)</summary><div class="help-body">
 <p class="meta">Jede Quelle (Typ + Adresse) steht einmal im Register und kann von mehreren Catalogs genutzt werden; der Agent ruft sie je Zyklus nur einmal ab. Externe Informationen kommen ausschließlich über Catalogs.</p>
 <?php if (empty($registry)): ?><p class="meta">Noch keine Quellen.</p><?php else: ?>
 <table class="checks"><thead><tr><th>Quelle</th><th>Typ</th><th>Vertrauen</th><th>Prüfstatus</th><th>Catalogs</th></tr></thead><tbody>
 <?php foreach ($registry as $q): ?><tr><td><code><?= V::e($q['url']) ?></code></td><td><?= V::e($q['type']) ?></td><td><?= V::e($q['trust']) ?></td><td><?= V::e(['verified' => 'geprüft', 'failed' => 'fehlgeschlagen'][$q['check_status']] ?? 'ungeprüft') ?></td><td><?= V::e(implode(', ', $q['catalogs'])) ?></td></tr><?php endforeach; ?>
 </tbody></table>
 <?php endif; ?>
+</div></details>
 <p><a href="/admin">← Administration</a></p>

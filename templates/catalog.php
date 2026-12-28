@@ -54,19 +54,18 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <?php endif; ?>
 
 <?php elseif ($tab === 'quellen'): ?>
-  <table class="checks">
-    <thead><tr><th>Quelle</th><th>Typ</th><th>Vertrauen</th><th>Regeln</th><th>Status</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead>
+  <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks">
+    <thead><tr><th>Quelle</th><th>Status</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead>
     <tbody>
     <?php foreach ($def['sources'] ?? [] as $s): ?>
-      <tr><td><strong><?= V::e($s['name']) ?></strong><br><code><?= V::e($s['url']) ?></code></td><td><?= V::e($s['type']) ?></td><td><?= V::e($s['trust']) ?></td>
-        <td><?= count($s['rules']['map'] ?? []) ?> Zuordnungen, <?= count($s['rules']['filter'] ?? []) ?> Filter</td><td><?= !empty($s['enabled']) ? 'aktiv' : 'deaktiviert' ?><br><span class="meta"><?php
+      <tr><td><strong><?= V::e($s['name']) ?></strong><br><span class="meta"><?= V::e($s['type']) ?> · Vertrauen <?= V::e($s['trust']) ?> · <?= count($s['rules']['map'] ?? []) ?> Zuordnungen, <?= count($s['rules']['filter'] ?? []) ?> Filter</span><br><code><?= V::e($s['url']) ?></code></td><td><strong><?= !empty($s['enabled']) ? 'aktiv' : 'deaktiviert' ?></strong><br><span class="meta"><?php
           $last = null;
           foreach ($checks as $ch) { if (!$ch['done']) { continue; } foreach ($ch['rows'] as $x) { if ($x['i'] === $s['id']) { $last = [$ch['at'], $x]; break 2; } } }
           if (!$last): ?>ungeprüft<?php elseif ($last[1]['c'] === 'ok' && (int) ($last[1]['n'] ?? 0) > 0): ?>✔ geprüft <?= V::e($last[0]) ?> (<?= (int) $last[1]['n'] ?> Einträge)<?php else: ?>✖ Prüfung <?= V::e($last[0]) ?>: <?= V::e(\BlogSite\Connect\Probes::sourceHint((string) $last[1]['c'])) ?><?php endif; ?></span></td>
         <?php if (!empty($canManage)): ?><td><form method="post" action="/admin/catalogs/quelle" class="inline"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($s['id']) ?>"><input type="hidden" name="on" value="<?= !empty($s['enabled']) ? '0' : '1' ?>"><button class="btn" type="submit"><?= !empty($s['enabled']) ? 'Deaktivieren' : 'Aktivieren' ?></button></form></td><?php endif; ?></tr>
     <?php endforeach; ?>
     </tbody>
-  </table>
+  </table></div>
 
 <?php elseif ($tab === 'regeln'): ?>
   <h2>Regeln</h2>
