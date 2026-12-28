@@ -210,3 +210,25 @@ test('Kennungstyp adv: erkennt MSRC-Advisories, normiert auf Großbuchstaben', a
   const keys = extractKeys([{ title: 'siehe adv260003 und ADV990001, nicht ADV12345 oder XADV260003', summary: '' }], 'adv');
   assert.deepEqual([...keys].sort(), ['ADV260003', 'ADV990001']);
 });
+
+test('Lookups laufen parallel (ADR-CATALOG-023): verschiedene Hosts gleichzeitig, derselbe Host nacheinander', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'par-'));
+  const kev = { id: 'kev', type: 'json', url: 'https://kev.example.org/k.json', trust: 'official', enabled: true, rules: { items: 'v', map: { external_id: 'id', title: 'name', published_at: 'd' } } };
+  const mk = (id, host, priority) => ({ id, name: id, type: 'json', url: `https://${host}/${id}?k={key}`, trust: 'official', enabled: true, lookup: { keyType: 'cve', batch: 1, maxPerRun: 2, minIntervalMs: 0, cacheDays: 7, priority }, rules: { items: 'd', map: { external_id: 'id', title: 'id' } } });
+  const def = { name: 'P', sources: [kev, mk('a', 'one.example.org', 10), mk('b', 'two.example.org', 20), mk('c', 'one.example.org', 30)] };
+  const api = async (p, b) => (b.op === 'list' ? { status: 200, body: { catalogs: [{ key: 'par-cat', version: 1, visibility: 'public', definition: def }] } } : { status: 200, body: {} });
+  const act = new Map(); let maxAll = 0, now = 0; const maxHost = new Map();
+  const fetchImpl = async (u) => {
+    const url = new URL(u);
+    if (url.hostname === 'kev.example.org') return resp(JSON.stringify({ v: [{ id: 'CVE-2026-0001', name: 'Eins', d: '2026-12-02' }, { id: 'CVE-2026-0002', name: 'Zwei', d: '2026-12-01' }] }));
+    const h = url.hostname; act.set(h, (act.get(h) ?? 0) + 1); now++; maxAll = Math.max(maxAll, now); maxHost.set(h, Math.max(maxHost.get(h) ?? 0, act.get(h)));
+    await new Promise((r) => setTimeout(r, 40)); act.set(h, act.get(h) - 1); now--;
+    return resp(JSON.stringify({ d: [{ id: url.searchParams.get('k') }] }));
+  };
+  const w = new CatalogWorker({ api, dir, now: () => 30_000_000, fetchOpts: { fetchImpl, resolve: pub } });
+  try {
+    await w.tick();
+    assert.ok(maxAll >= 2, 'Quellen verschiedener Hosts liefen gleichzeitig');
+    assert.equal(maxHost.get('one.example.org'), 1, 'derselbe Host wird nie gleichzeitig angefragt');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

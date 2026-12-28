@@ -106,9 +106,9 @@ export class CatalogWorker {
       base.push(...hit.records);
     }
     st.lookups ??= {};
-    for (const s of lookups) {
+    const runOne = async (s) => {
       const k = `${c.key}/${s.id}`;
-      if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
+      if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) return;
       st.last[k] = this.now(); out.ran++;
       const done = (st.lookups[k] ??= {});
       const stoppers = allLookups.slice(0, allLookups.indexOf(s)).filter((e) => e.lookup.stopIfFound && e.lookup.keyType === s.lookup.keyType); // höher priorisierte Quellen mit „stopIfFound“
@@ -122,7 +122,20 @@ export class CatalogWorker {
       const { up } = await this.#upload(c, s, { records: res.records, code: worst, drift: false, info }, out);
       await this.#mark(c, s, false);
       this.log(`Catalog ${k} (Lookup): ${keys.length} Kennungen, ${res.tried} abgerufen, ${res.records.length} Datensätze, ${res.failed} ohne Ergebnis${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
+    };
+    // Parallel (ADR-CATALOG-023): Quellen laufen gleichzeitig; es warten nur (a) Quellen auf höher priorisierte „stopIfFound“-Quellen desselben Kennungstyps
+    // (deren Funde entscheiden, was noch abgefragt wird) und (b) Quellen desselben Hosts aufeinander (Abruflimits des Anbieters).
+    const tasks = new Map(); const hostTail = new Map(); const failed = [];
+    for (const s of lookups) {
+      const before = allLookups.slice(0, allLookups.indexOf(s));
+      const waitFor = before.filter((e) => e.lookup.stopIfFound && e.lookup.keyType === s.lookup.keyType && tasks.has(e.id)).map((e) => tasks.get(e.id));
+      let host = ''; try { host = new URL(s.url.replace('{key}', 'x')).hostname; } catch { /* ungültige Adresse: kein Host */ }
+      if (host && hostTail.has(host)) waitFor.push(hostTail.get(host));
+      const t = Promise.allSettled(waitFor).then(() => runOne(s)).catch((e) => { failed.push(e); this.log(`Catalog ${c.key}/${s.id} (Lookup) fehlgeschlagen: ${e?.message ?? e}`); });
+      tasks.set(s.id, t); if (host) hostTail.set(host, t);
     }
+    await Promise.all(tasks.values());
+    if (failed.length) throw failed[0];
   }
 
   /** Sofortabruf angefordert (Befehl catalog.fetch): betroffene Catalogs beim nächsten tick() unabhängig vom Takt abrufen. */
