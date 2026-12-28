@@ -371,3 +371,9 @@ form.inline { display: inline; }
 .wy-area img { max-width: 100%; height: auto; }
 .rv-img { max-width: 100%; height: auto; }
 .mc-json { overflow: auto; max-height: 32rem; padding: var(--space-4); background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--radius-m); line-height: 1.5; font-family: var(--font-mono, monospace); white-space: pre; }
+
+/* Teilen: Auswahlleiste (ADR-PUBLIC-005) */
+.share-bar { position: fixed; z-index: 30; display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-m); box-shadow: var(--shadow); }
+.share-bar[hidden] { display: none; }
+.share-bar--bottom { left: var(--space-3); right: var(--space-3); top: auto; bottom: calc(var(--tabbar-h, 4rem) + var(--space-3)); justify-content: center; }
+.share-bar .tool { font-size: 0.875rem; }

@@ -32,6 +32,6 @@ jobs:
       - run: vendor/bin/phpunit
       - run: python3 tools/lint-tokens.py
       - run: python3 tools/check-release-parity.py
-      - run: node --test tools/release/manifest.test.mjs
+      - run: node --test tools/release/manifest.test.mjs tests/js/share.test.mjs
       - name: Release-Paket bauen (prüft Syntax und Secret-Scan)
         run: bash tools/build-release.sh "$RUNNER_TEMP/pkg"

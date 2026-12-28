@@ -35,6 +35,7 @@ $tabs = [
 <link rel="stylesheet" href="/assets/css/components.css">
 <script src="/assets/js/theme.js"></script>
 <script type="module" src="/assets/js/app.js"></script>
+<script src="/assets/js/share.js" defer></script>
 </head>
 <body data-type="<?= V::e($type) ?>" data-area="<?= V::e($area) ?>">
 <a class="skip" href="#reader"><?= V::t('skip') ?></a>

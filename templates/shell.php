@@ -71,12 +71,20 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
     <div class="toolbar" role="toolbar" aria-label="<?= V::t('reader.toolbar') ?>">
       <a class="tool" href="<?= V::e($backUrl) ?>" data-back aria-label="<?= V::t('reader.back_label') ?>"><?= V::icon('back') ?><span class="tool-label"><?= V::t('reader.back') ?></span></a>
       <a class="tool" href="/" data-nav aria-label="<?= V::t('reader.home_label') ?>"><?= V::icon('home') ?><span class="tool-label"><?= V::t('nav.home') ?></span></a>
+      <button class="tool" type="button" data-share-open hidden aria-label="<?= V::t('share.article') ?>"><?= V::icon('share') ?><span class="tool-label"><?= V::t('share.label') ?></span></button>
       <button class="tool nav-show" type="button" data-nav-toggle aria-expanded="false" aria-label="<?= V::t('nav.show') ?>"><?= V::icon('sidebar') ?></button>
       <span class="tool-section"><?= V::e(V::kindLabel($article['kind'])) ?></span>
       <button class="tool switch-btn" type="button" data-sheet-open aria-haspopup="dialog"><?= V::icon('list') ?><span class="tool-label"><?= $inSearch || $ctx['q'] !== '' ? V::t('sheet.others') : V::t('sheet.title') ?></span></button>
     </div>
-    <article class="doc" aria-labelledby="doc-title"<?= !empty($article["lang"]) ? " lang=\"" . V::e($article["lang"]) . "\"" : "" ?>>
+    <?php $shareBase = (string) \BlogSite\Env::get('APP_URL', ''); $shareBase = preg_match('#^https?://[A-Za-z0-9.:-]+$#', rtrim($shareBase, '/')) === 1 ? rtrim($shareBase, '/') : ''; ?>
+    <article class="doc" data-share-url="<?= V::e($shareBase . '/' . $section . '/' . $article['slug']) ?>" data-share-title="<?= V::e($article['title']) ?>" data-share-copied="<?= V::t('share.copied') ?>" aria-labelledby="doc-title"<?= !empty($article["lang"]) ? " lang=\"" . V::e($article["lang"]) . "\"" : "" ?>>
       <?php if (!empty($article['lang']) && $article['lang'] !== \BlogSite\I18n::lang()): ?><p class="notice" role="note"><?= V::t('lang.fallback') ?></p><?php endif; ?>
+      <div class="share-bar glass" data-share-bar role="toolbar" aria-label="<?= V::t('share.bar') ?>" hidden>
+        <button class="tool" type="button" data-share-act="link"><?= V::t('share.link') ?></button>
+        <button class="tool" type="button" data-share-act="quote"><?= V::t('share.quote') ?></button>
+        <button class="tool" type="button" data-share-act="system" data-share-system><?= V::t('share.system') ?></button>
+      </div>
+      <p class="sr-only" role="status" aria-live="polite" data-share-status></p>
       <header class="doc-head">
         <p class="kicker kicker-<?= V::e($article['kind']) ?>"><?= V::e(V::kindLabel($article['kind'])) ?><?= $article['category'] ? ' · ' . V::e($article['category']) : '' ?></p>
         <h1 id="doc-title" data-focus tabindex="-1"><?= V::e($article['title']) ?></h1>

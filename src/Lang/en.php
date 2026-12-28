@@ -32,6 +32,7 @@ return [
     'list.none' => 'No results. Try a shorter term or remove the filter.',
     'list.rate' => 'Too many requests. Please wait a moment.',
     'count.one' => '1 article', 'count.n' => '{n} articles',
+    'share.label' => 'Share', 'share.article' => 'Share article', 'share.bar' => 'Share selection', 'share.link' => 'Copy link to passage', 'share.quote' => 'Copy quote', 'share.system' => 'Share …', 'share.copied' => 'Copied.',
     'reader.toolbar' => 'Reading mode', 'reader.back' => 'Back', 'reader.back_label' => 'Back to the list',
     'reader.home_label' => 'Home – go to the start page', 'reader.choose' => 'Select an article',
     'reader.hint' => 'Open a post on the left to read it here.', 'reader.reopen' => 'Show list',

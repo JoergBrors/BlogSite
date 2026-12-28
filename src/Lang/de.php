@@ -32,6 +32,7 @@ return [
     'list.none' => 'Keine Treffer. Versuche einen kürzeren Begriff oder entferne den Filter.',
     'list.rate' => 'Zu viele Anfragen. Bitte kurz warten.',
     'count.one' => '1 Artikel', 'count.n' => '{n} Artikel',
+    'share.label' => 'Teilen', 'share.article' => 'Artikel teilen', 'share.bar' => 'Auswahl teilen', 'share.link' => 'Link zum Abschnitt kopieren', 'share.quote' => 'Zitat kopieren', 'share.system' => 'Teilen …', 'share.copied' => 'Kopiert.',
     'reader.toolbar' => 'Lesemodus', 'reader.back' => 'Zurück', 'reader.back_label' => 'Zurück zur Liste',
     'reader.home_label' => 'Home – zur Startseite', 'reader.choose' => 'Artikel auswählen',
     'reader.hint' => 'Öffne links einen Beitrag, um ihn hier zu lesen.', 'reader.reopen' => 'Liste einblenden',
