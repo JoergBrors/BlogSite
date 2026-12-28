@@ -642,7 +642,7 @@ final class App
     private function subscribe(string $path, string $method): void
     {
         $subs = Subscriptions\Subscriptions::fromEnv(Db::pdo());
-        $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'subAreas' => isset($_GET['thema']) && $method === 'GET' ? [] : self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? ($_GET['area'] ?? null))), 'subTopics' => $method === 'GET' ? (isset($_GET['thema']) ? [(($_GET['area'] ?? '') === 'outside' ? 'outside' : 'blog') . '|' . mb_substr((string) $_GET['thema'], 0, 100)] : []) : array_map(static fn($t) => $t[0] . '|' . $t[1], self::pickTopics($_POST['topics'] ?? null)), 'topicsTech' => array_column($this->repo->topics(I18n::lang(), ''), 'name'), 'topicsOut' => array_column($this->repo->topics(I18n::lang(), 'outside'), 'name'), 'token' => '', 'mode' => in_array($path, ['/abo/abmelden', '/abo/verwalten'], true) ? 'manage' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form'), 'manage' => null, 'suggest' => [], 'notice' => ''];
+        $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'email' => $method === 'POST' ? mb_substr((string) ($_POST['email'] ?? ''), 0, 190) : '', 'subAreas' => isset($_GET['thema']) && $method === 'GET' ? [] : self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? ($_GET['area'] ?? null))), 'subTopics' => $method === 'GET' ? (isset($_GET['thema']) ? [(($_GET['area'] ?? '') === 'outside' ? 'outside' : 'blog') . '|' . mb_substr((string) $_GET['thema'], 0, 100)] : []) : array_map(static fn($t) => $t[0] . '|' . $t[1], self::pickTopics($_POST['topics'] ?? null)), 'topicsTech' => array_column($this->repo->topics(I18n::lang(), ''), 'name'), 'topicsOut' => array_column($this->repo->topics(I18n::lang(), 'outside'), 'name'), 'token' => '', 'mode' => in_array($path, ['/abo/abmelden', '/abo/verwalten'], true) ? 'manage' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form'), 'manage' => null, 'suggest' => [], 'notice' => ''];
         $slug = (string) ($_GET['artikel'] ?? '');
         if ($method === 'GET' && preg_match('/^[a-z0-9][a-z0-9-]{0,120}$/', $slug) === 1) { // vom Artikel aus: dessen Bereich/Themen vorwählen
             foreach (self::AREAS as $section => $kind) {
@@ -695,9 +695,10 @@ final class App
                 try {
                     $subs->subscribeSelection((string) ($_POST['email'] ?? ''), self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false), self::pickTopics($_POST['topics'] ?? null), I18n::lang());
                     $vars['state'] = 'sent';
-                } catch (\InvalidArgumentException) {
+                } catch (\InvalidArgumentException $e) {
                     http_response_code(422);
-                    $vars['state'] = 'invalid';
+                    $vars['state'] = $e->getCode() === Subscriptions\Subscriptions::E_NONE ? 'invalid-none' : 'invalid-email';
+                    error_log('BlogSite subscribe: ' . $vars['state']);
                 }
             }
         }

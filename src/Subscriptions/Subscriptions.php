@@ -13,6 +13,8 @@ use PDO;
  */
 final class Subscriptions
 {
+    public const E_EMAIL = 1;
+    public const E_NONE = 2;
     public const AREAS = ['recherche', 'blog', 'outside'];
     public const BATCH = 100;
     private const PENDING_DAYS = 3;
@@ -108,12 +110,15 @@ final class Subscriptions
         foreach (array_slice($topics, 0, 20) as [$ta, $tn]) {
             $known->execute([$tn]);
             if (!in_array($ta, ['blog', 'outside'], true) || mb_strlen($tn) > 100 || (int) $known->fetchColumn() === 0) {
-                throw new \InvalidArgumentException('Unbekanntes Thema.');
+                continue; // unbekanntes Thema: auslassen (der Rest der Auswahl bleibt gültig)
             }
             $items[] = [$ta, $tn];
         }
-        if (!self::validEmail($email) || $items === [] || array_diff($areas, self::AREAS) !== []) {
-            throw new \InvalidArgumentException('Bitte eine gültige E-Mail-Adresse und mindestens einen Bereich wählen.');
+        if (!self::validEmail($email)) {
+            throw new \InvalidArgumentException('Bitte eine gültige E-Mail-Adresse eingeben.', self::E_EMAIL);
+        }
+        if ($items === [] || array_diff($areas, self::AREAS) !== []) {
+            throw new \InvalidArgumentException('Bitte mindestens einen Bereich oder ein Thema wählen.', self::E_NONE);
         }
         $lang = $lang === 'en' ? 'en' : 'de';
         $this->pdo->prepare('DELETE FROM subscriptions WHERE status = ? AND created_at < ?')->execute(['pending', (new \DateTimeImmutable($this->ts()))->modify('-' . self::PENDING_DAYS . ' days')->format('Y-m-d H:i:s')]);

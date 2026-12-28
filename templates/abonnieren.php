@@ -52,7 +52,8 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
   <?php elseif ($state === 'limit'): ?><p class="notice" role="alert"><?= V::e($de ? 'Zu viele Anfragen. Bitte später erneut versuchen.' : 'Too many requests. Please try again later.') ?></p>
   <?php elseif (!$mailOn || $state === 'off'): ?><p class="meta"><?= V::e($de ? 'E-Mail-Abos sind derzeit nicht eingerichtet; die Feeds unten funktionieren.' : 'E-mail subscriptions are not set up; the feeds below work.') ?></p>
   <?php else: ?>
-    <?php if ($state === 'invalid'): ?><p class="notice" role="alert"><?= V::e($de ? 'Bitte eine gültige E-Mail-Adresse und mindestens einen Bereich oder ein Thema wählen.' : 'Please enter a valid e-mail address and choose at least one area or topic.') ?></p><?php endif; ?>
+    <?php if ($state === 'invalid-none'): ?><p class="notice" role="alert"><?= V::e($de ? 'Bitte mindestens einen Bereich oder ein Thema wählen.' : 'Please choose at least one area or topic.') ?></p>
+    <?php elseif ($state === 'invalid-email' || $state === 'invalid'): ?><p class="notice" role="alert"><?= V::e($de ? 'Bitte eine gültige E-Mail-Adresse eingeben.' : 'Please enter a valid e-mail address.') ?></p><?php endif; ?>
     <?php if (!empty($fromArticle)): ?><p class="sub-from" role="note"><?= V::e($de ? 'Vorgewählt nach dem Artikel' : 'Preselected from the article') ?> <strong>„<?= V::e($fromArticle['title']) ?>“</strong><?= $fromArticle['topics'] ? ' (' . V::e(implode(', ', $fromArticle['topics'])) . ')' : '' ?>. <?= V::e($de ? 'Du kannst die Auswahl ändern.' : 'You can change the selection.') ?></p><?php endif; ?>
     <form method="post" action="/abonnieren" class="sub-form">
       <fieldset class="sub-step">
@@ -66,7 +67,7 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
       </fieldset>
       <fieldset class="sub-step">
         <legend><span class="sub-num">2</span> <?= V::e($de ? 'Wohin sollen die Artikel?' : 'Where should we send them?') ?></legend>
-        <p class="sub-send"><label class="sr-only" for="sub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="sub-mail" type="email" name="email" maxlength="190" required autocomplete="email" placeholder="<?= V::e($de ? 'deine@adresse.de' : 'you@example.org') ?>"><button class="btn btn-primary" type="submit"><?= V::e($de ? 'Abonnieren' : 'Subscribe') ?></button></p>
+        <p class="sub-send"><label class="sr-only" for="sub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="sub-mail" type="email" name="email" maxlength="190" required autocomplete="email" value="<?= V::e((string) ($email ?? '')) ?>" placeholder="<?= V::e($de ? 'deine@adresse.de' : 'you@example.org') ?>"><button class="btn btn-primary" type="submit"><?= V::e($de ? 'Abonnieren' : 'Subscribe') ?></button></p>
         <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
         <p class="meta"><?= V::e($de ? 'Du bestätigst per Klick in einer Mail. Wir speichern nur Adresse, Auswahl und Zeitpunkt; jede Mail hat einen Abmeldeknopf.' : 'You confirm with one click in an e-mail. We store only address, selection and time; every e-mail has an unsubscribe button.') ?> <a href="/datenschutz"><?= V::e($de ? 'Datenschutz' : 'Privacy') ?></a></p>
       </fieldset>
