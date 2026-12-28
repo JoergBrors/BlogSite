@@ -314,7 +314,7 @@ final class App
             'blog' => $this->items($this->searchL(['kind' => 'blog'], 3), []),
             'research' => $this->items($this->searchL(['kind' => 'research'], 3), []),
         ];
-        $this->page('home', ['title' => $searchOpen ? I18n::t('nav.search') : I18n::t('nav.home'), 'type' => 'home', 'area' => $searchOpen ? 'suche' : 'home', 'ctx' => $ctx, 'shelves' => $shelves, 'searchOpen' => $searchOpen, 'searchItems' => $searchItems]);
+        $this->page('home', ['title' => $searchOpen ? I18n::t('nav.search') : I18n::t('nav.home'), 'type' => 'home', 'area' => $searchOpen ? 'suche' : 'home', 'ctx' => $ctx, 'shelves' => $shelves, 'searchOpen' => $searchOpen, 'searchItems' => $searchItems, 'topics' => $this->repo->topics(I18n::lang(), '')]);
     }
 
     private function list(string $area): void
