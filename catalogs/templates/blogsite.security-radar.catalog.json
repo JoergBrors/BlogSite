@@ -102,7 +102,7 @@
         "keyType": "adv",
         "sample": "ADV260003",
         "batch": 1,
-        "maxPerRun": 10,
+        "maxPerRun": 20,
         "minIntervalMs": 1000,
         "cacheDays": 7,
         "priority": 30
@@ -273,7 +273,7 @@
       "lookup": {
         "keyType": "cve",
         "batch": 1,
-        "maxPerRun": 20,
+        "maxPerRun": 100,
         "minIntervalMs": 1000,
         "cacheDays": 14,
         "priority": 20
@@ -303,7 +303,7 @@
         "keyType": "cve",
         "sample": "CVE-2024-30051",
         "batch": 1,
-        "maxPerRun": 20,
+        "maxPerRun": 50,
         "minIntervalMs": 1000,
         "cacheDays": 7,
         "priority": 30,
@@ -336,7 +336,7 @@
       "lookup": {
         "keyType": "cve",
         "batch": 1,
-        "maxPerRun": 20,
+        "maxPerRun": 100,
         "minIntervalMs": 1000,
         "cacheDays": 14,
         "priority": 50
@@ -364,7 +364,7 @@
       "lookup": {
         "keyType": "cve",
         "batch": 1,
-        "maxPerRun": 20,
+        "maxPerRun": 50,
         "minIntervalMs": 1000,
         "cacheDays": 14,
         "priority": 40
