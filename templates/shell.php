@@ -94,7 +94,7 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
       <header class="doc-head">
         <p class="kicker kicker-<?= V::e($article['kind']) ?>"><?= V::e(V::kindLabel($article['kind'])) ?><?= $article['category'] ? ' · ' . V::e($article['category']) : '' ?></p>
         <h1 id="doc-title" data-focus tabindex="-1"><?= V::e($article['title']) ?></h1>
-        <p class="fav-row"><button class="tool" type="button" data-fav data-path="/<?= V::e($section) ?>/<?= V::e($article['slug']) ?>" data-title="<?= V::e($article['title']) ?>" aria-pressed="false"><?= V::icon('star') ?><span class="fav-label"><?= V::t('fav.add') ?></span></button></p>
+        <p class="fav-row"><button class="tool" type="button" data-fav data-path="/<?= V::e($section) ?>/<?= V::e($article['slug']) ?>" data-title="<?= V::e($article['title']) ?>" aria-pressed="false"><?= V::icon('star') ?><span class="fav-label"><?= V::t('fav.add') ?></span></button> <a class="tool" href="/abonnieren?area=<?= V::e($section) ?>"><?= V::icon('mail') ?><span><?= V::t('sub.btn') ?></span></a></p>
         <?php if ($article['summary']): ?><p class="lead"><?= V::e($article['summary']) ?></p><?php endif; ?>
         <ul class="badges" aria-label="<?= V::t('doc.facts') ?>">
           <?php if ($article['published_at']): ?><li><?= V::t('doc.published', ['d' => V::date($article['published_at'])]) ?></li><?php endif; ?>
@@ -118,6 +118,17 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
         </ol>
       </section>
       <?php endif; ?>
+      <aside class="sub-box" aria-labelledby="sub-box-title">
+        <p id="sub-box-title"><strong><?= V::t('sub.box') ?></strong></p>
+        <form method="post" action="/abonnieren">
+          <input type="hidden" name="areas[]" value="<?= V::e($section) ?>">
+          <label class="sr-only" for="sub-box-mail"><?= V::t('sub.mail') ?></label>
+          <input class="field" id="sub-box-mail" type="email" name="email" maxlength="190" required autocomplete="email" placeholder="<?= V::t('sub.mail') ?>">
+          <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
+          <button class="btn btn-primary" type="submit"><?= V::t('sub.go') ?></button>
+        </form>
+        <p class="meta"><?= V::t('sub.hint') ?> <a href="/abonnieren?area=<?= V::e($section) ?>"><?= V::t('sub.title') ?>…</a></p>
+      </aside>
     </article>
     <?php else: ?>
     <div class="reader-empty">

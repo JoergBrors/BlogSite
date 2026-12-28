@@ -74,12 +74,24 @@ final class Subscriptions
         return strlen($e) <= 190 && !preg_match('/[\r\n\x00,<>;\s]/', $e) && filter_var($e, FILTER_VALIDATE_EMAIL) !== false;
     }
 
-    /** Immer dieselbe neutrale Antwort (verrät nicht, ob die Adresse schon bekannt ist). @throws \InvalidArgumentException bei ungültiger Eingabe */
+    /** Ein Bereich; siehe subscribeAreas(). @throws \InvalidArgumentException bei ungültiger Eingabe */
     public function subscribe(string $email, string $area, string $lang): void
     {
+        $this->subscribeAreas($email, [$area], $lang);
+    }
+
+    /**
+     * Mehrere Bereiche mit EINER Bestätigungsmail; der Bestätigungslink aktiviert alle offenen Anfragen dieser Adresse.
+     * Immer dieselbe neutrale Antwort (verrät nicht, ob die Adresse schon bekannt ist).
+     * @param list<string> $areas
+     * @throws \InvalidArgumentException bei ungültiger Eingabe
+     */
+    public function subscribeAreas(string $email, array $areas, string $lang): void
+    {
         $email = strtolower(trim($email));
-        if (!self::validEmail($email) || !in_array($area, self::AREAS, true)) {
-            throw new \InvalidArgumentException('Bitte eine gültige E-Mail-Adresse und einen Bereich wählen.');
+        $areas = array_values(array_unique(array_filter($areas, 'is_string')));
+        if (!self::validEmail($email) || $areas === [] || array_diff($areas, self::AREAS) !== []) {
+            throw new \InvalidArgumentException('Bitte eine gültige E-Mail-Adresse und mindestens einen Bereich wählen.');
         }
         $lang = $lang === 'en' ? 'en' : 'de';
         $this->pdo->prepare('DELETE FROM subscriptions WHERE status = ? AND created_at < ?')->execute(['pending', (new \DateTimeImmutable($this->ts()))->modify('-' . self::PENDING_DAYS . ' days')->format('Y-m-d H:i:s')]);
@@ -87,25 +99,35 @@ final class Subscriptions
             throw new \RuntimeException('APP_SECRET fehlt.');
         }
         $sha = $this->shaOf($email);
-        $s = $this->pdo->prepare('SELECT id, status FROM subscriptions WHERE email_sha = ? AND area = ?');
-        $s->execute([$sha, $area]);
-        $row = $s->fetch();
-        if ($row && $row['status'] === 'active') {
-            return; // bereits aktiv: nichts senden, nichts verraten
+        $ids = [];
+        $names = [];
+        foreach ($areas as $area) {
+            $s = $this->pdo->prepare('SELECT id, status FROM subscriptions WHERE email_sha = ? AND area = ?');
+            $s->execute([$sha, $area]);
+            $row = $s->fetch();
+            if ($row && $row['status'] === 'active') {
+                continue; // bereits aktiv: nichts senden, nichts verraten
+            }
+            if ($row) {
+                $this->pdo->prepare('UPDATE subscriptions SET lang = ?, created_at = ? WHERE id = ?')->execute([$lang, $this->ts(), $row['id']]);
+                $ids[] = (int) $row['id'];
+            } else {
+                $this->pdo->prepare('INSERT INTO subscriptions (email, email_sha, area, lang, token_hash, status, created_at) VALUES (?,?,?,?,?,?,?)')->execute([$this->seal($email), $sha, $area, $lang, '', 'pending', $this->ts()]);
+                $ids[] = (int) $this->pdo->lastInsertId();
+            }
+            $names[] = self::areaName($area, $lang !== 'en');
         }
-        if ($row) {
-            $this->pdo->prepare('UPDATE subscriptions SET lang = ?, created_at = ? WHERE id = ?')->execute([$lang, $this->ts(), $row['id']]);
-            $id = (int) $row['id'];
-        } else {
-            $this->pdo->prepare('INSERT INTO subscriptions (email, email_sha, area, lang, token_hash, status, created_at) VALUES (?,?,?,?,?,?,?)')->execute([$this->seal($email), $sha, $area, $lang, '', 'pending', $this->ts()]);
-            $id = (int) $this->pdo->lastInsertId();
+        if ($ids === []) {
+            return;
         }
+        $id = $ids[0];
         $token = $this->tokenFor($id, $sha);
         $de = $lang !== 'en';
+        $list = implode(', ', $names);
         $mail = MailTemplate::render(
             $de ? 'Bitte Abonnement bestätigen' : 'Please confirm your subscription',
-            $de ? 'Du hast neue Artikel aus dem Bereich „' . self::areaName($area, true) . '“ angefordert. Ohne Bestätigung wird nichts gesendet; die Anfrage verfällt nach ' . self::PENDING_DAYS . ' Tagen.' : 'You requested new articles from “' . self::areaName($area, false) . '”. Nothing is sent without confirmation; the request expires after ' . self::PENDING_DAYS . ' days.',
-            [[$de ? 'Bereich' : 'Area', self::areaName($area, $de)], [$de ? 'Adresse' : 'Address', $email]],
+            $de ? 'Du hast neue Artikel aus „' . $list . '“ angefordert. Ohne Bestätigung wird nichts gesendet; die Anfrage verfällt nach ' . self::PENDING_DAYS . ' Tagen.' : 'You requested new articles from “' . $list . '”. Nothing is sent without confirmation; the request expires after ' . self::PENDING_DAYS . ' days.',
+            [[$de ? 'Bereiche' : 'Areas', $list], [$de ? 'Adresse' : 'Address', $email]],
             [$de ? 'Abonnement bestätigen' : 'Confirm subscription', $this->abs('/abo/bestaetigen?t=' . $id . '.' . $token)],
             $de ? 'Wenn du das nicht warst, ignoriere diese Nachricht; es wird dann nichts gespeichert, was über diese Anfrage hinausgeht.' : 'If this was not you, ignore this message.',
         );
@@ -166,7 +188,10 @@ final class Subscriptions
         if (!$r) {
             return false;
         }
-        $this->pdo->prepare("UPDATE subscriptions SET status = 'active', confirmed_at = ? WHERE id = ?")->execute([$this->ts(), $r['id']]);
+        // Der Link bestätigt alle offenen Anfragen derselben Adresse (eine Mail für mehrere Bereiche)
+        $sha = $this->pdo->prepare('SELECT email_sha FROM subscriptions WHERE id = ?');
+        $sha->execute([$r['id']]);
+        $this->pdo->prepare("UPDATE subscriptions SET status = 'active', confirmed_at = ? WHERE email_sha = ? AND status = 'pending'")->execute([$this->ts(), (string) $sha->fetchColumn()]);
         return true;
     }
 

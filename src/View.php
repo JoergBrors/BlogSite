@@ -22,6 +22,7 @@ final class View
         'sidebar' => '<rect x="4" y="5.5" width="16" height="13" rx="3"/><path d="M9.5 5.5v13"/>',
         'list' => '<path d="M8 7h11M8 12h11M8 17h11"/><path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01"/>',
         'theme' => '<circle cx="12" cy="12" r="7"/><path d="M12 5v14"/><path d="M12 5a7 7 0 0 1 0 14" fill="currentColor"/>',
+        'mail' => '<path d="M4 6.5h16v11H4z"/><path d="m4.5 7 7.5 6 7.5-6"/>',
         'star' => '<path d="m12 4.5 2.3 4.9 5.2.6-3.9 3.6 1.1 5.2L12 16l-4.7 2.8 1.1-5.2-3.9-3.6 5.2-.6z"/>',
         'refresh' => '<path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 5v4.5h-4.5"/>',
         'arrow' => '<path d="M5 12h13m-5-5 5 5-5 5"/>',

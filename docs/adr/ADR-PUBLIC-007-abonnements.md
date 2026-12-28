@@ -13,3 +13,9 @@ Status: angenommen (ausdrücklich vom Betreiber beauftragt)
 
 ## Tests
 `tests/Unit/SubscriptionsTest.php`.
+
+## Ergänzung: einfacheres Abonnieren
+- Formular: E-Mail-Adresse, Bereiche als Kästchen (aus dem Artikel vorgewählt), ein Knopf. Feeds und „Abonnement beenden“ sind eingeklappt.
+- Mehrere Bereiche erzeugen **eine** Bestätigungsmail; der Link bestätigt alle offenen Anfragen derselben Adresse (`subscribeAreas`, `confirm`).
+- Artikelseite: Knopf „Abonnieren“ neben dem Stern und ein kleines Formular (nur Adresse) am Ende des Artikels, Bereich = Bereich des Artikels.
+- Der Honeypot ist per CSS-Klasse `.hp` versteckt (die CSP erlaubt keine Inline-Styles; zuvor war das Feld sichtbar).

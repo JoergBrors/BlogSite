@@ -1,4 +1,5 @@
-// Teilen (ADR-PUBLIC-005): Artikel und markierte Abschnitte. Alles läuft im Browser; es wird nichts gespeichert oder an den Server gesendet.
+// Teilen (ADR-PUBLIC-005/006): Artikel und markierte Abschnitte. Das Zusammensetzen läuft im Browser. Nur bei "Abschnitt-Link", "Zitat" und "Teilen" wird die Adresse
+// (samt markiertem Textfragment) an /api/teilen/kurzlink gesendet, um einen Kurzlink zu erhalten; ohne Antwort bleibt der lange Link.
 // Abschnitts-Links nutzen Textfragmente (#:~:text=). Browser ohne Unterstützung öffnen den Artikel normal – der Link bleibt gültig.
 (function (root) {
   'use strict';
@@ -24,12 +25,14 @@
     var f = fragment(text), base = String(url).replace(/#.*$/, '');
     return f ? base + '#:~:text=' + f : base;
   }
-  /** Zitat mit Quelle und Link. */
-  function quote(text, title, url) {
+  /** Zitat mit Quelle und fertigem Link (lang oder kurz). */
+  function quoteWith(text, title, link) {
     var t = block(text); if (t.length > MAX_QUOTE) t = t.slice(0, MAX_QUOTE).replace(/\s+\S*$/, '') + ' …';
-    return '„' + t + '“ – ' + norm(title) + '\n' + sectionLink(url, text);
+    return '„' + t + '“ – ' + norm(title) + '\n' + link;
   }
-  var api = { fragment: fragment, sectionLink: sectionLink, quote: quote, block: block, MIN: MIN };
+  /** Zitat mit Quelle und Link zum Abschnitt. */
+  function quote(text, title, url) { return quoteWith(text, title, sectionLink(url, text)); }
+  var api = { fragment: fragment, sectionLink: sectionLink, quote: quote, quoteWith: quoteWith, block: block, MIN: MIN };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
 
@@ -43,6 +46,21 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { say(text); });
     else say(text); // kein Zugriff auf die Zwischenablage: Text als Mitteilung, damit er markiert werden kann
   };
+  /** Kurzlink für eine Adresse; bei jedem Fehler (Netz, Limit, Zeit) bleibt der lange Link. */
+  function shortOf(link) {
+    var c = typeof AbortController !== 'undefined' ? new AbortController() : null, t = c ? setTimeout(function () { c.abort(); }, 4000) : 0;
+    return fetch('/api/teilen/kurzlink', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: link }), credentials: 'omit', signal: c ? c.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && typeof j.short === 'string' && /^https:\/\//.test(j.short) ? j.short : link; })
+      .catch(function () { return link; })
+      .then(function (v) { if (t) clearTimeout(t); return v; });
+  }
+  /** Kopieren mit nachgelieferter Zeichenkette; ClipboardItem hält die Geste offen (Safari). */
+  function copyLater(p, ok) {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      navigator.clipboard.write([new ClipboardItem({ 'text/plain': p.then(function (v) { return new Blob([v], { type: 'text/plain' }); }) })]).then(function () { say(ok); }, function () { p.then(function (v) { copy(v, ok); }); });
+    } else p.then(function (v) { copy(v, ok); });
+  }
   function selected() {
     var sel = getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
     var r = sel.getRangeAt(0), n = r.commonAncestorContainer, el = n.nodeType === 1 ? n : n.parentElement;
@@ -63,9 +81,10 @@
   function act(kind) {
     var d = doc(); if (!d) return;
     var url = d.dataset.shareUrl, title = d.dataset.shareTitle, msg = d.dataset;
-    if (kind === 'link') copy(sectionLink(url, last), msg.shareCopied);
-    else if (kind === 'quote') copy(quote(last, title, url), msg.shareCopied);
-    else if (kind === 'system' && navigator.share) navigator.share({ title: title, text: '„' + block(last) + '“', url: sectionLink(url, last) }).catch(function () {});
+    var sel = last, long = sectionLink(url, sel);
+    if (kind === 'link') copyLater(shortOf(long), msg.shareCopied);
+    else if (kind === 'quote') copyLater(shortOf(long).then(function (l) { return quoteWith(sel, title, l); }), msg.shareCopied);
+    else if (kind === 'system' && navigator.share) shortOf(long).then(function (l) { return navigator.share({ title: title, text: '„' + block(sel) + '“', url: l }); }).catch(function () {});
     else if (kind === 'article') { var whole = msg.shortUrl || url; if (navigator.share) navigator.share({ title: title, url: whole }).catch(function () {}); else copy(whole, msg.shareCopied); }
   }
   document.addEventListener('selectionchange', function () { clearTimeout(timer); timer = setTimeout(update, 120); });

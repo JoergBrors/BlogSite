@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-const { fragment, sectionLink, quote, block } = createRequire(import.meta.url)('../../public/assets/js/share.js');
+const { fragment, sectionLink, quote, quoteWith, block } = createRequire(import.meta.url)('../../public/assets/js/share.js');
 
 test('kurze Auswahl: ganzer Text, kodiert; Bindestrich, Komma und kaufmännisches Und werden maskiert', () => {
   assert.equal(fragment('Windows-Recovery, modular & sicher'), 'Windows%2DRecovery%2C%20modular%20%26%20sicher');
@@ -27,4 +27,7 @@ test('Zitat: Anführungszeichen, Titel, Link; sehr lange Zitate werden gekürzt'
   assert.equal(q, '„Ein ganzer Satz“ – Titel\nhttps://brors.org/blog/x#:~:text=Ein%20ganzer%20Satz');
   const long = quote(Array.from({ length: 300 }, () => 'wort').join(' '), 'T', 'https://brors.org/blog/x');
   assert.ok(long.split('\n')[0].length < 640 && long.includes(' …“'));
+});
+test('Zitat mit Kurzlink: derselbe Aufbau, der Link wird unverändert eingesetzt', () => {
+  assert.equal(quoteWith('Ein ganzer Satz', 'Titel', 'https://brors.org/ab12cd34'), '„Ein ganzer Satz“ – Titel\nhttps://brors.org/ab12cd34');
 });

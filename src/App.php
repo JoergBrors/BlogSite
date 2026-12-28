@@ -29,6 +29,13 @@ final class App
         (new self())->handle();
     }
 
+    /** Öffentliche Schreibwege (ohne Anmeldung, jeweils mit eigener Prüfung/Begrenzung): Abo-Formulare, Kurz-URL-API, Kurzlink fürs Teilen. */
+    public static function publicWrite(string $method, string $path): bool
+    {
+        return ($method === 'POST' && preg_match('#^/(abonnieren|abo/(bestaetigen|abmelden)|api/shortlinks|api/teilen/kurzlink)$#', $path) === 1)
+            || ($method === 'DELETE' && preg_match('#^/api/shortlinks/[a-z0-9]{4,16}$#', $path) === 1);
+    }
+
     private function handle(): void
     {
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -36,7 +43,7 @@ final class App
         $this->securityHeaders();
         I18n::init();
         $routes = new ProtectedRoutes(dirname(__DIR__));
-        if (!in_array($method, ['GET', 'HEAD'], true) && !($method === 'POST' && ProtectedRoutes::allowsPost($path)) && !($method === 'OPTIONS' && str_starts_with($path, '/api/connect/'))) {
+        if (!in_array($method, ['GET', 'HEAD'], true) && !($method === 'POST' && ProtectedRoutes::allowsPost($path)) && !self::publicWrite($method, $path) && !($method === 'OPTIONS' && str_starts_with($path, '/api/connect/'))) {
             http_response_code(405);
             header('Allow: GET, HEAD');
             return;
@@ -85,6 +92,7 @@ final class App
                 $path === '/api/public/ping' => $this->apiPing(),
                 $path === '/api/public/posts' => $this->apiPosts(),
                 $path === '/api/shortlinks' || (bool) preg_match('#^/api/shortlinks/[a-z0-9]{4,16}$#', $path) => $this->apiShortLinks($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
+                $path === '/api/teilen/kurzlink' => $this->apiShareLink((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 (bool) preg_match('#^/([a-z0-9]{8})$#', $path, $m) && ShortLinks\LocalShortLinks::routable($m[1]) => $this->shortRedirect($m[1]),
                 $path === '/favoriten' => $this->page('favoriten', ['title' => I18n::t('fav.title'), 'area' => '', 'type' => 'plain', 'ctx' => []]),
                 $path === '/abonnieren' || $path === '/abo/bestaetigen' || $path === '/abo/abmelden' => $this->subscribe($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
@@ -460,6 +468,51 @@ final class App
         echo json_encode($r + ['site' => Discovery::base()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
+    /**
+     * Kurzlink für geteilte Abschnitte und Zitate (ADR-PUBLIC-006): nur Adressen veröffentlichter Artikel dieser Seite, optional mit Textfragment (#:~:text=…).
+     * Gespeichert wird nur diese Adresse (inklusive des ausgewählten Textfragments), keine IP und kein Nutzerbezug.
+     */
+    private function apiShareLink(string $method): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        header('X-Content-Type-Options: nosniff');
+        $fail = static function (int $st, string $e): void {
+            http_response_code($st);
+            echo json_encode(['error' => $e]);
+        };
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+        if ($method !== 'POST' || ($origin !== '' && $origin !== Discovery::base())) {
+            $fail($method !== 'POST' ? 405 : 403, 'not_allowed');
+            return;
+        }
+        if (!$this->publicLimit('sharelink', 30)) {
+            echo json_encode(['error' => 'rate_limited']);
+            return;
+        }
+        $j = json_decode((string) file_get_contents('php://input', false, null, 0, 4000), true);
+        $url = is_array($j) && is_string($j['url'] ?? null) ? $j['url'] : '';
+        $base = Discovery::base();
+        $frag = '[A-Za-z0-9%._~!*()\'-]{1,900}';
+        if ($base === '' || !str_starts_with($url, $base . '/')
+            || preg_match('#^/(blog|outside|recherche)/([a-z0-9][a-z0-9-]{0,120})(\#:~:text=' . $frag . '(,' . $frag . ')?)?$#', substr($url, strlen($base)), $m) !== 1) {
+            $fail(422, 'invalid_url');
+            return;
+        }
+        $this->repo = new ArticleRepository(Db::pdo());
+        $a = $this->repo->find(self::AREAS[$m[1]], $m[2], I18n::lang()) ?: $this->repo->find(self::AREAS[$m[1]], $m[2], 'de');
+        $svc = $a && empty($a['is_test_data']) ? ShortLinks\ShortLinks::provider(Db::pdo()) : null;
+        if (!$a || $svc === null) {
+            $fail($a ? 503 : 404, $a ? 'unavailable' : 'not_found');
+            return;
+        }
+        try {
+            echo json_encode(['short' => $svc->create($url)['short']]);
+        } catch (\Throwable) {
+            $fail(503, 'unavailable');
+        }
+    }
+
     /** Kurz-URL-API (ADR-PUBLIC-006, docs/API-SHORTLINKS.md): nur mit Bearer-Schlüssel, nie mit Cookies, ohne CORS. */
     private function apiShortLinks(string $path, string $method): void
     {
@@ -493,10 +546,17 @@ final class App
     }
 
     /** Abonnieren per E-Mail (ADR-PUBLIC-007): Double-Opt-in, Abmeldung per Link; Feeds ohne personenbezogene Daten. */
+    /** @return list<string> gültige Abo-Bereiche; ohne Angabe (Formular) alle vorgewählt */
+    private static function pickAreas(mixed $v, bool $all = true): array
+    {
+        $l = array_values(array_intersect(Subscriptions\Subscriptions::AREAS, array_map('strval', (array) $v)));
+        return $l === [] && $all ? Subscriptions\Subscriptions::AREAS : $l;
+    }
+
     private function subscribe(string $path, string $method): void
     {
         $subs = Subscriptions\Subscriptions::fromEnv(Db::pdo());
-        $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'subArea' => (string) ($_POST['area'] ?? 'recherche'), 'token' => '', 'mode' => $path === '/abo/abmelden' ? 'unsub' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form')];
+        $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'subAreas' => self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? ($_GET['area'] ?? null))), 'token' => '', 'mode' => $path === '/abo/abmelden' ? 'unsub' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form')];
         header('Referrer-Policy: no-referrer');
         $mode = $vars['mode'];
         if ($mode !== 'form') {
@@ -529,7 +589,7 @@ final class App
                 $vars['state'] = !$subs ? 'off' : 'sent'; // Honeypot: Bots bekommen dieselbe Antwort
             } else {
                 try {
-                    $subs->subscribe((string) ($_POST['email'] ?? ''), (string) ($_POST['area'] ?? ''), I18n::lang());
+                    $subs->subscribeAreas((string) ($_POST['email'] ?? ''), self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false), I18n::lang());
                     $vars['state'] = 'sent';
                 } catch (\InvalidArgumentException) {
                     http_response_code(422);
