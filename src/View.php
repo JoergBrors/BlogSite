@@ -16,6 +16,7 @@ final class View
         'book' => '<path d="M5 5.5h6a1 1 0 0 1 1 1V19a2 2 0 0 0-2-1.5H5z"/><path d="M19 5.5h-6a1 1 0 0 0-1 1V19a2 2 0 0 1 2-1.5h5z"/>',
         'radar' => '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 12 18 6"/>',
         'back' => '<path d="m14.5 6-6 6 6 6"/>',
+        'heart' => '<path d="M12 19.5S5 15.2 5 9.9A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 1.9c0 5.3-7 9.6-7 9.6z"/>',
         'share' => '<path d="M12 15V4"/><path d="m8 8 4-4 4 4"/><path d="M6 12v6.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V12"/>',
         'close' => '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
         'sidebar' => '<rect x="4" y="5.5" width="16" height="13" rx="3"/><path d="M9.5 5.5v13"/>',
@@ -61,7 +62,13 @@ final class View
 
     public static function kindLabel(string $kind): string
     {
-        return I18n::t($kind === 'research' ? 'kind.research' : 'kind.blog');
+        return I18n::t(['research' => 'kind.research', 'outside' => 'kind.outside'][$kind] ?? 'kind.blog');
+    }
+
+    /** articles.kind → URL-Abschnitt (blog | recherche | outside). */
+    public static function section(string $kind): string
+    {
+        return ['research' => 'recherche', 'outside' => 'outside'][$kind] ?? 'blog';
     }
 
     /** Aktiver Bereich der Administration; gesetzt von templates/_admin-nav.php, gelesen vom Layout (Sidebar-Shell, ADR-UX-001). */

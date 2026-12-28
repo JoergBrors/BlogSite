@@ -6,9 +6,9 @@ use BlogSite\View as V;
 $hasArticle = $article !== null;
 $inSearch = $area === 'suche';
 $section = $section ?? $area;
-$listTitle = \BlogSite\I18n::t($inSearch ? 'search.hits' : ($area === 'recherche' ? 'area.research' : 'area.blog'));
+$listTitle = \BlogSite\I18n::t($inSearch ? 'search.hits' : (['recherche' => 'area.research', 'outside' => 'area.outside'][$area] ?? 'area.blog'));
 $navArea = $inSearch ? 'suche' : $area;
-$topicSection = in_array($area, ['blog', 'recherche'], true) ? $area : 'blog';
+$topicSection = in_array($area, ['blog', 'recherche', 'outside'], true) ? $area : 'blog';
 $base = $inSearch ? '/suche' : '/' . $area;
 $listCtx = $ctx + [];
 if ($inSearch) { $listCtx['in'] = 'suche'; }
@@ -27,6 +27,9 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
       <li><a href="/suche" data-nav data-search-open<?= $navArea === 'suche' ? ' aria-current="page"' : '' ?>><?= V::icon('search') ?><span class="nav-label"><?= V::t('nav.search') ?></span></a></li>
       <li><a href="/blog" data-nav<?= $navArea === 'blog' && !$ctx['thema'] ? ' aria-current="page"' : '' ?>><?= V::icon('book') ?><span class="nav-label"><?= V::t('nav.blog') ?></span></a></li>
       <li><a href="/recherche" data-nav<?= $navArea === 'recherche' && !$ctx['thema'] ? ' aria-current="page"' : '' ?>><?= V::icon('radar') ?><span class="nav-label"><?= V::t('area.research') ?></span></a></li>
+    </ul>
+    <ul class="nav-links nav-secondary">
+      <li><a href="/outside" data-nav<?= $navArea === 'outside' ? ' aria-current="page"' : '' ?>><?= V::icon('heart') ?><span class="nav-label"><?= V::t('nav.outside') ?></span></a></li>
     </ul>
     <?php if ($topics): ?>
     <h2 class="nav-heading nav-label"><?= V::t('nav.topics') ?></h2>
@@ -98,7 +101,7 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
         </ul>
         <?php if ($article['topics']): ?>
         <ul class="chips" aria-label="<?= V::t('nav.topics') ?>">
-          <?php foreach ($article['topics'] as $t): ?><li><a class="chip" href="/<?= V::e($section === 'recherche' ? 'recherche' : 'blog') ?>?thema=<?= rawurlencode($t) ?>" data-nav><?= V::e($t) ?></a></li><?php endforeach; ?>
+          <?php foreach ($article['topics'] as $t): ?><li><a class="chip" href="/<?= V::e(in_array($section, ['recherche', 'outside'], true) ? $section : 'blog') ?>?thema=<?= rawurlencode($t) ?>" data-nav><?= V::e($t) ?></a></li><?php endforeach; ?>
         </ul>
         <?php endif; ?>
       </header>

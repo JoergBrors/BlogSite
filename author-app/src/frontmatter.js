@@ -38,7 +38,7 @@ export function parse(text) {
     else meta[key] = unq(raw);
   }
   meta.extra = extra.join('\n');
-  if (!['blog', 'recherche'].includes(meta.area)) meta.area = 'blog';
+  if (!['blog', 'recherche', 'outside'].includes(meta.area)) meta.area = 'blog';
   if (!['de', 'en'].includes(meta.lang)) meta.lang = 'de';
   return { meta, body };
 }
@@ -52,7 +52,7 @@ export function serialize(meta, body) {
   if (meta.slug) out.push(`slug: ${q(meta.slug)}`);
   out.push(`lang: ${meta.lang === 'en' ? 'en' : 'de'}`);
   if (meta.translation) out.push(`translation: ${q(meta.translation)}`);
-  out.push(`area: ${meta.area === 'recherche' ? 'recherche' : 'blog'}`);
+  out.push(`area: ${['recherche', 'outside'].includes(meta.area) ? meta.area : 'blog'}`);
   if (meta.summary) out.push(`summary: ${JSON.stringify(meta.summary)}`);
   for (const k of ['topics', 'sources']) {
     if (meta[k]?.length) out.push(`${k}:`, ...meta[k].map((t) => `  - ${JSON.stringify(t)}`));

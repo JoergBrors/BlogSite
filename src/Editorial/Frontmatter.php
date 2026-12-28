@@ -121,6 +121,9 @@ final class Frontmatter
         if (count($sources) > 30) {
             throw new DraftRejected('Höchstens 30 Quellen.');
         }
-        return ['slug' => $slug, 'lang' => $lang, 'translation' => $translation, 'kind' => $m['area'] === 'recherche' ? 'research' : 'blog', 'title' => $title, 'summary' => $summary, 'topics' => array_map('strval', array_keys($topics)), 'sources' => $sources, 'ai' => (bool) $m['ai_generated']];
+        if (!Areas::valid((string) $m['area'])) {
+            throw new DraftRejected('Bereich unbekannt (erlaubt: blog, recherche, outside).');
+        }
+        return ['slug' => $slug, 'lang' => $lang, 'translation' => $translation, 'kind' => Areas::kind((string) $m['area']), 'title' => $title, 'summary' => $summary, 'topics' => array_map('strval', array_keys($topics)), 'sources' => $sources, 'ai' => (bool) $m['ai_generated']];
     }
 }

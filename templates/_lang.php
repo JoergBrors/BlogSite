@@ -6,7 +6,7 @@ use BlogSite\View as V;
 $langUri = $uri ?? '/';
 $langAlt = [];
 foreach ($alternates ?? [] as $alt) {
-    $langAlt[$alt['lang']] = '/' . ($alt['kind'] === 'research' ? 'recherche' : 'blog') . '/' . $alt['slug'];
+    $langAlt[$alt['lang']] = '/' . V::section((string) $alt['kind']) . '/' . $alt['slug'];
 }
 if (count(I18n::enabled()) > 1):
 ?>

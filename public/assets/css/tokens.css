@@ -54,6 +54,8 @@
   --accent-soft: #dfe8ff;
   --research: #6a3fb0;           /* Violett Recherche */
   --research-soft: #ece3ff;
+  --outside: #a8571a;            /* warmer Akzent Outside */
+  --outside-soft: #fbeadb;
   --focus: #1a4fc4;
   --ok: #17663a; --ok-soft: #dcf3e5;
   --warn: #8a4b00; --warn-soft: #fdebc8;
@@ -81,6 +83,8 @@
     --accent-soft: #24305a;
     --research: #b79bff;
     --research-soft: #302552;
+    --outside: #f0a670;
+    --outside-soft: #3a2a1c;
     --focus: #9db8ff;
     --ok: #6fd69a; --ok-soft: #173a29;
     --warn: #f0b95c; --warn-soft: #43300f;
@@ -105,6 +109,8 @@
   --accent-soft: #24305a;
   --research: #b79bff;
   --research-soft: #302552;
+  --outside: #f0a670;
+  --outside-soft: #3a2a1c;
   --focus: #9db8ff;
   --ok: #6fd69a; --ok-soft: #173a29;
   --warn: #f0b95c; --warn-soft: #43300f;

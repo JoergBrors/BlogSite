@@ -140,7 +140,7 @@ final class PlainReview
     public static function compose(array $m, string $body): string
     {
         $q = static fn(string $s): string => (string) json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $lines = ['---', 'title: ' . $q((string) $m['title']), 'slug: ' . $m['slug'], 'lang: ' . $m['lang'], 'area: ' . (($m['area'] ?? 'blog') === 'recherche' ? 'recherche' : 'blog'), 'summary: ' . $q((string) $m['summary'])];
+        $lines = ['---', 'title: ' . $q((string) $m['title']), 'slug: ' . $m['slug'], 'lang: ' . $m['lang'], 'area: ' . Areas::normalize((string) ($m['area'] ?? 'blog')), 'summary: ' . $q((string) $m['summary'])];
         $lines[] = 'topics:';
         foreach ((array) $m['topics'] as $t) {
             $lines[] = '  - ' . $q((string) $t);

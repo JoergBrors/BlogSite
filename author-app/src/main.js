@@ -361,7 +361,7 @@ $('#file-menu').onclick = () => fileMenu(!$('#file-actions').classList.contains(
 $('#file-actions').addEventListener('click', (e) => { if (e.target.closest('button, label')) setTimeout(() => fileMenu(false), 0); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#file-actions').classList.contains('open')) { fileMenu(false); $('#file-menu').focus(); } });
 const META_KEY = 'blogsite-author-meta-collapsed';
-function metaBrief() { const t = $('#f-title').value.trim(); $('#meta-brief').textContent = $('#meta-fields').hidden ? (t || 'Ohne Titel') + (draft?.meta.area === 'recherche' ? ' · KI-Recherche' : ' · Blog') : ''; }
+function metaBrief() { const t = $('#f-title').value.trim(); $('#meta-brief').textContent = $('#meta-fields').hidden ? (t || 'Ohne Titel') + ({ recherche: ' · KI-Recherche', outside: ' · Outside' }[draft?.meta.area] ?? ' · Blog') : ''; }
 function setMetaCollapsed(c, remember) {
   $('#meta-fields').hidden = c; $('#meta-toggle').setAttribute('aria-expanded', String(!c)); $('#meta-toggle').textContent = c ? 'Metadaten ausklappen' : 'Metadaten einklappen';
   if (remember) { try { localStorage.setItem(META_KEY, c ? '1' : '0'); } catch { /* Speicher gesperrt: nur für diese Sitzung */ } }

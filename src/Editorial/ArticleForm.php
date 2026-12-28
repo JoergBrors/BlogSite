@@ -29,7 +29,7 @@ final class ArticleForm
         }
         $m = $p['meta'];
         return ['title' => (string) $m['title'], 'slug' => (string) $m['slug'], 'lang' => (string) $m['lang'], 'summary' => (string) $m['summary'],
-            'topics' => array_map('strval', (array) $m['topics']), 'sources' => array_map('strval', (array) $m['sources']), 'area' => (string) $m['area'] === 'recherche' ? 'recherche' : 'blog',
+            'topics' => array_map('strval', (array) $m['topics']), 'sources' => array_map('strval', (array) $m['sources']), 'area' => Areas::normalize((string) $m['area']),
             'ai' => (bool) $m['ai_generated'], 'body' => ltrim($p['body'], "\n")];
     }
 
@@ -41,14 +41,14 @@ final class ArticleForm
         $title = trim((string) ($in['title'] ?? ''));
         $slug = trim((string) ($in['slug'] ?? ''));
         return ['title' => $title, 'slug' => $slug !== '' ? $slug : PlainReview::slugify($title), 'lang' => strtolower(trim((string) ($in['lang'] ?? 'de'))), 'summary' => trim((string) ($in['summary'] ?? '')),
-            'topics' => $topics, 'sources' => $sources, 'area' => ($in['area'] ?? 'blog') === 'recherche' ? 'recherche' : 'blog', 'ai' => ($in['ai'] ?? '') === '1', 'body' => str_replace(["\r\n", "\r"], "\n", (string) ($in['body'] ?? ''))];
+            'topics' => $topics, 'sources' => $sources, 'area' => Areas::normalize((string) ($in['area'] ?? 'blog')), 'ai' => ($in['ai'] ?? '') === '1', 'body' => str_replace(["\r\n", "\r"], "\n", (string) ($in['body'] ?? ''))];
     }
 
     /** Frontmatter + Text. @param array<string,mixed> $m */
     public static function compose(array $m): string
     {
         $q = static fn(string $s): string => (string) json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $lines = ['---', 'title: ' . $q((string) $m['title']), 'slug: ' . $m['slug'], 'lang: ' . $m['lang'], 'area: ' . ($m['area'] === 'recherche' ? 'recherche' : 'blog'), 'summary: ' . $q((string) $m['summary']), 'topics:'];
+        $lines = ['---', 'title: ' . $q((string) $m['title']), 'slug: ' . $m['slug'], 'lang: ' . $m['lang'], 'area: ' . Areas::normalize((string) $m['area']), 'summary: ' . $q((string) $m['summary']), 'topics:'];
         foreach ((array) $m['topics'] as $t) {
             $lines[] = '  - ' . $q((string) $t);
         }
@@ -76,6 +76,6 @@ final class ArticleForm
         $src = $pdo->prepare('SELECT title, url FROM article_sources WHERE article_id = ? ORDER BY position');
         $src->execute([$articleId]);
         return ['title' => (string) $a['title'], 'slug' => (string) $a['slug'], 'lang' => (string) $a['lang'], 'summary' => (string) $a['summary'], 'topics' => array_map('strval', $t->fetchAll(PDO::FETCH_COLUMN)),
-            'sources' => array_map(static fn($r) => $r['title'] . ' | ' . $r['url'], $src->fetchAll()), 'area' => (string) $a['kind'] === 'research' ? 'recherche' : 'blog', 'ai' => (int) $a['ai_assisted'] === 1, 'body' => ltrim((string) $a['body_md'], "\n")];
+            'sources' => array_map(static fn($r) => $r['title'] . ' | ' . $r['url'], $src->fetchAll()), 'area' => Areas::area((string) $a['kind']), 'ai' => (int) $a['ai_assisted'] === 1, 'body' => ltrim((string) $a['body_md'], "\n")];
     }
 }

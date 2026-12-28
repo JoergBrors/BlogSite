@@ -6,7 +6,7 @@ namespace BlogSite;
 /** Öffentliche Anwendung: SSR-Seiten, kleine JSON-API, Service Worker. Geschützte Bereiche folgen in P2. */
 final class App
 {
-    private const AREAS = ['blog' => 'blog', 'recherche' => 'research'];
+    private const AREAS = ['blog' => 'blog', 'recherche' => 'research', 'outside' => 'outside'];
 
     private ArticleRepository $repo;
     /** @var list<array{name:string,n:int}> */
@@ -58,7 +58,7 @@ final class App
 
         try {
             $this->repo = new ArticleRepository(Db::pdo());
-            $this->topics = $this->repo->topics(I18n::lang());
+            $this->topics = $this->repo->topics(I18n::lang(), preg_match('#^/outside(/|$)#', $path) === 1 || ($_GET['context'] ?? $_GET['bereich'] ?? '') === 'outside' && $path === '/suche' ? 'outside' : '');
             match (true) {
                 $path === '/' => $this->home(),
                 $path === '/suche' => $this->home(true),
@@ -74,7 +74,7 @@ final class App
                 $path === '/api/public/ping' => $this->apiPing(),
                 (bool) preg_match('#^/media/([0-9a-f]{64})\.(jpg|png|webp)$#', $path, $m) => $this->media($m[1], $m[2]),
                 isset(self::AREAS[ltrim($path, '/')]) => $this->list(ltrim($path, '/')),
-                (bool) preg_match('#^/(blog|recherche)/([a-z0-9][a-z0-9-]{0,118})$#', $path, $m) => $this->article($m[1], $m[2]),
+                (bool) preg_match('#^/(blog|recherche|outside)/([a-z0-9][a-z0-9-]{0,118})$#', $path, $m) => $this->article($m[1], $m[2]),
                 default => $this->notFound(),
             };
         } catch (\Throwable $e) {
@@ -123,8 +123,8 @@ final class App
         $q = trim(mb_substr((string) ($_GET['q'] ?? ''), 0, 120));
         $thema = (string) ($_GET['thema'] ?? '');
         $known = array_column($this->topics, 'name');
-        $bereich = (string) ($_GET['bereich'] ?? '');
-        $in = ($_GET['in'] ?? '') === 'suche' ? 'suche' : '';
+        $bereich = (string) ($_GET['context'] ?? $_GET['bereich'] ?? ''); // expliziter URL-Kontext, kein Cookie/Referer (ADR-PUBLIC-001)
+        $in = ($_GET['in'] ?? '') === 'suche' || isset(self::AREAS[(string) ($_GET['context'] ?? '')]) ? 'suche' : '';
         return [
             'q' => $q,
             'thema' => in_array($thema, $known, true) ? $thema : '',
@@ -145,7 +145,7 @@ final class App
     {
         $out = [];
         foreach ($rows as $r) {
-            $section = $r['kind'] === 'research' ? 'recherche' : 'blog';
+            $section = View::section((string) $r['kind']);
             $out[] = [
                 'url' => '/' . $section . '/' . $r['slug'] . self::query($ctx),
                 'path' => '/' . $section . '/' . $r['slug'],
@@ -181,7 +181,7 @@ final class App
     {
         $ctx = $this->ctx();
         $items = $this->items($this->searchL(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => self::AREAS[$area]]), $ctx);
-        $this->shell(['title' => I18n::t($area === 'blog' ? 'area.blog' : 'area.research'), 'area' => $area, 'ctx' => $ctx, 'items' => $items, 'article' => null]);
+        $this->shell(['title' => I18n::t(['blog' => 'area.blog', 'recherche' => 'area.research', 'outside' => 'area.outside'][$area]), 'area' => $area, 'ctx' => $ctx, 'items' => $items, 'article' => null]);
     }
 
     /** Öffentliche Bilder: nur Bilder der aktuellen Fassung veröffentlichter Artikel, unveränderlich cachebar (Inhalt ist hashbenannt). */
@@ -352,7 +352,7 @@ final class App
             return;
         }
         $ctx = $this->ctx();
-        $bereich = (string) ($_GET['bereich'] ?? '');
+        $bereich = (string) ($_GET['context'] ?? $_GET['bereich'] ?? '');
         $kind = isset(self::AREAS[$bereich]) ? self::AREAS[$bereich] : '';
         // Im Abschnitts-Kontext (kein in=suche) ist der Bereich durch den Abschnitt gegeben und kein Teil der Links.
         $rows = $this->searchL(['q' => $ctx['q'], 'thema' => $ctx['thema'], 'kind' => $kind]);

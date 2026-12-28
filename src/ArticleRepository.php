@@ -8,7 +8,7 @@ use PDO;
 /** Öffentlicher Lesezugriff: ausschließlich Artikel mit Status "published" (ADR-009, SEC-06). */
 final class ArticleRepository
 {
-    public const SECTIONS = ['blog' => 'blog', 'recherche' => 'research'];
+    public const SECTIONS = ['blog' => 'blog', 'recherche' => 'research', 'outside' => 'outside'];
 
     public function __construct(private readonly PDO $pdo)
     {
@@ -30,6 +30,8 @@ final class ArticleRepository
         if (($f['kind'] ?? '') !== '') {
             $where[] = 'a.kind = ?';
             $args[] = $f['kind'];
+        } elseif (empty($f['all'])) {
+            $where[] = "a.kind <> 'outside'"; // Hauptsuche und Listen zeigen nur technische Inhalte; Outside nur im eigenen Kontext (ADR-PUBLIC-001)
         }
         if (($f['thema'] ?? '') !== '') {
             $where[] = 'EXISTS (SELECT 1 FROM article_topics atp JOIN topics t ON t.id = atp.topic_id WHERE atp.article_id = a.id AND t.name = ?)';
@@ -90,15 +92,16 @@ final class ArticleRepository
         return $st->fetchAll();
     }
 
-    public function topics(string $lang = ''): array
+    public function topics(string $lang = '', string $kind = ''): array
     {
         $vis = '1=1';
         $args = [];
         if ($lang !== '') {
             [$vis, $args] = self::visible($lang, 'a');
         }
+        $args[] = $kind === 'outside' ? 1 : 0;
         $st = $this->pdo->prepare("SELECT t.name, COUNT(*) AS n FROM topics t
-            JOIN article_topics atp ON atp.topic_id = t.id JOIN articles a ON a.id = atp.article_id AND a.status = 'published' AND " . $vis . "
+            JOIN article_topics atp ON atp.topic_id = t.id JOIN articles a ON a.id = atp.article_id AND a.status = 'published' AND " . $vis . " AND ((a.kind = 'outside') = (? = 1))
             GROUP BY t.id ORDER BY t.name");
         $st->execute($args);
         return $st->fetchAll();

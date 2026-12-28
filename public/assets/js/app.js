@@ -94,7 +94,7 @@ function restoreScroll(s) {
 }
 function markTabs(area) {
   $$('.tabbar a').forEach((a) => {
-    const key = { '/': 'home', '/suche': 'suche', '/blog': 'blog', '/recherche': 'recherche' }[new URL(a.href).pathname];
+    const key = { '/': 'home', '/suche': 'suche', '/blog': 'blog', '/recherche': 'recherche', '/outside': 'outside' }[new URL(a.href).pathname];
     if (key === area) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
 }
@@ -127,7 +127,7 @@ function swapView(next) {
 }
 // Kurzlebiger Speicher für vorab geladene öffentliche Seiten (nur Arbeitsspeicher, nie persistent).
 const prefetched = new Map();
-const PUBLIC_PATH = /^\/(blog|recherche)(\/|$)|^\/suche$|^\/$/;
+const PUBLIC_PATH = /^\/(blog|recherche|outside)(\/|$)|^\/suche$|^\/$/;
 function fetchPage(url) {
   return fetch(url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' }).then(async (res) => {
     if (res.status >= 500) throw new Error('server');
@@ -304,7 +304,7 @@ document.addEventListener('input', (e) => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(async () => {
     const form = input.form;
-    const section = ['blog', 'recherche'].includes(form.dataset.area) ? form.dataset.area : '';
+    const section = ['blog', 'recherche', 'outside'].includes(form.dataset.area) ? form.dataset.area : '';
     const data = await runSearch(form, { q: input.value.trim(), bereich: section || $('input[name=bereich]', form)?.value || '', thema: $('input[name=thema]', form)?.value || '', inSearch: !!$('input[name=in]', form) });
     paint($('#list-hits'), $('#list-count'), data);
     const u = new URL(location.href);

@@ -22,7 +22,7 @@ $tabs = [
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title><?= V::e($title ?? 'BlogSite') ?> · BlogSite</title>
 <meta name="description" content="<?= V::t('site.desc') ?>">
-<?php foreach ($alternates ?? [] as $alt): ?><link rel="alternate" hreflang="<?= V::e($alt['lang']) ?>" href="<?= V::e('/' . ($alt['kind'] === 'research' ? 'recherche' : 'blog') . '/' . $alt['slug'] . '?lang=' . $alt['lang']) ?>">
+<?php foreach ($alternates ?? [] as $alt): ?><link rel="alternate" hreflang="<?= V::e($alt['lang']) ?>" href="<?= V::e('/' . V::section((string) $alt['kind']) . '/' . $alt['slug'] . '?lang=' . $alt['lang']) ?>">
 <?php endforeach; ?>
 <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1220" media="(prefers-color-scheme: dark)">
@@ -62,12 +62,16 @@ $tabs = [
     <input id="q" name="q" type="search" value="<?= V::e($ctx['q'] ?? '') ?>" placeholder="<?= V::t('search.placeholder') ?>" maxlength="120" autocomplete="off" enterkeyhint="search">
     <button class="btn btn-primary" type="submit"><?= V::icon('arrow') ?><span class="sr-only"><?= V::t('search.submit') ?></span></button>
     <?php if (!empty($ctx['thema'])): ?><input type="hidden" name="thema" value="<?= V::e($ctx['thema']) ?>"><?php endif; ?>
+    <?php if (($ctx['bereich'] ?? '') === 'outside'): ?>
+    <input type="hidden" name="bereich" value="outside"><p class="meta"><?= V::t('search.outside') ?> · <a href="/suche" data-nav data-search-open><?= V::t('search.all') ?></a></p>
+    <?php else: ?>
     <fieldset class="seg">
       <legend class="sr-only"><?= V::t('search.area') ?></legend>
       <?php foreach (['' => V::t('search.all'), 'blog' => V::t('kind.blog'), 'recherche' => V::t('kind.research')] as $val => $lab): ?>
         <label><input type="radio" name="bereich" value="<?= $val ?>"<?= ($ctx['bereich'] ?? '') === $val ? ' checked' : '' ?>><span><?= $lab ?></span></label>
       <?php endforeach; ?>
     </fieldset>
+    <?php endif; ?>
   </form>
   <p id="search-count" class="count" role="status" aria-live="polite"><?= $searchOpen ? (count($searchItems) === 1 ? '1 Artikel' : count($searchItems) . ' Artikel') : '' ?></p>
   <ul class="hits" id="search-hits">
