@@ -88,9 +88,31 @@ final class Subscriptions
      */
     public function subscribeAreas(string $email, array $areas, string $lang): void
     {
+        $this->subscribeSelection($email, $areas, [], $lang);
+    }
+
+    /**
+     * Bereiche und/oder Themen (Thema = Bereich blog|outside plus Themenname); eine Bestätigungsmail für alles.
+     * @param list<string> $areas @param list<array{0:string,1:string}> $topics
+     * @throws \InvalidArgumentException bei ungültiger Eingabe
+     */
+    public function subscribeSelection(string $email, array $areas, array $topics, string $lang): void
+    {
         $email = strtolower(trim($email));
         $areas = array_values(array_unique(array_filter($areas, 'is_string')));
-        if (!self::validEmail($email) || $areas === [] || array_diff($areas, self::AREAS) !== []) {
+        $items = [];
+        foreach ($areas as $a) {
+            $items[] = [$a, ''];
+        }
+        $known = $this->pdo->prepare('SELECT COUNT(*) FROM topics WHERE name = ?');
+        foreach (array_slice($topics, 0, 20) as [$ta, $tn]) {
+            $known->execute([$tn]);
+            if (!in_array($ta, ['blog', 'outside'], true) || mb_strlen($tn) > 100 || (int) $known->fetchColumn() === 0) {
+                throw new \InvalidArgumentException('Unbekanntes Thema.');
+            }
+            $items[] = [$ta, $tn];
+        }
+        if (!self::validEmail($email) || $items === [] || array_diff($areas, self::AREAS) !== []) {
             throw new \InvalidArgumentException('Bitte eine gültige E-Mail-Adresse und mindestens einen Bereich wählen.');
         }
         $lang = $lang === 'en' ? 'en' : 'de';
@@ -101,9 +123,9 @@ final class Subscriptions
         $sha = $this->shaOf($email);
         $ids = [];
         $names = [];
-        foreach ($areas as $area) {
-            $s = $this->pdo->prepare('SELECT id, status FROM subscriptions WHERE email_sha = ? AND area = ?');
-            $s->execute([$sha, $area]);
+        foreach ($items as [$area, $topic]) {
+            $s = $this->pdo->prepare('SELECT id, status FROM subscriptions WHERE email_sha = ? AND area = ? AND topic = ?');
+            $s->execute([$sha, $area, $topic]);
             $row = $s->fetch();
             if ($row && $row['status'] === 'active') {
                 continue; // bereits aktiv: nichts senden, nichts verraten
@@ -112,10 +134,10 @@ final class Subscriptions
                 $this->pdo->prepare('UPDATE subscriptions SET lang = ?, created_at = ? WHERE id = ?')->execute([$lang, $this->ts(), $row['id']]);
                 $ids[] = (int) $row['id'];
             } else {
-                $this->pdo->prepare('INSERT INTO subscriptions (email, email_sha, area, lang, token_hash, status, created_at) VALUES (?,?,?,?,?,?,?)')->execute([$this->seal($email), $sha, $area, $lang, '', 'pending', $this->ts()]);
+                $this->pdo->prepare('INSERT INTO subscriptions (email, email_sha, area, topic, lang, token_hash, status, created_at) VALUES (?,?,?,?,?,?,?,?)')->execute([$this->seal($email), $sha, $area, $topic, $lang, '', 'pending', $this->ts()]);
                 $ids[] = (int) $this->pdo->lastInsertId();
             }
-            $names[] = self::areaName($area, $lang !== 'en');
+            $names[] = self::label($area, $topic, $lang !== 'en');
         }
         if ($ids === []) {
             return;
@@ -147,19 +169,25 @@ final class Subscriptions
         if ($this->secret === '') {
             throw new \RuntimeException('APP_SECRET fehlt.');
         }
-        $s = $this->pdo->prepare('SELECT id, area, lang, email_sha FROM subscriptions WHERE email_sha = ? ORDER BY id LIMIT 5');
+        $s = $this->pdo->prepare('SELECT id, area, topic, lang, email_sha FROM subscriptions WHERE email_sha = ? ORDER BY id LIMIT 20');
         $s->execute([$this->shaOf($email)]);
         foreach ($s->fetchAll() as $r) {
             $de = $r['lang'] !== 'en';
             $mail = MailTemplate::render(
                 $de ? 'Abonnement beenden' : 'Unsubscribe',
-                $de ? 'Du hast angefordert, das Abonnement „' . self::areaName((string) $r['area'], true) . '“ zu beenden. Mit dem Button löschst du deine Adresse.' : 'You asked to end your subscription to “' . self::areaName((string) $r['area'], false) . '”. The button deletes your address.',
-                [[$de ? 'Bereich' : 'Area', self::areaName((string) $r['area'], $de)]],
+                $de ? 'Du hast angefordert, das Abonnement „' . self::label((string) $r['area'], (string) $r['topic'], true) . '“ zu beenden. Mit dem Button löschst du deine Adresse.' : 'You asked to end your subscription to “' . self::label((string) $r['area'], (string) $r['topic'], false) . '”. The button deletes your address.',
+                [[$de ? 'Abonnement' : 'Subscription', self::label((string) $r['area'], (string) $r['topic'], $de)]],
                 [$de ? 'Abonnement beenden' : 'Unsubscribe', $this->abs('/abo/abmelden?t=' . $r['id'] . '.' . $this->tokenFor((int) $r['id'], (string) $r['email_sha']))],
                 $de ? 'Wenn du das nicht angefordert hast, ignoriere diese Nachricht; dein Abonnement bleibt dann unverändert.' : 'If you did not request this, ignore this message; your subscription stays unchanged.',
             );
             ($this->send)($email, $de ? 'Abonnement beenden' : 'Unsubscribe', $mail);
         }
+    }
+
+    /** "Technischer Blog" bzw. "Technischer Blog · Cloud" bei Themen-Abos. */
+    public static function label(string $area, string $topic, bool $de): string
+    {
+        return self::areaName($area, $de) . ($topic !== '' ? ' · ' . $topic : '');
     }
 
     public static function areaName(string $area, bool $de): string
@@ -219,11 +247,12 @@ final class Subscriptions
             return 0;
         }
         $area = ['research' => 'recherche', 'outside' => 'outside'][(string) $art['kind']] ?? 'blog';
-        $q = $this->pdo->prepare("SELECT s.id, s.email, s.email_sha, s.lang FROM subscriptions s WHERE s.status = 'active' AND s.area = ? AND s.lang = ? AND NOT EXISTS (SELECT 1 FROM subscription_sent x WHERE x.subscription_id = s.id AND x.article_id = ?) ORDER BY s.id LIMIT " . self::BATCH);
-        $q->execute([$area, (string) $art['lang'], (int) $art['id']]);
+        $q = $this->pdo->prepare("SELECT s.id, s.email, s.email_sha, s.lang, s.area, s.topic FROM subscriptions s WHERE s.status = 'active' AND ((s.topic = '' AND s.area = ?) OR (s.topic <> '' AND s.area = ? AND s.topic IN (SELECT t.name FROM topics t JOIN article_topics atp ON atp.topic_id = t.id WHERE atp.article_id = ?))) AND s.lang = ? AND NOT EXISTS (SELECT 1 FROM subscription_sent x WHERE x.subscription_id = s.id AND x.article_id = ?) ORDER BY s.id LIMIT " . self::BATCH);
+        $q->execute([$area, $area === 'outside' ? 'outside' : 'blog', (int) $art['id'], (string) $art['lang'], (int) $art['id']]);
         $url = $this->abs('/' . ['recherche' => 'recherche', 'outside' => 'outside', 'blog' => 'blog'][$area] . '/' . $art['slug']);
         $short = $this->short ? ($this->short)($url) : $url;
         $n = 0;
+        $mailed = [];
         foreach ($q->fetchAll() as $sub) {
             $claim = $this->pdo->prepare('INSERT INTO subscription_sent (subscription_id, article_id, sent_at) VALUES (?,?,?)');
             try {
@@ -231,6 +260,10 @@ final class Subscriptions
             } catch (\PDOException) {
                 continue; // parallel bereits belegt
             }
+            if (isset($mailed[(string) $sub['email_sha']])) {
+                continue; // Bereich und Thema derselben Adresse: der Artikel kommt nur einmal
+            }
+            $mailed[(string) $sub['email_sha']] = true;
             $token = $this->tokenFor((int) $sub['id'], (string) $sub['email_sha']);
             $de = $sub['lang'] !== 'en';
             $mail = MailTemplate::render(
@@ -238,7 +271,7 @@ final class Subscriptions
                 (string) ($art['summary'] ?? '') !== '' ? (string) $art['summary'] : ($de ? 'Neuer Artikel veröffentlicht.' : 'New article published.'),
                 array_values(array_filter([[$de ? 'Bereich' : 'Area', self::areaName($area, $de)], [$de ? 'Veröffentlicht' : 'Published', substr((string) $art['published_at'], 0, 10)], (int) $art['ai_assisted'] === 1 ? [$de ? 'Hinweis' : 'Note', $de ? 'KI-gestützt erstellt und von einem Menschen geprüft' : 'AI-assisted, reviewed by a person'] : null])),
                 [$de ? 'Artikel lesen' : 'Read article', $short],
-                $de ? 'Du erhältst diese Nachricht, weil du „' . self::areaName($area, true) . '“ abonniert hast.' : 'You receive this because you subscribed to “' . self::areaName($area, false) . '”.',
+                $de ? 'Du erhältst diese Nachricht, weil du „' . self::label((string) $sub['area'], (string) $sub['topic'], true) . '“ abonniert hast.' : 'You receive this because you subscribed to “' . self::label((string) $sub['area'], (string) $sub['topic'], false) . '”.',
                 'BlogSite',
                 [$de ? 'Abbestellen' : 'Unsubscribe', $this->abs('/abo/abmelden?t=' . $sub['id'] . '.' . $token)],
             );

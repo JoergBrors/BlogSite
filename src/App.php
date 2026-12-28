@@ -553,10 +553,22 @@ final class App
         return $l === [] && $all ? Subscriptions\Subscriptions::AREAS : $l;
     }
 
+    /** @return list<array{0:string,1:string}> Themen aus "blog|Cloud"-Werten (Prüfung gegen die Themenliste erfolgt beim Speichern) */
+    private static function pickTopics(mixed $v): array
+    {
+        $out = [];
+        foreach (array_slice((array) $v, 0, 20) as $t) {
+            if (is_string($t) && preg_match('/^(blog|outside)\|(.{1,100})$/su', $t, $m) === 1) {
+                $out[] = [$m[1], $m[2]];
+            }
+        }
+        return $out;
+    }
+
     private function subscribe(string $path, string $method): void
     {
         $subs = Subscriptions\Subscriptions::fromEnv(Db::pdo());
-        $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'subAreas' => self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? ($_GET['area'] ?? null))), 'token' => '', 'mode' => $path === '/abo/abmelden' ? 'unsub' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form')];
+        $vars = ['title' => I18n::t('sub.title'), 'area' => '', 'type' => 'plain', 'ctx' => [], 'mailOn' => $subs !== null, 'state' => '', 'subAreas' => isset($_GET['thema']) && $method === 'GET' ? [] : self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? ($_GET['area'] ?? null))), 'subTopics' => $method === 'GET' ? (isset($_GET['thema']) ? [(($_GET['area'] ?? '') === 'outside' ? 'outside' : 'blog') . '|' . mb_substr((string) $_GET['thema'], 0, 100)] : []) : array_map(static fn($t) => $t[0] . '|' . $t[1], self::pickTopics($_POST['topics'] ?? null)), 'topicsTech' => array_column($this->repo->topics(I18n::lang(), ''), 'name'), 'topicsOut' => array_column($this->repo->topics(I18n::lang(), 'outside'), 'name'), 'token' => '', 'mode' => $path === '/abo/abmelden' ? 'unsub' : ($path === '/abo/bestaetigen' ? 'confirm' : 'form')];
         header('Referrer-Policy: no-referrer');
         $mode = $vars['mode'];
         if ($mode !== 'form') {
@@ -589,7 +601,7 @@ final class App
                 $vars['state'] = !$subs ? 'off' : 'sent'; // Honeypot: Bots bekommen dieselbe Antwort
             } else {
                 try {
-                    $subs->subscribeAreas((string) ($_POST['email'] ?? ''), self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false), I18n::lang());
+                    $subs->subscribeSelection((string) ($_POST['email'] ?? ''), self::pickAreas($_POST['areas'] ?? ($_POST['area'] ?? null), false), self::pickTopics($_POST['topics'] ?? null), I18n::lang());
                     $vars['state'] = 'sent';
                 } catch (\InvalidArgumentException) {
                     http_response_code(422);
