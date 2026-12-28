@@ -115,12 +115,27 @@ final class CatalogImport
         }
         unset($s);
         $warn = [];
+        if (($in['schemaVersion'] ?? 1) === 2) { // Import aktiviert nie: auch Anreicherungsregeln kommen deaktiviert an
+            foreach ($in['enrichment']['rules'] as &$er) {
+                $er['enabled'] = false;
+            }
+            unset($er);
+            $warn[] = 'Schema V2: Anreicherungsregeln kommen deaktiviert an und werden erst nach Prüfung im Reiter „Anreicherung“ aktiviert.';
+        }
         if ($in['visibility'] === 'private') {
             $warn[] = 'Privater Catalog: Ergebnisse werden nur lokal am Agent verarbeitet, nie auf dem Server gespeichert.';
         }
         if ($mode === 'duplicate') {
             $nid = trim((string) ($opt['newId'] ?? '')) ?: $in['id'] . '-kopie';
+            $old = $in['id'];
             $in['id'] = $nid;
+            foreach ($in['enrichment']['rules'] ?? [] as $i => $er) { // Verweise auf den eigenen Catalog folgen der neuen ID
+                foreach ($er['lookupSources'] ?? [] as $j => $ls) {
+                    if ($ls['catalogId'] === $old) {
+                        $in['enrichment']['rules'][$i]['lookupSources'][$j]['catalogId'] = $nid;
+                    }
+                }
+            }
             $in['name'] = mb_substr($in['name'] . ' (Kopie)', 0, 80);
             $in = CatalogSchema::validate($in);
             $existing = ($opt['existingForNewId'] ?? null);
@@ -195,6 +210,12 @@ final class CatalogImport
         }
         if (json_encode($a['processing'] ?? []) !== json_encode($b['processing'] ?? [])) {
             $out[] = 'Verarbeitungsschritte geändert';
+        }
+        if (($a['schemaVersion'] ?? 1) !== ($b['schemaVersion'] ?? 1)) {
+            $out[] = 'Schema-Version: ' . (string) ($a['schemaVersion'] ?? 1) . ' → ' . (string) ($b['schemaVersion'] ?? 1);
+        }
+        if (json_encode($a['enrichment'] ?? null) !== json_encode($b['enrichment'] ?? null)) {
+            $out[] = 'Anreicherungsregeln: ' . count($a['enrichment']['rules'] ?? []) . ' → ' . count($b['enrichment']['rules'] ?? []);
         }
         return $out ?: ['Keine inhaltlichen Änderungen.'];
     }

@@ -6,7 +6,7 @@ Architektur: [ADR-CATALOG-024](adr/ADR-CATALOG-024-universal-enrichment.md). Alt
 | Meilenstein | Inhalt | Stand |
 |---|---|---|
 | M0 | Bestandsanalyse, ADR, V1-Golden-Snapshot | erledigt |
-| M1 | V2-Schema, Validator, Zyklen/Referenzen, Import/Export | offen |
+| M1 | V2-Schema (`CatalogSchemaV2`), Validator, Zyklen/Referenzen, Import/Export, V2→V1-Export | erledigt (PHPUnit `CatalogV2Test`, 29 Fälle + Roundtrip) |
 | M2–M5 | Agent-Engine, Provider, Extraktion, Ketten | offen |
 | M6 | Migration 055, Ablage, Cache | offen |
 | M7 | Beispiel-Catalogs, Schemadatei | offen |
