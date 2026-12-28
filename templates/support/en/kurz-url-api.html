@@ -1,0 +1,77 @@
+<p>Short addresses such as <code>https://brors.org/au38we8f</code> shorten long URLs. BlogSite uses the same interface internally as external systems do; the service is replaceable. Create short links in the Management Center under <strong>Kurz-URL</strong> (short URL) or through the API.</p>
+<h2>Access</h2>
+<ul>
+<li>An administrator creates API keys in the Management Center under <strong>Kurz-URL</strong>. A key starts with <code>slk_</code> and is shown only once; BlogSite stores only its SHA-256 value. Keys can be revoked at any time.</li>
+<li>Every request carries the header <code>Authorization: Bearer slk_…</code>. There are no cookies and no CORS: calls come from servers, not from browser pages.</li>
+<li>Each key has a daily limit of new links (default 200). In addition, 120 requests per minute per sender are allowed.</li>
+<li>Targets must use <code>https://</code>, without credentials, without an IP address or <code>localhost</code> as host, at most 2000 characters.</li>
+</ul>
+<h2>Create a short link</h2>
+<p><code>POST /api/shortlinks</code> with JSON:</p>
+<pre tabindex="0"><code>{ &quot;url&quot;: &quot;https://example.org/long/path&quot;, &quot;code&quot;: &quot;optional1&quot;, &quot;expiresAt&quot;: &quot;2027-06-30T00:00:00Z&quot; }
+</code></pre>
+<p><code>url</code> is required. <code>code</code> is optional: exactly 8 characters from a–z and 0–9 with at least one digit; if omitted it is generated randomly. <code>expiresAt</code> is optional (ISO 8601, in the future, at most 5 years). The same target for the same key returns the same code.</p>
+<p>Response <code>201</code> (new) or <code>200</code> (existing):</p>
+<pre tabindex="0"><code>{ &quot;code&quot;: &quot;au38we8f&quot;, &quot;short&quot;: &quot;https://brors.org/au38we8f&quot;, &quot;url&quot;: &quot;https://example.org/long/path&quot; }
+</code></pre>
+<h2>Read and deactivate</h2>
+<ul>
+<li><code>GET /api/shortlinks/{code}</code> returns <code>code</code>, <code>url</code>, <code>hits</code> (hit counter), <code>createdAt</code>, <code>expiresAt</code>, <code>active</code> and <code>short</code>. Your own links only.</li>
+<li><code>DELETE /api/shortlinks/{code}</code> deactivates the link. Your own links only.</li>
+</ul>
+<p>Opening a short address (<code>GET /{code}</code>) redirects to the target with <code>302</code>. Unknown, expired or deactivated codes return <code>404</code>. No IP address, referrer or browser identifier is stored, only a hit counter.</p>
+<h2>Error codes</h2>
+<div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Error</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>400</td>
+<td>invalid_request</td>
+<td>not JSON or <code>url</code> missing</td>
+</tr>
+<tr>
+<td>401</td>
+<td>unauthorized</td>
+<td>key missing, wrong or revoked</td>
+</tr>
+<tr>
+<td>404</td>
+<td>not_found</td>
+<td>unknown code or not your link</td>
+</tr>
+<tr>
+<td>405</td>
+<td>method_not_allowed</td>
+<td>method or path not supported</td>
+</tr>
+<tr>
+<td>413</td>
+<td>too_large</td>
+<td>request larger than 4096 bytes</td>
+</tr>
+<tr>
+<td>422</td>
+<td>invalid_value</td>
+<td>invalid target, code or expiry, or code already taken</td>
+</tr>
+<tr>
+<td>429</td>
+<td>rate_limited</td>
+<td>daily limit or request limit reached</td>
+</tr>
+</tbody>
+</table></div>
+<h2>Example</h2>
+<pre tabindex="0"><code>curl -sS -X POST https://brors.org/api/shortlinks \
+  -H &quot;Authorization: Bearer $SHORTLINK_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;url&quot;:&quot;https://example.org/article&quot;}'
+</code></pre>
+<h2>Replacing the service (operations)</h2>
+<p>In <code>config/.env</code>, <code>SHORTLINK_PROVIDER</code> selects the service: <code>local</code> (default, own database), <code>http</code> (another service with the same API) or <code>off</code> (long addresses only). <code>SHORTLINK_BASE_URL</code> sets the base of short addresses (empty = <code>APP_URL</code>). With <code>http</code>, add <code>SHORTLINK_ENDPOINT</code> (https) and <code>SHORTLINK_API_KEY</code> of the remote service. If the service fails, the long address stays in place.</p>
