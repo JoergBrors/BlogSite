@@ -106,7 +106,7 @@ trait CatalogRoutes
             $this->plain(404, 'Catalog unbekannt.');
             return;
         }
-        $tab = in_array($_GET['tab'] ?? '', ['quellen', 'regeln', 'ergebnisse', 'pruefung', 'versionen', 'definition', 'status'], true) ? (string) $_GET['tab'] : 'uebersicht';
+        $tab = in_array($_GET['tab'] ?? '', ['quellen', 'regeln', 'ergebnisse', 'pruefung', 'versionen', 'definition', 'status', 'anreicherung'], true) ? (string) $_GET['tab'] : 'uebersicht';
         $filters = ['source' => (string) ($_GET['source'] ?? ''), 'class' => (string) ($_GET['class'] ?? ''), 'q' => mb_substr((string) ($_GET['q'] ?? ''), 0, 100)];
         $rec = (int) ($_GET['rec'] ?? 0);
         $src = preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', (string) ($_GET['src'] ?? '')) === 1 ? (string) $_GET['src'] : '';
@@ -115,7 +115,7 @@ trait CatalogRoutes
         $this->render('catalog', (string) ($c['definition']['name'] ?? 'Catalog'), $common + ['key' => $key, 'c' => $c, 'tab' => $tab, 'filters' => $filters,
             'records' => $tab === 'ergebnisse' ? $repo->records($key, $filters) : [], 'history' => $tab === 'ergebnisse' && $rec > 0 ? $repo->history($rec) : [], 'recJson' => $tab === 'ergebnisse' && $rec > 0 ? $repo->recordJson($key, $rec) : null, 'rec' => $rec,
             'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'queuedFetch' => $repo->queuedFetches()[$key] ?? null, 'status' => $tab === 'status' ? $repo->status($key) : null, 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => in_array($tab, ['pruefung', 'quellen'], true) ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key, 15) : [],
-            'src' => $src, 'rbForm' => $rbForm, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
+            'src' => $src, 'rbForm' => $rbForm, 'anrWarnings' => $tab === 'anreicherung' && (int) ($c['definition']['schemaVersion'] ?? 1) === 2 ? \BlogSite\Catalog\CatalogSchemaV2::referenceWarnings($c['definition'], static function (string $id) use ($repo): ?array { $g = $repo->get($id); return $g ? ['enabled' => $g['enabled'], 'definition' => $g['definition']] : null; }) : [], 'draft' => $tab === 'anreicherung' ? ($_SESSION['anr_draft'] ?? null) : null, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
             'runtimes' => in_array($tab, ['pruefung', 'regeln'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
             'purgeable' => $repo->purgeable($c['id']), 'agentStatus' => $tab === 'uebersicht' ? $repo->agentStatus($key) : [], 'gaps' => $tab === 'uebersicht' ? (new \BlogSite\Knowledge\KnowledgeQuery(Db::pdo(), $this->clock()))->gaps($key, 20) : []]);
     }
@@ -211,6 +211,50 @@ trait CatalogRoutes
             $repo->save($d0, $oid);
             $_SESSION['flash'] = ['message' => 'Regeln gespeichert (neue Version). Prüfe sie mit dem Health-Check, bevor du die Quelle aktivierst.', 'ok' => true];
             return '/admin/catalogs/' . $key . '?tab=regeln&src=' . $src;
+        }
+        if (str_starts_with($verb, 'anr-')) { // Anreicherungsregeln (ADR-CATALOG-024): jede Änderung wird geprüft und als neue Catalog-Version gespeichert
+            $c2 = $repo->get($key);
+            if (!$c2) {
+                throw new \InvalidArgumentException('Catalog unbekannt.');
+            }
+            $back = '/admin/catalogs/' . $key . '?tab=anreicherung';
+            $rid = (string) ($_POST['rule'] ?? '');
+            if ($verb === 'anr-vorschau') { // Regel aus dem Assistenten prüfen und als JSON zeigen, noch nichts speichern
+                $rule = \BlogSite\Catalog\EnrichmentEditor::buildRule($_POST);
+                $_SESSION['anr_draft'] = ['rule' => $rule, 'edit' => $rid];
+                try {
+                    \BlogSite\Catalog\EnrichmentEditor::apply($c2['definition'], $rid !== '' ? 'replace' : 'add', ['id' => $rid, 'rule' => $rule]);
+                    $_SESSION['anr_draft']['error'] = null;
+                } catch (\InvalidArgumentException $e) {
+                    $_SESSION['anr_draft']['error'] = $e->getMessage();
+                }
+                return $back . '&wizard=1';
+            }
+            $args = ['id' => $rid];
+            if ($verb === 'anr-speichern') {
+                $d = $_SESSION['anr_draft'] ?? null;
+                if (!is_array($d)) {
+                    throw new \InvalidArgumentException('Kein Entwurf vorhanden. Bitte erneut „Prüfen“.');
+                }
+                $args = ['id' => (string) $d['edit'], 'rule' => $d['rule']];
+                unset($_SESSION['anr_draft']);
+            }
+            $op = match ($verb) {
+                'anr-speichern' => $args['id'] !== '' ? 'replace' : 'add',
+                'anr-schalter' => 'switch',
+                'anr-umschalten' => 'toggle',
+                'anr-loeschen' => 'delete',
+                'anr-duplizieren' => 'duplicate',
+                'anr-hoch' => 'up',
+                'anr-runter' => 'down',
+                default => throw new \InvalidArgumentException('Aktion unbekannt.'),
+            };
+            if ($op === 'switch') {
+                $args['on'] = ($_POST['on'] ?? '') === '1';
+            }
+            $repo->save(\BlogSite\Catalog\EnrichmentEditor::apply($c2['definition'], $op, $args), $oid);
+            $_SESSION['flash'] = ['message' => 'Anreicherung gespeichert (neue Version). Neue und kopierte Regeln starten deaktiviert; aktiviere sie erst nach einer Prüfung.', 'ok' => true];
+            return $back;
         }
         if ($verb === 'linkrichtlinie') { // Host-Freigabe für Deep Links (ADR-CATALOG-015): bewusste, versionierte Entscheidung
             $c1 = $repo->get($key);

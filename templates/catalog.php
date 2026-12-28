@@ -2,7 +2,7 @@
 use BlogSite\View as V;
 
 $def = $c['definition'];
-$tabs = ['uebersicht' => 'Übersicht', 'quellen' => 'Quellen', 'regeln' => 'Regeln', 'ergebnisse' => 'Ergebnisse', 'status' => 'Status & Warteschlange', 'pruefung' => 'Prüfung', 'versionen' => 'Versionen', 'definition' => 'Definition'];
+$tabs = ['uebersicht' => 'Übersicht', 'quellen' => 'Quellen', 'regeln' => 'Regeln', 'ergebnisse' => 'Ergebnisse', 'status' => 'Status & Warteschlange', 'pruefung' => 'Prüfung', 'anreicherung' => 'Anreicherung', 'versionen' => 'Versionen', 'definition' => 'Definition'];
 $base = '/admin/catalogs/' . $key;
 $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input type="hidden" name="key" value="' . V::e($key) . '">';
 ?>
@@ -309,6 +309,9 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   </tbody></table></div>
   <?php endif; ?>
   </details>
+
+<?php elseif ($tab === 'anreicherung'): ?>
+  <?= V::render('_catalog-enrich', ['c' => $c, 'key' => $key, 'base' => $base, 'hidden' => $hidden, 'canManage' => !empty($canManage), 'draft' => $draft ?? null, 'warnings' => $anrWarnings ?? [], 'csrf' => $csrf]) ?>
 
 <?php elseif ($tab === 'versionen'): ?>
   <table class="checks"><thead><tr><th>Version</th><th>Erstellt</th><th>Prüfsumme</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead><tbody>
