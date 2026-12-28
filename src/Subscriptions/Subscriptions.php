@@ -238,18 +238,20 @@ final class Subscriptions
     }
 
     public const SESSION_MINUTES = 30;
+    public const LINK_USES = 2; // Mail-Link: zweimal über den Dialog nutzbar (z. B. Scanner oder versehentlich geschlossenes Fenster), danach verbraucht
     public const ARTICLE = 'artikel'; // area 'artikel', topic = Slug: nur dieser eine Artikel (Änderungen), nicht Bereich oder Thema
 
-    /** Ist der Mail-Link zur Verwaltung schon verbraucht? */
+    /** Ist der Mail-Link zur Verwaltung verbraucht (alle erlaubten Nutzungen aufgebraucht)? */
     public function linkUsed(string $t): bool
     {
-        $q = $this->pdo->prepare('SELECT COUNT(*) FROM subscription_links_used WHERE link_sha = ?');
+        $q = $this->pdo->prepare('SELECT uses FROM subscription_links_used WHERE link_sha = ?');
         $q->execute([hash('sha256', $t)]);
-        return (int) $q->fetchColumn() > 0;
+        $n = $q->fetchColumn();
+        return $n !== false && (int) $n >= self::LINK_USES;
     }
 
     /**
-     * Verbraucht den Mail-Link (einmal gültig) und eröffnet eine kurze Sitzung; null bei ungültigem oder schon benutztem Link.
+     * Verbraucht eine von LINK_USES Nutzungen des Mail-Links und eröffnet eine kurze Sitzung; null bei ungültigem oder schon benutztem Link.
      * @return ?string Sitzungskennung für das Cookie (gespeichert wird nur ihr Hash)
      */
     public function openLink(string $t): ?string
@@ -258,10 +260,15 @@ final class Subscriptions
         if (!$r || $this->linkUsed($t)) {
             return null;
         }
-        try {
-            $this->pdo->prepare('INSERT INTO subscription_links_used (link_sha, used_at) VALUES (?,?)')->execute([hash('sha256', $t), $this->ts()]);
-        } catch (\PDOException) {
-            return null; // parallel verbraucht
+        $h = hash('sha256', $t);
+        $up = $this->pdo->prepare('UPDATE subscription_links_used SET uses = uses + 1, used_at = ? WHERE link_sha = ? AND uses < ?');
+        $up->execute([$this->ts(), $h, self::LINK_USES]);
+        if ($up->rowCount() !== 1) {
+            try {
+                $this->pdo->prepare('INSERT INTO subscription_links_used (link_sha, uses, used_at) VALUES (?,1,?)')->execute([$h, $this->ts()]);
+            } catch (\PDOException) {
+                return null; // Nutzungen aufgebraucht oder parallel angelegt
+            }
         }
         $this->pdo->prepare('DELETE FROM subscription_sessions WHERE expires_at < ?')->execute([$this->ts()]);
         $sid = bin2hex(random_bytes(24));
