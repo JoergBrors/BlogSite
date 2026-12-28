@@ -33,3 +33,8 @@ Status: angenommen (ausdrücklich vom Betreiber beauftragt)
 ## Ergänzung: Verwaltungsseite statt Einzel-Abmeldung
 - Der Knopf in Abo-Mails und die Abmelde-Anforderung führen auf `/abo/verwalten?t=…` (HMAC-Token, kein Cookie): Liste aller Abonnements der Adresse, „Auswahl abbestellen“, „Alles abbestellen“ (löscht die Adresse) und bis zu 8 Vorschläge zum Folgen (sofort aktiv). Die Abmelde-Anforderung per Adresse sendet **eine** Mail mit der Liste. `/abo/abmelden` bleibt als Alt-Link gültig und zeigt dieselbe Seite.
 - Same-Origin der Formulare: `Sec-Fetch-Site: same-origin` oder gleiche Adresse (Schema egal); Formularseite mit `Referrer-Policy: same-origin`. Audit: [docs/AUDIT-ABO-TEILEN-KURZLINK-2026-12-28.md](../AUDIT-ABO-TEILEN-KURZLINK-2026-12-28.md).
+
+## Ergänzung: Abonnieren vom Artikel aus, Zusammenfassung in der Bestätigungsmail
+- Vom Artikel aus ist nur dessen **Bereich** vorgewählt; Themen sind nie vorgewählt und nie nötig, können aber zusätzlich gewählt werden.
+- Das Formular führt den Artikel (`from=<slug>`) mit. Die Bestätigungsmail fasst die Auswahl zusammen: ganze Bereiche, Themen, „Ausgelöst vom Artikel“ (nur der Titel, maskiert), was man erhält und die Adresse.
+- Auswahl-Chips heißen `.pick`/`.picks` (die Klassen `.chip`/`.chips` gehören der Anzeige in Listen und kollidierten mit dem Abo-Formular).

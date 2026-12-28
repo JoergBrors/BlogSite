@@ -21,14 +21,14 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
       <fieldset class="sub-step">
         <legend><?= V::e($de ? 'Was du abonniert hast' : 'What you follow') ?></legend>
         <p class="meta"><?= V::e($de ? 'Wähle aus, was du nicht mehr lesen möchtest, oder beende alles.' : 'Select what you no longer want to read, or end everything.') ?></p>
-        <div class="chips"><?php foreach ($manage['subs'] as $x): ?><label class="chip"><input type="checkbox" name="ids[]" value="<?= (int) $x['id'] ?>"><span><?= V::e($x['label']) ?><?= $x['status'] === 'pending' ? V::e($de ? ' (wartet auf Bestätigung)' : ' (awaiting confirmation)') : '' ?></span></label><?php endforeach; ?></div>
+        <div class="picks"><?php foreach ($manage['subs'] as $x): ?><label class="pick"><input type="checkbox" name="ids[]" value="<?= (int) $x['id'] ?>"><span><?= V::e($x['label']) ?><?= $x['status'] === 'pending' ? V::e($de ? ' (wartet auf Bestätigung)' : ' (awaiting confirmation)') : '' ?></span></label><?php endforeach; ?></div>
         <p class="sub-send"><button class="btn" type="submit" name="do" value="remove"><?= V::e($de ? 'Auswahl abbestellen' : 'Unsubscribe selected') ?></button><button class="btn btn-primary" type="submit" name="do" value="all"><?= V::e($de ? 'Alles abbestellen' : 'Unsubscribe from everything') ?></button></p>
       </fieldset>
       <?php if ($suggest): ?>
       <fieldset class="sub-step">
         <legend><?= V::e($de ? 'Vielleicht auch interessant' : 'You might also like') ?></legend>
         <p class="meta"><?= V::e($de ? 'Ein Klick, und du folgst – ohne weitere Bestätigung.' : 'One click and you follow – no further confirmation.') ?></p>
-        <div class="chips"><?php foreach ($suggest as [$sa, $st, $sl]): ?><button class="chip-btn" type="submit" name="follow" value="<?= V::e($sa . '|' . $st) ?>">+ <?= V::e($sl) ?></button><?php endforeach; ?></div>
+        <div class="picks"><?php foreach ($suggest as [$sa, $st, $sl]): ?><button class="pick-btn" type="submit" name="follow" value="<?= V::e($sa . '|' . $st) ?>">+ <?= V::e($sl) ?></button><?php endforeach; ?></div>
       </fieldset>
       <?php endif; ?>
     </form>
@@ -54,15 +54,16 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
   <?php else: ?>
     <?php if ($state === 'invalid-none'): ?><p class="notice" role="alert"><?= V::e($de ? 'Bitte mindestens einen Bereich oder ein Thema wählen.' : 'Please choose at least one area or topic.') ?></p>
     <?php elseif ($state === 'invalid-email' || $state === 'invalid'): ?><p class="notice" role="alert"><?= V::e($de ? 'Bitte eine gültige E-Mail-Adresse eingeben.' : 'Please enter a valid e-mail address.') ?></p><?php endif; ?>
-    <?php if (!empty($fromArticle)): ?><p class="sub-from" role="note"><?= V::e($de ? 'Vorgewählt nach dem Artikel' : 'Preselected from the article') ?> <strong>„<?= V::e($fromArticle['title']) ?>“</strong><?= $fromArticle['topics'] ? ' (' . V::e(implode(', ', $fromArticle['topics'])) . ')' : '' ?>. <?= V::e($de ? 'Du kannst die Auswahl ändern.' : 'You can change the selection.') ?></p><?php endif; ?>
+    <?php if (!empty($fromArticle)): ?><p class="sub-from" role="note"><?= V::e($de ? 'Vorgewählt nach dem Artikel' : 'Preselected from the article') ?> <strong>„<?= V::e($fromArticle['title']) ?>“</strong>: <?= V::e($fromArticle['area']) ?>. <?= V::e($de ? 'Themen sind optional – du kannst zusätzlich welche wählen.' : 'Topics are optional – you can add some if you like.') ?></p><?php endif; ?>
     <form method="post" action="/abonnieren" class="sub-form">
+      <?php $fromSlug = (string) ($fromArticle['slug'] ?? ($_POST['from'] ?? '')); if (preg_match('/^[a-z0-9][a-z0-9-]{0,120}$/', $fromSlug) === 1): ?><input type="hidden" name="from" value="<?= V::e($fromSlug) ?>"><?php endif; ?>
       <fieldset class="sub-step">
         <legend><span class="sub-num">1</span> <?= V::e($de ? 'Was möchtest du lesen?' : 'What do you want to read?') ?></legend>
         <p class="meta"><?= V::e($de ? 'Ganze Bereiche' : 'Whole areas') ?></p>
-        <div class="chips"><?php foreach ($areas as $k => $a): ?><label class="chip"><input type="checkbox" name="areas[]" value="<?= V::e($k) ?>"<?= in_array($k, $subAreas, true) ? ' checked' : '' ?>><span><?= V::e($a[0]) ?></span></label><?php endforeach; ?></div>
+        <div class="picks"><?php foreach ($areas as $k => $a): ?><label class="pick"><input type="checkbox" name="areas[]" value="<?= V::e($k) ?>"<?= in_array($k, $subAreas, true) ? ' checked' : '' ?>><span><?= V::e($a[0]) ?></span></label><?php endforeach; ?></div>
         <?php foreach ([['blog', $de ? 'Themen im technischen Blog und in der KI-Recherche' : 'Topics in the technical blog and AI research', $topicsTech], ['outside', $de ? 'Themen im persönlichen Blog' : 'Topics in the personal blog', $topicsOut]] as [$ak, $al, $names]): if (!$names) { continue; } ?>
         <p class="meta"><?= V::e($al) ?></p>
-        <div class="chips"><?php foreach ($names as $n): $v = $ak . '|' . $n; ?><label class="chip"><input type="checkbox" name="topics[]" value="<?= V::e($v) ?>"<?= in_array($v, $subTopics, true) ? ' checked' : '' ?>><span><?= V::e($n) ?></span></label><?php endforeach; ?></div>
+        <div class="picks"><?php foreach ($names as $n): $v = $ak . '|' . $n; ?><label class="pick"><input type="checkbox" name="topics[]" value="<?= V::e($v) ?>"<?= in_array($v, $subTopics, true) ? ' checked' : '' ?>><span><?= V::e($n) ?></span></label><?php endforeach; ?></div>
         <?php endforeach; ?>
       </fieldset>
       <fieldset class="sub-step">
