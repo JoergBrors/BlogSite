@@ -150,3 +150,8 @@ form[data-dirty] { max-width: none; }
 .rb-order li { display: inline-flex; align-items: center; gap: var(--space-1); counter-increment: rb; }
 .rb-order li::before { content: counter(rb) "."; font-weight: 600; }
 .btn-primary .meta { color: inherit; opacity: .85; }
+
+/* Kurzlink-Verwaltung */
+.kl-row { display: flex; gap: var(--space-2); align-items: flex-end; flex-wrap: wrap; margin: var(--space-3) 0; }
+.kl-grow { flex: 1 1 18rem; }
+.checks td.actions { white-space: nowrap; display: flex; gap: var(--space-1); flex-wrap: wrap; }

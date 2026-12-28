@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Tests;
 
-use BlogSite\ShortLinks\{HttpShortLinks, LocalShortLinks, ShortLinkApi};
+use BlogSite\ShortLinks\{HttpShortLinks, LocalShortLinks, ShortLinkAdmin, ShortLinkApi};
 use PHPUnit\Framework\TestCase;
 
 final class ShortLinksTest extends TestCase
@@ -118,5 +118,90 @@ final class ShortLinksTest extends TestCase
         $this->assertSame('https://short.example/ab12cd34', $r['short']);
         $this->expectException(\InvalidArgumentException::class);
         new HttpShortLinks('http://unsicher.example', 'k', fn() => [200, '']);
+    }
+
+    private function seed(int $n): void
+    {
+        $ins = $this->pdo->prepare('INSERT INTO short_links (code, target, target_sha, key_id, created_at) VALUES (?,?,?,?,?)');
+        for ($i = 1; $i <= $n; $i++) {
+            $code = sprintf('ab%06d', $i);
+            $ins->execute([$code, 'https://blog.example/blog/artikel-' . $i, hash('sha256', (string) $i), $i % 10 === 0 ? 7 : 0, gmdate('Y-m-d H:i:s', 1_700_000_000 + intdiv($i, 3))]);
+        }
+    }
+
+    public function testAdminSearchPagesWithCursorWithoutDuplicates(): void
+    {
+        $this->seed(60); // 54 interne (key_id 0), 6 fremde
+        $seen = [];
+        $cur = null;
+        $pages = 0;
+        do {
+            $r = ShortLinkAdmin::search($this->pdo, '', 'all', $cur);
+            $this->assertLessThanOrEqual(ShortLinkAdmin::PAGE, count($r['rows']));
+            foreach ($r['rows'] as $row) {
+                $seen[] = $row['code'];
+            }
+            $cur = $r['next'];
+            $pages++;
+        } while ($cur !== null && $pages < 10);
+        $this->assertCount(54, $seen);
+        $this->assertCount(54, array_unique($seen));
+        $this->assertSame(3, $pages);
+    }
+
+    public function testAdminSearchByCodeShortUrlAndTarget(): void
+    {
+        $this->seed(30);
+        $this->assertSame('code', ShortLinkAdmin::search($this->pdo, 'ab000001', 'all')['mode']);
+        $this->assertSame(['ab000001'], array_column(ShortLinkAdmin::search($this->pdo, 'https://brors.org/ab000001', 'all')['rows'], 'code'));
+        $r = ShortLinkAdmin::search($this->pdo, 'artikel-17', 'all');
+        $this->assertSame('adresse-enthaelt', $r['mode']);
+        $this->assertSame(['ab000017'], array_column($r['rows'], 'code'));
+        $this->assertSame('adresse-anfang', ShortLinkAdmin::search($this->pdo, 'https://blog.example/blog/artikel-1', 'all')['mode']);
+        $this->assertSame([], ShortLinkAdmin::search($this->pdo, 'gibtesnicht', 'all')['rows']);
+    }
+
+    public function testAdminActivateDeactivateOnlyInternalAndBulkCapped(): void
+    {
+        $this->seed(30);
+        $this->assertSame(1, ShortLinkAdmin::setActive($this->pdo, 'ab000001', false));
+        $this->assertSame(0, ShortLinkAdmin::setActive($this->pdo, 'ab000001', false));
+        $this->assertSame(['ab000001'], array_column(ShortLinkAdmin::search($this->pdo, '', 'off')['rows'], 'code'));
+        $this->assertSame(1, ShortLinkAdmin::setActive($this->pdo, 'ab000001', true));
+        $this->assertSame(0, ShortLinkAdmin::setActive($this->pdo, 'ab000010', false), 'fremde Schlüssel bleiben unberührt');
+        $this->assertSame(0, ShortLinkAdmin::bulk($this->pdo, ['x', "a'b", 'ab000010'], false));
+        $this->assertSame(2, ShortLinkAdmin::bulk($this->pdo, ['ab000002', 'ab000003', 'ab000002'], false));
+    }
+
+    public function testAdminCursorIsTamperProof(): void
+    {
+        $this->seed(5);
+        $r = ShortLinkAdmin::search($this->pdo, '', 'all', 'kaputt!!');
+        $this->assertCount(5, $r['rows']);
+    }
+
+    public function testOldLinksSurviveProviderChangeAndAreNeverDeleted(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $app = (string) file_get_contents($root . '/src/App.php');
+        preg_match('/function shortRedirect\(.*?\r?\n    }\r?\n/s', $app, $m);
+        $this->assertStringContainsString('new ShortLinks\\LocalShortLinks(', $m[0] ?? '', 'Der Redirect löst immer aus der eigenen Datenbank auf, unabhängig von SHORTLINK_PROVIDER.');
+        $this->assertStringNotContainsString('ShortLinks::provider', $m[0] ?? '');
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src')) as $f) {
+            if ($f->isFile() && str_ends_with($f->getFilename(), '.php')) {
+                $this->assertDoesNotMatchRegularExpression('/DELETE\s+FROM\s+short_links\b/i', (string) file_get_contents($f->getPathname()), $f->getFilename());
+            }
+        }
+        $this->assertDoesNotMatchRegularExpression('/DROP\s+TABLE[^;]*short_links|TRUNCATE[^;]*short_links|DELETE\s+FROM\s+short_links/i', implode("\n", array_map('file_get_contents', glob($root . '/migrations/05*.sql') ?: [])));
+    }
+
+    public function testShortlinkSettingsAreValidated(): void
+    {
+        $r = \BlogSite\Admin\Settings::validate(['SHORTLINK_PROVIDER' => 'http', 'SHORTLINK_ENDPOINT' => 'https://kurz.example', 'SHORTLINK_BASE_URL' => ''], []);
+        $this->assertSame([], $r['errors']);
+        $this->assertSame('http', $r['values']['SHORTLINK_PROVIDER']);
+        $bad = \BlogSite\Admin\Settings::validate(['SHORTLINK_PROVIDER' => 'ftp', 'SHORTLINK_ENDPOINT' => 'http://unsicher.example'], []);
+        $this->assertArrayHasKey('SHORTLINK_PROVIDER', $bad['errors']);
+        $this->assertArrayHasKey('SHORTLINK_ENDPOINT', $bad['errors']);
     }
 }

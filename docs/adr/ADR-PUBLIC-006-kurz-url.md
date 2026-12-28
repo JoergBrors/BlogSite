@@ -14,3 +14,11 @@ Der Betreiber will kurze Adressen wie `https://brors.org/au38we8f` für Artikel 
 
 ## Tests
 `tests/Unit/ShortLinksTest.php` (SQLite im Speicher: Anlegen, Idempotenz, unsichere Ziele, Ablauf, Eigentum, API-Fehlerfälle, Limit, HTTP-Anbieter).
+
+## Ergänzung: Verwaltung im großen Maßstab (~2 Mio. Links) und Erhalt alter Links
+- **Alte Kurzlinks bleiben immer erhalten.** `GET /{code}` löst stets aus der eigenen Datenbank auf (`LocalShortLinks`), unabhängig von `SHORTLINK_PROVIDER` (auch bei `http` und `off`) und unabhängig von `SHORTLINK_BASE_URL`. Es gibt keinen Löschweg (weder im Code noch in Migrationen); Links werden nur deaktiviert und können wieder aktiviert werden. Test: `testOldLinksSurviveProviderChangeAndAreNeverDeleted`.
+- Einstellungen `SHORTLINK_PROVIDER`, `SHORTLINK_BASE_URL`, `SHORTLINK_ENDPOINT`, `SHORTLINK_API_KEY` sind im Management Center (Einstellungen, Gruppe „Kurz-URL“) änderbar; der Schlüssel wird nie angezeigt.
+- Migration 051: Code als `ascii_bin`, Index `(key_id, created_at, code)` zum Blättern, Präfix-Index auf `target(191)`, FULLTEXT auf `target`.
+- Verwaltung (`ShortLinkAdmin`): Blättern per Cursor (kein OFFSET, keine `COUNT(*)`), Suche nach Code/Kurzadresse (Primärschlüssel), Adress-Anfang `https://…` (Index), Wörtern der Ziel-Adresse (FULLTEXT, Abbruch nach 3 s bei zu allgemeinen Begriffen). Aktionen: kopieren, aktivieren/deaktivieren, Sammelaktion (höchstens 100).
+- Messung auf MariaDB 12.3 mit 2 Mio. Links: Liste/Seite 3 ms, Code 1 ms, Adress-Anfang 7 ms, spezifische Wortsuche ≤ 3 s (sehr allgemeine Wörter werden abgebrochen), Migration 051 auf 2 Mio. Zeilen ≈ 80 s (einmalig; Wartungsfenster, Deploy-Sperre ist aktiv).
+- Teilen und Abo-Mails nutzen die Kurzlinks bereits (alle öffentlichen Artikel-/Recherche-Adressen); Token-Links (Bestätigen/Abmelden) und private Workspace-Adressen werden bewusst nicht gekürzt.

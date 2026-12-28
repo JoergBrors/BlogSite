@@ -56,3 +56,9 @@ curl -sS -X POST https://brors.org/api/shortlinks \
 ## Dienst austauschen (Betrieb)
 
 In `config/.env` wählt `SHORTLINK_PROVIDER` den Dienst: `local` (Standard, eigene Datenbank), `http` (anderer Dienst mit derselben API) oder `off` (nur lange Adressen). `SHORTLINK_BASE_URL` setzt die Basis der Kurzadressen (leer = `APP_URL`). Bei `http` kommen `SHORTLINK_ENDPOINT` (https) und `SHORTLINK_API_KEY` des entfernten Dienstes hinzu. Fällt der Dienst aus, bleibt die lange Adresse erhalten.
+
+## Verwalten im Management Center
+
+Unter **Admin → Kurz-URL** suchst du Kurzlinks nach Code, Kurzadresse, Wörtern der Ziel-Adresse oder dem Anfang einer Adresse (`https://…`). Pro Zeile kopierst du die Kurzadresse, aktivierst oder deaktivierst den Link; mit der Auswahl bearbeitest du bis zu 100 Links auf einmal. Die Liste ist auch bei sehr vielen Links schnell (25 pro Seite, „Weiter“). Dienst, Basis-Adresse und Zugang zu einem fremden Dienst stellst du unter **Einstellungen → Kurz-URL** ein.
+
+Bereits erstellte Kurzlinks bleiben immer erhalten: Sie funktionieren auch nach einem Wechsel des Dienstes weiter und werden nie gelöscht, nur deaktiviert.

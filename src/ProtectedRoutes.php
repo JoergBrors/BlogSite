@@ -32,7 +32,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(mcp/public|api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren|verschieben)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/kurzlinks(/\d{1,9}/widerrufen|/erstellen|/[a-z0-9]{4,16}/deaktivieren)?|vorlagen/einreichen|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen|oeffentlich))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|veroeffentlichen|synchronisieren|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(mcp/public|api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren|verschieben)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/kurzlinks(/\d{1,9}/widerrufen|/erstellen|/sammel|/[a-z0-9]{4,16}/(deaktivieren|aktivieren))?|vorlagen/einreichen|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen|oeffentlich))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|veroeffentlichen|synchronisieren|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -99,7 +99,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/veroeffentlichen$#', $path, $m) && $method === 'POST' => $this->templatesAdmin('veroeffentlichen', $m[1], 0, 'POST'),
             (bool) preg_match('#^/admin/komponenten/([a-z0-9][a-z0-9-]{1,26})/einreichen$#', $path, $m) && $method === 'POST' => $this->templatesAdmin('einreichen', $m[1], 0, 'POST'),
             $path === '/admin/komponenten/neu' && $method === 'GET' => $this->componentsAdmin('assistent', '', $method),
-            (bool) preg_match('#^/admin/kurzlinks(?:/(\d{1,9})/widerrufen|/(erstellen)|/([a-z0-9]{4,16})/deaktivieren)?$#', $path, $km) => $this->shortLinksAdmin($method, isset($km[1]) && $km[1] !== '' ? (int) $km[1] : 0, ($km[2] ?? '') !== '' ? 'create' : (($km[3] ?? '') !== '' ? 'off' : ''), $km[3] ?? ''),
+            (bool) preg_match('#^/admin/kurzlinks(?:/(\d{1,9})/widerrufen|/(erstellen)|/(sammel)|/([a-z0-9]{4,16})/(deaktivieren|aktivieren))?$#', $path, $km) => $this->shortLinksAdmin($method, isset($km[1]) && $km[1] !== '' ? (int) $km[1] : 0, ($km[2] ?? '') !== '' ? 'create' : (($km[3] ?? '') !== '' ? 'bulk' : (($km[4] ?? '') !== '' ? (($km[5] ?? '') === 'aktivieren' ? 'on' : 'off') : '')), $km[4] ?? ''),
             (bool) preg_match('#^/admin/empfaenger(?:/(\d{1,9})/(stilllegen|rotieren))?$#', $path, $rm) => $this->recipientsAdmin($method, isset($rm[1]) ? (int) $rm[1] : 0, $rm[2] ?? ''),
             $path === '/admin/komponenten' && $method === 'GET' => $this->componentsAdmin('liste', '', $method),
             $path === '/admin/komponenten/vorschau' && $method === 'POST' => $this->componentsAdmin('vorschau', '', $method),
@@ -897,11 +897,16 @@ final class ProtectedRoutes
                     $this->audit()->log('shortlink.create', 'success', $id->oid, $r['code']);
                     $_SESSION['shortlink_new_link'] = $r['short'];
                     $_SESSION['flash'] = ['message' => $r['created'] ? 'Kurzlink erstellt.' : 'Für dieses Ziel gab es schon einen Kurzlink.', 'ok' => true];
-                } elseif ($verb === 'off') {
-                    $u = $pdo->prepare('UPDATE short_links SET active = 0 WHERE code = ? AND key_id = 0');
-                    $u->execute([$code]);
-                    $this->audit()->log('shortlink.deactivate', 'success', $id->oid, $code);
-                    $_SESSION['flash'] = ['message' => $u->rowCount() === 1 ? 'Kurzlink deaktiviert.' : 'Kurzlink nicht gefunden oder bereits deaktiviert.', 'ok' => $u->rowCount() === 1];
+                } elseif ($verb === 'off' || $verb === 'on') {
+                    $n = \BlogSite\ShortLinks\ShortLinkAdmin::setActive($pdo, $code, $verb === 'on');
+                    $this->audit()->log($verb === 'on' ? 'shortlink.activate' : 'shortlink.deactivate', 'success', $id->oid, $code);
+                    $_SESSION['flash'] = ['message' => $n === 1 ? ($verb === 'on' ? 'Kurzlink aktiviert.' : 'Kurzlink deaktiviert.') : 'Kurzlink nicht gefunden oder schon im gewünschten Zustand.', 'ok' => $n === 1];
+                } elseif ($verb === 'bulk') {
+                    $codes = array_values(array_filter((array) ($_POST['codes'] ?? []), 'is_string'));
+                    $on = ($_POST['do'] ?? '') === 'on';
+                    $n = \BlogSite\ShortLinks\ShortLinkAdmin::bulk($pdo, $codes, $on);
+                    $this->audit()->log($on ? 'shortlink.bulk_activate' : 'shortlink.bulk_deactivate', 'success', $id->oid, (string) $n);
+                    $_SESSION['flash'] = ['message' => $n . ($on ? ' Kurzlinks aktiviert.' : ' Kurzlinks deaktiviert.'), 'ok' => true];
                 } elseif ($revokeId > 0) {
                     $pdo->prepare('UPDATE short_link_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')->execute([gmdate('Y-m-d H:i:s'), $revokeId]);
                     $this->audit()->log('shortlink.key_revoke', 'success', $id->oid, (string) $revokeId);
@@ -915,16 +920,26 @@ final class ProtectedRoutes
             } catch (\InvalidArgumentException $e) {
                 $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
             }
-            $this->redirect('/admin/kurzlinks');
+            $back = (string) ($_POST['back'] ?? '');
+            $this->redirect(str_starts_with($back, '/admin/kurzlinks?') && !preg_match('/[\r\n\\\\]/', $back) ? $back : '/admin/kurzlinks');
             return;
         }
         $message = $_SESSION['flash'] ?? null;
         $newKey = $_SESSION['shortlink_new_key'] ?? null;
         $newLink = $_SESSION['shortlink_new_link'] ?? null;
         unset($_SESSION['flash'], $_SESSION['shortlink_new_key'], $_SESSION['shortlink_new_link']);
-        $links = $pdo->query('SELECT code, target, hits, created_at, expires_at, active FROM short_links WHERE key_id = 0 ORDER BY created_at DESC LIMIT 20')->fetchAll();
+        $q = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 200);
+        $status = in_array($_GET['status'] ?? '', ['active', 'off'], true) ? (string) $_GET['status'] : 'all';
+        $searchError = null;
+        try {
+            $found = \BlogSite\ShortLinks\ShortLinkAdmin::search($pdo, $q, $status, isset($_GET['c']) ? (string) $_GET['c'] : null);
+        } catch (\InvalidArgumentException $e) {
+            $found = ['rows' => [], 'next' => null, 'mode' => 'neueste'];
+            $searchError = $e->getMessage();
+        }
+        $links = $found['rows'];
         $keys = $pdo->query('SELECT k.id, k.label, k.max_per_day, k.created_at, k.last_used_at, k.revoked_at, (SELECT COUNT(*) FROM short_links l WHERE l.key_id = k.id) AS links FROM short_link_keys k ORDER BY k.id DESC LIMIT 100')->fetchAll();
-        $this->render('admin-kurzlinks', 'Kurz-URL', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'keys' => $keys, 'newKey' => $newKey, 'newLink' => $newLink, 'links' => $links, 'provider' => strtolower((string) Env::get('SHORTLINK_PROVIDER', 'local')), 'base' => rtrim((string) (Env::get('SHORTLINK_BASE_URL', '') ?: Env::get('APP_URL', '')), '/')]);
+        $this->render('admin-kurzlinks', 'Kurz-URL', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $message['message'] ?? null, 'ok' => $message['ok'] ?? true, 'keys' => $keys, 'newKey' => $newKey, 'newLink' => $newLink, 'links' => $links, 'searchError' => $searchError, 'next' => $found['next'], 'mode' => $found['mode'], 'q' => $q, 'status' => $status, 'cursor' => (string) ($_GET['c'] ?? ''), 'provider' => strtolower((string) Env::get('SHORTLINK_PROVIDER', 'local')), 'base' => rtrim((string) (Env::get('SHORTLINK_BASE_URL', '') ?: Env::get('APP_URL', '')), '/')]);
     }
 
     private function recipientsAdmin(string $method, int $rid, string $verb): void

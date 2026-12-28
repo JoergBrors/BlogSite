@@ -11,7 +11,7 @@ final class Settings
 {
     public const GROUPS = [
         'db' => 'Datenbank', 'app' => 'Anwendung', 'entra' => 'Anmeldung (Microsoft Entra ID)', 'retention' => 'Aufbewahrung',
-        'mail' => 'Benachrichtigung und E-Mail', 'legal' => 'Rechtliche Angaben (Betreiber)', 'security' => 'Sicherheit',
+        'shortlink' => 'Kurz-URL', 'mail' => 'Benachrichtigung und E-Mail', 'legal' => 'Rechtliche Angaben (Betreiber)', 'security' => 'Sicherheit',
     ];
 
     /** key => [gruppe, label, typ, hilfe] – Typen: text|int|url|guid|bool|secret|enum:a,b|email-list */
@@ -29,6 +29,10 @@ final class Settings
         'RELEASE_BASE_URL' => ['app', 'Download-Basisadresse für Releases (optional)', 'text-opt', 'https://…/releases/download – ohne Versionspfad; ohne Wert erscheinen im Supportbereich keine Download-Links.'],
         'APP_TIMEZONE' => ['app', 'Zeitzone', 'text', 'z. B. Europe/Berlin'],
         'MEDIA_MAX_MB' => ['app', 'Maximale Mediengröße (MB)', 'int', '1–50'],
+        'SHORTLINK_PROVIDER' => ['shortlink', 'Dienst für neue Kurzlinks', 'enum:local,http,off', 'local = eigene Datenbank (Standard), http = anderer Dienst mit derselben API, off = nur lange Adressen. Bereits erstellte Kurzlinks bleiben immer erhalten und funktionieren weiter, egal was hier steht.'],
+        'SHORTLINK_BASE_URL' => ['shortlink', 'Basis der Kurzadressen (optional)', 'url', 'https://host – leer = Basis-URL der Website. Alte Kurzadressen funktionieren weiter, solange der Host auf diese Installation zeigt.'],
+        'SHORTLINK_ENDPOINT' => ['shortlink', 'Endpunkt des fremden Dienstes (nur bei „http“)', 'url', 'https://host des Dienstes mit derselben API (siehe Hilfe „Kurz-URL-API“).'],
+        'SHORTLINK_API_KEY' => ['shortlink', 'API-Schlüssel des fremden Dienstes (nur bei „http“)', 'secret', 'Wird nie angezeigt. Leer lassen = unverändert.'],
         'ENTRA_TENANT_ID' => ['entra', 'Mandanten-ID (Tenant)', 'guid', 'Falsche Werte sperren die Anmeldung aus.'],
         'ENTRA_CLIENT_ID' => ['entra', 'Anwendungs-ID (Client)', 'guid', 'Falsche Werte sperren die Anmeldung aus.'],
         'AUDIT_RETENTION_DAYS' => ['retention', 'Audit-Aufbewahrung (Tage)', 'int-opt', 'Mindestens 90. Leer = nie löschen.'],
@@ -105,7 +109,7 @@ final class Settings
 
     private static function check(string $key, string $type, string $v): ?string
     {
-        $optional = str_ends_with($type, '-opt') || $type === 'bool' || in_array($key, ['DB_SSL_CA', 'SITE_TITLE', 'NOTIFY_MAIL_TO', 'NOTIFY_MAIL_FROM', 'SMTP_USER', 'SMTP_HOST', 'AGENT_API_AUDIENCE', 'SMTP_PORT', 'NOTIFY_MAIL_TRANSPORT', 'SMTP_AUTH', 'MEDIA_MAX_MB', 'MAIL_CERT_PATH', 'MAIL_KEY_PATH'], true);
+        $optional = str_ends_with($type, '-opt') || str_starts_with($key, 'SHORTLINK_') || $type === 'bool' || in_array($key, ['DB_SSL_CA', 'SITE_TITLE', 'NOTIFY_MAIL_TO', 'NOTIFY_MAIL_FROM', 'SMTP_USER', 'SMTP_HOST', 'AGENT_API_AUDIENCE', 'SMTP_PORT', 'NOTIFY_MAIL_TRANSPORT', 'SMTP_AUTH', 'MEDIA_MAX_MB', 'MAIL_CERT_PATH', 'MAIL_KEY_PATH'], true);
         if ($v === '') {
             return $optional ? null : 'darf nicht leer sein.';
         }

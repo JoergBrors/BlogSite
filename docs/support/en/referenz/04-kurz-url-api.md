@@ -56,3 +56,9 @@ curl -sS -X POST https://brors.org/api/shortlinks \
 ## Replacing the service (operations)
 
 In `config/.env`, `SHORTLINK_PROVIDER` selects the service: `local` (default, own database), `http` (another service with the same API) or `off` (long addresses only). `SHORTLINK_BASE_URL` sets the base of short addresses (empty = `APP_URL`). With `http`, add `SHORTLINK_ENDPOINT` (https) and `SHORTLINK_API_KEY` of the remote service. If the service fails, the long address stays in place.
+
+## Managing links in the Management Center
+
+Under **Admin → Short URL** you search short links by code, short address, words in the target address or the start of an address (`https://…`). Per row you copy the short address and activate or deactivate the link; with the selection you change up to 100 links at once. The list stays fast with very many links (25 per page, "Next"). Service, base address and access to a foreign service are set under **Settings → Short URL**.
+
+Short links you have already created are always kept: they keep working after you switch the service and are never deleted, only deactivated.

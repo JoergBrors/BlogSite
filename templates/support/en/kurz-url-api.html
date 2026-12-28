@@ -75,3 +75,6 @@
 </code></pre>
 <h2>Replacing the service (operations)</h2>
 <p>In <code>config/.env</code>, <code>SHORTLINK_PROVIDER</code> selects the service: <code>local</code> (default, own database), <code>http</code> (another service with the same API) or <code>off</code> (long addresses only). <code>SHORTLINK_BASE_URL</code> sets the base of short addresses (empty = <code>APP_URL</code>). With <code>http</code>, add <code>SHORTLINK_ENDPOINT</code> (https) and <code>SHORTLINK_API_KEY</code> of the remote service. If the service fails, the long address stays in place.</p>
+<h2>Managing links in the Management Center</h2>
+<p>Under <strong>Admin → Short URL</strong> you search short links by code, short address, words in the target address or the start of an address (<code>https://…</code>). Per row you copy the short address and activate or deactivate the link; with the selection you change up to 100 links at once. The list stays fast with very many links (25 per page, &quot;Next&quot;). Service, base address and access to a foreign service are set under <strong>Settings → Short URL</strong>.</p>
+<p>Short links you have already created are always kept: they keep working after you switch the service and are never deleted, only deactivated.</p>
