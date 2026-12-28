@@ -54,30 +54,54 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <?php endif; ?>
 
 <?php elseif ($tab === 'quellen'): ?>
+  <?php
+  $actS = array_values(array_filter($def['sources'] ?? [], static fn($x) => !empty($x['enabled'])));
+  $offS = array_values(array_filter($def['sources'] ?? [], static fn($x) => empty($x['enabled'])));
+  ?>
+  <h2>Aktive Quellen (<?= count($actS) ?>)</h2>
+  <?php if (!$actS): ?><p class="meta">Keine aktive Quelle.</p><?php else: $grp = $actS; ?>
   <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks">
     <thead><tr><th>Quelle</th><th>Status</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead>
     <tbody>
-    <?php foreach ($def['sources'] ?? [] as $s): ?>
+    <?php foreach ($grp as $s): ?>
       <tr><td><strong><?= V::e($s['name']) ?></strong><br><span class="meta"><?= V::e($s['type']) ?> · Vertrauen <?= V::e($s['trust']) ?> · <?= count($s['rules']['map'] ?? []) ?> Zuordnungen, <?= count($s['rules']['filter'] ?? []) ?> Filter</span><br><code><?= V::e($s['url']) ?></code></td><td><strong><?= !empty($s['enabled']) ? 'aktiv' : 'deaktiviert' ?></strong><br><span class="meta"><?php
           $last = null;
           foreach ($checks as $ch) { if (!$ch['done']) { continue; } foreach ($ch['rows'] as $x) { if ($x['i'] === $s['id']) { $last = [$ch['at'], $x]; break 2; } } }
           if (!$last): ?>ungeprüft<?php elseif ($last[1]['c'] === 'ok' && (int) ($last[1]['n'] ?? 0) > 0): ?>✔ geprüft <?= V::e($last[0]) ?> (<?= (int) $last[1]['n'] ?> Einträge)<?php else: ?>✖ Prüfung <?= V::e($last[0]) ?>: <?= V::e(\BlogSite\Connect\Probes::sourceHint((string) $last[1]['c'])) ?><?php endif; ?></span></td>
-        <?php if (!empty($canManage)): ?><td><form method="post" action="/admin/catalogs/quelle" class="inline"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($s['id']) ?>"><input type="hidden" name="on" value="<?= !empty($s['enabled']) ? '0' : '1' ?>"><button class="btn" type="submit"><?= !empty($s['enabled']) ? 'Deaktivieren' : 'Aktivieren' ?></button></form></td><?php endif; ?></tr>
+        <?php if (!empty($canManage)): ?><td><a class="btn" href="<?= $base ?>?tab=regeln&amp;src=<?= V::e($s['id']) ?>">Regeln</a> <form method="post" action="/admin/catalogs/quelle" class="inline"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($s['id']) ?>"><input type="hidden" name="on" value="<?= !empty($s['enabled']) ? '0' : '1' ?>"><button class="btn" type="submit"><?= !empty($s['enabled']) ? 'Deaktivieren' : 'Aktivieren' ?></button></form></td><?php endif; ?></tr>
     <?php endforeach; ?>
     </tbody>
   </table></div>
+  <?php endif; ?>
+  <?php if ($offS): $grp = $offS; ?>
+  <details class="help"><summary>Deaktivierte Quellen (<?= count($offS) ?>) – werden nicht abgerufen und erscheinen sonst nirgends</summary><div class="help-body">
+  <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks">
+    <thead><tr><th>Quelle</th><th>Status</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead>
+    <tbody>
+    <?php foreach ($grp as $s): ?>
+      <tr><td><strong><?= V::e($s['name']) ?></strong><br><span class="meta"><?= V::e($s['type']) ?> · Vertrauen <?= V::e($s['trust']) ?> · <?= count($s['rules']['map'] ?? []) ?> Zuordnungen, <?= count($s['rules']['filter'] ?? []) ?> Filter</span><br><code><?= V::e($s['url']) ?></code></td><td><strong><?= !empty($s['enabled']) ? 'aktiv' : 'deaktiviert' ?></strong><br><span class="meta"><?php
+          $last = null;
+          foreach ($checks as $ch) { if (!$ch['done']) { continue; } foreach ($ch['rows'] as $x) { if ($x['i'] === $s['id']) { $last = [$ch['at'], $x]; break 2; } } }
+          if (!$last): ?>ungeprüft<?php elseif ($last[1]['c'] === 'ok' && (int) ($last[1]['n'] ?? 0) > 0): ?>✔ geprüft <?= V::e($last[0]) ?> (<?= (int) $last[1]['n'] ?> Einträge)<?php else: ?>✖ Prüfung <?= V::e($last[0]) ?>: <?= V::e(\BlogSite\Connect\Probes::sourceHint((string) $last[1]['c'])) ?><?php endif; ?></span></td>
+        <?php if (!empty($canManage)): ?><td><a class="btn" href="<?= $base ?>?tab=regeln&amp;src=<?= V::e($s['id']) ?>">Regeln</a> <form method="post" action="/admin/catalogs/quelle" class="inline"><?= $hidden ?><input type="hidden" name="source" value="<?= V::e($s['id']) ?>"><input type="hidden" name="on" value="<?= !empty($s['enabled']) ? '0' : '1' ?>"><button class="btn" type="submit"><?= !empty($s['enabled']) ? 'Deaktivieren' : 'Aktivieren' ?></button></form></td><?php endif; ?></tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+  </div></details>
+  <?php endif; ?>
 
 <?php elseif ($tab === 'regeln'): ?>
   <h2>Regeln</h2>
   <p class="meta">Lege fest, aus welchen Feldern einer Quelle Titel, Adresse und Datum entstehen und was ausgeblendet wird. Nur Feldpfade und feste Filter – es wird kein Code ausgeführt. Die Runtime ruft die Quelle lesend ab; nichts wird gespeichert oder veröffentlicht.</p>
   <?php
   $lkList = []; $plain = [];
-  foreach ($def['sources'] ?? [] as $s) { if (!empty($s['lookup'])) { $lkList[] = $s; } else { $plain[] = $s; } }
+  foreach ($def['sources'] ?? [] as $s) { if (empty($s['enabled']) && $s['id'] !== $src) { continue; } if (!empty($s['lookup'])) { $lkList[] = $s; } else { $plain[] = $s; } }
   usort($lkList, static fn($x, $y) => ((int) ($x['lookup']['priority'] ?? 50)) <=> ((int) ($y['lookup']['priority'] ?? 50)));
   $srcBtn = static fn(array $s, string $extra = ''): string => '<a class="btn' . ($GLOBALS['__rbsrc'] === $s['id'] ? ' btn-primary' : '') . '"' . ($GLOBALS['__rbsrc'] === $s['id'] ? ' aria-current="page"' : '') . ' href="' . $GLOBALS['__rbbase'] . '?tab=regeln&amp;src=' . V::e($s['id']) . '">' . $extra . V::e($s['name']) . '</a>';
   $GLOBALS['__rbsrc'] = $src; $GLOBALS['__rbbase'] = $base;
   ?>
   <h3>Listenquellen <span class="meta">(liefern viele Einträge auf einmal)</span></h3>
+  <p class="meta">Deaktivierte Quellen stehen hier nicht; ihre Regeln erreichst du im Reiter „Quellen“.</p>
   <nav class="rb-sources" aria-label="Listenquellen"><?php foreach ($plain as $s): ?><?= $srcBtn($s) ?><?php endforeach; ?></nav>
   <?php if ($lkList): ?>
   <h3>Lookups <span class="meta">(rufen je Kennung, z. B. CVE, einen Eintrag ab – in dieser Reihenfolge; ein Abbruch-Symbol ⛔ bedeutet „bei Fund keine weiteren Lookups“)</span></h3>
@@ -223,7 +247,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <?php if (!empty($canManage) && !empty($runtimes)): ?>
   <form method="post" action="/admin/catalogs/pruefen" class="stack"><?= $hidden ?>
     <p><label>Runtime <select class="field" name="connection"><?php foreach ($runtimes as $rt): ?><option value="<?= (int) $rt['id'] ?>"><?= V::e($rt['name']) ?></option><?php endforeach; ?></select></label>
-       <label>Quelle <select class="field" name="source"><option value="">alle</option><?php foreach ($def['sources'] ?? [] as $s): ?><option value="<?= V::e($s['id']) ?>"><?= V::e($s['name']) ?></option><?php endforeach; ?></select></label>
+       <label>Quelle <select class="field" name="source"><option value="">alle</option><?php foreach ($def['sources'] ?? [] as $s): if (empty($s['enabled'])) { continue; } ?><option value="<?= V::e($s['id']) ?>"><?= V::e($s['name']) ?></option><?php endforeach; ?></select></label>
        <button class="btn btn-primary" type="submit">Jetzt prüfen</button></p>
   </form>
   <?php elseif (!empty($canManage)): ?><p class="meta">Noch keine Runtime verbunden.</p><?php endif; ?>
@@ -270,7 +294,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <p class="meta">Alle Zeiten in UTC. Die Läufe melden die Agents beim Übertragen der Ergebnisse; ein Abruf, den der Agent noch nicht gemeldet hat, erscheint hier erst nach der nächsten Synchronisation. Private Catalogs melden nur den Lauf, keine Ergebnisse.</p>
   <h3>Quellen</h3>
   <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Letzter Lauf</th><th>Ergebnis</th><th>Nächster Abruf</th></tr></thead><tbody>
-    <?php foreach ($stt['sources'] as $x): ?><tr><td><?= V::e($x['name']) ?><br><span class="meta"><?= V::e($x['type']) ?><?= $x['lookup'] ? ', Lookup' : '' ?> · <?= $x['enabled'] ? 'aktiv' : 'deaktiviert' ?></span><?= !empty($x['running']) ? '<br><strong>läuft gerade</strong> <span class="meta">seit ' . V::e(substr((string) $x['running'], 11, 8)) . ' UTC</span>' : '' ?></td>
+    <?php foreach ($stt['sources'] as $x): if (empty($x['enabled']) && empty($x['running'])) { continue; } ?><tr><td><?= V::e($x['name']) ?><br><span class="meta"><?= V::e($x['type']) ?><?= $x['lookup'] ? ', Lookup' : '' ?> · <?= $x['enabled'] ? 'aktiv' : 'deaktiviert' ?></span><?= !empty($x['running']) ? '<br><strong>läuft gerade</strong> <span class="meta">seit ' . V::e(substr((string) $x['running'], 11, 8)) . ' UTC</span>' : '' ?></td>
       <td><?php if ($x['last_at']): ?><?= V::e(substr((string) $x['last_at'], 0, 16)) ?> UTC<br><span class="meta"><?= (int) $x['runs7'] ?> Läufe in 7 Tagen · <?= $x['code'] === 'ok' ? '✔ in Ordnung' : '✖ ' . V::e(\BlogSite\Connect\Probes::sourceHint((string) $x['code'])) ?></span><?php else: ?><span class="meta">noch nie gemeldet</span><?php endif; ?></td>
       <td><?= $x['last_at'] ? (int) $x['new'] . ' neu, ' . (int) $x['changed'] . ' geändert, ' . (int) $x['same'] . ' gleich' . ($x['dropped'] ? ', ' . (int) $x['dropped'] . ' verworfen' : '') : '–' ?><?php if ($x['lookup'] && is_array($x['info'])): $po = (int) ($x['info']['p'] ?? 0); $pk = (int) ($x['info']['k'] ?? 0); $pm = max(1, (int) ($x['maxPerRun'] ?? 20)); $pr = (int) ceil($po / $pm); ?><br><strong><?= $po > 0 ? $po . ' von ' . $pk . ' Kennungen noch offen' : 'alle ' . $pk . ' Kennungen abgearbeitet' ?></strong><?= $po > 0 ? ' <span class="meta">– bei höchstens ' . $pm . ' je Lauf noch ca. ' . $pr . ' Lauf' . ($pr === 1 ? '' : 'e') . '</span>' : '' ?><?php endif; ?><?= $x['info'] ? '<br><span class="meta">' . V::e($li($x['info'])) . '</span>' : '' ?></td>
       <td><?= $x['next_at'] ? V::e(substr((string) $x['next_at'], 0, 16)) . ' UTC<br><span class="meta">' . V::e($rel((string) $x['next_at'])) . '</span>' : '<span class="meta">–</span>' ?></td></tr><?php endforeach; ?>

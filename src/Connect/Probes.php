@@ -217,8 +217,8 @@ final class Probes
      */
     public function catalogResults(string $key, int $limit = 5): array
     {
-        $st = $this->pdo->prepare("SELECT m.params, m.status, m.result_code, m.result_data, m.created_at, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'probe' AND m.params LIKE ? ORDER BY m.created_at DESC LIMIT 30");
-        $st->execute(['%"type":"catalog"%']);
+        $st = $this->pdo->prepare("SELECT m.params, m.status, m.result_code, m.result_data, m.created_at, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'probe' AND m.params LIKE ? AND m.params LIKE ? ORDER BY m.created_at DESC LIMIT 30");
+        $st->execute(['%"type":"catalog"%', '%"catalog":' . json_encode($key) . '%']); // je Catalog filtern, sonst verdrängen Abrufe anderer Catalogs die Ergebnisse
         $out = [];
         foreach ($st->fetchAll() as $r) {
             $p = json_decode((string) $r['params'], true) ?: [];

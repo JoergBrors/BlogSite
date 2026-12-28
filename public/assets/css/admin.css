@@ -149,3 +149,4 @@ form[data-dirty] { max-width: none; }
 .rb-order { list-style: none; padding: 0; counter-reset: rb; }
 .rb-order li { display: inline-flex; align-items: center; gap: var(--space-1); counter-increment: rb; }
 .rb-order li::before { content: counter(rb) "."; font-weight: 600; }
+.btn-primary .meta { color: inherit; opacity: .85; }
