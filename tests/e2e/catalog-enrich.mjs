@@ -31,7 +31,7 @@ try {
   await page.click('button:has-text("Prüfen und JSON")');
   ok(await page.locator('#anr-prev').isVisible() && await page.locator('.notice[role=alert]').isVisible(), 'Prüfung: fehlende Hosts → Fehler, kein Speichern-Knopf');
   ok((await page.locator('form[action="/admin/catalogs/anr-speichern"]').count()) === 0, 'kein Speichern bei Fehler');
-  await page.fill('textarea[name=hosts]', 'www.heise.de\nheise.de'); await page.click('button:has-text("Prüfen und JSON")'); await page.waitForSelector('#anr-prev pre'); await page.waitForSelector('#anr-prev pre, #anr-prev .notice[role=alert]');
+  await page.fill('textarea[name=hosts]', 'www.heise.de\nheise.de'); await page.click('button:has-text("Prüfen und JSON")'); await page.waitForSelector('section[aria-labelledby=anr-prev] pre'); await page.waitForSelector('section[aria-labelledby=anr-prev] pre, section[aria-labelledby=anr-prev] .notice[role=alert]');
   ok(/Die Regel ist gültig/.test(await page.content()) && /"allowedHosts"/.test(await page.locator('pre').first().innerText()), 'Prüfung gültig, JSON sichtbar');
   if (SHOT) await page.screenshot({ path: SHOT + '/wizard-desktop.png', fullPage: true });
   await page.click('button:has-text("Speichern")');
