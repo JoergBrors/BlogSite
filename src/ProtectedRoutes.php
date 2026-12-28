@@ -2754,7 +2754,7 @@ final class ProtectedRoutes
     {
         $secret = $this->setupSecret();
         $sub = new FileRateLimiter($this->config . '/rate', $secret);
-        $subject = substr(hash_hmac('sha256', (string) ($_SERVER['REMOTE_ADDR'] ?? ''), $secret), 0, 16);
+        $subject = substr(hash_hmac('sha256', \BlogSite\Security\RateLimiter::clientIp($_SERVER), $secret), 0, 16);
         if (!$sub->allow('setup', $subject, 60, 60)) {
             $this->plain(429, 'Zu viele Anfragen.');
             return;
@@ -2878,7 +2878,7 @@ final class ProtectedRoutes
     {
         $secret = $this->setupSecret();
         $sub = new FileRateLimiter($this->config . '/rate', $secret);
-        $subject = substr(hash_hmac('sha256', (string) ($_SERVER['REMOTE_ADDR'] ?? ''), $secret), 0, 16);
+        $subject = substr(hash_hmac('sha256', \BlogSite\Security\RateLimiter::clientIp($_SERVER), $secret), 0, 16);
         $this->session();
         if ($method !== 'GET' || !$this->setupAuthorized() || !in_array($path, ['/auth/login', '/auth/callback'], true) || !$sub->allow('setup-auth', $subject, 20, 60)) {
             $this->notFound();

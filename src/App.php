@@ -36,6 +36,16 @@ final class App
             || ($method === 'DELETE' && preg_match('#^/api/shortlinks/[a-z0-9]{4,16}$#', $path) === 1);
     }
 
+    /** Same-Origin für öffentliche Formulare: leer (kein Browser-Aufruf), die Basis-URL oder die Adresse, unter der die Seite gerade aufgerufen wird. */
+    public static function sameOrigin(string $origin, ?string $host = null): bool
+    {
+        if ($origin === '' || $origin === Discovery::base()) {
+            return true;
+        }
+        $host ??= (string) ($_SERVER['HTTP_HOST'] ?? '');
+        return $host !== '' && preg_match('#^[A-Za-z0-9.-]+(:\d{1,5})?$#', $host) === 1 && $origin === 'https://' . $host;
+    }
+
     private function handle(): void
     {
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -481,8 +491,7 @@ final class App
             http_response_code($st);
             echo json_encode(['error' => $e]);
         };
-        $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-        if ($method !== 'POST' || ($origin !== '' && $origin !== Discovery::base())) {
+        if ($method !== 'POST' || !self::sameOrigin((string) ($_SERVER['HTTP_ORIGIN'] ?? ''))) {
             $fail($method !== 'POST' ? 405 : 403, 'not_allowed');
             return;
         }
@@ -593,10 +602,11 @@ final class App
                 }
             }
         } elseif ($method === 'POST') {
-            $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-            if (($origin !== '' && $origin !== Discovery::base()) || !$this->publicLimit('subnew', 6)) {
-                http_response_code(429);
-                $vars['state'] = 'limit';
+            if (!self::sameOrigin((string) ($_SERVER['HTTP_ORIGIN'] ?? ''))) {
+                http_response_code(403);
+                $vars['state'] = 'origin';
+            } elseif (!$this->publicLimit('subnew', 6)) {
+                $vars['state'] = 'limit'; // publicLimit setzt 429
             } elseif (!$subs || trim((string) ($_POST['website'] ?? '')) !== '') {
                 $vars['state'] = !$subs ? 'off' : 'sent'; // Honeypot: Bots bekommen dieselbe Antwort
             } else {

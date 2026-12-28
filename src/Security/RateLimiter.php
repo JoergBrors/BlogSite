@@ -30,6 +30,28 @@ final class RateLimiter
 
     public function subject(): string
     {
-        return substr(hash_hmac('sha256', (string) ($_SERVER['REMOTE_ADDR'] ?? ''), $this->secret), 0, 16);
+        return substr(hash_hmac('sha256', self::clientIp($_SERVER), $this->secret), 0, 16);
+    }
+
+    /**
+     * Adresse des Aufrufers. Kommt die Verbindung von einem vorgeschalteten Dienst im eigenen Netz (Loopback/privat, z. B. Tunnel oder Reverse-Proxy),
+     * ist REMOTE_ADDR für alle gleich und die Begrenzung träfe alle gemeinsam; dann zählt CF-Connecting-IP bzw. der letzte X-Forwarded-For-Eintrag.
+     * Von öffentlichen Adressen werden diese Kopfzeilen ignoriert (sonst wären Begrenzungen per Kopfzeile zu umgehen).
+     * @param array<string,mixed> $server
+     */
+    public static function clientIp(array $server): string
+    {
+        $remote = (string) ($server['REMOTE_ADDR'] ?? '');
+        $public = filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        if ($public || filter_var($remote, FILTER_VALIDATE_IP) === false) {
+            return $remote;
+        }
+        $cf = trim((string) ($server['HTTP_CF_CONNECTING_IP'] ?? ''));
+        if (filter_var($cf, FILTER_VALIDATE_IP) !== false) {
+            return $cf;
+        }
+        $xff = array_map('trim', explode(',', (string) ($server['HTTP_X_FORWARDED_FOR'] ?? '')));
+        $last = end($xff);
+        return $last !== false && filter_var($last, FILTER_VALIDATE_IP) !== false ? $last : $remote;
     }
 }
