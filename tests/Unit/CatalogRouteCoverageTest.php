@@ -24,5 +24,8 @@ final class CatalogRouteCoverageTest extends TestCase
         $this->assertContains('v2-kopie', $used);
         $this->assertContains('anr-hoch', $used);
         $this->assertSame([], array_values(array_diff($used, $routed, ['export'])), 'Nicht geroutete Aktionen');
+        foreach ($used as $verb) { // zweite Freigabeliste: sonst antwortet App::handle() vor dem Routing mit 405
+            $this->assertTrue(\BlogSite\ProtectedRoutes::allowsPost('/admin/catalogs/' . $verb), $verb . ' fehlt in allowsPost()');
+        }
     }
 }
