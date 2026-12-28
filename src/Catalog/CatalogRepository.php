@@ -480,13 +480,21 @@ final class CatalogRepository
         $st->execute([$since]);
         $out = [];
         foreach ($st->fetchAll() as $r) {
-            $out[(string) $r['catalog_key']] = ['runs' => (int) $r['runs'], 'runs24' => (int) $r['runs24'], 'last_at' => $r['last_at'] === null ? null : (string) $r['last_at'], 'next_at' => null, 'failing' => 0, 'running' => [], 'queued' => null, 'enabled' => (bool) $r['enabled']];
+            $out[(string) $r['catalog_key']] = ['runs' => (int) $r['runs'], 'runs24' => (int) $r['runs24'], 'last_at' => $r['last_at'] === null ? null : (string) $r['last_at'], 'next_at' => null, 'failing' => 0, 'running' => [], 'queued' => null, 'open_keys' => 0, 'lookup_sources' => 0, 'enabled' => (bool) $r['enabled']];
         }
-        $lt = $this->pdo->query("SELECT c.catalog_key, MIN(u.next_at) AS next_at, SUM(u.code <> 'ok') AS failing FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id GROUP BY c.id, c.catalog_key");
+        $lt = $this->pdo->query("SELECT c.catalog_key, MIN(u.next_at) AS next_at, SUM(u.code <> 'ok') AS failing  FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id GROUP BY c.id, c.catalog_key");
         foreach ($lt->fetchAll() as $r) {
             if (isset($out[(string) $r['catalog_key']])) {
                 $out[(string) $r['catalog_key']]['next_at'] = $r['next_at'] === null ? null : (string) $r['next_at'];
                 $out[(string) $r['catalog_key']]['failing'] = (int) $r['failing'];
+            }
+        }
+        $il = $this->pdo->query("SELECT c.catalog_key, u.info FROM catalog_runs u JOIN (SELECT catalog_id, source_id, runtime, MAX(id) AS mid FROM catalog_runs GROUP BY catalog_id, source_id, runtime) m ON m.mid = u.id JOIN catalogs c ON c.id = u.catalog_id WHERE u.info IS NOT NULL");
+        foreach ($il->fetchAll() as $r) { // offene Lookup-Kennungen: Summe der letzten Lookup-Läufe je Quelle
+            $i = json_decode((string) $r['info'], true);
+            if (is_array($i) && isset($out[(string) $r['catalog_key']])) {
+                $out[(string) $r['catalog_key']]['open_keys'] += (int) ($i['p'] ?? 0);
+                $out[(string) $r['catalog_key']]['lookup_sources']++;
             }
         }
         foreach ($this->running() as $k => $list) {
@@ -543,7 +551,7 @@ final class CatalogRepository
             }
             $row = ['running' => $runningSince[$id] ?? null, 'id' => $id, 'name' => (string) ($s['name'] ?? $id), 'type' => (string) $s['type'], 'lookup' => !empty($s['lookup']), 'enabled' => !empty($s['enabled']), 'runs' => (int) ($by[$id]['n'] ?? 0), 'runs7' => (int) ($by[$id]['n7'] ?? 0),
                 'last_at' => $l['created_at'] ?? null, 'code' => $l['code'] ?? null, 'new' => (int) ($l['n_new'] ?? 0), 'changed' => (int) ($l['n_changed'] ?? 0), 'same' => (int) ($l['n_same'] ?? 0), 'dropped' => (int) ($l['n_dropped'] ?? 0),
-                'next_at' => $next, 'info' => is_array($info) ? $info : null];
+                'next_at' => $next, 'info' => is_array($info) ? $info : null, 'maxPerRun' => !empty($s['lookup']) ? (int) ($s['lookup']['maxPerRun'] ?? 20) : null];
             $sources[] = $row;
             if ($next !== null || !empty($s['enabled'])) {
                 $queue[] = ['running' => $runningSince[$id] ?? null, 'id' => $id, 'name' => $row['name'], 'lookup' => $row['lookup'], 'next_at' => $next, 'pending' => is_array($info) ? (int) ($info['p'] ?? 0) : null, 'never' => $l === null];

@@ -464,6 +464,9 @@ final class CatalogTest extends TestCase
         $this->assertSame(1, $by['feed-a']['same']);
         $this->assertTrue($by['nvd-detail']['lookup']);
         $this->assertSame(['k' => 12, 't' => 10, 'ok' => 9, 'f' => 1, 'p' => 2], $by['nvd-detail']['info'], 'nur bekannte Zähler, als Zahlen');
+        $this->assertSame(2, $all['open_keys'], 'offene Lookup-Kennungen im Catalog');
+        $this->assertSame(1, $all['lookup_sources']);
+        $this->assertSame(10, $by['nvd-detail']['maxPerRun']);
         $this->assertSame('nvd-detail', $st['queue'][0]['id'], 'Warteschlange nach Fälligkeit');
         $this->assertSame(2, $st['queue'][0]['pending']);
         $this->assertCount(3, $st['recent']);
