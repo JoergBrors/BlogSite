@@ -21,32 +21,37 @@ $areas = ['recherche' => [$de ? 'KI-Recherche' : 'AI research', '/recherche/feed
   <?php endif; ?>
 <?php else: ?>
   <h1 data-focus tabindex="-1"><?= V::e($de ? 'Abonnieren' : 'Subscribe') ?></h1>
-  <p><?= V::e($de ? 'Neue Artikel erreichen dich per Feed (ohne Angabe persönlicher Daten) oder per E-Mail mit Bestätigung. Jede Mail enthält einen Abmeldelink.' : 'Get new articles by feed (no personal data) or by e-mail after confirmation. Every e-mail contains an unsubscribe link.') ?></p>
-  <h2><?= V::e($de ? 'Feeds' : 'Feeds') ?></h2>
-  <ul><?php foreach ($areas as $a): ?><li><a href="<?= V::e($a[1]) ?>"><?= V::e($a[0]) ?></a> <span class="meta"><?= V::e(Discovery::abs($a[1])) ?></span></li><?php endforeach; ?></ul>
-  <h2><?= V::e($de ? 'Per E-Mail' : 'By e-mail') ?></h2>
-  <?php if ($state === 'sent'): ?><p role="status"><?= V::e($de ? 'Fast fertig: Wenn die Adresse gültig ist, haben wir dir eine Mail mit einem Bestätigungslink gesendet.' : 'Almost done: if the address is valid we sent you an e-mail with a confirmation link.') ?></p>
-  <?php elseif ($state === 'limit'): ?><p role="alert"><?= V::e($de ? 'Zu viele Anfragen. Bitte später erneut versuchen.' : 'Too many requests. Please try again later.') ?></p>
-  <?php elseif (!$mailOn || $state === 'off'): ?><p class="meta"><?= V::e($de ? 'E-Mail-Abos sind derzeit nicht eingerichtet; die Feeds funktionieren.' : 'E-mail subscriptions are not set up; the feeds work.') ?></p>
+  <?php if ($state === 'sent'): ?><p class="notice" role="status"><?= V::e($de ? 'Fast fertig: Wenn die Adresse gültig ist, haben wir dir eine Mail mit einem Bestätigungslink gesendet. Ein Klick darauf genügt.' : 'Almost done: if the address is valid we sent you an e-mail with a confirmation link. One click is enough.') ?></p>
+  <?php elseif ($state === 'limit'): ?><p class="notice" role="alert"><?= V::e($de ? 'Zu viele Anfragen. Bitte später erneut versuchen.' : 'Too many requests. Please try again later.') ?></p>
+  <?php elseif (!$mailOn || $state === 'off'): ?><p class="meta"><?= V::e($de ? 'E-Mail-Abos sind derzeit nicht eingerichtet; die Feeds unten funktionieren.' : 'E-mail subscriptions are not set up; the feeds below work.') ?></p>
   <?php else: ?>
-    <?php if ($state === 'invalid'): ?><p role="alert"><?= V::e($de ? 'Bitte eine gültige E-Mail-Adresse und einen Bereich wählen.' : 'Please enter a valid e-mail address and choose an area.') ?></p><?php endif; ?>
-    <form method="post" action="/abonnieren" class="stack">
-      <p><label for="sub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="sub-mail" type="email" name="email" maxlength="190" required autocomplete="email"></p>
-      <p><label for="sub-area"><?= V::e($de ? 'Bereich' : 'Area') ?></label><select class="field" id="sub-area" name="area"><?php foreach ($areas as $k => $a): ?><option value="<?= V::e($k) ?>"<?= $k === $subArea ? ' selected' : '' ?>><?= V::e($a[0]) ?></option><?php endforeach; ?></select></p>
-      <p style="position:absolute;left:-9999px" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
-      <p class="meta"><?= V::e($de ? 'Wir speichern nur Adresse, Bereich und Zeitpunkt, bis du dich abmeldest.' : 'We store only address, area and time until you unsubscribe.') ?> <a href="/datenschutz"><?= V::e($de ? 'Datenschutz' : 'Privacy') ?></a></p>
+    <p class="lead"><?= V::e($de ? 'Neue Artikel per E-Mail: Adresse eingeben, Bereiche wählen, fertig.' : 'New articles by e-mail: enter your address, choose areas, done.') ?></p>
+    <?php if ($state === 'invalid'): ?><p class="notice" role="alert"><?= V::e($de ? 'Bitte eine gültige E-Mail-Adresse und mindestens einen Bereich wählen.' : 'Please enter a valid e-mail address and choose at least one area.') ?></p><?php endif; ?>
+    <form method="post" action="/abonnieren" class="stack sub-form">
+      <p><label for="sub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="sub-mail" type="email" name="email" maxlength="190" required autocomplete="email" autofocus></p>
+      <fieldset class="sub-areas"><legend class="sr-only"><?= V::e($de ? 'Bereiche' : 'Areas') ?></legend>
+        <?php foreach ($areas as $k => $a): ?><label class="sub-area"><input type="checkbox" name="areas[]" value="<?= V::e($k) ?>"<?= in_array($k, $subAreas, true) ? ' checked' : '' ?>> <?= V::e($a[0]) ?></label><?php endforeach; ?>
+      </fieldset>
+      <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
       <p><button class="btn btn-primary" type="submit"><?= V::e($de ? 'Abonnieren' : 'Subscribe') ?></button></p>
+      <p class="meta"><?= V::e($de ? 'Wir speichern nur Adresse, Bereiche und Zeitpunkt, bis du dich abmeldest. Jede Mail enthält einen Abmeldeknopf.' : 'We store only address, areas and time until you unsubscribe. Every e-mail has an unsubscribe button.') ?> <a href="/datenschutz"><?= V::e($de ? 'Datenschutz' : 'Privacy') ?></a></p>
     </form>
   <?php endif; ?>
-  <h2><?= V::e($de ? 'Abonnement beenden' : 'Unsubscribe') ?></h2>
-  <?php if ($state === 'unsub-sent'): ?><p role="status"><?= V::e($de ? 'Wenn zu dieser Adresse ein Abonnement besteht, haben wir dir eine Mail mit einem Abmeldelink gesendet.' : 'If a subscription exists for this address, we sent you an e-mail with an unsubscribe link.') ?></p>
-  <?php elseif ($mailOn): ?>
-    <p class="meta"><?= V::e($de ? 'Jede Abo-Mail enthält einen Abmeldelink. Alternativ schicken wir dir hier einen neuen Link.' : 'Every subscription e-mail contains an unsubscribe link. Alternatively we can send you a new one here.') ?></p>
-    <form method="post" action="/abonnieren" class="stack">
-      <input type="hidden" name="do" value="unsub">
-      <p><label for="unsub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="unsub-mail" type="email" name="email" maxlength="190" required autocomplete="email"></p>
-      <p><button class="btn" type="submit"><?= V::e($de ? 'Abmeldelink anfordern' : 'Request unsubscribe link') ?></button></p>
-    </form>
-  <?php endif; ?>
+  <details class="sub-more">
+    <summary><?= V::e($de ? 'Lieber per Feed (ohne E-Mail)' : 'Prefer a feed (no e-mail)') ?></summary>
+    <ul><?php foreach ($areas as $a): ?><li><a href="<?= V::e($a[1]) ?>"><?= V::e($a[0]) ?></a> <span class="meta"><?= V::e(Discovery::abs($a[1])) ?></span></li><?php endforeach; ?></ul>
+  </details>
+  <details class="sub-more"<?= $state === 'unsub-sent' ? ' open' : '' ?>>
+    <summary><?= V::e($de ? 'Abonnement beenden' : 'Unsubscribe') ?></summary>
+    <?php if ($state === 'unsub-sent'): ?><p role="status"><?= V::e($de ? 'Wenn zu dieser Adresse ein Abonnement besteht, haben wir dir eine Mail mit einem Abmeldelink gesendet.' : 'If a subscription exists for this address, we sent you an e-mail with an unsubscribe link.') ?></p>
+    <?php elseif ($mailOn): ?>
+      <p class="meta"><?= V::e($de ? 'Jede Abo-Mail enthält einen Abmeldeknopf. Alternativ schicken wir dir hier einen neuen Link.' : 'Every subscription e-mail has an unsubscribe button. Alternatively we can send you a new link here.') ?></p>
+      <form method="post" action="/abonnieren" class="stack">
+        <input type="hidden" name="do" value="unsub">
+        <p><label for="unsub-mail"><?= V::e($de ? 'E-Mail-Adresse' : 'E-mail address') ?></label><input class="field" id="unsub-mail" type="email" name="email" maxlength="190" required autocomplete="email"></p>
+        <p><button class="btn" type="submit"><?= V::e($de ? 'Abmeldelink anfordern' : 'Request unsubscribe link') ?></button></p>
+      </form>
+    <?php endif; ?>
+  </details>
 <?php endif; ?>
 </main>

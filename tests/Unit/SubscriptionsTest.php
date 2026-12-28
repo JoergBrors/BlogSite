@@ -105,4 +105,30 @@ final class SubscriptionsTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $s->requestUnsubscribe('kaputt', 'de');
     }
+
+    public function testSeveralAreasGetOneMailAndOneClickConfirmsAll(): void
+    {
+        $s = $this->svc();
+        $s->subscribeAreas('leser@example.org', ['recherche', 'blog', 'outside', 'blog'], 'de');
+        $this->assertCount(1, $this->sent, 'eine Mail für alle Bereiche');
+        $this->assertSame(3, (int) $this->pdo->query("SELECT COUNT(*) FROM subscriptions WHERE status = 'pending'")->fetchColumn());
+        $this->assertTrue($s->confirm($this->tokenFrom($this->sent[0][2], '/abo/bestaetigen')));
+        $this->assertSame(3, (int) $this->pdo->query("SELECT COUNT(*) FROM subscriptions WHERE status = 'active'")->fetchColumn());
+        $this->sent = [];
+        $s->subscribeAreas('leser@example.org', ['blog'], 'de');
+        $this->assertSame([], $this->sent, 'bereits aktiv: nichts senden');
+        $this->expectException(\InvalidArgumentException::class);
+        $s->subscribeAreas('leser@example.org', ['unbekannt'], 'de');
+    }
+
+    public function testPublicWriteRoutesAreAllowedAndNothingElse(): void
+    {
+        foreach (['/abonnieren', '/abo/bestaetigen', '/abo/abmelden', '/api/shortlinks', '/api/teilen/kurzlink'] as $p) {
+            $this->assertTrue(\BlogSite\App::publicWrite('POST', $p), $p);
+        }
+        $this->assertTrue(\BlogSite\App::publicWrite('DELETE', '/api/shortlinks/ab12cd34'));
+        $this->assertFalse(\BlogSite\App::publicWrite('DELETE', '/abonnieren'));
+        $this->assertFalse(\BlogSite\App::publicWrite('POST', '/blog/x'));
+        $this->assertFalse(\BlogSite\App::publicWrite('PUT', '/api/shortlinks/ab12cd34'));
+    }
 }
