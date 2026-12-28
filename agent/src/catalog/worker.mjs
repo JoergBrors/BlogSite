@@ -131,7 +131,7 @@ export class CatalogWorker {
   async tick() {
     const out = { ran: 0, uploaded: 0 };
     const forced = this.forced ?? new Set(); this.forced = new Set();
-    if (this.now() - this.lastList >= this.listEveryMs) { if (!(await this.#refreshList())) return out; }
+    if (forced.size || this.now() - this.lastList >= this.listEveryMs) { if (!(await this.#refreshList())) return out; } // Sofortabruf: immer die aktuelle Definition (neue Version des Catalogs)
     const st = this.#load(); const memo = new Map(); // gleiche Quelle in mehreren Catalogs: ein Abruf je Zyklus
     for (const c of this.catalogs) {
       for (const s of c.definition?.sources ?? []) {
