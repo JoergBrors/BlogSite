@@ -7,7 +7,7 @@ import { anthropic } from '../src/adapters/anthropic.mjs';
 import { openai } from '../src/adapters/openai.mjs';
 import { google } from '../src/adapters/google.mjs';
 import { azure } from '../src/adapters/azure.mjs';
-import { loadInstructions, normalizeOutput, buildMessages, mapHttpError } from '../src/adapters/llm.mjs';
+import { loadInstructions, normalizeOutput, buildMessages, mapHttpError, truncationReason } from '../src/adapters/llm.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'agents-'));
 writeFileSync(join(dir, 'a.md'), '@source https://example.org/q1\nSchreibe einen Entwurf.\n');
@@ -221,4 +221,39 @@ test('llm: catalog_docs der Definition gehen als Dokumente an das Modell', async
   const a = createLlmAdapter(spec, { env: { K: 'k' }, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({}), headers: new Headers() }) });
   await a.run({ definition: { instructions_text: 'Aufgabe', sources_allowlist: [], model: 'm', catalog_docs: [{ url: 'catalog:abc', text: 'EINTRAG-123' }] } }).catch(() => {});
   assert.match(JSON.stringify(sent), /EINTRAG-123/);
+});
+
+const antCut = (text = GOOD) => J({ id: 'msg_cut', stop_reason: 'max_tokens', content: [{ type: 'text', text }], usage: { input_tokens: 1000, output_tokens: 12000 } });
+const tokensOf = (c) => JSON.parse(c.o.body).max_tokens;
+
+test('Abgeschnittene Antwort (Token-Limit): einmal mit doppeltem Limit wiederholt, Kosten beider Versuche, Ergebnis vollständig', async () => {
+  let n = 0;
+  const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : (++n === 1 ? antCut(GOOD.slice(0, -4)) : antOK())));
+  const out = await anthropic({ env, fetchImpl: f, dir }).run({ definition: def({ max_output_tokens: 8192 }), signal: new AbortController().signal });
+  const calls = f.calls.filter((c) => c.url.includes('anthropic.com'));
+  assert.equal(calls.length, 2); assert.deepEqual(calls.map(tokensOf), [8192, 16384]);
+  assert.match(out.text, /Inhalt\./); assert.equal(out.costCents, Math.ceil(((2000 * 300 + 12500 * 1500) / 1e6)), 'Eingabe/Ausgabe beider Versuche berechnet');
+});
+
+test('Abgeschnittene Antwort auch nach der Wiederholung: Fehler antwort_abgeschnitten, nie Teiltext als fertig; Limit höchstens 32000', async () => {
+  const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antCut()));
+  await assert.rejects(anthropic({ env, fetchImpl: f, dir }).run({ definition: def({ max_output_tokens: 30000 }), signal: new AbortController().signal }),
+    (e) => e.code === 'invalid_output' && /^antwort_abgeschnitten:max_tokens$/.test(e.hint) && e.retryable !== true);
+  assert.deepEqual(f.calls.filter((c) => c.url.includes('anthropic.com')).map(tokensOf), [30000, 32000]);
+  const f2 = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antCut()));
+  await assert.rejects(anthropic({ env, fetchImpl: f2, dir }).run({ definition: def({ max_output_tokens: 32000 }), signal: new AbortController().signal }));
+  assert.equal(f2.calls.filter((c) => c.url.includes('anthropic.com')).length, 1, 'bereits am Maximum: keine Wiederholung');
+});
+
+test('Normales Ende wird nicht als abgeschnitten gewertet; Erkennung für alle Anbieterformate', () => {
+  assert.equal(truncationReason({ stop_reason: 'end_turn' }), null);
+  assert.equal(truncationReason({ status: 'completed' }), null);
+  assert.equal(truncationReason({ stop_reason: 'max_tokens' }), 'max_tokens');
+  assert.equal(truncationReason({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } }), 'max_output_tokens');
+  assert.equal(truncationReason({ status: 'incomplete', incomplete_details: { reason: 'content_filter' } }), null);
+  assert.equal(truncationReason({ candidates: [{ finishReason: 'MAX_TOKENS' }] }), 'MAX_TOKENS');
+  assert.equal(truncationReason({ candidates: [{ finishReason: 'STOP' }] }), null);
+  assert.equal(truncationReason({ choices: [{ finish_reason: 'length' }] }), 'length');
+  assert.equal(truncationReason({ choices: [{ finish_reason: 'stop' }] }), null);
+  assert.equal(truncationReason(null), null);
 });

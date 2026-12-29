@@ -65,6 +65,17 @@ export function appendSources(text, sources, searched = false, searches = undefi
 }
 
 /** Macht aus der Modellantwort einen importierbaren Entwurf: Codezaun entfernen, Frontmatter prüfen, KI-Kennzeichnung erzwingen. */
+const MAX_OUTPUT_TOKENS = 32000;
+const enumv = (v) => (typeof v === 'string' && /^[A-Za-z_]{1,32}$/.test(v) ? v : null);
+/** Abschlussgrund „Token-Limit erreicht“ der Anbieter (OpenAI Responses/Chat, Anthropic, Google) als festes Kürzel, sonst null. */
+export function truncationReason(body) {
+  const r = enumv(body?.incomplete_details?.reason); if (body?.status === 'incomplete' && r && /max_output_tokens|max_tokens|length/i.test(r)) return r;
+  if (body?.stop_reason === 'max_tokens') return 'max_tokens';
+  const f = enumv(body?.candidates?.[0]?.finishReason); if (f === 'MAX_TOKENS') return f;
+  if (body?.choices?.[0]?.finish_reason === 'length') return 'length';
+  return null;
+}
+
 export function normalizeOutput(raw) {
   let t = String(raw ?? '').replace(/\r\n?/g, '\n').trim();
   t = t.replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/, '$1').trim();
@@ -116,28 +127,41 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       const webSearch = wantSearch && typeof spec.supportsWebSearch === 'function'; // andere Anbieter: Altoption wirkungslos
       const maxToolCalls = Number.isInteger(definition.web_search_max_calls) ? Math.min(10, Math.max(1, definition.web_search_max_calls)) : 4;
       const msg = buildMessages({ system, docs, now: now(), webSearch });
-      const reqBody = spec.body({ model: definition.model, ...msg, url, webSearch, maxToolCalls, maxTokens: Number.isInteger(definition.max_output_tokens) ? Math.min(32000, Math.max(512, definition.max_output_tokens)) : 4096 });
-      let parsed, body;
-      if (batch) { // Batch (ADR-AI-006): derselbe Anfragekörper, aber über die Batch-Schnittstelle; wirft batch_pending, solange das Ergebnis aussteht
-        if (spec.batchable?.(url) !== true || webSearch) throw new ProviderError('runner_error', false, undefined, 'batch_nicht_moeglich');
-        body = await batch.exchange(reqBody, { signal });
-      } else {
-        let res;
-        try {
-          res = await fetchImpl(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(reqBody) });
-        } catch (e) {
-          if (signal?.aborted) throw signal.reason ?? e;
-          throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar
+      const baseTokens = Number.isInteger(definition.max_output_tokens) ? Math.min(MAX_OUTPUT_TOKENS, Math.max(512, definition.max_output_tokens)) : 4096;
+      let parsed, body, extraIn = 0, extraOut = 0;
+      for (let attempt = 0; ; attempt++) {
+        // Abgeschnittene Antworten (Token-Limit) nie als fertigen Text liefern: einmal mit doppeltem Limit wiederholen (nicht im Batch), danach als Fehler abbrechen.
+        const maxTokens = attempt === 0 ? baseTokens : Math.min(MAX_OUTPUT_TOKENS, baseTokens * 2);
+        const canRetry = !batch && attempt === 0 && baseTokens < MAX_OUTPUT_TOKENS;
+        const reqBody = spec.body({ model: definition.model, ...msg, url, webSearch, maxToolCalls, maxTokens });
+        if (batch) { // Batch (ADR-AI-006): derselbe Anfragekörper, aber über die Batch-Schnittstelle; wirft batch_pending, solange das Ergebnis aussteht
+          if (spec.batchable?.(url) !== true || webSearch) throw new ProviderError('runner_error', false, undefined, 'batch_nicht_moeglich');
+          body = await batch.exchange(reqBody, { signal });
+        } else {
+          let res;
+          try {
+            res = await fetchImpl(url, { method: 'POST', signal, headers: { 'content-type': 'application/json', ...spec.headers(key) }, body: JSON.stringify(reqBody) });
+          } catch (e) {
+            if (signal?.aborted) throw signal.reason ?? e;
+            throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar
+          }
+          if (!res.ok) throw mapHttpError(res.status, res.headers);
+          try { body = await res.json(); } catch { throw new ProviderError('invalid_output', false, undefined, 'antwort_kein_json'); }
         }
-        if (!res.ok) throw mapHttpError(res.status, res.headers);
-        try { body = await res.json(); } catch { throw new ProviderError('invalid_output', false, undefined, 'antwort_kein_json'); }
+        const cut = truncationReason(body);
+        try { parsed = spec.parse(body); } catch {
+          // Ursache nur als feste Kürzel: Abschlussgrund/Sperrgrund der Anbieter (Aufzählungswerte wie MAX_TOKENS, SAFETY), nie Inhalte
+          if (cut && canRetry) { extraIn += Number(body?.usage?.input_tokens ?? body?.usage?.prompt_tokens ?? 0) || 0; extraOut += Number(body?.usage?.output_tokens ?? body?.usage?.completion_tokens ?? 0) || 0; continue; }
+          const why = enumv(body?.promptFeedback?.blockReason) ?? enumv(body?.candidates?.[0]?.finishReason) ?? enumv(body?.stop_reason) ?? enumv(body?.incomplete_details?.reason) ?? enumv(body?.choices?.[0]?.finish_reason);
+          throw new ProviderError('invalid_output', false, undefined, `antwort_nicht_lesbar${why ? ':' + why : ''}`);
+        }
+        if (cut) {
+          if (canRetry) { extraIn += Number(parsed.inTokens) || 0; extraOut += Number(parsed.outTokens) || 0; continue; }
+          throw new ProviderError('invalid_output', false, undefined, `antwort_abgeschnitten:${cut}`);
+        }
+        break;
       }
-      try { parsed = spec.parse(body); } catch {
-        // Ursache nur als feste Kürzel: Abschlussgrund/Sperrgrund der Anbieter (Aufzählungswerte wie MAX_TOKENS, SAFETY), nie Inhalte
-        const enumv = (v) => (typeof v === 'string' && /^[A-Za-z_]{1,32}$/.test(v) ? v : null);
-        const why = enumv(body?.promptFeedback?.blockReason) ?? enumv(body?.candidates?.[0]?.finishReason) ?? enumv(body?.stop_reason) ?? enumv(body?.incomplete_details?.reason) ?? enumv(body?.choices?.[0]?.finish_reason);
-        throw new ProviderError('invalid_output', false, undefined, `antwort_nicht_lesbar${why ? ':' + why : ''}`);
-      }
+      if (extraIn || extraOut) parsed = { ...parsed, inTokens: Number.isFinite(parsed.inTokens) ? parsed.inTokens + extraIn : parsed.inTokens, outTokens: Number.isFinite(parsed.outTokens) ? parsed.outTokens + extraOut : parsed.outTokens };
       const text = appendSources(normalizeOutput(parsed.text), webSearch ? parsed.sources : [], webSearch, webSearch ? parsed.searches : undefined);
       const price = { in: Number(env[`PRICE_${spec.name.toUpperCase()}_IN_CENTS_PER_MTOK`]), out: Number(env[`PRICE_${spec.name.toUpperCase()}_OUT_CENTS_PER_MTOK`]) };
       const known = Number.isFinite(price.in) && Number.isFinite(price.out) && Number.isFinite(parsed.inTokens) && Number.isFinite(parsed.outTokens);
