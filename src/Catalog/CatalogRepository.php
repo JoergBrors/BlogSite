@@ -537,6 +537,25 @@ final class CatalogRepository
         return $out;
     }
 
+    /**
+     * Anzeigestatus eines Catalogs (gemeinsam für Catalog-Liste und Anreicherungs-Monitor): [Kurzstatus, Erklärung, Kennung].
+     * @param array<string,mixed>|null $ps Eintrag aus statusAll()
+     * @param list<array<string,mixed>> $offline
+     * @return array{0:string,1:string,2:string}
+     */
+    public static function stateOf(bool $enabled, ?array $ps, array $offline, int $now): array
+    {
+        if (!$enabled) { return ['deaktiviert', 'Catalog ist ausgeschaltet.', 'off']; }
+        if (!empty($ps['queued']) && empty($ps['running'])) { return [$ps['queued']['state'] === 'pending' ? 'in Warteschlange' : 'wird gestartet', 'Sofortabruf angefordert um ' . substr((string) $ps['queued']['since'], 11, 8) . ' UTC' . ($ps['queued']['state'] === 'pending' ? '; der Agent holt ihn bei der nächsten Synchronisation (ca. 20 s).' : '; der Agent hat ihn übernommen.') . ($offline ? ' Achtung: ein Agent ist offline, der Abruf wartet.' : ''), 'queued']; }
+        if (!$ps || $ps['runs'] < 1) { return ['wartet auf Agent', 'Noch kein Lauf gemeldet – Agent läuft nicht oder Catalog noch nicht abgerufen.', 'waiting']; }
+        if (!empty($ps['running'])) { return ['läuft gerade', 'Abruf läuft: ' . implode(', ', array_column($ps['running'], 'source')) . ' (seit ' . substr((string) $ps['running'][0]['since'], 11, 8) . ' UTC, Runtime ' . $ps['running'][0]['runtime'] . ').', 'running']; }
+        if ($offline) { return ['Agent offline', 'Die Runtime ' . implode(', ', array_column($offline, 'name')) . ' meldet sich nicht mehr; der Abruf ruht, bis der Agent wieder läuft.', 'offline']; }
+        if ($ps['failing'] > 0) { return ['Fehler (' . (int) $ps['failing'] . ')', 'Mindestens eine Quelle meldete beim letzten Lauf einen Fehler; Details im Reiter Status.', 'error']; }
+        if ($ps['next_at'] && strtotime((string) $ps['next_at'] . ' UTC') < $now - 900) { return ['überfällig', 'Der geplante Abruf ist seit über 15 Minuten fällig – Agent prüfen.', 'overdue']; }
+        if ($ps['runs24'] < 1) { return ['ruhig', 'Seit 24 Stunden kein Lauf.', 'idle']; }
+        return ['läuft', 'Letzter Lauf ohne Fehler, nächster Abruf geplant.', 'ok'];
+    }
+
     public function statusAll(): array
     {
         $since = gmdate('Y-m-d H:i:s', ($this->now)()->getTimestamp() - 86400);

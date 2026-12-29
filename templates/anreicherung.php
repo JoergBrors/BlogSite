@@ -36,6 +36,32 @@ $libIcons = ['article' => '▤', 'shield' => '◈', 'laptop' => '▭', 'cloud' =
 <?= V::render('_enrich-monitor', ['en' => $summary, 'heading' => 'Monitoring (alle Catalogs)', 'sid' => '-central']) ?>
 <?php endif; ?>
 
+<?php if (!empty($act)): ?>
+<section class="mc-card" aria-labelledby="h-act">
+  <h2 id="h-act">Aktivität</h2>
+  <p class="meta">Was die Agenten gerade tun und wann sie zuletzt Regeln angewendet haben. Stand <?= V::e(gmdate('H:i:s')) ?> UTC – Seite neu laden zum Aktualisieren. „läuft gerade“ stammt aus der Abrufmeldung des Agents; Regeln erscheinen nach Abschluss ihres Laufs.</p>
+  <?php foreach ($act as $a): ?>
+  <div class="enr-act enr-act-<?= V::e($a['code']) ?>">
+    <p><a href="/admin/catalogs/<?= V::e($a['key']) ?>?tab=anreicherung"><strong><?= V::e($a['name']) ?></strong></a> · <strong class="enr-state" role="status"><?= V::e($a['state']) ?></strong></p>
+    <p class="meta"><?= V::e($a['detail']) ?></p>
+    <p class="meta">
+      <?= $a['last_at'] ? 'Letzter Abruf ' . V::e(substr((string) $a['last_at'], 0, 16)) . ' UTC' : 'Noch kein Abruf' ?>
+      <?= $a['next_at'] ? ' · nächster ' . V::e(substr((string) $a['next_at'], 0, 16)) . ' UTC' : '' ?>
+      <?= $a['lookup_sources'] ? ' · ' . ((int) $a['open_keys'] > 0 ? (int) $a['open_keys'] . ' Lookup-Kennung(en) offen' : 'alle Lookups abgearbeitet') : '' ?>
+    </p>
+    <?php if ($a['rules']): ?>
+    <div class="table-wrap" role="region" aria-label="Letzte Regelläufe von <?= V::e($a['name']) ?>" tabindex="0"><table class="checks">
+      <thead><tr><th>Regel</th><th>Art</th><th>Letzter Lauf (UTC)</th><th>OK</th><th>Fehler</th><th>Übersprungen</th><th>Abrufe / Cache</th><th>Dauer</th></tr></thead>
+      <tbody><?php foreach ($a['rules'] as $r): ?>
+        <tr><td><code><?= V::e($r['rule']) ?></code><?= $r['enabled'] === false ? ' <span class="meta">(aus)</span>' : ($r['enabled'] === null ? ' <span class="meta">(entfernt)</span>' : '') ?></td><td><?= $r['kind'] === 'legacy' ? 'Legacy' : 'Universal' ?></td><td><?= V::e(substr($r['at'], 0, 16)) ?></td><td><?= (int) $r['ok'] ?></td><td><?= (int) $r['failed'] ?></td><td><?= (int) $r['skipped'] ?></td><td><?= (int) $r['requests'] ?> / <?= (int) $r['hits'] ?></td><td><?= (int) $r['ms'] ?> ms</td></tr>
+      <?php endforeach; ?></tbody>
+    </table></div>
+    <?php else: ?><p class="meta">Noch keine Regel angewendet.</p><?php endif; ?>
+  </div>
+  <?php endforeach; ?>
+</section>
+<?php endif; ?>
+
 <section aria-labelledby="h-lib">
   <h2 id="h-lib">Lookup-Bibliothek</h2>
   <p class="meta">Wähle eine Vorlage und den V2-Catalog, in den sie übernommen werden soll. Der Assistent prüft sie; gespeichert wird erst danach, die Regel startet deaktiviert. Die Vorlage wird kopiert: Hosts, Limits und Extraktion passt du je Catalog an, sie stehen danach in dessen JSON-Definition. Die zentrale Vorlage bleibt unverändert.</p>

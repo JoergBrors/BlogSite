@@ -179,11 +179,13 @@ trait CatalogRoutes
         try {
             $summary = $mon->summary(7);
             $ov = $mon->overview();
+            $act = $mon->activity((new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->offlineRuntimes());
         } catch (\Throwable) {
             $summary = null;
+            $act = [];
             $ov = ['v2' => [], 'v1' => []];
         }
-        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'summary' => $summary, 'ov' => $ov, 'lib' => $lib, 'used' => $used, 'proposals' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->pending(), 'migPlan' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->migrationPlan()]);
+        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'summary' => $summary, 'ov' => $ov, 'act' => $act, 'lib' => $lib, 'used' => $used, 'proposals' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->pending(), 'migPlan' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->migrationPlan()]);
     }
 
     /** @return string Rücksprungadresse @throws \InvalidArgumentException */

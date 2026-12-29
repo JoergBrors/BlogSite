@@ -459,3 +459,11 @@ body:has(.list-head) .refresh-fab { display: none !important; }
 .enr-chart .ln.universal, .enr-legend .k.universal { stroke: var(--accent); color: var(--accent); }
 .enr-legend { color: var(--ink-2, inherit); }
 .enr-chart .tx { fill: var(--ink-2, currentColor); font-size: 10px; }
+.enr-act { border-left: 3px solid var(--line); padding: .25rem 0 .25rem .75rem; margin: .75rem 0; }
+.enr-act p { margin: .15rem 0; }
+.enr-act-running, .enr-act-queued { border-left-color: var(--accent); }
+.enr-act-ok { border-left-color: var(--ok); }
+.enr-act-error, .enr-act-offline { border-left-color: var(--bad); }
+.enr-act-overdue, .enr-act-waiting { border-left-color: var(--warn); }
+.enr-act-running .enr-state { color: var(--accent); }
+@media (max-width: 640px) { .enr-act { padding-left: .5rem; } }
