@@ -23,6 +23,8 @@ import { jobPrompt } from './job-prompt.mjs';
 import { AzureTokens, QueueApi, thumbprint } from './azure.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { setPricingDir, syncPricing } from './pricing.mjs';
+import { ChapterStore, CHAPTER_DEPTHS, generateChaptered } from './research/chapters.mjs';
+import { normalizeOutput } from '../../runner/src/adapters/llm.mjs';
 
 const STALE_MS = 180_000;
 const fail = (code) => Object.assign(new Error(code), { code, retryable: false });
@@ -37,6 +39,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
   const outbox = new Outbox({ db, now });
   const central = new Central({ db, repo, registry: () => gateway?.registry ?? null, connectionId: () => conn.store.state().connectionId ?? null, adapters: Object.keys(adapters), now, log });
 
+  const chapterStore = new ChapterStore(now); // Kapitel-Zwischenstände nur im Arbeitsspeicher (ADR-AI-008)
   const catalogs = new CatalogWorker({ api: async (p, b) => makeApi()(p, b), dir, now, log });
   const runAdapter = async (def, run, signal) => {
     const adapter = adapters[def.provider];
@@ -57,7 +60,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
       let exec = decideExecution(def.research.mode, def.provider);
       if (exec.via === 'batch' && (def.research.webSearch === true || (prof.credentials?.endpoint && def.provider === 'openai'))) exec = def.research.mode === 'batch_only' ? { via: 'error', code: 'batch_unsupported' } : { via: 'live' }; // Websuche und eigene Gateways laufen nicht im Batch (ADR-AI-006)
       if (exec.via === 'error') throw fail(exec.code); // batch_only ohne geprüfte Batch-Unterstützung: kein stiller Live-Fallback (ADR-AI-003)
-      const rs = def.research ?? {}; const ctx = buildContext(plan.items, { maxChars: 90_000, summaryChars: rs.depth === 'quick' ? 300 : rs.depth === 'standard' ? 600 : 1200, since: plan.since, now: plan.now, lowItems: rs.period === 'since_last' ? 0 : ({ quick: 3, standard: 5, detail: 8, deep: 10 }[rs.depth] ?? 5) });
+      const rs = def.research ?? {}; const ctx = buildContext(plan.items, { maxChars: 90_000, summaryChars: rs.depth === 'quick' ? 300 : rs.depth === 'standard' ? 600 : 1200, format: rs.contextFormat === 'compact' ? 'compact' : 'legacy', since: plan.since, now: plan.now, lowItems: rs.period === 'since_last' ? 0 : ({ quick: 3, standard: 5, detail: 8, deep: 10 }[rs.depth] ?? 5) });
       plan.exec = exec.via; rdef.max_output_tokens = { quick: 2048, standard: 4096, detail: 8192, deep: 12000 }[rs.depth] ?? 4096; plan.ctx = ctx;
       rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Zusammenfassungen, Fakten, Beleganzahl):\n' + ctx.text }];
       if (rs.webSearch === true && WEBSEARCH_PROVIDERS.includes(def.provider)) { rdef.web_search = true; rdef.web_search_max_calls = { quick: 2, standard: 4, detail: 6, deep: 8 }[rs.depth] ?? 4; } // KI-Websuche nur auf ausdrückliche Einstellung (ADR-RESEARCH-007), Aufrufe begrenzt
@@ -68,7 +71,13 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     const tools = gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw fail('runner_error'); return r.text; } } : undefined;
     let batch = null;
     if (plan?.ctx && plan.exec === 'batch') { const key = prof.credentials?.key ?? process.env.OPENAI_API_KEY; if (!key) throw fail('runner_error'); batch = createExchange({ manager: batches, provider: batchProviderFactory ? batchProviderFactory(def.provider, key) : new OpenAiBatchProvider({ key }), name: def.provider, idemKey: `${def.name}:${run.run_key}`, agentKey: def.name, now }); }
-    const res = await adapter.run({ definition: rdef, attempt: run.attempts, signal, mcp, tools, input: jobInput, ...(batch ? { batch } : {}), ...(prof.credentials ? { credentials: prof.credentials } : {}) });
+    const runOnce = (definition) => adapter.run({ definition, attempt: run.attempts, signal, mcp, tools, input: jobInput, ...(batch ? { batch } : {}), ...(prof.credentials ? { credentials: prof.credentials } : {}) });
+    const rs2 = def.research ?? {};
+    // Kapitelweise (ADR-AI-008): nur Recherche mit Tiefe detail/deep, live und ohne Websuche; sonst unverändert ein Aufruf.
+    const chaptered = !!plan?.ctx && !batch && !rdef.web_search && rs2.chapterMode === 'auto' && CHAPTER_DEPTHS.includes(rs2.depth) && typeof rdef.instructions_text === 'string';
+    const res = chaptered
+      ? await (async () => { const g = await generateChaptered({ call: ({ append, maxTokens }) => runOnce({ ...rdef, instructions_text: rdef.instructions_text + append, max_output_tokens: maxTokens, output_kind: 'fragment' }), store: chapterStore, runKey: run.run_key, baseTokens: rdef.max_output_tokens }); return { text: normalizeOutput(g.text), costCents: g.costCents }; })()
+      : await runOnce(rdef);
     if (plan?.attributions?.length && res?.text) res.text = withNotices(res.text, plan.attributions); // Quellenhinweise deterministisch anhängen
     if (plan?.st && res?.text) markDone({ state: plan.st, def, hash: plan.hash, text: res.text, now: now() });
     return plan?.ctx ? { ...res, aiMode: batch ? 'batch' : 'live', tokensEst: plan.ctx.tokensEst, contextItems: plan.ctx.items.length } : res;

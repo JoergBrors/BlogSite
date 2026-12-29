@@ -22,7 +22,7 @@ final class ResearchAdminTools
     public const MAX_BUDGET_EUR = 10.0;
     public const PAGE = 20000;
     /** Über MCP änderbare Einstellungen (Teilmenge von ResearchProfile). */
-    public const PATCHABLE = ['type', 'depth', 'period', 'mode', 'output', 'budgetEur', 'deepLinks', 'asResearch', 'webSearch', 'articleMode', 'slugTemplate'];
+    public const PATCHABLE = ['type', 'depth', 'period', 'mode', 'output', 'budgetEur', 'deepLinks', 'asResearch', 'webSearch', 'articleMode', 'slugTemplate', 'contextFormat', 'chapterMode'];
 
     private ArticleRepository $articles;
 

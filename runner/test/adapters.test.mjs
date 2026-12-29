@@ -226,20 +226,21 @@ test('llm: catalog_docs der Definition gehen als Dokumente an das Modell', async
 const antCut = (text = GOOD) => J({ id: 'msg_cut', stop_reason: 'max_tokens', content: [{ type: 'text', text }], usage: { input_tokens: 1000, output_tokens: 12000 } });
 const tokensOf = (c) => JSON.parse(c.o.body).max_tokens;
 
-test('Abgeschnittene Antwort (Token-Limit): einmal mit doppeltem Limit wiederholt, Kosten beider Versuche, Ergebnis vollständig', async () => {
+test('Abgeschnittene Antwort (Token-Limit): Wiederholung mit höherem Limit (Leiter 1,5×), Kosten beider Versuche, Ergebnis vollständig', async () => {
   let n = 0;
   const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : (++n === 1 ? antCut(GOOD.slice(0, -4)) : antOK())));
   const out = await anthropic({ env, fetchImpl: f, dir }).run({ definition: def({ max_output_tokens: 8192 }), signal: new AbortController().signal });
   const calls = f.calls.filter((c) => c.url.includes('anthropic.com'));
-  assert.equal(calls.length, 2); assert.deepEqual(calls.map(tokensOf), [8192, 16384]);
+  assert.equal(calls.length, 2); assert.deepEqual(calls.map(tokensOf), [8192, 12288]);
   assert.match(out.text, /Inhalt\./); assert.equal(out.costCents, Math.ceil(((2000 * 300 + 12500 * 1500) / 1e6)), 'Eingabe/Ausgabe beider Versuche berechnet');
 });
 
-test('Abgeschnittene Antwort auch nach der Wiederholung: Fehler antwort_abgeschnitten, nie Teiltext als fertig; Limit höchstens 32000', async () => {
+test('Abgeschnittene Antwort auch nach der Wiederholung: Fehler antwort_abgeschnitten, nie Teiltext als fertig, Verbrauch bleibt erhalten; Limit höchstens 32000', async () => {
   const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antCut()));
   await assert.rejects(anthropic({ env, fetchImpl: f, dir }).run({ definition: def({ max_output_tokens: 30000 }), signal: new AbortController().signal }),
     (e) => e.code === 'invalid_output' && /^antwort_abgeschnitten:max_tokens$/.test(e.hint) && e.retryable !== true);
   assert.deepEqual(f.calls.filter((c) => c.url.includes('anthropic.com')).map(tokensOf), [30000, 32000]);
+  assert.equal(typeof (await anthropic({ env, fetchImpl: fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antCut())), dir }).run({ definition: def({ max_output_tokens: 30000 }), signal: new AbortController().signal }).catch((e) => e)).usage?.outTokens, 'number', 'Verbrauch der fehlgeschlagenen Versuche am Fehler');
   const f2 = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antCut()));
   await assert.rejects(anthropic({ env, fetchImpl: f2, dir }).run({ definition: def({ max_output_tokens: 32000 }), signal: new AbortController().signal }));
   assert.equal(f2.calls.filter((c) => c.url.includes('anthropic.com')).length, 1, 'bereits am Maximum: keine Wiederholung');

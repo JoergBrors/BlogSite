@@ -157,6 +157,8 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-AI-005 – Analysis Cache](ADR-AI-005-analysis-cache.md)
 - [ADR-AI-006 – OpenAI-Batch auf Basis von Responses](ADR-AI-006-openai-batch.md)
 - [ADR-AI-007 – Zentrale Verteilung der Kostenmatrix](ADR-AI-007-kostenmatrix-verteilung.md)
+- [ADR-AI-008 – Token-Budget, Wiederholungsleiter und kapitelweise Generierung](ADR-AI-008-token-budget-kapitel.md)
+- [ADR-AI-009 – Kompakte Kontextform](ADR-AI-009-kontext-kompaktform.md)
 - [ADR-MONITOR-001 – Intelligence Cockpit](ADR-MONITOR-001-intelligence-cockpit.md)
 - [ADR-MONITOR-002 – Catalog- und Research-Monitoring](ADR-MONITOR-002-catalog-research.md)
 - [ADR-MONITOR-003 – Batch- und Usage-Monitoring](ADR-MONITOR-003-batch-usage.md)

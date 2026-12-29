@@ -279,3 +279,19 @@ test('Auftrag mit Zustellart plain: Klartext statt Chiffrat; encrypted bleibt ve
   const encPayload = res.find((p) => p.trigger_id.startsWith('job-E'));
   assert.ok(encPayload.ciphertext_b64 && encPayload.plaintext_b64 === undefined, 'verschlüsselter Auftrag: nur Chiffrat');
 });
+
+test('Verbrauch fehlgeschlagener Versuche bleibt in den Kosten des Laufs (ADR-AI-008); unbekannt bleibt unbekannt', async () => {
+  let n = 0;
+  const e = env({ runAdapter: async (d) => {
+    n++;
+    if (d.name === 'cut') throw Object.assign(new Error('x'), { code: 'invalid_output', retryable: false, hint: 'antwort_abgeschnitten:max_tokens', usage: { inTokens: 10, outTokens: 20, costCents: 7 } });
+    if (d.name === 'unk') throw Object.assign(new Error('x'), { code: 'invalid_output', retryable: false, usage: { inTokens: 1, outTokens: 1 } });
+    return { text: '---\ntitle: x\n---\nbody', costCents: 2 };
+  } });
+  e.repo.save('cut', { ...every15, name: 'cut' }); e.repo.save('unk', { ...every15, name: 'unk' }); e.repo.save('ok', { ...every15, name: 'ok' });
+  e.sched.tick(); e.advance(15); e.sched.tick(); await e.sched.idle();
+  const by = (k) => runs(e, `WHERE agent_key='${k}'`)[0];
+  assert.equal(by('cut').state, 'failed'); assert.equal(by('cut').cost_cents, 7, 'Kosten des Fehlversuchs gebucht');
+  assert.equal(by('unk').cost_cents, null, 'unbekannte Kosten werden nicht zu 0');
+  assert.equal(by('ok').cost_cents, 2);
+});

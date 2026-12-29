@@ -142,7 +142,7 @@ export class Scheduler {
       const cipher = plain ? Buffer.from(out.text, 'utf8') : await this.encrypt(def.recipients, out.text);
       const payload = { agent_key: r.agent_key, config_version: r.config_version, trigger: r.trigger, window_utc: r.window_ms ? iso(r.window_ms) : null, trigger_id: r.trigger_id, [plain ? 'plaintext_b64' : 'ciphertext_b64']: b64(cipher), cipher_sha256: createHash('sha256').update(cipher).digest('hex'), cost_cents: cost, ...(out.aiMode ? { ai_mode: out.aiMode, tokens_est: out.tokensEst ?? null, context_items: out.contextItems ?? null } : {}), provider_run_id: out.providerRunId ?? null, finished_at: iso(this.now()) };
       this.db.tx(() => { // Ergebnis und Laufstatus atomar: erst gespeichert, dann „fertig“
-        if (this.db.run('UPDATE runs SET state = \'succeeded\', finished_ms = ?, cost_cents = ?, transfer = \'pending\', error_code = NULL WHERE id = ? AND state = \'running\'', this.now(), cost, r.id).changes !== 1) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
+        if (this.db.run('UPDATE runs SET state = \'succeeded\', finished_ms = ?, cost_cents = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(cost_cents, 0) + ? END, transfer = \'pending\', error_code = NULL WHERE id = ? AND state = \'running\'', this.now(), cost, cost, r.id).changes !== 1) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
         this.outbox.enqueue({ kind: 'result', agentKey: r.agent_key, runKey: r.run_key, dedupe: `result:${r.agent_key}:${r.run_key}`, payload });
       });
     } catch (e) {
@@ -151,6 +151,8 @@ export class Scheduler {
       const code = typeof reason.code === 'string' ? reason.code.slice(0, 40) : 'runner_error';
       const why = typeof reason.hint === 'string' ? reason.hint : (reason instanceof TypeError || reason instanceof RangeError || reason instanceof ReferenceError ? 'programmfehler_' + reason.name : null); // Programmfehler sichtbar machen (nur der Typ, nie Inhalt)
       if (typeof why === 'string' && /^[a-z_:A-Z]{1,60}$/.test(why)) this.log(`Lauf ${r.agent_key} fehlgeschlagen: ${code} (Ursache: ${why}, Versuch ${r.attempts}/${r.max_attempts})`);
+      const spent = Number.isInteger(reason.usage?.costCents) && reason.usage.costCents >= 0 ? reason.usage.costCents : null; // Verbrauch fehlgeschlagener Versuche (ADR-AI-008) bleibt in den Kosten des Laufs
+      if (spent !== null) this.db.run('UPDATE runs SET cost_cents = COALESCE(cost_cents, 0) + ? WHERE id = ?', spent, r.id);
       const retryable = reason.retryable === true || (reason.retryable === undefined && code === 'runner_error');
       const cur = this.db.get('SELECT * FROM runs WHERE id = ?', r.id);
       if (cur?.state !== 'running') return;
