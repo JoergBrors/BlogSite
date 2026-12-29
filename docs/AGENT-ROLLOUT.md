@@ -1,0 +1,41 @@
+# Agent-Rollout: Vorbereitung (Stand 2026-12-29)
+
+Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Paketbau, kein Rollout. Jeder Schritt unten braucht die ausdrückliche Freigabe des Betreibers.
+
+## 1. Was ist neu gegenüber dem letzten veröffentlichten Stand?
+- Letzter Tag: `agent-v0.1.2`. Seitdem 50 Commits in `agent/`, `runner/`, `packaging/`; `agent/package.json` steht auf **0.2.0** (Entscheidung des Betreibers am 2026-12-29, vorher 0.1.3; noch nicht getaggt). Ältere Doku nennt „Agent 0.1.3“ für Catalog-Funktionen: gemeint ist dieser Release 0.2.0.
+- Der Tag `agent-v0.1.2` enthält **keinen** Catalog-Worker. Wer 0.1.2 betreibt, hat weder Catalog-Abrufe, Lookups, Recherche-Zeitplan noch Anreicherung. Das ist also kein kleiner Patch, sondern ein großer Sprung (Catalogs, Lookups, Knowledge Store, KI-Recherche, Anreicherung V2, Testlabor).
+- Anreicherung (ADR-CATALOG-024..027): Engine in `agent/src/catalog/enrich/`, Probe `enrich_test`, Upload `op:'enrich'` nur für öffentliche Catalogs.
+
+## 2. Entscheidung vor dem Release
+| Frage | Empfehlung |
+|---|---|
+| Versionsnummer | **entschieden: 0.2.0** (großer Funktionssprung); `agent/package.json` und Lockfile sind angepasst. |
+| Wege | Docker-Image (`release-docker`, Freigabe `RELEASE`, Umgebung `release`) und/oder Pakete .msi/.deb (`deploy-strato` mit `agent_packages=true`, Freigabe `strato-production`). |
+| Zielgruppe | Welche Runtimes laufen aktuell mit welcher Version? Im Cockpit je Runtime prüfen (angewendete Version), bevor entschieden wird. |
+
+## 3. Wirkung auf laufende Systeme
+- Die Anreicherung ist **pro Catalog standardmäßig aus** (`enrichment.enabled=false`, neue Regeln deaktiviert). Ein neuer Agent ändert das Verhalten bestehender V1-Catalogs nicht.
+- Server und Agent: Der Server (mit Migrationen 055–057, sehr wahrscheinlich automatisch eingespielt, **nicht verifiziert**) ist bereits live. Vorab prüfen: `/admin/anreicherung` lädt als Admin ohne Fehler.
+- Keine neuen Pflichtvariablen in `agent.env`. Bestehende Schlüssel, Kopplung und Daten bleiben bei Paket-Updates erhalten (ADR-AGENT-008).
+- Nicht getestet: Verhalten eines Agents 0.1.2 gegen den heutigen Server mit V2-Catalogs (er führt keine Catalogs aus), Windows-Installer-Update auf einer echten Maschine, Live-Abrufe der Anreicherung gegen echte Seiten.
+
+## 4. Vorab-Prüfungen (lokal erledigt am 2026-12-29)
+- `cd agent && npm test`: 192 von 192 bestanden (inkl. Sicherheits- und SSRF-Tests der Anreicherung).
+- Pakete lokal nicht gebaut: Docker-Dienst antwortet nicht, WiX nicht installiert. Der Bau läuft in der CI (`agent-msi` auf Windows-Runner, `.deb` im Debian-Container).
+- Noch offen vor dem Release: Trockenlauf des Paketbaus in der CI (`deploy-strato` mit `dry_run=true`, `agent_packages=true`) – baut und zeigt Dateiliste, überträgt nichts.
+
+## 5. Ablauf (jeder Schritt einzeln freigeben)
+1. Version 0.2.0 (in diesem PR gesetzt): PR, CI, Merge.
+2. Trockenlauf Paketbau: `deploy-strato` mit `dry_run=true`, `agent_packages=true`. Ergebnis (Dateiliste, SHA-256) prüfen.
+3. Tag `agent-v<version>` setzen.
+4. Docker: `release-docker` mit `version` und `confirm=RELEASE`, Freigabe in der Umgebung `release`; Digest, SBOM und Signatur prüfen.
+5. Pakete: `deploy-strato` mit `dry_run=false`, `agent_packages=true`, Freigabe `strato-production`. Das deployt gleichzeitig die Website. Danach die Support-Seiten mit festen Versionsnummern anpassen (`docs/support/*/anleitungen/18-agent-installation.md`, bisher 0.1.2).
+6. Je Runtime: Paket installieren bzw. Image-Digest in `docker-compose.yml` tauschen. Kopplung bleibt.
+7. Prüfen: Cockpit zeigt die neue Version; ein Catalog-Lauf (Jetzt ausführen) läuft durch; Testlabor `enrich_test` an einer deaktivierten V2-Regel; Monitoring auf `/admin/anreicherung`.
+8. Erst danach V2-Anreicherung in einem Test-Catalog einschalten.
+
+## 6. Rückfall
+- Paket: vorherige Version erneut installieren (Daten bleiben). Docker: vorherigen Digest zurücksetzen.
+- Achtung: 0.1.2 hat keinen Catalog-Worker. Zurückfallen heißt für diese Runtime: keine Catalog-Abrufe. Den tatsächlichen Vorgängerstand je Runtime vorher notieren.
+- Anreicherung selbst lässt sich ohne Agent-Wechsel abschalten: `enrichment.enabled=false` im Catalog (neue Catalog-Version, Rollback möglich).
