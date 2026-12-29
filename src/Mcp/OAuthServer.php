@@ -35,7 +35,7 @@ final class OAuthServer
     /** @return array<string,mixed> */
     public function protectedResourceMetadata(): array
     {
-        return ['resource' => $this->resource(), 'authorization_servers' => [rtrim($this->baseUrl, '/')], 'scopes_supported' => array_keys(Tokens::SCOPES), 'bearer_methods_supported' => ['header'], 'resource_name' => 'BlogSite MCP'];
+        return ['resource' => $this->resource(), 'authorization_servers' => [rtrim($this->baseUrl, '/')], 'scopes_supported' => Tokens::oauthScopes(), 'bearer_methods_supported' => ['header'], 'resource_name' => 'BlogSite MCP'];
     }
 
     /** @return array<string,mixed> */
@@ -44,7 +44,7 @@ final class OAuthServer
         $b = rtrim($this->baseUrl, '/');
         return ['issuer' => $b, 'authorization_endpoint' => $b . '/oauth/authorize', 'token_endpoint' => $b . '/oauth/token', 'registration_endpoint' => $b . '/oauth/register', 'revocation_endpoint' => $b . '/oauth/revoke',
             'response_types_supported' => ['code'], 'grant_types_supported' => ['authorization_code', 'refresh_token'], 'code_challenge_methods_supported' => ['S256'],
-            'token_endpoint_auth_methods_supported' => ['none'], 'scopes_supported' => array_keys(Tokens::SCOPES), 'revocation_endpoint_auth_methods_supported' => ['none']];
+            'token_endpoint_auth_methods_supported' => ['none'], 'scopes_supported' => Tokens::oauthScopes(), 'revocation_endpoint_auth_methods_supported' => ['none']];
     }
 
     public static function redirectUriShape(string $u): bool
@@ -130,8 +130,8 @@ final class OAuthServer
         if (isset($q['resource']) && $q['resource'] !== $this->resource()) {
             throw new OAuthException('invalid_target', 'resource muss ' . $this->resource() . ' sein.');
         }
-        $scopes = is_string($q['scope'] ?? null) && trim($q['scope']) !== '' ? preg_split('/\s+/', trim($q['scope'])) : array_keys(Tokens::SCOPES); // ohne Angabe: alles Unterstützte anbieten; die Zustimmung kürzt auf die Rechte des Benutzers
-        if (array_diff($scopes, array_keys(Tokens::SCOPES))) {
+        $scopes = is_string($q['scope'] ?? null) && trim($q['scope']) !== '' ? preg_split('/\s+/', trim($q['scope'])) : Tokens::oauthScopes(); // ohne Angabe: alles Unterstützte anbieten; die Zustimmung kürzt auf die Rechte des Benutzers
+        if (array_diff($scopes, Tokens::oauthScopes())) {
             throw new OAuthException('invalid_scope');
         }
         return ['client' => $client, 'redirect' => $redirect, 'scopes' => array_values(array_unique($scopes)), 'state' => $state, 'challenge' => $ch];

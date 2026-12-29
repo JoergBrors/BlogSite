@@ -11,7 +11,7 @@ use PDO;
  */
 final class Tokens
 {
-    public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)'];
+    public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)', 'catalog:admin' => 'Catalogs und Anreicherung verwalten (nur Administratoren, nur persönliche Tokens)'];
     public const ACCESS_TTL = 3600;
     public const REFRESH_TTL = 2592000;
     public const PERSONAL_MAX_DAYS = 90;
@@ -29,6 +29,12 @@ final class Tokens
     public static function hash(string $plain): string
     {
         return hash('sha256', $plain);
+    }
+
+    /** Scopes, die OAuth-Clients erhalten können; catalog:admin gibt es nur als persönliches Token (ADR-CATALOG-027). @return list<string> */
+    public static function oauthScopes(): array
+    {
+        return array_values(array_diff(array_keys(self::SCOPES), ['catalog:admin']));
     }
 
     /** @param list<string> $scopes @throws \InvalidArgumentException */

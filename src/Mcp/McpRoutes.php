@@ -127,7 +127,7 @@ trait McpRoutes
         }
         $body = (string) file_get_contents('php://input', false, null, 0, McpServer::MAX_BODY + 1);
         $pdo = Db::pdo();
-        $srv = new McpServer(new ArticleRepository($pdo), new Jobs($pdo, $this->clock()), $this->mcpGranted(), fn() => $this->mcpGroup(), new McpMedia($pdo), new ResearchTools($pdo, $this->clock()));
+        $srv = new McpServer(new ArticleRepository($pdo), new Jobs($pdo, $this->clock()), $this->mcpGranted(), fn() => $this->mcpGroup(), new McpMedia($pdo), new ResearchTools($pdo, $this->clock()), fn(string $t, string $o, ?string $a, ?string $obj, ?string $d) => $this->audit()->log($t, $o, $a, $obj, $d));
         ob_start(); // verirrte Meldungen (Hinweise/Warnungen) dürfen die JSON-Antwort nie verfälschen
         [$status, $out] = $srv->handle($body, $auth);
         ob_end_clean();
@@ -213,7 +213,7 @@ trait McpRoutes
             $this->redirect('/auth/login');
             return;
         }
-        $allowed = array_values(array_filter($v['scopes'], static fn($s) => $s === 'articles:read' ? $id->can('personal.area') : $id->can('draft.create')));
+        $allowed = array_values(array_filter($v['scopes'], static fn($s) => $s === 'catalog:admin' ? false : ($s === 'articles:read' ? $id->can('personal.area') : $id->can('draft.create'))));
         if ($method === 'POST') {
             if (!Session::csrfValid($_POST['csrf'] ?? null) || !$this->limiter()->allow('oauth-consent', $id->oid, 20, 60)) {
                 $this->plain(403, 'Ungültige Anfrage.');
@@ -266,7 +266,7 @@ trait McpRoutes
                 if ($verb === 'token') {
                     $sc = array_values(array_filter((array) ($_POST['scope'] ?? []), 'is_string'));
                     foreach ($sc as $s) {
-                        if (!($s === 'articles:read' ? $id->can('personal.area') : $id->can('draft.create'))) {
+                        if (!($s === 'articles:read' ? $id->can('personal.area') : ($s === 'catalog:admin' ? $id->can('workload.manage') : $id->can('draft.create')))) {
                             throw new \InvalidArgumentException('Für diesen Scope fehlt dir die Rolle.');
                         }
                     }

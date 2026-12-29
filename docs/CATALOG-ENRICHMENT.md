@@ -63,3 +63,6 @@ Auf der Seite „Anreicherung“ werden globale Profile verwaltet (anlegen, neue
 
 ### Master, MCP und Hilfe-Paket (ADR-CATALOG-026)
 Seite „Anreicherung“: Migration der Catalog-Regeln zu Master-Profilen (mit Plan vorab), offene MCP-Vorschläge (übernehmen/ablehnen). MCP: lesend Profile und öffentliche Catalogs, schreibend nur als Vorschlag mit menschlicher Freigabe. Das Hilfe-Paket `/vorlagen/hilfe-paket.zip` wird dynamisch erzeugt und enthält den aktuellen Stand der Anreicherung. Migration 057 ist nur lokal angewendet. Tests: `EnrichmentMasterTest`.
+
+### Admin-MCP (ADR-CATALOG-027)
+Zehn Werkzeuge unter dem Scope `catalog:admin` (nur persönliche Tokens von Administratoren, standardmäßig aus). Zentrale Profile sind per MCP unveränderlich: neue Profile ja, bestehende nie; Regeländerungen laufen über `catalog_update` mit `baseVersion`, Audit je Schreibaktion. Test: `CatalogAdminToolsTest`.
