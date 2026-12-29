@@ -50,3 +50,11 @@ Schreibende Schritte laufen nur auf einem eigenen Test-Catalog, damit echte Cata
 
 ## Abbruch und Meldung
 Werkzeuge ausschalten und melden, wenn: ein bestehendes zentrales Profil sich ändert; eine neue Regel oder Quelle aktiv ankommt; ein Schreibaufruf ohne oder mit falscher `baseVersion` durchgeht; das Audit keine `mcp.write.*`-Einträge zeigt.
+
+## Zusatz: Recherche-Verwaltung (ADR-RESEARCH-010)
+Auf `/admin/mcp-plattform` die Gruppe „Recherche-Verwaltung (Admin)“ freigeben (standardmäßig aus), dann mit persönlichem Token:
+1. `research_admin_list_articles` – erscheinen die veröffentlichten KI-Recherche-Artikel?
+2. `research_admin_get_article` mit einem langen Artikel: Seiten über `nextOffset` lesen; bei einem bekannt abgeschnittenen Artikel `suspectedTruncation: true`?
+3. `research_admin_get_component` – Version notieren, kein Anweisungstext und keine Zugangsdaten sichtbar?
+4. `research_admin_update_component` mit `baseVersion` und einer harmlosen Änderung (z. B. `depth`): neue Version in BlogSite sichtbar, Audit-Eintrag `mcp.write.research_admin_update_component`, Provider/Anweisungen unverändert; mit alter `baseVersion` muss ein Konflikt kommen; `budgetEur` über 10 muss abgelehnt werden.
+5. Änderung in BlogSite zurückrollen.
