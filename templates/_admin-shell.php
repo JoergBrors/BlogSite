@@ -13,6 +13,7 @@ $groups = [
         ['verbindungen', '/admin/verbindungen', 'Runtimes', '◇', 'control.view'],
         ['komponenten', '/admin/komponenten', 'Komponenten', '▦', 'control.view'],
         ['catalogs', '/admin/catalogs', 'Catalogs', '❖', 'control.view'],
+        ['anreicherung', '/admin/anreicherung', 'Anreicherung', '◈', 'control.view'],
         ['empfaenger', '/admin/empfaenger', 'Empfängerschlüssel', '⚿', 'control.view'],
         ['provider', '/admin/provider', 'KI-Provider', '✦', 'control.view'],
         ['kurzlinks', '/admin/kurzlinks', 'Kurz-URL', '⛓', 'admin'],

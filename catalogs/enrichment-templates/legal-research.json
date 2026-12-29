@@ -1,0 +1,9 @@
+{
+  "id": "legal-research",
+  "title": "Legal Research",
+  "subtitle": "EU-Rechtsquellen",
+  "icon": "scale",
+  "available": false,
+  "note": "Geplant: Provider für Rechtsquellen ist noch nicht umgesetzt.",
+  "rule": {}
+}

@@ -81,10 +81,21 @@ final class Probes
                     $p['source'] = $src;
                 }
                 $mode = (string) ($in['mode'] ?? 'health');
-                if (!in_array($mode, ['health', 'fields', 'preview'], true)) {
+                if (!in_array($mode, ['health', 'fields', 'preview', 'enrich_test'], true)) {
                     throw new \InvalidArgumentException('Prüfmodus ungültig.');
                 }
-                if ($mode !== 'health') {
+                if ($mode === 'enrich_test') { // Testlabor: gespeicherte Regel per ID, optional eine Test-Adresse; kein Speichern
+                    $rule = trim((string) ($in['rule'] ?? ''));
+                    $url = trim((string) ($in['url'] ?? ''));
+                    if (preg_match('/^[a-z][a-z0-9-]{1,38}$/', $rule) !== 1 || ($url !== '' && (strlen($url) > 300 || preg_match('#^https://[^\s]{4,}$#', $url) !== 1))) {
+                        throw new \InvalidArgumentException('Regel oder Test-Adresse ungültig (nur https, höchstens 300 Zeichen).');
+                    }
+                    $p['mode'] = 'enrich_test';
+                    $p['rule'] = $rule;
+                    if ($url !== '') {
+                        $p['url'] = $url;
+                    }
+                } elseif ($mode !== 'health') {
                     if ($src === '') {
                         throw new \InvalidArgumentException('Für Felder und Vorschau eine Quelle wählen.');
                     }
@@ -251,6 +262,23 @@ final class Probes
         foreach ($st->fetchAll() as $r) {
             $p = json_decode((string) $r['params'], true) ?: [];
             if (($p['catalog'] ?? '') === $key && ($p['source'] ?? '') === $source && ($p['mode'] ?? '') === $mode) {
+                return ['runtime' => (string) $r['runtime'], 'at' => (string) $r['created_at'], 'done' => $r['status'] === 'acknowledged', 'code' => $r['result_code'] !== null ? (string) $r['result_code'] : null, 'data' => json_decode((string) $r['result_data'], true) ?: []];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Neuestes Testlabor-Ergebnis einer Anreicherungsregel.
+     * @return ?array{runtime:string,at:string,done:bool,code:?string,data:array<string,mixed>}
+     */
+    public function enrichTestResult(string $key, string $rule): ?array
+    {
+        $st = $this->pdo->prepare("SELECT m.params, m.status, m.result_code, m.result_data, m.created_at, c.name AS runtime FROM connect_commands m JOIN connect_connections c ON c.id = m.connection_id WHERE m.kind = 'probe' AND m.params LIKE ? ORDER BY m.created_at DESC LIMIT 30");
+        $st->execute(['%"mode":"enrich_test"%']);
+        foreach ($st->fetchAll() as $r) {
+            $p = json_decode((string) $r['params'], true) ?: [];
+            if (($p['catalog'] ?? '') === $key && ($p['rule'] ?? '') === $rule) {
                 return ['runtime' => (string) $r['runtime'], 'at' => (string) $r['created_at'], 'done' => $r['status'] === 'acknowledged', 'code' => $r['result_code'] !== null ? (string) $r['result_code'] : null, 'data' => json_decode((string) $r['result_data'], true) ?: []];
             }
         }

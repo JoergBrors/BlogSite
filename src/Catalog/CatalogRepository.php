@@ -125,6 +125,52 @@ final class CatalogRepository
         return $this->save(json_decode($def, true) ?: [], $by);
     }
 
+    /**
+     * Catalog samt Versionen, Ergebnissen und Anreicherung endgültig löschen (Kaskade über die Fremdschlüssel). Wissensspeicher-Belege bleiben,
+     * verlieren nur den Catalog-Bezug. @return bool ob es den Catalog gab
+     */
+    public function delete(string $key): bool
+    {
+        $st = $this->pdo->prepare('SELECT id FROM catalogs WHERE catalog_key = ?');
+        $st->execute([$key]);
+        $id = $st->fetchColumn();
+        if ($id === false) {
+            return false;
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare('DELETE FROM catalog_activity WHERE catalog_id = ?')->execute([(int) $id]);
+            $this->pdo->prepare('UPDATE evidence_records SET catalog_id = NULL WHERE catalog_id = ?')->execute([(int) $id]);
+            $this->pdo->prepare('DELETE FROM catalogs WHERE id = ?')->execute([(int) $id]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+        return true;
+    }
+
+    /**
+     * V2-Kopie eines V1-Catalogs (ADR-CATALOG-024): neue ID, Original bleibt unverändert; Kopie und Quellen starten deaktiviert, Anreicherung ausgeschaltet ohne Regeln.
+     * @param array<string,mixed> $def @return array<string,mixed> @throws \InvalidArgumentException
+     */
+    public static function v2Copy(array $def, string $newId): array
+    {
+        if ((int) ($def['schemaVersion'] ?? 1) !== 1) {
+            throw new \InvalidArgumentException('Nur V1-Catalogs können als V2-Kopie angelegt werden.');
+        }
+        $def['schemaVersion'] = 2;
+        $def['id'] = $newId;
+        $def['name'] = mb_substr((string) ($def['name'] ?? $newId), 0, 110) . ' (V2)';
+        foreach ($def['sources'] as &$s) {
+            $s['enabled'] = false;
+        }
+        unset($s);
+        $def['enrichment'] = ['enabled' => false, 'execution' => ['mode' => 'deterministic', 'maxRequestsPerRun' => 60, 'maxDepth' => 2, 'maxConcurrency' => 2, 'maxRunSeconds' => 120],
+            'cache' => ['enabled' => true, 'scope' => 'public-global', 'negativeCacheHours' => 6, 'respectHttpCacheHeaders' => true], 'rules' => []];
+        return CatalogSchema::validate($def);
+    }
+
     public function setEnabled(string $key, bool $on): void
     {
         $this->pdo->prepare('UPDATE catalogs SET enabled = ?, updated_at = ? WHERE catalog_key = ?')->execute([$on ? 1 : 0, $this->ts(), $key]);

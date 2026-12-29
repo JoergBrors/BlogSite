@@ -391,6 +391,12 @@ final class AgentPush
                 }
                 return ['result' => $kq->storeDocument((int) $g['id'], (string) ($in['source'] ?? ''), $in)];
         }
+        if (($in['op'] ?? '') === 'enrich') { // Anreicherungsergebnisse eines öffentlichen V2-Catalogs ablegen (ADR-CATALOG-024); private nie
+            return ['result' => (new \BlogSite\Catalog\EnrichmentStore($this->pdo, $this->now))->store($repo, $in)];
+        }
+        if (($in['op'] ?? '') === 'enrich_cached') { // frisches öffentliches Ergebnis zur selben Adresse und Regelkonfiguration
+            return ['cached' => (new \BlogSite\Catalog\EnrichmentStore($this->pdo, $this->now))->cached((string) ($in['url'] ?? ''), (string) ($in['configHash'] ?? ''), (int) ($in['maxAgeDays'] ?? 7))];
+        }
         if (in_array($in['op'] ?? '', ['run_start', 'run_end'], true)) { // Laufstatus: nur Zeitpunkt, keine Inhalte
             $name = $this->pdo->prepare('SELECT name FROM connect_connections WHERE id = ?');
             $name->execute([$conn]);

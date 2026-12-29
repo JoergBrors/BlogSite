@@ -440,7 +440,7 @@ final class App
                 }
             }
         } elseif ($path === '/vorlagen/hilfe-paket.zip') {
-            $file('blogsite-llm-hilfe-paket.zip', 'application/zip', Connect\LlmKit::zip(Connect\LlmKit::files()));
+            $file('blogsite-llm-hilfe-paket.zip', 'application/zip', Connect\LlmKit::zip(Connect\LlmKit::files(Connect\LlmKit::live(null))));
             return;
         } elseif ($path === '/vorlagen/recherche-leer.json') {
             $file('recherche-vorlage-leer.json', 'application/json; charset=utf-8', $json(Connect\ComponentTemplate::blank()));

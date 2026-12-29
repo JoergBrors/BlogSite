@@ -67,7 +67,7 @@ trait CatalogRoutes
             foreach ($repo->all() as $row) {
                 $g = $repo->get((string) $row['catalog_key']);
                 if ($g) {
-                    $defs[] = $g['definition'];
+                    $defs[] = $this->withProfiles($g['definition']);
                 }
             }
             header('Content-Type: application/json; charset=utf-8');
@@ -82,13 +82,26 @@ trait CatalogRoutes
                 $this->plain(404, 'Catalog unbekannt.');
                 return;
             }
-            $fmt = in_array($_GET['format'] ?? '', ['opml', 'csv'], true) ? (string) $_GET['format'] : 'json';
+            $fmt = in_array($_GET['format'] ?? '', ['opml', 'csv', 'v1'], true) ? (string) $_GET['format'] : 'json';
+            if ($fmt === 'v1') { // V2 → V1 nur verlustfrei; sonst Liste der nicht abbildbaren Funktionen (ADR-CATALOG-024)
+                $conv = (int) ($c['definition']['schemaVersion'] ?? 1) === 2 ? CatalogSchemaV2::toV1($c['definition']) : ['ok' => true, 'lost' => [], 'definition' => $c['definition']];
+                if (!$conv['ok']) {
+                    $_SESSION['flash'] = ['message' => 'V1-Export nicht möglich, weil V1 diese Funktionen nicht kennt: ' . implode('; ', $conv['lost']) . '. Entferne sie oder exportiere als V2 (.catalog.json).', 'ok' => false];
+                    $this->redirect('/admin/catalogs/' . $key . '?tab=anreicherung');
+                    return;
+                }
+                header('Content-Type: application/json; charset=utf-8');
+                header('Content-Disposition: attachment; filename="' . $key . '.v1.catalog.json"');
+                echo json_encode(CatalogSchema::validate($conv['definition']), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                $this->audit()->log('catalog.export', 'success', $id->oid, $key, 'v1');
+                return;
+            }
             header('Content-Type: ' . ['json' => 'application/json', 'opml' => 'text/x-opml', 'csv' => 'text/csv'][$fmt] . '; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . $key . ['json' => '.catalog.json', 'opml' => '.opml', 'csv' => '.csv'][$fmt] . '"');
             echo match ($fmt) {
                 'opml' => CatalogImport::toOpml($c['definition']),
                 'csv' => CatalogImport::toCsv($c['definition']),
-                default => json_encode($c['definition'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                default => json_encode($this->withProfiles($c['definition']), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             };
             $this->audit()->log('catalog.export', 'success', $id->oid, $key, $fmt);
             return;
@@ -106,7 +119,7 @@ trait CatalogRoutes
             $this->plain(404, 'Catalog unbekannt.');
             return;
         }
-        $tab = in_array($_GET['tab'] ?? '', ['quellen', 'regeln', 'ergebnisse', 'pruefung', 'versionen', 'definition', 'status'], true) ? (string) $_GET['tab'] : 'uebersicht';
+        $tab = in_array($_GET['tab'] ?? '', ['quellen', 'regeln', 'ergebnisse', 'pruefung', 'versionen', 'definition', 'status', 'anreicherung'], true) ? (string) $_GET['tab'] : 'uebersicht';
         $filters = ['source' => (string) ($_GET['source'] ?? ''), 'class' => (string) ($_GET['class'] ?? ''), 'q' => mb_substr((string) ($_GET['q'] ?? ''), 0, 100)];
         $rec = (int) ($_GET['rec'] ?? 0);
         $src = preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', (string) ($_GET['src'] ?? '')) === 1 ? (string) $_GET['src'] : '';
@@ -115,15 +128,106 @@ trait CatalogRoutes
         $this->render('catalog', (string) ($c['definition']['name'] ?? 'Catalog'), $common + ['key' => $key, 'c' => $c, 'tab' => $tab, 'filters' => $filters,
             'records' => $tab === 'ergebnisse' ? $repo->records($key, $filters) : [], 'history' => $tab === 'ergebnisse' && $rec > 0 ? $repo->history($rec) : [], 'recJson' => $tab === 'ergebnisse' && $rec > 0 ? $repo->recordJson($key, $rec) : null, 'rec' => $rec,
             'versions' => $tab === 'versionen' ? $repo->versions($key) : [], 'queuedFetch' => $repo->queuedFetches()[$key] ?? null, 'status' => $tab === 'status' ? $repo->status($key) : null, 'runs' => $tab === 'pruefung' ? $repo->runs($key) : [], 'checks' => in_array($tab, ['pruefung', 'quellen'], true) ? (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogResults($key, 15) : [],
-            'src' => $src, 'rbForm' => $rbForm, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
-            'runtimes' => in_array($tab, ['pruefung', 'regeln'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
+            'src' => $src, 'rbForm' => $rbForm, 'anrWarnings' => $tab === 'anreicherung' && (int) ($c['definition']['schemaVersion'] ?? 1) === 2 ? \BlogSite\Catalog\CatalogSchemaV2::referenceWarnings($c['definition'], static function (string $id) use ($repo): ?array { $g = $repo->get($id); return $g ? ['enabled' => $g['enabled'], 'definition' => $g['definition']] : null; }) : [], 'mon' => $tab === 'anreicherung' && (int) ($c['definition']['schemaVersion'] ?? 1) === 2 ? (function () use ($key) { try { return (new EnrichmentMonitor(Db::pdo(), $this->clock()))->summary(7, $key); } catch (\Throwable) { return null; } })() : null, 'draft' => $tab === 'anreicherung' ? ($_SESSION['anr_draft'] ?? null) : null, 'rb' => $tab === 'regeln' && $src !== '' ? ['fields' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'fields'), 'preview' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->catalogRuleResult($key, $src, 'preview')] : [],
+            'anrTest' => $tab === 'anreicherung' && preg_match('/^[a-z][a-z0-9-]{1,38}$/', (string) ($_GET['test'] ?? '')) === 1 ? ['rule' => (string) $_GET['test'], 'res' => (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->enrichTestResult($key, (string) $_GET['test'])] : null,
+            'runtimes' => in_array($tab, ['pruefung', 'regeln', 'anreicherung'], true) ? (new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->runtimes() : [],
             'purgeable' => $repo->purgeable($c['id']), 'agentStatus' => $tab === 'uebersicht' ? $repo->agentStatus($key) : [], 'gaps' => $tab === 'uebersicht' ? (new \BlogSite\Knowledge\KnowledgeQuery(Db::pdo(), $this->clock()))->gaps($key, 20) : []]);
+    }
+
+    /** GET /admin/anreicherung (zentrale Verwaltung und Monitoring) und /admin/anreicherung/verwenden (Vorlage in einen Catalog übernehmen). */
+    private function enrichmentAdmin(string $verb): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('control.view')) {
+            $this->audit()->log('access.enrichment', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        if ($verb === 'vorschlag') { // Inhalt eines Vorschlags nur als Text anzeigen
+            $st = Db::pdo()->prepare('SELECT kind, target, note, payload FROM enrichment_proposals WHERE id = ?');
+            $st->execute([(int) ($_GET['id'] ?? 0)]);
+            $r = $st->fetch();
+            header('Content-Type: text/plain; charset=utf-8');
+            header('X-Content-Type-Options: nosniff');
+            echo $r ? $r['kind'] . ' ' . $r['target'] . "\n" . $r['note'] . "\n\n" . json_encode(json_decode((string) $r['payload']), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : 'Vorschlag unbekannt.';
+            return;
+        }
+        if ($verb === 'verwenden') { // nur Weiterleitung in den Assistenten des gewählten Catalogs; die Prüfung dort entscheidet
+            $k = (string) ($_GET['catalog'] ?? '');
+            $t = (string) ($_GET['tpl'] ?? '');
+            $ok = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $k) === 1 && preg_match('/^[a-z0-9-]{3,40}$/', $t) === 1 && $this->catalogRepo()->get($k) !== null;
+            $this->redirect($ok ? '/admin/catalogs/' . $k . '?tab=anreicherung&tpl=' . $t : '/admin/anreicherung');
+            return;
+        }
+        $flash = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $profiles = new ProfileRepository(Db::pdo(), $this->clock());
+        $lib = array_values($profiles->all());
+        usort($lib, static fn($a, $b) => [$b['available'], $a['title']] <=> [$a['available'], $b['title']]);
+        $used = [];
+        foreach ($lib as $t) {
+            if ($t['source'] === 'custom') {
+                $used[$t['id']] = $profiles->usedBy($t['id'], $this->catalogRepo());
+            }
+        }
+        $mon = new EnrichmentMonitor(Db::pdo(), $this->clock());
+        try {
+            $summary = $mon->summary(7);
+            $ov = $mon->overview();
+        } catch (\Throwable) {
+            $summary = null;
+            $ov = ['v2' => [], 'v1' => []];
+        }
+        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'summary' => $summary, 'ov' => $ov, 'lib' => $lib, 'used' => $used, 'proposals' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->pending(), 'migPlan' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->migrationPlan()]);
     }
 
     /** @return string Rücksprungadresse @throws \InvalidArgumentException */
     private function catalogAction(CatalogRepository $repo, string $verb, string $key, string $oid): string
     {
         $keyOk = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $key) === 1;
+        if ($verb === 'profil-speichern' || $verb === 'profil-loeschen') { // globale Profile (ADR-CATALOG-025), Verwaltung auf der zentralen Seite
+            $pr = new ProfileRepository(Db::pdo(), $this->clock());
+            try {
+                if ($verb === 'profil-loeschen') {
+                    $pid = (string) ($_POST['pid'] ?? '');
+                    $used = $pr->usedBy($pid, $repo);
+                    if ($used) {
+                        throw new \InvalidArgumentException('Profil wird noch von Catalogs referenziert: ' . implode(', ', array_slice($used, 0, 5)) . '. Entferne dort zuerst den Verweis oder lass das Profil bestehen.');
+                    }
+                    $pr->delete($pid);
+                    $_SESSION['flash'] = ['message' => 'Profil gelöscht.', 'ok' => true];
+                } else {
+                    $rule = json_decode((string) ($_POST['rule_json'] ?? ''), true);
+                    if (!is_array($rule) || strlen((string) $_POST['rule_json']) > 20000) {
+                        throw new \InvalidArgumentException('Regel: kein gültiges JSON (höchstens 20 KB).');
+                    }
+                    $s = $pr->save(['id' => (string) ($_POST['pid'] ?? ''), 'title' => $_POST['title'] ?? '', 'subtitle' => $_POST['subtitle'] ?? '', 'icon' => $_POST['icon'] ?? '', 'note' => $_POST['note'] ?? '', 'rule' => $rule], $oid);
+                    $_SESSION['flash'] = ['message' => 'Profil „' . $s['id'] . '“ gespeichert (Version ' . $s['version'] . '). Catalogs behalten ihre Version, bis du die Regel dort bewusst anpasst.', 'ok' => true];
+                }
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            return '/admin/anreicherung';
+        }
+        if (in_array($verb, ['vorschlag-uebernehmen', 'vorschlag-ablehnen', 'master-migrieren'], true)) { // Master-Migration und Freigabe von Vorschlägen (ADR-CATALOG-026)
+            $mm = new EnrichmentMaster(Db::pdo(), $this->clock());
+            try {
+                if ($verb === 'master-migrieren') {
+                    $r = $mm->migrate($oid);
+                    $_SESSION['flash'] = ['message' => $r['rules'] . ' Regel(n) auf Master-Profile umgestellt, ' . $r['profiles'] . ' Profil(e) neu angelegt (neue Catalog-Versionen, Aktivstatus unverändert).', 'ok' => true];
+                } else {
+                    $_SESSION['flash'] = ['message' => $mm->decide((int) ($_POST['pid'] ?? 0), $verb === 'vorschlag-uebernehmen', $oid), 'ok' => true];
+                }
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            return '/admin/anreicherung';
+        }
         if ($verb === 'vorlage') {
             foreach (CatalogRepository::templates() as $t) {
                 if ($t['id'] === $key) {
@@ -133,6 +237,27 @@ trait CatalogRoutes
                 }
             }
             throw new \InvalidArgumentException('Vorlage unbekannt.');
+        }
+        if ($verb === 'v2-kopie') { // Migrationsknopf: V1 bleibt unverändert, die Kopie ist ein eigener, deaktivierter Catalog
+            $g = $keyOk ? $repo->get($key) : null;
+            $nid = strtolower(trim((string) ($_POST['new_id'] ?? '')));
+            if (!$g || preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $nid) !== 1 || $repo->get($nid)) {
+                throw new \InvalidArgumentException('Neue Catalog-ID ungültig oder bereits vergeben (3–60 Zeichen: a–z, 0–9, Punkt, Bindestrich).');
+            }
+            $repo->save(CatalogRepository::v2Copy($g['definition'], $nid), $oid);
+            $repo->setEnabled($nid, false);
+            $_SESSION['flash'] = ['message' => 'V2-Kopie angelegt. Sie ist wie die Quellen deaktiviert; das Original läuft unverändert weiter. Lege jetzt Anreicherungsregeln an.', 'ok' => true];
+            return '/admin/catalogs/' . $nid . '?tab=anreicherung';
+        }
+        if ($verb === 'loeschen') { // endgültig; Bestätigung durch Eingabe der Catalog-ID
+            if (!$keyOk || ($_POST['confirm'] ?? '') !== $key) {
+                throw new \InvalidArgumentException('Zum Löschen die Catalog-ID exakt eingeben.');
+            }
+            if (!$repo->delete($key)) {
+                throw new \InvalidArgumentException('Catalog unbekannt.');
+            }
+            $_SESSION['flash'] = ['message' => 'Catalog „' . $key . '“ gelöscht.', 'ok' => true];
+            return '/admin/catalogs';
         }
         if ($verb === 'ausfuehren') { // Sofortabruf: Befehl an alle gekoppelten Runtimes; der Agent holt die Quellen außerhalb des Stundentakts
             if (!$keyOk || !$repo->get($key)) {
@@ -212,6 +337,55 @@ trait CatalogRoutes
             $_SESSION['flash'] = ['message' => 'Regeln gespeichert (neue Version). Prüfe sie mit dem Health-Check, bevor du die Quelle aktivierst.', 'ok' => true];
             return '/admin/catalogs/' . $key . '?tab=regeln&src=' . $src;
         }
+        if (str_starts_with($verb, 'anr-')) { // Anreicherungsregeln (ADR-CATALOG-024): jede Änderung wird geprüft und als neue Catalog-Version gespeichert
+            $c2 = $repo->get($key);
+            if (!$c2) {
+                throw new \InvalidArgumentException('Catalog unbekannt.');
+            }
+            $back = '/admin/catalogs/' . $key . '?tab=anreicherung';
+            $rid = (string) ($_POST['rule'] ?? '');
+            if ($verb === 'anr-test') { // Testlabor: nur lesend am Agent, ohne Speichern
+                (new \BlogSite\Connect\Probes(Db::pdo(), $this->clock()))->request((int) ($_POST['connection'] ?? 0), 'catalog', ['catalog' => $key, 'mode' => 'enrich_test', 'rule' => $rid, 'url' => trim((string) ($_POST['test_url'] ?? ''))], $oid);
+                $_SESSION['flash'] = ['message' => 'Test angefordert. Das Ergebnis erscheint nach der nächsten Synchronisation der Runtime (Seite neu laden). Es wird nichts gespeichert.', 'ok' => true];
+                return $back . '&test=' . rawurlencode($rid);
+            }
+            if ($verb === 'anr-vorschau') { // Regel aus dem Assistenten prüfen und als JSON zeigen, noch nichts speichern
+                $rule = \BlogSite\Catalog\EnrichmentEditor::buildRule($_POST);
+                $_SESSION['anr_draft'] = ['rule' => $rule, 'edit' => $rid];
+                try {
+                    \BlogSite\Catalog\EnrichmentEditor::apply($c2['definition'], $rid !== '' ? 'replace' : 'add', ['id' => $rid, 'rule' => $rule]);
+                    $_SESSION['anr_draft']['error'] = null;
+                } catch (\InvalidArgumentException $e) {
+                    $_SESSION['anr_draft']['error'] = $e->getMessage();
+                }
+                return $back . '&wizard=1';
+            }
+            $args = ['id' => $rid];
+            if ($verb === 'anr-speichern') {
+                $d = $_SESSION['anr_draft'] ?? null;
+                if (!is_array($d)) {
+                    throw new \InvalidArgumentException('Kein Entwurf vorhanden. Bitte erneut „Prüfen“.');
+                }
+                $args = ['id' => (string) $d['edit'], 'rule' => $d['rule']];
+                unset($_SESSION['anr_draft']);
+            }
+            $op = match ($verb) {
+                'anr-speichern' => $args['id'] !== '' ? 'replace' : 'add',
+                'anr-schalter' => 'switch',
+                'anr-umschalten' => 'toggle',
+                'anr-loeschen' => 'delete',
+                'anr-duplizieren' => 'duplicate',
+                'anr-hoch' => 'up',
+                'anr-runter' => 'down',
+                default => throw new \InvalidArgumentException('Aktion unbekannt.'),
+            };
+            if ($op === 'switch') {
+                $args['on'] = ($_POST['on'] ?? '') === '1';
+            }
+            $repo->save(\BlogSite\Catalog\EnrichmentEditor::apply($c2['definition'], $op, $args), $oid);
+            $_SESSION['flash'] = ['message' => 'Anreicherung gespeichert (neue Version). Neue und kopierte Regeln starten deaktiviert; aktiviere sie erst nach einer Prüfung.', 'ok' => true];
+            return $back;
+        }
         if ($verb === 'linkrichtlinie') { // Host-Freigabe für Deep Links (ADR-CATALOG-015): bewusste, versionierte Entscheidung
             $c1 = $repo->get($key);
             if (!$c1) {
@@ -227,11 +401,18 @@ trait CatalogRoutes
         }
         if ($verb === 'import') {
             $saved = [];
+            $notes = [];
             foreach ($this->catalogImportPlans($repo) as $p) {
-                $repo->save($p['definition'], $oid);
-                $saved[] = $p['definition']['id'];
+                $def = $p['definition'];
+                if (!empty($p['profiles']) || !empty($def['enrichment']['rules'])) { // fehlende Profile anlegen, abweichende als Kopie importieren und verweisen
+                    $imp = (new ProfileRepository(Db::pdo(), $this->clock()))->importFor($def, (array) ($p['profiles'] ?? []), $oid);
+                    $def = $imp['definition'];
+                    $notes = array_merge($notes, $imp['notes']);
+                }
+                $repo->save($def, $oid);
+                $saved[] = $def['id'];
             }
-            $_SESSION['flash'] = ['message' => count($saved) . ' Catalog(s) importiert: ' . implode(', ', $saved) . '. Catalogs und Quellen sind deaktiviert; prüfe sie und aktiviere sie bewusst.', 'ok' => true];
+            $_SESSION['flash'] = ['message' => count($saved) . ' Catalog(s) importiert: ' . implode(', ', $saved) . '. Catalogs und Quellen sind deaktiviert; prüfe sie und aktiviere sie bewusst.' . ($notes ? ' ' . implode(' ', array_slice($notes, 0, 8)) : ''), 'ok' => true];
             return count($saved) === 1 ? '/admin/catalogs/' . $saved[0] : '/admin/catalogs';
         }
         if (!$keyOk || !($c = $repo->get($key))) {
@@ -341,6 +522,16 @@ trait CatalogRoutes
     }
 
     /** @return list<array{definition:array<string,mixed>,mode:string,diff:list<string>,warnings:list<string>}> @throws \InvalidArgumentException */
+    /** Export: verwiesene globale Profile werden beigelegt (ADR-CATALOG-025). @param array<string,mixed> $def @return array<string,mixed> */
+    private function withProfiles(array $def): array
+    {
+        if ((int) ($def['schemaVersion'] ?? 1) !== 2) {
+            return $def;
+        }
+        $p = (new ProfileRepository(Db::pdo(), $this->clock()))->forExport($def);
+        return $p ? $def + ['profiles' => $p] : $def;
+    }
+
     private function catalogImportPlans(CatalogRepository $repo): array
     {
         $format = in_array($_POST['format'] ?? 'json', ['json', 'opml', 'csv'], true) ? (string) ($_POST['format'] ?? 'json') : 'json';
@@ -351,7 +542,13 @@ trait CatalogRoutes
             $id = (string) ($d['id'] ?? '');
             $existing = $repo->get($id)['definition'] ?? null;
             $nid = trim((string) ($_POST['new_id'] ?? '')) ?: $id . '-kopie';
-            $plans[] = CatalogImport::plan($d, $mode, $existing, ['newId' => count($defs) === 1 ? $nid : $id . '-kopie', 'existingForNewId' => $repo->get(count($defs) === 1 ? $nid : $id . '-kopie')['definition'] ?? null]);
+            $profiles = is_array($d['profiles'] ?? null) ? array_slice($d['profiles'], 0, 40) : [];
+            $plan = CatalogImport::plan($d, $mode, $existing, ['newId' => count($defs) === 1 ? $nid : $id . '-kopie', 'existingForNewId' => $repo->get(count($defs) === 1 ? $nid : $id . '-kopie')['definition'] ?? null]);
+            $plan['profiles'] = $profiles;
+            if ($profiles) {
+                $plan['warnings'][] = 'Enthält ' . count($profiles) . ' globale Profile (' . implode(', ', array_map(static fn($x) => mb_substr((string) ($x['id'] ?? '?'), 0, 40), array_slice($profiles, 0, 6))) . '): fehlende werden angelegt, abweichende als Kopie importiert und im Catalog verwiesen.';
+            }
+            $plans[] = $plan;
         }
         return $plans;
     }

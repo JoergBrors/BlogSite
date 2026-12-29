@@ -2,7 +2,7 @@
 use BlogSite\View as V;
 
 $def = $c['definition'];
-$tabs = ['uebersicht' => 'Übersicht', 'quellen' => 'Quellen', 'regeln' => 'Regeln', 'ergebnisse' => 'Ergebnisse', 'status' => 'Status & Warteschlange', 'pruefung' => 'Prüfung', 'versionen' => 'Versionen', 'definition' => 'Definition'];
+$tabs = ['uebersicht' => 'Übersicht', 'quellen' => 'Quellen', 'regeln' => 'Regeln', 'ergebnisse' => 'Ergebnisse', 'status' => 'Status & Warteschlange', 'pruefung' => 'Prüfung', 'anreicherung' => 'Anreicherung', 'versionen' => 'Versionen', 'definition' => 'Definition'];
 $base = '/admin/catalogs/' . $key;
 $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input type="hidden" name="key" value="' . V::e($key) . '">';
 ?>
@@ -29,6 +29,11 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   <?php if (!empty($canManage)): ?>
   <form method="post" action="/admin/catalogs/aktiv" class="inline"><?= $hidden ?><input type="hidden" name="on" value="<?= $c['enabled'] ? '0' : '1' ?>"><button class="btn" type="submit"><?= $c['enabled'] ? 'Deaktivieren' : 'Aktivieren' ?></button></form>
   <a class="btn" href="<?= $base ?>/export">Exportieren (.catalog.json)</a> <a class="btn" href="<?= $base ?>/export?format=opml">OPML</a> <a class="btn" href="<?= $base ?>/export?format=csv">CSV</a>
+  <h2>Catalog löschen</h2>
+  <form method="post" action="/admin/catalogs/loeschen" class="stack"><?= $hidden ?>
+    <p><label>Zur Bestätigung die ID <code><?= V::e($key) ?></code> eingeben <input class="field" name="confirm" required maxlength="60" autocomplete="off"></label> <button class="btn" type="submit">Endgültig löschen</button></p>
+    <p class="meta">Entfernt den Catalog mit allen Versionen, Ergebnissen und Anreicherungen. Das lässt sich nicht rückgängig machen; zuvor exportieren.</p>
+  </form>
   <h2>Deep Links (Referenzen vertiefen)</h2>
   <?php $lp = $def['linkPolicy'] ?? ['enabled' => false, 'hosts' => [], 'paths' => [], 'types' => ['html'], 'maxLinks' => 2, 'maxBytes' => 1000000]; ?>
   <p class="meta">Der Agent ruft Links neuer Einträge nur von hier freigegebenen Hosts ab (jede Weiterleitung wird erneut geprüft, keine internen Adressen). Neue Hosts brauchen diese ausdrückliche Freigabe; Fehler erscheinen unten als Wissenslücke.</p>
@@ -309,6 +314,9 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   </tbody></table></div>
   <?php endif; ?>
   </details>
+
+<?php elseif ($tab === 'anreicherung'): ?>
+  <?= V::render('_catalog-enrich', ['c' => $c, 'key' => $key, 'base' => $base, 'hidden' => $hidden, 'canManage' => !empty($canManage), 'draft' => $draft ?? null, 'warnings' => $anrWarnings ?? [], 'test' => $anrTest ?? null, 'mon' => $mon ?? null, 'runtimes' => $runtimes ?? [], 'csrf' => $csrf]) ?>
 
 <?php elseif ($tab === 'versionen'): ?>
   <table class="checks"><thead><tr><th>Version</th><th>Erstellt</th><th>Prüfsumme</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead><tbody>

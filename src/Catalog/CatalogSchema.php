@@ -27,6 +27,13 @@ final class CatalogSchema
      */
     public static function validate(array $d): array
     {
+        $sv = $d['schemaVersion'] ?? 1;
+        if ($sv === 2 || $sv === '2') { // additive Version (ADR-CATALOG-024); V1 läuft unverändert weiter
+            return CatalogSchemaV2::validate($d);
+        }
+        if ($sv !== 1 && $sv !== '1') {
+            throw new \InvalidArgumentException('Unbekannte schemaVersion (erlaubt: 1 oder 2).');
+        }
         self::rejectForbidden($d);
         $id = (string) ($d['id'] ?? '');
         if (preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $id) !== 1) {
@@ -319,7 +326,7 @@ final class CatalogSchema
     }
 
     /** Zugangsdaten, Code und Ausführung haben in Catalogs nichts verloren (auch nicht in Unterstrukturen). */
-    private static function rejectForbidden(mixed $v, int $depth = 0): void
+    public static function rejectForbidden(mixed $v, int $depth = 0): void
     {
         if ($depth > 8) {
             throw new \InvalidArgumentException('Struktur zu tief.');

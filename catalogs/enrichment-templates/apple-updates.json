@@ -1,0 +1,49 @@
+{
+  "id": "apple-updates",
+  "title": "Apple Updates",
+  "subtitle": "Release Notes · Support",
+  "icon": "laptop",
+  "available": true,
+  "note": "",
+  "rule": {
+    "id": "apple-updates",
+    "name": "Apple Release Notes und Support",
+    "type": "article_url",
+    "input": {
+      "field": "canonical_url"
+    },
+    "http": {
+      "method": "GET",
+      "allowedHosts": [
+        "developer.apple.com",
+        "support.apple.com"
+      ],
+      "allowedContentTypes": [
+        "text/html"
+      ],
+      "maxBytes": 500000,
+      "timeoutSeconds": 20,
+      "maxRedirects": 2
+    },
+    "limits": {
+      "maxPerRun": 30,
+      "cacheDays": 7,
+      "minIntervalMs": 2000
+    },
+    "extract": {
+      "title": true,
+      "description": true,
+      "articleBody": true,
+      "author": true,
+      "publishedAt": true,
+      "updatedAt": true,
+      "references": true,
+      "identifiers": [
+        "cve"
+      ]
+    },
+    "output": {
+      "target": "enrichment.apple"
+    }
+  }
+}

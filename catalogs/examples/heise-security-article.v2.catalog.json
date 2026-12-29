@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "id": "example.heise-article",
+  "name": "Beispiel: Heise Security mit Originalartikel-Anreicherung",
+  "version": "2.0.0",
+  "category": "security",
+  "visibility": "public",
+  "retention_days": 90,
+  "history_days": 90,
+  "compatibility": { "legacyLookup": true },
+  "sources": [
+    {
+      "id": "heise-security",
+      "name": "Heise Security",
+      "type": "rss",
+      "url": "https://www.heise.de/security/feed.xml",
+      "trust": "community",
+      "enabled": false,
+      "rules": { "map": {}, "filter": [], "detectLinks": true }
+    },
+    {
+      "id": "nvd-detail",
+      "name": "NVD (Lookup)",
+      "type": "json",
+      "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={key}",
+      "trust": "official",
+      "enabled": false,
+      "lookup": { "keyType": "cve", "batch": 1, "maxPerRun": 10, "minIntervalMs": 7000, "cacheDays": 7 },
+      "rules": { "items": "vulnerabilities", "map": { "external_id": "cve.id", "title": "cve.id" } }
+    }
+  ],
+  "enrichment": {
+    "enabled": true,
+    "execution": { "mode": "deterministic", "maxRequestsPerRun": 60, "maxDepth": 2, "maxConcurrency": 2, "maxRunSeconds": 120 },
+    "cache": { "enabled": true, "scope": "public-global", "negativeCacheHours": 6, "respectHttpCacheHeaders": true },
+    "rules": [
+      {
+        "id": "heise-article",
+        "name": "Heise Originalartikel",
+        "type": "article_url",
+        "enabled": false,
+        "sourceIds": ["heise-security"],
+        "input": { "field": "canonical_url" },
+        "http": { "method": "GET", "allowedHosts": ["www.heise.de", "heise.de"], "allowedContentTypes": ["text/html"], "maxBytes": 500000, "timeoutSeconds": 20, "maxRedirects": 2 },
+        "limits": { "maxPerRun": 30, "cacheDays": 7, "minIntervalMs": 2000 },
+        "extract": { "title": true, "description": true, "articleBody": true, "author": true, "publishedAt": true, "updatedAt": true, "references": true, "identifiers": ["cve", "ghsa", "cwe", "mitre_attack"] },
+        "output": { "target": "enrichment.article", "includeProvenance": true, "persistRawBody": false }
+      },
+      {
+        "id": "enrich-detected-cves",
+        "name": "Erkannte CVEs anreichern",
+        "type": "legacy_lookup",
+        "enabled": false,
+        "dependsOn": ["heise-article"],
+        "when": { "field": "identifiers.cve", "operator": "not_empty" },
+        "input": { "field": "identifiers.cve" },
+        "lookupSources": [{ "catalogId": "example.heise-article", "sourceId": "nvd-detail" }],
+        "output": { "target": "enrichment.vulnerabilities", "includeProvenance": true }
+      }
+    ]
+  },
+  "processing": [{ "type": "fetch" }, { "type": "parse" }, { "type": "map" }, { "type": "filter" }, { "type": "normalize" }, { "type": "deduplicate" }],
+  "policy": { "reviewRequired": true, "autoPublish": false }
+}

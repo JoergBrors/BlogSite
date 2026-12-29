@@ -110,7 +110,24 @@ final class KnowledgeQuery
         // Anreicherung (Lookup-Quellen, ADR-CATALOG-016): Kennzahlen und Beschreibung je Kennung (CVE) den Einträgen zuordnen
         $eq = $this->pdo->prepare("SELECT r.source_id, r.summary, r.attributes FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND c.enabled = 1 AND r.classification = 'lookup' AND r.external_id = ? ORDER BY r.source_id LIMIT 6");
         $cache = [];
+        $iq = $rq = null;
+        try { // Universelle Anreicherung (ADR-CATALOG-024): erkannte Kennungen und Referenzen; ohne Migration 055 entfällt der Zusatz
+            $iq = $this->pdo->prepare('SELECT DISTINCT id_type, id_value FROM catalog_item_identifiers WHERE record_id = ? ORDER BY id_type, id_value LIMIT 12');
+            $rq = $this->pdo->prepare('SELECT url FROM catalog_item_references WHERE record_id = ? ORDER BY url LIMIT 5');
+        } catch (\Throwable) {
+            $iq = $rq = null;
+        }
         foreach ($mix as &$m) {
+            if ($iq !== null && $rq !== null) {
+                try {
+                    $iq->execute([(int) $m['id']]);
+                    $rq->execute([(int) $m['id']]);
+                    $m['identifiers'] = array_map(static fn($x) => $x['id_type'] . ':' . $x['id_value'], $iq->fetchAll());
+                    $m['references'] = $rq->fetchAll(PDO::FETCH_COLUMN);
+                } catch (\Throwable) {
+                    $iq = $rq = null;
+                }
+            }
             $at = json_decode((string) $m['attributes'], true);
             $m['attributes'] = is_array($at) ? array_slice($at, 0, 8) : [];
             $disp = $meta[(string) $m['catalog']]['display'][(string) $m['source']] ?? null;

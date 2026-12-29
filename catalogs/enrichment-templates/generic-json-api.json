@@ -1,0 +1,45 @@
+{
+  "id": "generic-json-api",
+  "title": "Generic JSON API",
+  "subtitle": "Individuelle API-Mappings",
+  "icon": "json",
+  "available": true,
+  "note": "Adresse, Host und Pfade anpassen.",
+  "rule": {
+    "id": "json-api",
+    "name": "JSON-API je Kennung",
+    "type": "json_api",
+    "input": {
+      "field": "identifiers.cve"
+    },
+    "url": "https://api.example.org/v1/items?id={key}",
+    "http": {
+      "method": "GET",
+      "allowedHosts": [
+        "api.example.org"
+      ],
+      "allowedContentTypes": [
+        "application/json"
+      ],
+      "maxBytes": 500000,
+      "timeoutSeconds": 20,
+      "maxRedirects": 2
+    },
+    "rules": {
+      "items": "data",
+      "map": {
+        "external_id": "id",
+        "title": "id",
+        "summary": "description"
+      }
+    },
+    "limits": {
+      "maxPerRun": 20,
+      "cacheDays": 1,
+      "minIntervalMs": 1000
+    },
+    "output": {
+      "target": "enrichment.api"
+    }
+  }
+}

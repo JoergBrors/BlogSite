@@ -1,0 +1,9 @@
+{
+  "id": "research-papers",
+  "title": "Research Papers",
+  "subtitle": "DOI · Publikationen",
+  "icon": "book",
+  "available": false,
+  "note": "Geplant: Provider für DOI/Publikationen ist noch nicht umgesetzt.",
+  "rule": {}
+}
