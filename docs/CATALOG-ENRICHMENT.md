@@ -57,3 +57,6 @@ Jede Zeile wird mit dem jeweiligen Commit aktualisiert; „erledigt“ heißt au
 ## Zentrale Seite „Anreicherung“
 
 Menüpunkt unter „Agentenplattform“ (`/admin/anreicherung`, Recht `control.view`): Übersicht der V2-Catalogs (Status, aktive Regeln, Läufe der letzten 7 Tage), Monitoring über alle Catalogs, Lookup-Bibliothek mit Zielauswahl und V2-Kopie für V1-Catalogs. Im Reiter „Anreicherung“ eines Catalogs gibt es zusätzlich das Monitoring nur für diesen Catalog. Eine Vorlage wird beim Verwenden kopiert; Anpassungen gelten nur für den Ziel-Catalog und stehen in dessen JSON-Definition (versioniert). Test: `tests/e2e/anreicherung-page.mjs`.
+
+### Globale Profile (ADR-CATALOG-025)
+Auf der Seite „Anreicherung“ werden globale Profile verwaltet (anlegen, neue Version, Kopie eines eingebauten Profils, löschen). Catalogs verweisen mit `profile: {id, version}` und behalten ihre eigene Regel. Export legt die Profile unter `profiles` bei; Import legt fehlende an und importiert abweichende als Kopie (`<id>-k2`), auf die der Catalog verweist. Migration 056 (`enrichment_profiles`) ist bisher nur lokal angewendet. Tests: `ProfileRepositoryTest`, `tests/e2e/anreicherung-page.mjs`.

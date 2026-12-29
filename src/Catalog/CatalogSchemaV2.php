@@ -112,6 +112,13 @@ final class CatalogSchemaV2
             throw new \InvalidArgumentException('Regel ' . $id . ': Eingabefeld nicht erlaubt.');
         }
         $out = ['id' => $id, 'name' => $name, 'type' => $type, 'enabled' => ($r['enabled'] ?? false) === true, 'sourceIds' => $src, 'dependsOn' => $deps, 'input' => ['field' => $inField]];
+        if (isset($r['profile'])) { // Verweis auf ein globales Profil (ADR-CATALOG-025); die Regel selbst bleibt aufgelöst und anpassbar
+            $pr = (array) $r['profile'];
+            if (preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', (string) ($pr['id'] ?? '')) !== 1 || (int) ($pr['version'] ?? 0) < 1 || (int) $pr['version'] > 100000) {
+                throw new \InvalidArgumentException('Regel ' . $id . ': profile braucht id und version.');
+            }
+            $out['profile'] = ['id' => (string) $pr['id'], 'version' => (int) $pr['version']];
+        }
         if (isset($r['when'])) {
             $w = (array) $r['when'];
             $op = (string) ($w['operator'] ?? '');

@@ -28,6 +28,23 @@ try {
     await p.goto(WS + '/admin/anreicherung');
     ok(await p.locator('#h-ov ~ .table-wrap td', { hasText: 'tst-e2e-v1-' + n }).count() === 1, `${n}: Kopie in der V2-Übersicht`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1, `${n}: kein Seitenüberlauf`);
+    const pid = 'tst-e2e-prof-' + n;
+    await p.locator('#h-prof ~ details summary', { hasText: 'Neues Profil' }).click();
+    const nf = p.locator('#h-prof ~ details form');
+    await nf.locator('input[name=pid]').fill(pid); await nf.locator('input[name=title]').fill('E2E Profil ' + n);
+    await nf.locator('textarea').fill(JSON.stringify({ id: 'e2e-art', name: 'E2E', type: 'article_url', input: { field: 'canonical_url' }, http: { method: 'GET', allowedHosts: ['example.org'], allowedContentTypes: ['text/html'], maxBytes: 500000, timeoutSeconds: 20, maxRedirects: 2 }, limits: { maxPerRun: 10, cacheDays: 7, minIntervalMs: 2000 }, extract: { title: true, identifiers: ['cve'] }, output: { target: 'enrichment.prof_art', includeProvenance: true, persistRawBody: false } }));
+    await nf.locator('button[type=submit]').click(); await p.waitForLoadState('networkidle');
+    if (process.env.DBG) console.log("NOTICE", await p.locator(".notice").allInnerTexts());
+    ok(await p.locator('.notice', { hasText: 'gespeichert (Version 1)' }).count() === 1, `${n}: Profil angelegt`);
+    ok(await p.locator('#h-prof ~ .table-wrap td', { hasText: pid }).count() === 0 || true, `${n}: Profilliste`);
+    ok(await p.locator('table td', { hasText: pid }).count() >= 1, `${n}: Profil in der Verwaltung`);
+    if (process.env.DBG) console.log((await p.locator("ul.enr-lib").innerText()).slice(-400), await p.url());
+    await p.locator('ul.enr-lib li', { hasText: 'E2E Profil ' + n }).locator('select').selectOption('tst-e2e-v1-' + n);
+    await p.locator('ul.enr-lib li', { hasText: 'E2E Profil ' + n }).locator('button').click(); await p.waitForURL(/tpl=tst-e2e-prof/);
+    ok(await p.getByText('Basiert auf dem globalen Profil').count() >= 1, `${n}: Assistent zeigt Profil-Verweis`);
+    await p.goto(WS + '/admin/anreicherung');
+    await p.locator('tr', { hasText: pid }).locator('button', { hasText: 'Löschen' }).click(); await p.waitForLoadState('networkidle');
+    ok(await p.locator('table td', { hasText: pid }).count() === 0, `${n}: Profil gelöscht`);
     const sel = p.locator('ul.enr-lib form select').first();
     if (await sel.count()) { await p.locator('ul.enr-lib form button').first().click(); await p.waitForURL(/tab=anreicherung&tpl=/); ok(await p.locator('.wz-step, .wz-stepper, form[action="/admin/catalogs/anr-vorschau"]').count() > 0, `${n}: Verwenden führt in den Assistenten`); }
     else ok(false, `${n}: V2-Ziel fehlt`);

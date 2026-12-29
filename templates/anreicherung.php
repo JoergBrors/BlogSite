@@ -60,6 +60,53 @@ $libIcons = ['article' => '▤', 'shield' => '◈', 'laptop' => '▭', 'cloud' =
   </ul>
 </section>
 
+<section aria-labelledby="h-prof">
+  <h2 id="h-prof">Globale Profile verwalten</h2>
+  <p class="meta">Hier definierst du Anreicherungen, die in mehreren Catalogs gelten. Catalog-spezifisches (Hosts, Limits, Zuordnung) stellst du im jeweiligen Catalog ein. Ein Catalog verweist mit ID und Version auf ein Profil und behält seine eigene, angepasste Regel; neue Profilversionen wirken erst, wenn du sie dort übernimmst. Beim Export eines Catalogs werden die verwiesenen Profile mitgeliefert; beim Import werden fehlende angelegt und abweichende als Kopie importiert.</p>
+  <div class="table-wrap" role="region" aria-label="Profile" tabindex="0"><table class="checks">
+    <thead><tr><th>Profil</th><th>Herkunft</th><th>Version</th><th>Verwendet von</th><?php if (!empty($canManage)): ?><th>Verwalten</th><?php endif; ?></tr></thead>
+    <tbody>
+    <?php foreach ($lib as $t): $custom = $t['source'] === 'custom'; $u = $used[$t['id']] ?? []; ?>
+      <tr>
+        <td><strong><?= V::e($t['title']) ?></strong><br><span class="meta"><?= V::e($t['id']) ?></span></td>
+        <td><?= $custom ? 'eigen' : 'eingebaut (nur lesbar)' ?></td>
+        <td><?= (int) ($t['version'] ?? 1) ?></td>
+        <td><?= $u ? V::e(implode(', ', $u)) : '<span class="meta">–</span>' ?></td>
+        <?php if (!empty($canManage)): ?>
+        <td>
+          <details><summary><?= $custom ? 'Bearbeiten (neue Version)' : 'Als eigenes Profil kopieren' ?></summary>
+            <form method="post" action="/admin/catalogs/profil-speichern" class="stack"><?= $hidden ?>
+              <label>Profil-ID <input class="field" name="pid" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]{1,39}" value="<?= V::e($custom ? $t['id'] : substr($t['id'], 0, 33) . '-eigen') ?>"<?= $custom ? ' readonly' : '' ?>></label>
+              <label>Titel <input class="field" name="title" required maxlength="80" value="<?= V::e($t['title']) ?>"></label>
+              <label>Untertitel <input class="field" name="subtitle" maxlength="120" value="<?= V::e($t['subtitle']) ?>"></label>
+              <label>Symbol <input class="field" name="icon" maxlength="20" value="<?= V::e($t['icon']) ?>"></label>
+              <label>Hinweis <input class="field" name="note" maxlength="200" value="<?= V::e($t['note']) ?>"></label>
+              <label>Regel (JSON, ohne Zugangsdaten) <textarea class="field" name="rule_json" rows="10" required spellcheck="false"><?= V::e(json_encode($t['rule'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></textarea></label>
+              <p><button class="btn btn-primary" type="submit">Speichern</button></p>
+            </form>
+          </details>
+          <?php if ($custom): ?>
+          <form method="post" action="/admin/catalogs/profil-loeschen" class="inline"><?= $hidden ?><input type="hidden" name="pid" value="<?= V::e($t['id']) ?>"><button class="btn btn-danger" type="submit" aria-label="Profil <?= V::e($t['title']) ?> löschen"<?= $u ? ' disabled title="Wird von Catalogs verwendet"' : '' ?>>Löschen</button></form>
+          <?php endif; ?>
+        </td>
+        <?php endif; ?>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+  <?php if (!empty($canManage)): ?>
+  <details><summary>Neues Profil anlegen</summary>
+    <form method="post" action="/admin/catalogs/profil-speichern" class="stack"><?= $hidden ?>
+      <label>Profil-ID <input class="field" name="pid" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]{1,39}"></label>
+      <label>Titel <input class="field" name="title" required maxlength="80"></label>
+      <label>Untertitel <input class="field" name="subtitle" maxlength="120"></label>
+      <label>Regel (JSON) <textarea class="field" name="rule_json" rows="10" required spellcheck="false">{"id":"mein-profil","name":"Mein Profil","type":"article_url","input":{"field":"canonical_url"},"http":{"method":"GET","allowedHosts":[],"allowedContentTypes":["text/html"],"maxBytes":500000,"timeoutSeconds":20,"maxRedirects":2},"limits":{"maxPerRun":30,"cacheDays":7,"minIntervalMs":2000},"extract":{"title":true,"description":true,"identifiers":["cve","ghsa"]},"output":{"target":"enrichment.mein-profil","includeProvenance":true,"persistRawBody":false}}</textarea></label>
+      <p><button class="btn btn-primary" type="submit">Anlegen</button></p>
+    </form>
+  </details>
+  <?php endif; ?>
+</section>
+
 <section aria-labelledby="h-v1">
   <h2 id="h-v1">Catalogs mit SchemaVersion 1</h2>
   <?php if (!$ov['v1']): ?><p class="meta">Keine V1-Catalogs vorhanden.</p><?php else: ?>

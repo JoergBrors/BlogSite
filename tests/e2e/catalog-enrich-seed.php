@@ -19,6 +19,7 @@ if (($argv[1] ?? '') === 'runs') { // synthetische Messwerte für die Cockpit-An
     echo "runs\n";
     return;
 }
+try { $p->exec("DELETE FROM enrichment_profiles WHERE profile_key LIKE 'tst-%'"); } catch (\Throwable) {}
 $n = 0;
 foreach ($p->query("SELECT catalog_key FROM catalogs WHERE catalog_key LIKE 'tst-e2e-%'")->fetchAll(PDO::FETCH_COLUMN) as $k) { $repo->delete((string) $k); $n++; }
 echo "cleaned $n\n";

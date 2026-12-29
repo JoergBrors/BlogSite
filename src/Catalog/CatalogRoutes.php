@@ -67,7 +67,7 @@ trait CatalogRoutes
             foreach ($repo->all() as $row) {
                 $g = $repo->get((string) $row['catalog_key']);
                 if ($g) {
-                    $defs[] = $g['definition'];
+                    $defs[] = $this->withProfiles($g['definition']);
                 }
             }
             header('Content-Type: application/json; charset=utf-8');
@@ -101,7 +101,7 @@ trait CatalogRoutes
             echo match ($fmt) {
                 'opml' => CatalogImport::toOpml($c['definition']),
                 'csv' => CatalogImport::toCsv($c['definition']),
-                default => json_encode($c['definition'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                default => json_encode($this->withProfiles($c['definition']), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             };
             $this->audit()->log('catalog.export', 'success', $id->oid, $key, $fmt);
             return;
@@ -157,6 +157,15 @@ trait CatalogRoutes
         }
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
+        $profiles = new ProfileRepository(Db::pdo(), $this->clock());
+        $lib = array_values($profiles->all());
+        usort($lib, static fn($a, $b) => [$b['available'], $a['title']] <=> [$a['available'], $b['title']]);
+        $used = [];
+        foreach ($lib as $t) {
+            if ($t['source'] === 'custom') {
+                $used[$t['id']] = $profiles->usedBy($t['id'], $this->catalogRepo());
+            }
+        }
         $mon = new EnrichmentMonitor(Db::pdo(), $this->clock());
         try {
             $summary = $mon->summary(7);
@@ -165,13 +174,37 @@ trait CatalogRoutes
             $summary = null;
             $ov = ['v2' => [], 'v1' => []];
         }
-        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'summary' => $summary, 'ov' => $ov, 'lib' => EnrichmentEditor::library()]);
+        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'summary' => $summary, 'ov' => $ov, 'lib' => $lib, 'used' => $used]);
     }
 
     /** @return string Rücksprungadresse @throws \InvalidArgumentException */
     private function catalogAction(CatalogRepository $repo, string $verb, string $key, string $oid): string
     {
         $keyOk = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $key) === 1;
+        if ($verb === 'profil-speichern' || $verb === 'profil-loeschen') { // globale Profile (ADR-CATALOG-025), Verwaltung auf der zentralen Seite
+            $pr = new ProfileRepository(Db::pdo(), $this->clock());
+            try {
+                if ($verb === 'profil-loeschen') {
+                    $pid = (string) ($_POST['pid'] ?? '');
+                    $used = $pr->usedBy($pid, $repo);
+                    if ($used) {
+                        throw new \InvalidArgumentException('Profil wird noch von Catalogs referenziert: ' . implode(', ', array_slice($used, 0, 5)) . '. Entferne dort zuerst den Verweis oder lass das Profil bestehen.');
+                    }
+                    $pr->delete($pid);
+                    $_SESSION['flash'] = ['message' => 'Profil gelöscht.', 'ok' => true];
+                } else {
+                    $rule = json_decode((string) ($_POST['rule_json'] ?? ''), true);
+                    if (!is_array($rule) || strlen((string) $_POST['rule_json']) > 20000) {
+                        throw new \InvalidArgumentException('Regel: kein gültiges JSON (höchstens 20 KB).');
+                    }
+                    $s = $pr->save(['id' => (string) ($_POST['pid'] ?? ''), 'title' => $_POST['title'] ?? '', 'subtitle' => $_POST['subtitle'] ?? '', 'icon' => $_POST['icon'] ?? '', 'note' => $_POST['note'] ?? '', 'rule' => $rule], $oid);
+                    $_SESSION['flash'] = ['message' => 'Profil „' . $s['id'] . '“ gespeichert (Version ' . $s['version'] . '). Catalogs behalten ihre Version, bis du die Regel dort bewusst anpasst.', 'ok' => true];
+                }
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            return '/admin/anreicherung';
+        }
         if ($verb === 'vorlage') {
             foreach (CatalogRepository::templates() as $t) {
                 if ($t['id'] === $key) {
@@ -345,11 +378,18 @@ trait CatalogRoutes
         }
         if ($verb === 'import') {
             $saved = [];
+            $notes = [];
             foreach ($this->catalogImportPlans($repo) as $p) {
-                $repo->save($p['definition'], $oid);
-                $saved[] = $p['definition']['id'];
+                $def = $p['definition'];
+                if (!empty($p['profiles']) || !empty($def['enrichment']['rules'])) { // fehlende Profile anlegen, abweichende als Kopie importieren und verweisen
+                    $imp = (new ProfileRepository(Db::pdo(), $this->clock()))->importFor($def, (array) ($p['profiles'] ?? []), $oid);
+                    $def = $imp['definition'];
+                    $notes = array_merge($notes, $imp['notes']);
+                }
+                $repo->save($def, $oid);
+                $saved[] = $def['id'];
             }
-            $_SESSION['flash'] = ['message' => count($saved) . ' Catalog(s) importiert: ' . implode(', ', $saved) . '. Catalogs und Quellen sind deaktiviert; prüfe sie und aktiviere sie bewusst.', 'ok' => true];
+            $_SESSION['flash'] = ['message' => count($saved) . ' Catalog(s) importiert: ' . implode(', ', $saved) . '. Catalogs und Quellen sind deaktiviert; prüfe sie und aktiviere sie bewusst.' . ($notes ? ' ' . implode(' ', array_slice($notes, 0, 8)) : ''), 'ok' => true];
             return count($saved) === 1 ? '/admin/catalogs/' . $saved[0] : '/admin/catalogs';
         }
         if (!$keyOk || !($c = $repo->get($key))) {
@@ -459,6 +499,16 @@ trait CatalogRoutes
     }
 
     /** @return list<array{definition:array<string,mixed>,mode:string,diff:list<string>,warnings:list<string>}> @throws \InvalidArgumentException */
+    /** Export: verwiesene globale Profile werden beigelegt (ADR-CATALOG-025). @param array<string,mixed> $def @return array<string,mixed> */
+    private function withProfiles(array $def): array
+    {
+        if ((int) ($def['schemaVersion'] ?? 1) !== 2) {
+            return $def;
+        }
+        $p = (new ProfileRepository(Db::pdo(), $this->clock()))->forExport($def);
+        return $p ? $def + ['profiles' => $p] : $def;
+    }
+
     private function catalogImportPlans(CatalogRepository $repo): array
     {
         $format = in_array($_POST['format'] ?? 'json', ['json', 'opml', 'csv'], true) ? (string) ($_POST['format'] ?? 'json') : 'json';
@@ -469,7 +519,13 @@ trait CatalogRoutes
             $id = (string) ($d['id'] ?? '');
             $existing = $repo->get($id)['definition'] ?? null;
             $nid = trim((string) ($_POST['new_id'] ?? '')) ?: $id . '-kopie';
-            $plans[] = CatalogImport::plan($d, $mode, $existing, ['newId' => count($defs) === 1 ? $nid : $id . '-kopie', 'existingForNewId' => $repo->get(count($defs) === 1 ? $nid : $id . '-kopie')['definition'] ?? null]);
+            $profiles = is_array($d['profiles'] ?? null) ? array_slice($d['profiles'], 0, 40) : [];
+            $plan = CatalogImport::plan($d, $mode, $existing, ['newId' => count($defs) === 1 ? $nid : $id . '-kopie', 'existingForNewId' => $repo->get(count($defs) === 1 ? $nid : $id . '-kopie')['definition'] ?? null]);
+            $plan['profiles'] = $profiles;
+            if ($profiles) {
+                $plan['warnings'][] = 'Enthält ' . count($profiles) . ' globale Profile (' . implode(', ', array_map(static fn($x) => mb_substr((string) ($x['id'] ?? '?'), 0, 40), array_slice($profiles, 0, 6))) . '): fehlende werden angelegt, abweichende als Kopie importiert und im Catalog verwiesen.';
+            }
+            $plans[] = $plan;
         }
         return $plans;
     }

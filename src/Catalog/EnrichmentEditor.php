@@ -44,6 +44,9 @@ final class EnrichmentEditor
         $http = ['method' => 'GET', 'allowedHosts' => $hosts, 'allowedContentTypes' => $type === 'json_api' ? ['application/json'] : ['text/html'], 'maxBytes' => (int) ($in['maxBytes'] ?? 500000), 'timeoutSeconds' => (int) ($in['timeout'] ?? 20), 'maxRedirects' => (int) ($in['maxRedirects'] ?? 2)];
         $r = ['id' => trim((string) ($in['rule_id'] ?? '')), 'name' => trim((string) ($in['name'] ?? '')), 'type' => $type, 'enabled' => false,
             'input' => ['field' => trim((string) ($in['field'] ?? '')) !== '' ? trim((string) $in['field']) : ($type === 'article_url' ? 'canonical_url' : ($type === 'reference_url' ? 'references' : $lookupField))]];
+        if (preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', (string) ($in['profile_id'] ?? '')) === 1 && (int) ($in['profile_version'] ?? 0) > 0) {
+            $r['profile'] = ['id' => (string) $in['profile_id'], 'version' => (int) $in['profile_version']];
+        }
         $src = array_values(array_filter((array) ($in['sourceIds'] ?? []), 'is_string'));
         if ($src) {
             $r['sourceIds'] = $src;

@@ -19,12 +19,14 @@ if (is_array($draft ?? null) && isset($_GET['wizard'])) {
     $cur = $draft['rule'];
     $edit = (string) $draft['edit'];
 }
-$lib = \BlogSite\Catalog\EnrichmentEditor::library();
+$lib = array_values((new \BlogSite\Catalog\ProfileRepository(\BlogSite\Db::pdo(), static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))))->all());
+usort($lib, static fn($a, $b) => [$b['available'], $a['title']] <=> [$a['available'], $b['title']]);
 $tpl = (string) ($_GET['tpl'] ?? '');
 if ($cur === null && $tpl !== '') {
     foreach ($lib as $t) {
         if ($t['id'] === $tpl && $t['available']) {
             $cur = $t['rule'];
+            $cur['profile'] = ['id' => $t['id'], 'version' => $t['version'] ?? 1];
             $cur['id'] = in_array($cur['id'], $ids, true) ? substr($cur['id'], 0, 33) . '-2' : $cur['id'];
             $wizard = true;
         }
@@ -128,8 +130,9 @@ $GLOBALS['__enh'] = $hidden;
     <section class="enr-wiz" data-wizard data-start="<?= $hasDraft ? 5 : 1 ?>" aria-labelledby="wz-h">
     <h2 id="wz-h"><?= $edit !== '' ? 'Regel bearbeiten' : 'Neue Anreicherungsregel' ?></h2>
     <ol class="wz-steps" aria-label="Schritte"><?php foreach ($steps as $i => $l): ?><li data-step-label="<?= $i + 1 ?>"><?= V::e($l) ?></li><?php endforeach; ?></ol>
-    <form method="post" action="/admin/catalogs/anr-vorschau" class="stack"><?= $hidden ?><input type="hidden" name="rule" value="<?= V::e($edit) ?>">
+    <form method="post" action="/admin/catalogs/anr-vorschau" class="stack"><?= $hidden ?><input type="hidden" name="rule" value="<?= V::e($edit) ?>"><?php if (!empty($cur['profile']['id'])): ?><input type="hidden" name="profile_id" value="<?= V::e($cur['profile']['id']) ?>"><input type="hidden" name="profile_version" value="<?= (int) $cur['profile']['version'] ?>"><?php endif; ?>
       <fieldset data-step="1"><legend>1 · Typ</legend>
+        <?php if (!empty($cur['profile']['id'])): ?><p class="meta">Basiert auf dem globalen Profil „<?= V::e($cur['profile']['id']) ?>“ (Version <?= (int) $cur['profile']['version'] ?>). Deine Änderungen gelten nur für diesen Catalog.</p><?php endif; ?>
         <p><label>Bezeichnung <input class="field" name="name" required maxlength="120" value="<?= $p('name') ?>"></label>
         <label>Kennung der Regel (a–z, 0–9, Bindestrich) <input class="field" name="rule_id" required maxlength="39" pattern="[a-z][a-z0-9\-]{1,38}" value="<?= $p('id') ?>"<?= $edit !== '' ? ' readonly' : '' ?>></label></p>
         <div role="radiogroup" aria-label="Was soll die Regel tun?"><p><strong>Was soll die Regel tun?</strong></p>
