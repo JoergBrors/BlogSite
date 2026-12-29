@@ -23,13 +23,14 @@ import { jobPrompt } from './job-prompt.mjs';
 import { AzureTokens, QueueApi, thumbprint } from './azure.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { setPricingDir, syncPricing } from './pricing.mjs';
+import { Logger } from './logger.mjs';
 import { ChapterStore, CHAPTER_DEPTHS, generateChaptered } from './research/chapters.mjs';
 import { normalizeOutput } from '../../runner/src/adapters/llm.mjs';
 
 const STALE_MS = 180_000;
 const fail = (code) => Object.assign(new Error(code), { code, retryable: false });
 
-export function createRuntime({ dir, conn, profile, worker, version, gateway = null, adapters, log = () => {}, now = Date.now, encrypt = encryptFor, apiFactory = null, batchProviderFactory = null, dbPath = join(dir, 'agent.db'), syncMs = 20_000, tickMs = 2_000, azureOpts = {} }) {
+export function createRuntime({ logger = null, dir, conn, profile, worker, version, gateway = null, adapters, log = () => {}, now = Date.now, encrypt = encryptFor, apiFactory = null, batchProviderFactory = null, dbPath = join(dir, 'agent.db'), syncMs = 20_000, tickMs = 2_000, azureOpts = {} }) {
   const db = new Db(dbPath);
   const repo = new AgentRepo(db, now);
   const batches = new BatchManager({ db, now });
@@ -39,8 +40,9 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
   const outbox = new Outbox({ db, now });
   const central = new Central({ db, repo, registry: () => gateway?.registry ?? null, connectionId: () => conn.store.state().connectionId ?? null, adapters: Object.keys(adapters), now, log });
 
+  const lg = logger ?? new Logger({ level: 'off' }); // Betriebsprotokoll (ADR-AGENT-009), Standard aus
   const chapterStore = new ChapterStore(now); // Kapitel-Zwischenstände nur im Arbeitsspeicher (ADR-AI-008)
-  const catalogs = new CatalogWorker({ api: async (p, b) => makeApi()(p, b), dir, now, log });
+  const catalogs = new CatalogWorker({ api: async (p, b) => makeApi()(p, b), dir, now, log, logger: lg });
   const runAdapter = async (def, run, signal) => {
     const adapter = adapters[def.provider];
     if (!adapter) throw fail('runner_error');
@@ -54,13 +56,15 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     let plan = null;
     if (def.component === 'research' && def.research && def.catalogs?.length) { // Wissensbasis zuerst; KI nur bei Neuem und erlaubtem Modus (ADR-RESEARCH-002)
       const st = { get: (k) => { try { return JSON.parse(db.get('SELECT value FROM meta WHERE key = ?', k)?.value ?? 'null'); } catch { return null; } }, set: (k, v) => db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, JSON.stringify(v)) };
-      plan = await planResearch({ def, api: async (p, b) => makeApi()(p, b), state: st, now: now() });
+      const tp = now(); plan = await planResearch({ def, api: async (p, b) => makeApi()(p, b), state: st, now: now() });
+      lg.info('research.plan', { agent: def.name.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 40), ms: now() - tp, mode: plan.mode, items: plan.items?.length ?? 0 });
       plan.st = st;
       if (plan.mode !== 'ai') { markDone({ state: st, def, hash: plan.hash, text: plan.text, now: now() }); return { text: plan.text, costCents: 0, aiMode: plan.mode, contextItems: plan.items.length }; }
       let exec = decideExecution(def.research.mode, def.provider);
       if (exec.via === 'batch' && (def.research.webSearch === true || (prof.credentials?.endpoint && def.provider === 'openai'))) exec = def.research.mode === 'batch_only' ? { via: 'error', code: 'batch_unsupported' } : { via: 'live' }; // Websuche und eigene Gateways laufen nicht im Batch (ADR-AI-006)
       if (exec.via === 'error') throw fail(exec.code); // batch_only ohne geprüfte Batch-Unterstützung: kein stiller Live-Fallback (ADR-AI-003)
       const rs = def.research ?? {}; const ctx = buildContext(plan.items, { maxChars: 90_000, summaryChars: rs.depth === 'quick' ? 300 : rs.depth === 'standard' ? 600 : 1200, format: rs.contextFormat === 'compact' ? 'compact' : 'legacy', since: plan.since, now: plan.now, lowItems: rs.period === 'since_last' ? 0 : ({ quick: 3, standard: 5, detail: 8, deep: 10 }[rs.depth] ?? 5) });
+      lg.info('research.context', { format: ctx.format, items: ctx.items.length, dropped: ctx.dropped, duplicates: ctx.duplicates ?? 0, chars: ctx.chars, tokensEst: ctx.tokensEst, depth: rs.depth, exec: exec.via });
       plan.exec = exec.via; rdef.max_output_tokens = { quick: 2048, standard: 4096, detail: 8192, deep: 12000 }[rs.depth] ?? 4096; plan.ctx = ctx;
       rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Zusammenfassungen, Fakten, Beleganzahl):\n' + ctx.text }];
       if (rs.webSearch === true && WEBSEARCH_PROVIDERS.includes(def.provider)) { rdef.web_search = true; rdef.web_search_max_calls = { quick: 2, standard: 4, detail: 6, deep: 8 }[rs.depth] ?? 4; } // KI-Websuche nur auf ausdrückliche Einstellung (ADR-RESEARCH-007), Aufrufe begrenzt
@@ -71,21 +75,21 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     const tools = gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw fail('runner_error'); return r.text; } } : undefined;
     let batch = null;
     if (plan?.ctx && plan.exec === 'batch') { const key = prof.credentials?.key ?? process.env.OPENAI_API_KEY; if (!key) throw fail('runner_error'); batch = createExchange({ manager: batches, provider: batchProviderFactory ? batchProviderFactory(def.provider, key) : new OpenAiBatchProvider({ key }), name: def.provider, idemKey: `${def.name}:${run.run_key}`, agentKey: def.name, now }); }
-    const runOnce = (definition) => adapter.run({ definition, attempt: run.attempts, signal, mcp, tools, input: jobInput, ...(batch ? { batch } : {}), ...(prof.credentials ? { credentials: prof.credentials } : {}) });
+    const runOnce = (definition) => adapter.run({ definition, attempt: run.attempts, signal, mcp, tools, input: jobInput, trace: lg.wants('debug') ? lg.trace : null, ...(batch ? { batch } : {}), ...(prof.credentials ? { credentials: prof.credentials } : {}) });
     const rs2 = def.research ?? {};
     // Kapitelweise (ADR-AI-008): nur Recherche mit Tiefe detail/deep, live und ohne Websuche; sonst unverändert ein Aufruf.
     const chaptered = !!plan?.ctx && !batch && !rdef.web_search && rs2.chapterMode === 'auto' && CHAPTER_DEPTHS.includes(rs2.depth) && typeof rdef.instructions_text === 'string';
     const res = chaptered
-      ? await (async () => { const g = await generateChaptered({ call: ({ append, maxTokens }) => runOnce({ ...rdef, instructions_text: rdef.instructions_text + append, max_output_tokens: maxTokens, output_kind: 'fragment' }), store: chapterStore, runKey: run.run_key, baseTokens: rdef.max_output_tokens }); return { text: normalizeOutput(g.text), costCents: g.costCents }; })()
-      : await runOnce(rdef);
+      ? await (async () => { const g = await generateChaptered({ call: async ({ append, maxTokens }) => { const t = now(); try { return await runOnce({ ...rdef, instructions_text: rdef.instructions_text + append, max_output_tokens: maxTokens, output_kind: 'fragment' }); } finally { lg.info('chapters.call', { kind: append.includes('Gliederung') ? 'outline' : 'chapter', maxTokens, ms: now() - t }); } }, store: chapterStore, runKey: run.run_key, baseTokens: rdef.max_output_tokens }); return { text: normalizeOutput(g.text), costCents: g.costCents }; })()
+      : await (async () => { const t = now(); try { return await runOnce(rdef); } finally { lg.info('llm.run', { provider: def.provider, ms: now() - t, webSearch: rdef.web_search === true, batch: !!batch }); } })();
     if (plan?.attributions?.length && res?.text) res.text = withNotices(res.text, plan.attributions); // Quellenhinweise deterministisch anhängen
     if (plan?.st && res?.text) markDone({ state: plan.st, def, hash: plan.hash, text: res.text, now: now() });
     return plan?.ctx ? { ...res, aiMode: batch ? 'batch' : 'live', tokensEst: plan.ctx.tokensEst, contextItems: plan.ctx.items.length } : res;
   };
-  const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log });
+  const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log, logger: lg });
   const makeApi = apiFactory ?? (() => createApi({ baseUrl: conn.store.state().baseUrl, sign: conn.signer() }));
   const metrics = new Metrics({ dataDir: dir, now, running: () => (db.get("SELECT COUNT(*) AS n FROM runs WHERE state = 'running'")?.n ?? 0) });
-  const push = new PushClient({ api: async (p, b) => makeApi()(p, b), db, repo, sched, outbox, version, now, log, central, metrics, diagnostics: () => ({ profile, worker, ...(process.env.AGENT_NAME ? { name: String(process.env.AGENT_NAME).replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60) } : {}) }), dataDir: dir, probeCtx: () => ({ central, queueFor, gateway, catalogs }) });
+  const push = new PushClient({ api: async (p, b) => makeApi()(p, b), db, repo, sched, outbox, version, now, log, central, metrics, diagnostics: () => ({ profile, worker, logging: lg.status(), ...(process.env.AGENT_NAME ? { name: String(process.env.AGENT_NAME).replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60) } : {}) }), dataDir: dir, probeCtx: () => ({ central, queueFor, gateway, catalogs }) });
 
   const queueFor = (az) => {
     const kf = join(dir, 'azure.key'), cf = join(dir, 'azure.crt');
@@ -113,6 +117,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     // Kostenmatrix der Zentrale (ADR-AI-007): beim ersten Zyklus und dann alle 6 Stunden; Fehler blockieren nichts und ändern den Bestand nicht.
     if (conn.paired && !push.blocked && (lastPricing === 0 || now() - lastPricing >= 6 * 3_600_000)) { lastPricing = now(); syncPricing((p, b) => makeApi()(p, b)).then((r) => { if (r.code === 'updated' || r.code === 'rejected') log('Kostenmatrix: ' + r.code); }).catch(() => {}); }
     if (worker && !push.blocked) sched.tick(); // ohne Erreichbarkeit des Servers läuft der Zeitplan weiter; nur Widerruf/Ablehnung hält ihn an
+    lg.tick(); // Tagesaufräumung der Protokolldateien (höchstens 3 Tage, gzip)
     if (now() - lastPurge > 3_600_000) { lastPurge = now(); outbox.purge(); }
   }
   async function loop() {
@@ -127,7 +132,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     azureCert() { try { return thumbprint(readFileSync(join(dir, 'azure.crt'), 'utf8')); } catch { return null; } },
     start() { loopDone = loop(); return loopDone; },
     cycle,
-    async stop(waitMs = 20_000) { stopping = true; await Promise.race([Promise.allSettled([sched.idle(), loopDone]), new Promise((r) => setTimeout(r, waitMs))]); try { db.close(); } catch { /* bereits geschlossen */ } },
+    async stop(waitMs = 20_000) { stopping = true; await Promise.race([Promise.allSettled([sched.idle(), loopDone]), new Promise((r) => setTimeout(r, waitMs))]); try { lg.close(); } catch { /* ignorieren */ } try { db.close(); } catch { /* bereits geschlossen */ } },
     health() { const age = now() - beat; return { ok: age < STALE_MS, loopAgeSeconds: Math.round(age / 1000), db: db.version, blocked: push.blocked, lastSyncOk: push.lastOkMs ? new Date(push.lastOkMs).toISOString() : null, outbox: outbox.stats() }; },
   };
 }

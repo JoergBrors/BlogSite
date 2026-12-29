@@ -114,7 +114,7 @@ export function mapHttpError(status, headers) {
  */
 export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, dir = AGENTS_DIR, now = () => new Date() } = {}) {
   return {
-    async run({ definition, signal, mcp = [], tools: gw, credentials = null, batch = null }) {
+    async run({ definition, signal, mcp = [], tools: gw, credentials = null, batch = null, trace = null }) {
       // `credentials` (nur vom lokalen Agenten, aus Providerprofil + lokaler Secret-Quelle): Schlüssel und optionaler Endpunkt gelten nur für diesen Lauf.
       const key = credentials?.key ?? env[spec.keyEnv];
       if (!key) throw new ProviderError('runner_error', false); // Zugangsdaten fehlen in der Runner-Umgebung
@@ -154,6 +154,7 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
         const maxTokens = plan.ladder[attempt];
         const canRetry = !batch && attempt < plan.ladder.length - 1;
         const reqBody = spec.body({ model: definition.model, ...msg, url, webSearch, maxToolCalls, maxTokens });
+        const t0 = Date.now(); let httpStatus = 0;
         if (batch) { // Batch (ADR-AI-006): derselbe Anfragekörper, aber über die Batch-Schnittstelle; wirft batch_pending, solange das Ergebnis aussteht
           if (spec.batchable?.(url) !== true || webSearch) throw new ProviderError('runner_error', false, undefined, 'batch_nicht_moeglich');
           body = await batch.exchange(reqBody, { signal });
@@ -165,10 +166,12 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
             if (signal?.aborted) throw signal.reason ?? e;
             throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar
           }
-          if (!res.ok) throw mapHttpError(res.status, res.headers);
+          httpStatus = res.status;
+          if (!res.ok) { try { trace?.('llm.attempt', { attempt, maxTokens, ms: Date.now() - t0, status: res.status, ok: false }); } catch { /* Messhaken darf nie stören */ } throw mapHttpError(res.status, res.headers); }
           try { body = await res.json(); } catch { throw new ProviderError('invalid_output', false, undefined, 'antwort_kein_json'); }
         }
         const cut = truncationReason(body);
+        try { trace?.('llm.attempt', { attempt, maxTokens, ms: Date.now() - t0, status: httpStatus, ok: true, inTokens: Number(body?.usage?.input_tokens ?? body?.usage?.prompt_tokens ?? body?.usageMetadata?.promptTokenCount) || 0, outTokens: Number(body?.usage?.output_tokens ?? body?.usage?.completion_tokens ?? body?.usageMetadata?.candidatesTokenCount) || 0, cut: cut ?? 'no', batch: !!batch }); } catch { /* Messhaken darf nie stören */ }
         try { parsed = spec.parse(body); } catch {
           // Ursache nur als feste Kürzel: Abschlussgrund/Sperrgrund der Anbieter (Aufzählungswerte wie MAX_TOKENS, SAFETY), nie Inhalte
           if (cut && canRetry) { extraIn += Number(body?.usage?.input_tokens ?? body?.usage?.prompt_tokens ?? 0) || 0; extraOut += Number(body?.usage?.output_tokens ?? body?.usage?.completion_tokens ?? 0) || 0; continue; }

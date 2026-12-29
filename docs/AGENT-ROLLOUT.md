@@ -58,3 +58,7 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Reihenfolge: **zuerst den Server deployen** (neue Felder in der Profil-Validierung, keine Migration), dann Agent-Version (nächste Nummer nach Freigabe). Ein älterer Agent ignoriert die neuen Felder.
 - Prüfen nach dem Rollout: Komponente mit Tiefe „tief“ und `chapterMode: auto` einmal ausführen; Laufprotokoll zeigt je Kapitel einen Aufruf. Kosten fehlgeschlagener Versuche erscheinen in den Laufkosten.
 
+## Betriebsprotokoll (ADR-AGENT-009) – noch nicht freigegeben
+- Neu: `AGENT_LOG=off|info|debug` (Standard aus), `AGENT_LOG_DIR`, `AGENT_LOG_KEEP_DAYS` (höchstens 3), `AGENT_LOG_MAX_MB` in `agent.env`; Neustart nötig. Dateien: Windows `C:\ProgramData\BlogSite Agent\data\logs`, Debian `/var/lib/blogsite-agent/logs`, Docker `/data/logs`. Täglich werden Vortage gzip-komprimiert, Dateien älter als 3 Tage gelöscht.
+- Bestehende `agent.env` bleiben bei Updates unverändert; die auskommentierten Zeilen stehen nur in neuen Installationen und müssen sonst von Hand ergänzt werden.
+- Auswertung: `node agent/bench/log-report.mjs <Ordner> --md` (liest auch `.gz`). Das Protokoll enthält nur Zahlen und Kennungen, keine Inhalte.

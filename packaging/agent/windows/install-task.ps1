@@ -40,6 +40,15 @@ AGENT_UI_PORT=@PORT@
 # Provider-Schlüssel nur hier eintragen (Datei ist nur für Administratoren und den Agenten lesbar), z. B.:
 # OPENAI_API_KEY=
 # ANTHROPIC_API_KEY=
+# Betriebsprotokoll (Messwerte je Laufschritt, ohne Inhalte). Standard: aus. Wirkt nach Neustart.
+# AGENT_LOG: off | info | debug (debug: zusätzlich je Modellversuch und Catalog-Quelle). Wert direkt hinter dem Gleichheitszeichen, ohne Kommentar in derselben Zeile.
+# AGENT_LOG=info
+# AGENT_LOG_KEEP_DAYS: 1 bis 3 Tage; ältere Dateien werden täglich gelöscht, frühere Tage gzip-komprimiert.
+# AGENT_LOG_KEEP_DAYS=3
+# AGENT_LOG_MAX_MB: höchstens so viel je Tag.
+# AGENT_LOG_MAX_MB=50
+# AGENT_LOG_DIR: Standard ist der Unterordner logs im Datenverzeichnis.
+# AGENT_LOG_DIR=
 '@).Replace('@PROFILE@', $Profile).Replace('@NAME@', $Name).Replace('@PORT@', [string]$Port) | Set-Content -Path $env -Encoding ASCII
 } else {
   # Aktualisierung: vorhandene Einstellungen bleiben; nur ein inzwischen belegter Port wird angepasst.

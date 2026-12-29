@@ -258,3 +258,15 @@ test('Normales Ende wird nicht als abgeschnitten gewertet; Erkennung für alle A
   assert.equal(truncationReason({ choices: [{ finish_reason: 'stop' }] }), null);
   assert.equal(truncationReason(null), null);
 });
+
+test('trace-Haken: je Versuch nur Zahlen/Kennungen (Limit, Dauer, Status, Tokens, Abschneidung); ohne Haken keine Wirkung', async () => {
+  const events = []; let n = 0;
+  const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : (++n === 1 ? antCut(GOOD.slice(0, -4)) : antOK())));
+  await anthropic({ env, fetchImpl: f, dir }).run({ definition: def({ max_output_tokens: 8192 }), signal: new AbortController().signal, trace: (ev, fields) => events.push([ev, fields]) });
+  assert.deepEqual(events.map((e) => e[0]), ['llm.attempt', 'llm.attempt']);
+  assert.equal(events[0][1].cut, 'max_tokens'); assert.equal(events[1][1].cut, 'no'); assert.equal(events[0][1].maxTokens, 8192); assert.equal(events[1][1].maxTokens, 12288);
+  assert.ok(events.every(([, x]) => Object.values(x).every((v) => ['number', 'boolean', 'string'].includes(typeof v) && String(v).length < 40)));
+  const f2 = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antOK()));
+  await anthropic({ env, fetchImpl: f2, dir }).run({ definition: def({ max_output_tokens: 8192 }), signal: new AbortController().signal });
+  await anthropic({ env, fetchImpl: f2, dir }).run({ definition: def({ max_output_tokens: 8192 }), signal: new AbortController().signal, trace: () => { throw new Error('Haken darf nie stören'); } });
+});
