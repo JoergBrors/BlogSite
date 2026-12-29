@@ -16,17 +16,7 @@ use BlogSite\View as V;
     <tr>
       <td><a href="/admin/catalogs/<?= V::e($c['catalog_key']) ?>"><strong><?= V::e($c['name']) ?></strong></a><br><span class="meta"><?= V::e($c['category']) ?> · <?= $c['visibility'] === 'public' ? 'öffentlich' : 'privat (keine Ergebnisse auf dem Server)' ?> · Version <?= (int) $c['current_version'] ?></span></td>
       <?php $ps = $processing[$c['catalog_key']] ?? null; ?>
-      <?php
-      if (!$c['enabled']) { $st = ['deaktiviert', 'Catalog ist ausgeschaltet.']; }
-      elseif (!empty($ps['queued']) && empty($ps['running'])) { $st = [$ps['queued']['state'] === 'pending' ? 'in Warteschlange' : 'wird gestartet', 'Sofortabruf angefordert um ' . substr((string) $ps['queued']['since'], 11, 8) . ' UTC' . ($ps['queued']['state'] === 'pending' ? '; der Agent holt ihn bei der nächsten Synchronisation (ca. 20 s).' : '; der Agent hat ihn übernommen.') . (!empty($offline) ? ' Achtung: ein Agent ist offline, der Abruf wartet.' : '')]; }
-      elseif (!$ps || $ps['runs'] < 1) { $st = ['wartet auf Agent', 'Noch kein Lauf gemeldet – Agent läuft nicht oder Catalog noch nicht abgerufen.']; }
-      elseif (!empty($ps['running'])) { $st = ['läuft gerade', 'Abruf läuft: ' . implode(', ', array_column($ps['running'], 'source')) . ' (seit ' . substr((string) $ps['running'][0]['since'], 11, 8) . ' UTC, Runtime ' . $ps['running'][0]['runtime'] . ').']; }
-      elseif (!empty($offline)) { $st = ['Agent offline', 'Die Runtime ' . implode(', ', array_column($offline, 'name')) . ' meldet sich nicht mehr; der Abruf ruht, bis der Agent wieder läuft.']; }
-      elseif ($ps['failing'] > 0) { $st = ['Fehler (' . (int) $ps['failing'] . ')', 'Mindestens eine Quelle meldete beim letzten Lauf einen Fehler; Details im Reiter Status.']; }
-      elseif ($ps['next_at'] && strtotime((string) $ps['next_at'] . ' UTC') < time() - 900) { $st = ['überfällig', 'Der geplante Abruf ist seit über 15 Minuten fällig – Agent prüfen.']; }
-      elseif ($ps['runs24'] < 1) { $st = ['ruhig', 'Seit 24 Stunden kein Lauf.']; }
-      else { $st = ['läuft', 'Letzter Lauf ohne Fehler, nächster Abruf geplant.']; }
-      ?>
+      <?php $st = \BlogSite\Catalog\CatalogRepository::stateOf((bool) $c['enabled'], $ps, $offline ?? [], time()); ?>
       <td><strong><?= V::e($st[0]) ?></strong><br><span class="meta"><?= V::e($st[1]) ?></span></td>
       <td><?= (int) $c['records'] ?><br><span class="meta">Aufbewahrung <?= (int) $c['retention_days'] ?> Tage</span></td>
       <td><?php if ($ps && $ps['runs'] > 0): ?><a href="/admin/catalogs/<?= V::e($c['catalog_key']) ?>?tab=status"><?= (int) $ps['runs'] ?> Läufe</a> (<?= (int) $ps['runs24'] ?> in 24 h)<br><span class="meta">zuletzt <?= V::e(substr((string) $ps['last_at'], 0, 16)) ?> UTC<?= $ps['next_at'] ? ' · nächster ' . V::e(substr((string) $ps['next_at'], 0, 16)) . ' UTC' : '' ?><?= $ps['failing'] ? ' · ' . (int) $ps['failing'] . ' Quelle(n) mit Fehler' : '' ?></span><?php if (!empty($ps['lookup_sources'])): ?><br><span class="meta"><?= (int) $ps['open_keys'] > 0 ? '<strong>' . (int) $ps['open_keys'] . '</strong> Lookup-Kennung(en) offen' : 'alle Lookups abgearbeitet' ?></span><?php endif; ?><?php else: ?><span class="meta"><?= $c['enabled'] ? 'noch kein Lauf gemeldet' : '–' ?></span><?php endif; ?></td>

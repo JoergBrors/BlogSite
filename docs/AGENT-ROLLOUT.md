@@ -39,3 +39,9 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Paket: vorherige Version erneut installieren (Daten bleiben). Docker: vorherigen Digest zurücksetzen.
 - Achtung: 0.1.2 hat keinen Catalog-Worker. Zurückfallen heißt für diese Runtime: keine Catalog-Abrufe. Den tatsächlichen Vorgängerstand je Runtime vorher notieren.
 - Anreicherung selbst lässt sich ohne Agent-Wechsel abschalten: `enrichment.enabled=false` im Catalog (neue Catalog-Version, Rollback möglich).
+
+## Agent 0.2.1 – Live-Status der Anreicherung (ADR-CATALOG-028)
+
+- Inhalt: der Agent meldet während der Anreicherung die laufende Regel und den Fortschritt (nur Zähler, keine Inhalte). Sonst unverändert gegenüber 0.2.0; `agent/package.json` und Lockfile stehen auf **0.2.1** (noch nicht getaggt, nicht veröffentlicht).
+- Reihenfolge: **zuerst den Server deployen** (Migration 059 läuft automatisch), dann Paketbau/Tag `agent-v0.2.1` und Ausrollen wie oben. Ein 0.2.1-Agent gegen einen Server ohne die Operation funktioniert weiter (Meldung wird ignoriert); ein 0.2.0-Agent gegen den neuen Server zeigt nur den bisherigen Abrufstatus.
+- Support-Seiten, Download-Namen und Tag werden erst beim Release auf 0.2.1 umgestellt.

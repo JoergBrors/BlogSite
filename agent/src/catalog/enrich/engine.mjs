@@ -62,6 +62,9 @@ export async function runEnrichment(catalog, records, env = {}) {
   }
   const M = (id) => (out.metrics.byRule[id] ??= { requests: 0, cacheHits: 0, ok: 0, failed: 0, skipped: 0, bytes: 0, ms: 0, codes: {} });
   const halted = new Set(); const lastReq = new Map();
+  const ruleCount = ordered.filter((r) => r.enabled && (!env.only || env.only === r.id)).length; let ruleIndex = 0;
+  /** Fortschritt melden (nur Zähler und Regelkennung, keine Inhalte); darf den Lauf nie stören. */
+  const progress = (rule, done, total) => { if (!env.onProgress) return; try { const m = out.metrics.byRule[rule.id]; env.onProgress({ rule: rule.id, ruleType: rule.type, ruleIndex, ruleCount, done, total, ok: m?.ok ?? 0, failed: m?.failed ?? 0, requests: out.metrics.requests, cacheHits: out.metrics.cacheHits }); } catch { /* optional */ } };
   for (const rule of ordered) {
     if (env.only && env.only !== rule.id) continue;
     const m = M(rule.id);
@@ -69,12 +72,14 @@ export async function runEnrichment(catalog, records, env = {}) {
     if (depthOf(rule, byId) > cfg.execution.maxDepth) { out.steps.push({ rule: rule.id, status: 'depth_exceeded' }); m.skipped++; continue; }
     const prov = getProvider(rule.type);
     if (!prov) { out.errors.push(`Provider fehlt: ${rule.type}`); continue; }
-    let work = 0;
+    let work = 0; ruleIndex++;
+    const eligible = records.filter((x) => !rule.sourceIds?.length || rule.sourceIds.includes(x._src)).length; let handled = 0;
+    progress(rule, 0, eligible);
     for (const rec of records) {
       if (rule.sourceIds?.length && !rule.sourceIds.includes(rec._src)) continue;
       const ctx = ctxs.get(rec.external_id); const rk = rec.external_id;
       const res = { recordKey: rk, ruleId: rule.id, type: rule.type, status: 'ok', code: 'ok', data: null, identifiers: {}, references: [], provenance: [], requests: 0, cacheHits: 0, bytes: 0, ms: 0 };
-      const done = () => { ctx.status[rule.id] = res.status; out.results.push(res); m.codes[res.code] = (m.codes[res.code] ?? 0) + 1; res.status === 'ok' ? m.ok++ : res.status === 'skipped' ? m.skipped++ : m.failed++; };
+      const done = () => { handled++; progress(rule, handled, eligible); ctx.status[rule.id] = res.status; out.results.push(res); m.codes[res.code] = (m.codes[res.code] ?? 0) + 1; res.status === 'ok' ? m.ok++ : res.status === 'skipped' ? m.skipped++ : m.failed++; };
       const dep = (rule.dependsOn ?? []).find((d) => ctx.status[d] !== 'ok');
       if (dep) { Object.assign(res, { status: 'skipped', code: `dependency:${dep}` }); done(); continue; }
       if (!whenOk(rule.when, ctx, rec)) { Object.assign(res, { status: 'skipped', code: 'condition_false' }); done(); continue; }
