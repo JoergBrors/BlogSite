@@ -1,0 +1,2461 @@
+{
+  "schemaVersion": 1,
+  "title": "Kostenmatrix der KI-Anbieter (öffentliche Listenpreise)",
+  "retrievedAt": "2026-12-29",
+  "currency": "USD",
+  "unit": "USD je 1 Mio. Token, sofern nicht anders angegeben (tools: siehe „unit“)",
+  "disclaimer": "Öffentliche Listenpreise zur Transparenz, keine Rechnung und keine Preisgarantie: ohne Steuern, Rabatte, Verträge und Wechselkurse; Preise ändern sich. Maßgeblich ist immer die Seite des Anbieters. Die Matrix ändert keine Kostenberechnung des Agents: gemessene Kosten kommen weiter aus den konfigurierten Preisen (PRICE_<ANBIETER>_*), unbekannte Kosten bleiben unbekannt.",
+  "method": "Die Seiten wurden am Erfassungstag maschinell gelesen (Lesemodell, teils nur aus Zusammenfassungen). confidence: page = Wert aus dem Seitentext, summary = aus einer Zusammenfassung des Lesemodells, api = aus der öffentlichen Preis-API des Anbieters. Nicht lesbare Angaben wurden nicht ergänzt und fehlen oder sind in notes vermerkt. Jede Aktualisierung bitte mit neuem retrievedAt und Gegenprüfung an der Quelle.",
+  "sources": [
+    {
+      "id": "openai-pricing",
+      "provider": "openai",
+      "url": "https://developers.openai.com/api/docs/pricing",
+      "also": [
+        "https://developers.openai.com/api/docs/models"
+      ],
+      "retrievedAt": "2026-12-29",
+      "note": "platform.openai.com/docs/pricing leitet per 301 hierher; openai.com/api/pricing zeigt nur Planpreise."
+    },
+    {
+      "id": "anthropic-pricing",
+      "provider": "anthropic",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "retrievedAt": "2026-12-29",
+      "note": "docs.claude.com und docs.anthropic.com leiten hierher weiter."
+    },
+    {
+      "id": "google-pricing",
+      "provider": "google",
+      "url": "https://aistudio.google.com/docs/pricing",
+      "also": [
+        "https://ai.google.dev/gemini-api/docs/pricing"
+      ],
+      "retrievedAt": "2026-12-29",
+      "note": "ai.google.dev leitet per 301 hierher."
+    },
+    {
+      "id": "azure-retail-api",
+      "provider": "azure",
+      "url": "https://prices.azure.com/api/retail/prices",
+      "also": [
+        "https://azure.microsoft.com/en-us/pricing/details/azure-openai/"
+      ],
+      "retrievedAt": "2026-12-29",
+      "note": "Abfrage: serviceName eq 'Foundry Models', productName GPT5/GPT6, armRegionName swedencentral, priceType Consumption, currencyCode USD, api-version 2023-01-01-preview."
+    }
+  ],
+  "providers": {
+    "openai": {
+      "models": [
+        {
+          "id": "gpt-6.3-astra",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 8,
+              "output": 40,
+              "cachedInput": 0.4
+            },
+            "batch": {
+              "input": 4,
+              "output": 20,
+              "cachedInput": 0.2
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 16,
+                "output": 60,
+                "cachedInput": 0.8
+              },
+              "batch": {
+                "input": 8,
+                "output": 30,
+                "cachedInput": 0.4
+              }
+            },
+            "fast": {
+              "input": 16,
+              "output": 80,
+              "cachedInput": 0.8
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "contextWindow": "1,05 Mio. (Modellseite)",
+          "notes": [
+            "Batch-Preise gelten nur für die Batch-API.",
+            "Flex wird laut Seite nicht unterstützt."
+          ]
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 10,
+              "cachedInput": 0.1
+            },
+            "batch": {
+              "input": 1,
+              "output": 5,
+              "cachedInput": 0.05
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 4,
+                "output": 15,
+                "cachedInput": 0.2
+              },
+              "batch": {
+                "input": 2,
+                "output": 7.5,
+                "cachedInput": 0.1
+              }
+            },
+            "fast": {
+              "input": 4,
+              "output": 20,
+              "cachedInput": 0.2
+            },
+            "ultrafast": {
+              "input": 6,
+              "output": 30,
+              "cachedInput": 0.3
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "contextWindow": "1,05 Mio. (Modellseite)",
+          "notes": [
+            "Batch-Preise gelten nur für die Batch-API.",
+            "Flex wird laut Seite nicht unterstützt.",
+            "Ultrafast: Einführungspreis bis 28.02.2027 (PT); ab 01.03.2027 das 6-Fache des Standardpreises."
+          ]
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 1,
+              "output": 5,
+              "cachedInput": 0.05
+            },
+            "batch": {
+              "input": 0.5,
+              "output": 2.5,
+              "cachedInput": 0.025
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 2,
+                "output": 7.5,
+                "cachedInput": 0.1
+              },
+              "batch": {
+                "input": 1,
+                "output": 3.75,
+                "cachedInput": 0.05
+              }
+            },
+            "flex": {
+              "input": 0.5,
+              "output": 2.5,
+              "cachedInput": 0.025
+            },
+            "fast": {
+              "input": 2,
+              "output": 10,
+              "cachedInput": 0.1
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "contextWindow": "1,05 Mio. (Modellseite)"
+        },
+        {
+          "id": "gpt-6-luna",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 0.1,
+              "output": 0.5,
+              "cachedInput": 0.01
+            },
+            "batch": {
+              "input": 0.05,
+              "output": 0.25,
+              "cachedInput": 0.005
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 0.2,
+                "output": 0.75,
+                "cachedInput": 0.02
+              },
+              "batch": {
+                "input": 0.1,
+                "output": 0.375,
+                "cachedInput": 0.01
+              }
+            },
+            "flex": {
+              "input": 0.05,
+              "output": 0.25,
+              "cachedInput": 0.005
+            },
+            "fast": {
+              "input": 0.2,
+              "output": 1,
+              "cachedInput": 0.02
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "contextWindow": "1,05 Mio. (Modellseite)"
+        },
+        {
+          "id": "gpt-6.2-astra",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 8,
+              "output": 40,
+              "cachedInput": 0.4
+            },
+            "batch": {
+              "input": 4,
+              "output": 20,
+              "cachedInput": 0.2
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 16,
+                "output": 60,
+                "cachedInput": 0.8
+              }
+            },
+            "fast": {
+              "input": 16,
+              "output": 80,
+              "cachedInput": 0.8
+            },
+            "ultrafast": {
+              "input": 24,
+              "output": 120,
+              "cachedInput": 1.2
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Batch-Preise gelten nur für die Batch-API.",
+            "Flex wird laut Seite nicht unterstützt.",
+            "Ultrafast: Einführungspreis bis 28.02.2027 (PT); ab 01.03.2027 das 6-Fache des Standardpreises."
+          ]
+        },
+        {
+          "id": "gpt-6-astra",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 10,
+              "output": 50,
+              "cachedInput": 1
+            },
+            "batch": {
+              "input": 5,
+              "output": 25,
+              "cachedInput": 0.5
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 20,
+                "output": 75,
+                "cachedInput": 2
+              },
+              "batch": {
+                "input": 10,
+                "output": 37.5,
+                "cachedInput": 1
+              }
+            },
+            "flex": {
+              "input": 5,
+              "output": 25,
+              "cachedInput": 0.5
+            },
+            "fast": {
+              "input": 20,
+              "output": 100,
+              "cachedInput": 2
+            },
+            "ultrafast": {
+              "input": 60,
+              "output": 300,
+              "cachedInput": 6
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-6.1-sol",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 10,
+              "cachedInput": 0.1
+            },
+            "batch": {
+              "input": 1,
+              "output": 5,
+              "cachedInput": 0.05
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 4,
+                "output": 15,
+                "cachedInput": 0.2
+              },
+              "batch": {
+                "input": 2,
+                "output": 7.5,
+                "cachedInput": 0.1
+              }
+            },
+            "flex": {
+              "input": 1,
+              "output": 5,
+              "cachedInput": 0.05
+            },
+            "fast": {
+              "input": 4,
+              "output": 20,
+              "cachedInput": 0.2
+            },
+            "ultrafast": {
+              "input": 12,
+              "output": 60,
+              "cachedInput": 0.6
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-6-sol",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 10,
+              "cachedInput": 0.2
+            },
+            "batch": {
+              "input": 1,
+              "output": 5,
+              "cachedInput": 0.1
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 4,
+                "output": 15,
+                "cachedInput": 0.4
+              },
+              "batch": {
+                "input": 2,
+                "output": 7.5,
+                "cachedInput": 0.2
+              }
+            },
+            "flex": {
+              "input": 1,
+              "output": 5,
+              "cachedInput": 0.1
+            },
+            "fast": {
+              "input": 4,
+              "output": 20,
+              "cachedInput": 0.4
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-5.6-sol",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 5,
+              "output": 30,
+              "cachedInput": 0.5
+            },
+            "batch": {
+              "input": 2.5,
+              "output": 15,
+              "cachedInput": 0.25
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 10,
+                "output": 45,
+                "cachedInput": 1
+              },
+              "batch": {
+                "input": 5,
+                "output": 22.5,
+                "cachedInput": 0.5
+              }
+            },
+            "flex": {
+              "input": 2.5,
+              "output": 15,
+              "cachedInput": 0.25
+            },
+            "fast": {
+              "input": 10,
+              "output": 60,
+              "cachedInput": 1
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-5.6-terra",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 12,
+              "cachedInput": 0.2
+            },
+            "batch": {
+              "input": 1,
+              "output": 6,
+              "cachedInput": 0.1
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 4,
+                "output": 18,
+                "cachedInput": 0.4
+              },
+              "batch": {
+                "input": 2,
+                "output": 9,
+                "cachedInput": 0.2
+              }
+            },
+            "flex": {
+              "input": 1,
+              "output": 6,
+              "cachedInput": 0.1
+            },
+            "fast": {
+              "input": 4,
+              "output": 24,
+              "cachedInput": 0.4
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-5.6-luna",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 0.2,
+              "output": 1.2,
+              "cachedInput": 0.02
+            },
+            "batch": {
+              "input": 0.1,
+              "output": 0.6,
+              "cachedInput": 0.01
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 0.4,
+                "output": 1.8,
+                "cachedInput": 0.04
+              },
+              "batch": {
+                "input": 0.2,
+                "output": 0.9,
+                "cachedInput": 0.02
+              }
+            },
+            "flex": {
+              "input": 0.1,
+              "output": 0.6,
+              "cachedInput": 0.01
+            },
+            "fast": {
+              "input": 0.4,
+              "output": 2.4,
+              "cachedInput": 0.04
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-5.5",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 5,
+              "output": 30,
+              "cachedInput": 0.5
+            },
+            "batch": {
+              "input": 2.5,
+              "output": 15,
+              "cachedInput": 0.25
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 10,
+                "output": 45,
+                "cachedInput": 1
+              },
+              "batch": {
+                "input": 5,
+                "output": 22.5,
+                "cachedInput": 0.5
+              }
+            },
+            "flex": {
+              "input": 2.5,
+              "output": 15,
+              "cachedInput": 0.25
+            },
+            "fast": {
+              "input": 12.5,
+              "output": 75,
+              "cachedInput": 1.25
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Long-Context-Preis für Fast ist auf der Seite „-“."
+          ]
+        },
+        {
+          "id": "gpt-5.5-pro",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 30,
+              "output": 180
+            },
+            "batch": {
+              "input": 15,
+              "output": 90
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 60,
+                "output": 270
+              }
+            },
+            "flex": {
+              "input": 15,
+              "output": 90
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Zwischengespeicherte Eingabe ist auf der Seite „-“ (nicht angeboten)."
+          ]
+        },
+        {
+          "id": "gpt-5.4",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2.5,
+              "output": 15,
+              "cachedInput": 0.25
+            },
+            "batch": {
+              "input": 1.25,
+              "output": 7.5,
+              "cachedInput": 0.13
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 5,
+                "output": 22.5,
+                "cachedInput": 0.5
+              },
+              "batch": {
+                "input": 2.5,
+                "output": 11.25,
+                "cachedInput": 0.25
+              }
+            },
+            "flex": {
+              "input": 1.25,
+              "output": 7.5,
+              "cachedInput": 0.13
+            },
+            "fast": {
+              "input": 5,
+              "output": 30,
+              "cachedInput": 0.5
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Long-Context-Preis für Fast ist auf der Seite „-“."
+          ]
+        },
+        {
+          "id": "gpt-5.4-pro",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 30,
+              "output": 180
+            },
+            "batch": {
+              "input": 15,
+              "output": 90
+            },
+            "longContext": {
+              "thresholdInputTokens": 272000,
+              "rule": "Ab 272.000 Eingabetoken gelten die Long-Preise für alle Ein- und Ausgabetoken der Anfrage.",
+              "standard": {
+                "input": 60,
+                "output": 270
+              },
+              "batch": {
+                "input": 30,
+                "output": 135
+              }
+            },
+            "flex": {
+              "input": 15,
+              "output": 90
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Zwischengespeicherte Eingabe ist auf der Seite „-“ (nicht angeboten)."
+          ]
+        },
+        {
+          "id": "gpt-5.4-mini",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 0.75,
+              "output": 4.5,
+              "cachedInput": 0.075
+            },
+            "batch": {
+              "input": 0.375,
+              "output": 2.25,
+              "cachedInput": 0.0375
+            },
+            "flex": {
+              "input": 0.375,
+              "output": 2.25,
+              "cachedInput": 0.0375
+            },
+            "fast": {
+              "input": 1.5,
+              "output": 9,
+              "cachedInput": 0.15
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-5.4-nano",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 0.2,
+              "output": 1.25,
+              "cachedInput": 0.02
+            },
+            "batch": {
+              "input": 0.1,
+              "output": 0.625,
+              "cachedInput": 0.01
+            },
+            "flex": {
+              "input": 0.1,
+              "output": 0.625,
+              "cachedInput": 0.01
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-5.2",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 1.75,
+              "output": 14,
+              "cachedInput": 0.175
+            },
+            "batch": {
+              "input": 0.875,
+              "output": 7,
+              "cachedInput": 0.0875
+            },
+            "flex": {
+              "input": 0.875,
+              "output": 7,
+              "cachedInput": 0.0875
+            },
+            "fast": {
+              "input": 3.5,
+              "output": 28,
+              "cachedInput": 0.35
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-5.2-pro",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 21,
+              "output": 168
+            },
+            "batch": {
+              "input": 10.5,
+              "output": 84
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Zwischengespeicherte Eingabe ist auf der Seite „-“ (nicht angeboten)."
+          ]
+        },
+        {
+          "id": "gpt-5.1",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 1.25,
+              "output": 10,
+              "cachedInput": 0.125
+            },
+            "batch": {
+              "input": 0.625,
+              "output": 5,
+              "cachedInput": 0.0625
+            },
+            "flex": {
+              "input": 0.625,
+              "output": 5,
+              "cachedInput": 0.0625
+            },
+            "fast": {
+              "input": 2.5,
+              "output": 20,
+              "cachedInput": 0.25
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "gpt-4.1",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 8,
+              "cachedInput": 0.5
+            },
+            "batch": {
+              "input": 1,
+              "output": 4
+            },
+            "fast": {
+              "input": 3.5,
+              "output": 14,
+              "cachedInput": 0.875
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Batch-Preis für zwischengespeicherte Eingabe ist auf der Seite nicht aufgeführt."
+          ]
+        },
+        {
+          "id": "gpt-4.1-mini",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 0.4,
+              "output": 1.6,
+              "cachedInput": 0.1
+            },
+            "batch": {
+              "input": 0.2,
+              "output": 0.8
+            },
+            "fast": {
+              "input": 0.7,
+              "output": 2.8,
+              "cachedInput": 0.175
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Batch-Preis für zwischengespeicherte Eingabe ist auf der Seite nicht aufgeführt."
+          ]
+        },
+        {
+          "id": "gpt-4o",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2.5,
+              "output": 10,
+              "cachedInput": 1.25
+            },
+            "batch": {
+              "input": 1.25,
+              "output": 5
+            },
+            "fast": {
+              "input": 4.25,
+              "output": 17,
+              "cachedInput": 2.125
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Batch-Preis für zwischengespeicherte Eingabe ist auf der Seite nicht aufgeführt."
+          ]
+        },
+        {
+          "id": "gpt-4o-mini",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 0.15,
+              "output": 0.6,
+              "cachedInput": 0.075
+            },
+            "batch": {
+              "input": 0.075,
+              "output": 0.3
+            },
+            "fast": {
+              "input": 0.25,
+              "output": 1,
+              "cachedInput": 0.125
+            }
+          },
+          "source": "openai-pricing",
+          "confidence": "page",
+          "notes": [
+            "Batch-Preis für zwischengespeicherte Eingabe ist auf der Seite nicht aufgeführt."
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "id": "web_search",
+          "name": "Websuche (inkl. Bilder)",
+          "usd": 10.0,
+          "unit": "1.000 Aufrufe",
+          "notes": "Zusätzlich werden Such-Inhalts-Token zu den Modellpreisen berechnet."
+        },
+        {
+          "id": "web_search_preview_reasoning",
+          "name": "Websuche Preview (Reasoning-Modelle)",
+          "usd": 10.0,
+          "unit": "1.000 Aufrufe",
+          "notes": "Such-Inhalts-Token zu Modellpreisen."
+        },
+        {
+          "id": "web_search_preview_other",
+          "name": "Websuche Preview (übrige Modelle)",
+          "usd": 25.0,
+          "unit": "1.000 Aufrufe",
+          "notes": "Such-Inhalts-Token sind kostenlos."
+        },
+        {
+          "id": "web_search_mini_block",
+          "name": "Websuche mit gpt-4o-mini / gpt-4.1-mini (nicht Preview)",
+          "usd": null,
+          "unit": null,
+          "notes": "Such-Inhalts-Token werden als fester Block von 8.000 Eingabetoken je Aufruf berechnet."
+        },
+        {
+          "id": "file_search_storage",
+          "name": "Dateisuche Speicher",
+          "usd": 0.1,
+          "unit": "GB und Tag",
+          "notes": "1 GB kostenlos."
+        },
+        {
+          "id": "file_search_call",
+          "name": "Dateisuche Aufruf",
+          "usd": 2.5,
+          "unit": "1.000 Aufrufe"
+        }
+      ],
+      "surcharges": [
+        "Regionale Verarbeitung (Datenresidenz): +10 % für Modelle, die ab 05.03.2026 erschienen sind.",
+        "FedRAMP: +10 %.",
+        "„Fast“ hieß bis 30.07.2026 „Priority“."
+      ],
+      "notes": [
+        "Fine-Tuning ist für neue Self-Serve-Aufträge ab 15.12.2026 geschlossen.",
+        "Auf der Seite steht kein „Zuletzt aktualisiert“-Datum."
+      ]
+    },
+    "anthropic": {
+      "models": [
+        {
+          "id": "claude-fable-5.2",
+          "name": "Claude Fable 5.2",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 8,
+              "cacheWrite5m": 10,
+              "cacheWrite1h": 16,
+              "cacheRead": 0.2,
+              "output": 40
+            },
+            "batch": {
+              "input": 4,
+              "output": 20
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "apiId": "claude-fable-5-2",
+          "apiIdNote": "Aus der Umgebungsangabe des Entwicklungswerkzeugs, nicht von der Preisseite (dort stehen nur Anzeigenamen).",
+          "notes": [
+            "Cache-Treffer 0,025 × Eingabepreis."
+          ]
+        },
+        {
+          "id": "claude-mythos-5.2",
+          "name": "Claude Mythos 5.2",
+          "status": "limited",
+          "prices": {
+            "standard": {
+              "input": 8,
+              "cacheWrite5m": 10,
+              "cacheWrite1h": 16,
+              "cacheRead": 0.2,
+              "output": 40
+            },
+            "batch": {
+              "input": 4,
+              "output": 20
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Eingeschränkte Verfügbarkeit. Cache-Treffer 0,025 × Eingabepreis."
+          ]
+        },
+        {
+          "id": "claude-fable-5.1",
+          "name": "Claude Fable 5.1",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 10,
+              "cacheWrite5m": 12.5,
+              "cacheWrite1h": 20,
+              "cacheRead": 0.25,
+              "output": 50
+            },
+            "batch": {
+              "input": 5,
+              "output": 25
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Cache-Treffer 0,025 × Eingabepreis."
+          ]
+        },
+        {
+          "id": "claude-mythos-5.1",
+          "name": "Claude Mythos 5.1",
+          "status": "limited",
+          "prices": {
+            "standard": {
+              "input": 10,
+              "cacheWrite5m": 12.5,
+              "cacheWrite1h": 20,
+              "cacheRead": 0.25,
+              "output": 50
+            },
+            "batch": {
+              "input": 5,
+              "output": 25
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Eingeschränkte Verfügbarkeit. Cache-Treffer 0,025 × Eingabepreis."
+          ]
+        },
+        {
+          "id": "claude-fable-5",
+          "name": "Claude Fable 5",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 10,
+              "cacheWrite5m": 12.5,
+              "cacheWrite1h": 20,
+              "cacheRead": 1,
+              "output": 50
+            },
+            "batch": {
+              "input": 5,
+              "output": 25
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "claude-mythos-5",
+          "name": "Claude Mythos 5",
+          "status": "limited",
+          "prices": {
+            "standard": {
+              "input": 10,
+              "cacheWrite5m": 12.5,
+              "cacheWrite1h": 20,
+              "cacheRead": 1,
+              "output": 50
+            },
+            "batch": {
+              "input": 5,
+              "output": 25
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Eingeschränkte Verfügbarkeit."
+          ]
+        },
+        {
+          "id": "claude-opus-5.6",
+          "name": "Claude Opus 5.6",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 4,
+              "cacheWrite5m": 5,
+              "cacheWrite1h": 8,
+              "cacheRead": 0.2,
+              "output": 20
+            },
+            "batch": {
+              "input": 2,
+              "output": 10
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Cache-Treffer 0,05 × Eingabepreis."
+          ]
+        },
+        {
+          "id": "claude-opus-5.5",
+          "name": "Claude Opus 5.5",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 4,
+              "cacheWrite5m": 5,
+              "cacheWrite1h": 8,
+              "cacheRead": 0.2,
+              "output": 20
+            },
+            "batch": {
+              "input": 2,
+              "output": 10
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "apiId": "claude-opus-5-5",
+          "apiIdNote": "Aus der Umgebungsangabe des Entwicklungswerkzeugs, nicht von der Preisseite (dort stehen nur Anzeigenamen).",
+          "notes": [
+            "Cache-Treffer 0,05 × Eingabepreis."
+          ]
+        },
+        {
+          "id": "claude-opus-5",
+          "name": "Claude Opus 5",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 5,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5,
+              "output": 25
+            },
+            "batch": {
+              "input": 2.5,
+              "output": 12.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "claude-opus-4.8",
+          "name": "Claude Opus 4.8",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 5,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5,
+              "output": 25
+            },
+            "batch": {
+              "input": 2.5,
+              "output": 12.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "claude-opus-4.7",
+          "name": "Claude Opus 4.7",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 5,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5,
+              "output": 25
+            },
+            "batch": {
+              "input": 2.5,
+              "output": 12.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "claude-opus-4.6",
+          "name": "Claude Opus 4.6",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 5,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5,
+              "output": 25
+            },
+            "batch": {
+              "input": 2.5,
+              "output": 12.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "claude-opus-4.5",
+          "name": "Claude Opus 4.5",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 5,
+              "cacheWrite5m": 6.25,
+              "cacheWrite1h": 10,
+              "cacheRead": 0.5,
+              "output": 25
+            },
+            "batch": {
+              "input": 2.5,
+              "output": 12.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "claude-opus-4.1",
+          "name": "Claude Opus 4.1",
+          "status": "retired",
+          "prices": {
+            "standard": {
+              "input": 15,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5,
+              "output": 75
+            },
+            "batch": {
+              "input": 7.5,
+              "output": 37.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Außer Betrieb, nur noch über Google Cloud und Bedrock."
+          ]
+        },
+        {
+          "id": "claude-opus-4",
+          "name": "Claude Opus 4",
+          "status": "retired",
+          "prices": {
+            "standard": {
+              "input": 15,
+              "cacheWrite5m": 18.75,
+              "cacheWrite1h": 30,
+              "cacheRead": 1.5,
+              "output": 75
+            },
+            "batch": {
+              "input": 7.5,
+              "output": 37.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Außer Betrieb, nur noch über Google Cloud."
+          ]
+        },
+        {
+          "id": "claude-sonnet-5.6",
+          "name": "Claude Sonnet 5.6",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "cacheWrite5m": 2.5,
+              "cacheWrite1h": 4,
+              "cacheRead": 0.1,
+              "output": 10
+            },
+            "batch": {
+              "input": 1,
+              "output": 5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Cache-Treffer 0,05 × Eingabepreis."
+          ]
+        },
+        {
+          "id": "claude-sonnet-5.5",
+          "name": "Claude Sonnet 5.5",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "cacheWrite5m": 2.5,
+              "cacheWrite1h": 4,
+              "cacheRead": 0.1,
+              "output": 10
+            },
+            "batch": {
+              "input": 1,
+              "output": 5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "apiId": "claude-sonnet-5-5",
+          "apiIdNote": "Aus der Umgebungsangabe des Entwicklungswerkzeugs, nicht von der Preisseite (dort stehen nur Anzeigenamen).",
+          "notes": [
+            "Cache-Treffer 0,05 × Eingabepreis."
+          ]
+        },
+        {
+          "id": "claude-sonnet-5",
+          "name": "Claude Sonnet 5",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "cacheWrite5m": 2.5,
+              "cacheWrite1h": 4,
+              "cacheRead": 0.2,
+              "output": 10
+            },
+            "batch": {
+              "input": 1,
+              "output": 5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Der Einführungspreis 2 / 10 USD (bis 31.08.2026 angekündigt) ist laut Seite jetzt der Standardpreis; die geplante Erhöhung auf 3 / 15 USD zum 01.09.2026 findet nicht statt."
+          ]
+        },
+        {
+          "id": "claude-sonnet-4.6",
+          "name": "Claude Sonnet 4.6",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 3,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3,
+              "output": 15
+            },
+            "batch": {
+              "input": 1.5,
+              "output": 7.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "claude-sonnet-4.5",
+          "name": "Claude Sonnet 4.5",
+          "status": "retired",
+          "prices": {
+            "standard": {
+              "input": 3,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3,
+              "output": 15
+            },
+            "batch": {
+              "input": 1.5,
+              "output": 7.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Außer Betrieb, nur noch über Bedrock."
+          ]
+        },
+        {
+          "id": "claude-sonnet-4",
+          "name": "Claude Sonnet 4",
+          "status": "retired",
+          "prices": {
+            "standard": {
+              "input": 3,
+              "cacheWrite5m": 3.75,
+              "cacheWrite1h": 6,
+              "cacheRead": 0.3,
+              "output": 15
+            },
+            "batch": {
+              "input": 1.5,
+              "output": 7.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page",
+          "notes": [
+            "Außer Betrieb, nur noch über Google Cloud."
+          ]
+        },
+        {
+          "id": "claude-haiku-4.5",
+          "name": "Claude Haiku 4.5",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 1,
+              "cacheWrite5m": 1.25,
+              "cacheWrite1h": 2,
+              "cacheRead": 0.1,
+              "output": 5
+            },
+            "batch": {
+              "input": 0.5,
+              "output": 2.5
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page"
+        },
+        {
+          "id": "claude-haiku-5-5",
+          "name": "Claude Haiku 5.5",
+          "status": "listed",
+          "apiId": "claude-haiku-5-5",
+          "apiIdNote": "Aus der Umgebungsangabe des Entwicklungswerkzeugs, nicht von der Preisseite (dort stehen nur Anzeigenamen).",
+          "prices": {
+            "standard": {
+              "input": 0.1,
+              "cacheWrite5m": 0.125,
+              "cacheWrite1h": 0.2,
+              "cacheRead": 0.01,
+              "output": 0.5
+            },
+            "batch": {
+              "input": 0.05,
+              "output": 0.25
+            },
+            "longContext": {
+              "thresholdInputTokens": 100000,
+              "rule": "Preis je Anfrage nach Promptlänge (alle Eingabetoken inkl. Cache-Lese-/Schreibvorgänge); über 100.000 Token gelten die höheren Preise.",
+              "standard": {
+                "input": 0.5,
+                "cacheWrite5m": 0.625,
+                "cacheWrite1h": 1,
+                "cacheRead": 0.05,
+                "output": 2.5
+              },
+              "batch": {
+                "input": 0.25,
+                "output": 1.25
+              }
+            }
+          },
+          "source": "anthropic-pricing",
+          "confidence": "page"
+        }
+      ],
+      "tools": [
+        {
+          "id": "web_search",
+          "name": "Websuche",
+          "usd": 10.0,
+          "unit": "1.000 Suchen",
+          "notes": "Zusätzlich Standard-Tokenkosten. Fehlgeschlagene Suchen werden nicht berechnet."
+        },
+        {
+          "id": "web_fetch",
+          "name": "Web-Abruf",
+          "usd": 0.0,
+          "unit": null,
+          "notes": "Keine Zusatzkosten außer Tokenkosten."
+        },
+        {
+          "id": "code_execution",
+          "name": "Code-Ausführung",
+          "usd": 0.05,
+          "unit": "Stunde je Container",
+          "notes": "Kostenlos, wenn web_search_20260209 (oder neuer) bzw. web_fetch_20260209 (oder neuer) enthalten ist; sonst 1.550 Freistunden je Organisation und Monat, danach 0,05 USD je Stunde, mindestens 5 Minuten."
+        },
+        {
+          "id": "managed_agents_session",
+          "name": "Managed Agents Sitzungslaufzeit",
+          "usd": 0.08,
+          "unit": "Sitzungsstunde"
+        }
+      ],
+      "surcharges": [
+        "Cache-Multiplikatoren der Seite: 5-Minuten-Schreiben 1,25 ×, 1-Stunden-Schreiben 2 ×, Lesen/Auffrischen 0,1 × (Ausnahmen je Modell in den Hinweisen).",
+        "Fast Mode (Forschungsvorschau, nicht mit Batch): Fable 5.2 / Mythos 5.2 Eingabe 16 / Ausgabe 80; Opus 5.6 und 5.5 Eingabe 8 / Ausgabe 40; Opus 5 Eingabe 10 / Ausgabe 50 (USD je 1 Mio. Token); Cache- und Datenresidenz-Multiplikatoren kommen darauf.",
+        "Datenresidenz: inference_geo „us“ = 1,1 × auf alle Tokenarten (Claude 4.6 und neuer); „global“ = Standard. Regionale Endpunkte bei Bedrock und Google Cloud: +10 % gegenüber global.",
+        "Batch-API: 50 % auf Ein- und Ausgabe.",
+        "Plattform auf AWS und Microsoft Foundry: 1 CCU = 0,01 USD, Abrechnung über den Marketplace.",
+        "Claude 4.7 und neuer erzeugt laut Seite etwa 30 % mehr Token für denselben Text als frühere Modelle.",
+        "Volles 1-Mio.-Kontextfenster zum Standardpreis ab Claude 4.6 (außer Haiku 5.5, dort Preisstufe nach Promptlänge)."
+      ],
+      "notes": [
+        "Auf der Seite steht kein „Zuletzt aktualisiert“-Datum.",
+        "Die API-Kennungen stehen nicht auf der Preisseite."
+      ]
+    },
+    "google": {
+      "models": [
+        {
+          "id": "gemini-4-carbon",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "prices": {
+            "standard": {
+              "input": 4,
+              "output": 20
+            },
+            "batch": {
+              "input": 2,
+              "output": 10,
+              "cachedInput": 0.1
+            },
+            "cache": {
+              "cachedInput": 0.2,
+              "note": "nur implizit"
+            }
+          },
+          "freeTier": false
+        },
+        {
+          "id": "gemini-4-neon",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "prices": {
+            "standard": {
+              "input": 3,
+              "output": 15
+            },
+            "batch": {
+              "input": 1.5,
+              "output": 7.5,
+              "cachedInput": 0.075
+            },
+            "cache": {
+              "cachedInput": 0.15
+            }
+          },
+          "freeTier": false,
+          "notes": [
+            "Contributor-Stufe mit 50 % Rabatt für einige Modelle erwähnt, nicht ausgewertet."
+          ]
+        },
+        {
+          "id": "gemini-helium",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "prices": {
+            "standard": {
+              "input": 1.5,
+              "output": 7.5
+            },
+            "batch": {
+              "input": 0.75,
+              "output": 3.75,
+              "cachedInput": 0.0375
+            },
+            "cache": {
+              "cachedInput": 0.075
+            }
+          },
+          "freeTier": true
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "prices": {
+            "standard": {
+              "input": 1.5,
+              "output": 7.5
+            },
+            "batch": {
+              "input": 0.75,
+              "output": 3.75,
+              "cachedInput": 0.0375
+            },
+            "cache": {
+              "cachedInput": 0.075
+            }
+          },
+          "freeTier": true,
+          "notes": [
+            "Ab 12.01.2027 kosten Cache-Schreibvorgänge bei allen Gemini-4-Modellen das 1,25-Fache des Eingabepreises (Seitenhinweis)."
+          ]
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "prices": {
+            "standard": {
+              "input": 0.75,
+              "output": 3.75
+            },
+            "batch": {
+              "input": 0.375,
+              "output": 1.875
+            },
+            "cache": {
+              "cachedInput": 0.075,
+              "storagePerMTokPerHour": 0.5
+            },
+            "changes": [
+              {
+                "from": "2027-01-01",
+                "standard": {
+                  "input": 1.5,
+                  "output": 7.5
+                },
+                "batch": {
+                  "input": 0.75,
+                  "output": 3.75
+                },
+                "cache": {
+                  "cachedInput": 0.15,
+                  "storagePerMTokPerHour": 1.0
+                }
+              }
+            ]
+          },
+          "freeTier": true
+        },
+        {
+          "id": "gemini-3.6-flash",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "prices": {
+            "standard": {
+              "input": 0.75,
+              "output": 3.75
+            },
+            "cache": {
+              "cachedInput": 0.075,
+              "storagePerMTokPerHour": 0.5
+            },
+            "changes": [
+              {
+                "from": "2027-01-01",
+                "standard": {
+                  "input": 1.5,
+                  "output": 7.5
+                },
+                "cache": {
+                  "cachedInput": 0.15,
+                  "storagePerMTokPerHour": 1.0
+                }
+              }
+            ]
+          },
+          "freeTier": true,
+          "notes": [
+            "Batch-Preise beim Lesen abgeschnitten: nicht gelesen."
+          ]
+        },
+        {
+          "id": "gemini-3.5-flash-lite",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "prices": {
+            "standard": {
+              "input": 0.3,
+              "output": 2.5
+            },
+            "batch": {
+              "input": 0.15,
+              "output": 1.25,
+              "cachedInput": 0.015
+            },
+            "cache": {
+              "cachedInput": 0.03,
+              "storagePerMTokPerHour": 1.0
+            }
+          },
+          "freeTier": true,
+          "notes": [
+            "Kein Caching in der kostenlosen Stufe. Eingabepreis gilt für Text, Bild, Video, Audio."
+          ]
+        },
+        {
+          "id": "gemini-3.1-flash-lite",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "prices": {
+            "standard": {
+              "input": 0.25,
+              "output": 1.5
+            },
+            "batch": {
+              "input": 0.125,
+              "output": 0.75
+            },
+            "cache": {
+              "cachedInput": 0.025,
+              "storagePerMTokPerHour": 1.0
+            }
+          },
+          "freeTier": true,
+          "notes": [
+            "Audio-Eingabe: 0,50 (Batch 0,25), Cache Audio 0,05."
+          ]
+        },
+        {
+          "id": "gemini-3.1-pro-preview",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 12
+            },
+            "batch": {
+              "input": 1,
+              "output": 6
+            },
+            "cache": {
+              "cachedInput": 0.2,
+              "storagePerMTokPerHour": 4.5
+            },
+            "tiers": [
+              {
+                "when": "Prompt > 200.000 Token",
+                "standard": {
+                  "input": 4,
+                  "output": 18
+                },
+                "batch": {
+                  "input": 2,
+                  "output": 9
+                },
+                "cache": {
+                  "cachedInput": 0.4
+                }
+              }
+            ]
+          },
+          "freeTier": false,
+          "notes": [
+            "Gilt auch für -customtools."
+          ]
+        },
+        {
+          "id": "gemini-3-flash-preview",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "prices": {
+            "standard": {
+              "input": 0.5,
+              "output": 3
+            },
+            "batch": {
+              "input": 0.25,
+              "output": 1.5
+            },
+            "cache": {
+              "cachedInput": 0.05,
+              "storagePerMTokPerHour": 1.0
+            }
+          },
+          "freeTier": true,
+          "notes": [
+            "Audio-Eingabe 1,00 (Batch 0,50), Cache Audio 0,10."
+          ]
+        },
+        {
+          "id": "gemini-2.5-flash-lite",
+          "modality": "text",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "prices": {
+            "standard": {
+              "input": 0.1,
+              "output": 0.4
+            },
+            "batch": {
+              "input": 0.05,
+              "output": 0.2
+            },
+            "cache": {
+              "cachedInput": 0.01,
+              "storagePerMTokPerHour": 1.0
+            }
+          },
+          "freeTier": true,
+          "notes": [
+            "Audio-Eingabe 0,30 (Batch 0,15), Cache Audio 0,03."
+          ]
+        },
+        {
+          "id": "gemini-2.5-flash-native-audio-preview-12-2025",
+          "modality": "audio",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe 0,50 Text / 3,00 Audio-Video; Ausgabe 2,00 Text / 12,00 Audio (USD je 1 Mio. Token)",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-live-1",
+          "modality": "live",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 0,75 Text; Audio 3,00 je 1 Mio. Token oder 0,005 je Minute; Bild/Video 1,00 oder ca. 0,015 je Minute (1 FPS). Ausgabe 4,50 Text; Audio 12,00 oder 0,018 je Minute. Cache 0,0375 Text / 0,15 Audio / 0,05 Bild-Video.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-live-duplex-1",
+          "modality": "live",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Sitzung: 0,09 je Minute Audio; 0,105 je Minute Audio+Video; Thinking-Eingabe 1,50; Thinking-Ausgabe 7,50; Thinking-Cache 0,075.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-4-live",
+          "modality": "live",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 0,75 Text; Audio 3,00 je 1 Mio. Token oder 0,005 je Minute; Bild/Video 1,00 oder 0,002 je Minute. Ausgabe 4,50 Text; Audio 12,00 oder 0,018 je Minute.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-3.8-live",
+          "modality": "live",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 0,75 Text; Audio 3,00 je 1 Mio. Token oder 0,005 je Minute; Bild/Video 1,00 oder 0,002 je Minute. Ausgabe 4,50 Text; Audio 12,00 oder 0,018 je Minute.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-3.8-live-extended-thinking",
+          "modality": "live",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 0,75 Text; Audio 3,00 je 1 Mio. Token oder 0,005 je Minute; Bild/Video 1,00 oder 0,002 je Minute. Ausgabe 4,50 Text; Audio 12,00 oder 0,018 je Minute.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-3.1-flash-live-preview",
+          "modality": "live",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 0,75 Text; Audio 3,00 je 1 Mio. Token oder 0,005 je Minute; Bild/Video 1,00 oder 0,002 je Minute. Ausgabe 4,50 Text; Audio 12,00 oder 0,018 je Minute.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-4-live-translate",
+          "modality": "live",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 3,50 je 1 Mio. Token oder 0,0053 je Minute Audio; Ausgabe 21,00 oder 0,0315 je Minute.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-3.5-live-translate-preview",
+          "modality": "live",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 3,50 je 1 Mio. Token oder 0,0053 je Minute Audio; Ausgabe 21,00 oder 0,0315 je Minute.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-transcribe-1",
+          "modality": "transcription",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 1,25 oder 0,0019 je Minute Audio; Ausgabe 7,50 oder 0,0013 je Minute Text.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-transcribe-live-1",
+          "modality": "transcription",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 2,50 oder 0,0038 je Minute Audio; Ausgabe 15,00 oder 0,0026 je Minute Text.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-3.5-transcribe",
+          "modality": "transcription",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 2,00 oder 0,003 je Minute Audio; Ausgabe 12,00 oder 0,002 je Minute Text.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-3.5-transcribe-live",
+          "modality": "transcription",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 3,50 oder 0,005 je Minute Audio; Ausgabe 21,00 oder 0,004 je Minute Text.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-genie-4",
+          "modality": "video",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 1,50 (Text/Referenzbild); Ausgabe 9,00 Text, 17,50 Video (Audio inklusive). Kein Cache, kein Batch.",
+          "freeTier": false,
+          "notes": [
+            "Auf der Seite als „genie-4“ bezeichnet."
+          ]
+        },
+        {
+          "id": "gemini-omni-1.2-flash",
+          "modality": "omni",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 1,50 (Text/Bild/Video); Ausgabe 9,00 Text, 12,00 Video.",
+          "freeTier": false
+        },
+        {
+          "id": "gemini-nano-banana-3",
+          "modality": "image",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 1,50; Ausgabe 7,50 Text und Thinking, 30,00 Bilder. Batch: 0,75 / 3,75 Text; 15,00 Bilder.",
+          "freeTier": false,
+          "notes": [
+            "Beispiel Nano Banana 3, 1K-Bild: 0,0336 je Bild."
+          ]
+        },
+        {
+          "id": "gemini-nano-banana-2.1",
+          "modality": "image",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 1,50; Ausgabe 7,50 Text und Thinking, 30,00 Bilder. Batch: 0,75 / 3,75 Text; 15,00 Bilder.",
+          "freeTier": false
+        },
+        {
+          "id": "gemini-3.1-flash-image",
+          "modality": "image",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 0,50; Ausgabe 3,00 Text und Thinking, 60,00 Bilder. Batch nicht aufgeführt.",
+          "freeTier": false
+        },
+        {
+          "id": "gemini-3.1-flash-lite-image",
+          "modality": "image",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Eingabe 0,25; Ausgabe 1,50 Text und Thinking, 30,00 Bilder. Batch 0,125 / 0,75 Text; 15,00 Bilder.",
+          "freeTier": false
+        },
+        {
+          "id": "gemini-3-pro-image",
+          "modality": "image",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe 2,00; Ausgabe 12,00 Text und Thinking, 120,00 Bilder.",
+          "freeTier": false
+        },
+        {
+          "id": "gemini-2.5-flash-image",
+          "modality": "image",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe 0,30; Ausgabe 2,50 Text; 0,039 je Bild. Batch 0,15 / 0,0195 je Bild.",
+          "notes": [
+            "Abschaltung am 15.03.2027.",
+            "Kostenlose Stufe: nicht gelesen."
+          ]
+        },
+        {
+          "id": "gemini-3.8-flash-tts",
+          "modality": "tts",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe Text 0,50 (bis Ende 2026), 1,00 ab 2027; Ausgabe Audio 9,00 (2026), 18,00 ab 2027; Batch 0,25 / 4,50 (2026).",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-3.8-flash-lite-tts",
+          "modality": "tts",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe Text 0,50 (bis Ende 2026), 1,00 ab 2027; Ausgabe Audio 6,00 (2026), 12,00 ab 2027; Batch 0,25 / 3,00 (2026).",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-3.1-flash-tts-preview",
+          "modality": "tts",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe Text 1,00; Ausgabe Audio 20,00; Batch 0,50 / 10,00.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-2.5-flash-preview-tts",
+          "modality": "tts",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe Text 0,50; Ausgabe Audio 10,00; Batch 0,25 / 5,00.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-2.5-pro-preview-tts",
+          "modality": "tts",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe Text 1,00; Ausgabe Audio 20,00; Batch 0,50 / 10,00.",
+          "freeTier": false
+        },
+        {
+          "id": "gemini-embedding-2",
+          "modality": "embedding",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe Text 0,20; Bild 0,45; Audio 6,50; Video 12,00. Batch Text 0,10; Bild 0,225; Audio 3,25; Video 6,00.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-embedding-001",
+          "modality": "embedding",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe 0,15; Batch 0,075.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-decision-2",
+          "modality": "decision",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe 0,10 (Text/Bild/Video/Audio/PDF); keine Ausgabetoken. Kein Cache, kein Batch.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-decision-1",
+          "modality": "decision",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe 0,10 (Text/Bild/Video/Audio/PDF); keine Ausgabetoken. Kein Cache, kein Batch.",
+          "freeTier": true
+        },
+        {
+          "id": "gemini-robotics-er-2-preview",
+          "modality": "robotics",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe 1,00 (bis Ende 2026), 2,00 ab 2027; Ausgabe 5,00 / 10,00; Cache 0,10 / 0,20; Speicher 0,50 / 1,00; Batch 0,50 / 2,50 (2026), 1,00 / 5,00 (2027).",
+          "freeTier": false
+        },
+        {
+          "id": "gemini-robotics-er-2-streaming-preview",
+          "modality": "robotics",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "summary",
+          "priceText": "Eingabe 1,00 (bis Ende 2026), 2,00 ab 2027; Ausgabe 5,00 / 10,00.",
+          "freeTier": false
+        },
+        {
+          "id": "lyria-4",
+          "modality": "music",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "0,10 USD je Song.",
+          "freeTier": false
+        },
+        {
+          "id": "lyria-3.5",
+          "modality": "music",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "0,08 USD je Song.",
+          "freeTier": false
+        },
+        {
+          "id": "lyria-3-clip-preview",
+          "modality": "music",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "0,04 USD je Song (30 s).",
+          "freeTier": false
+        },
+        {
+          "id": "lyria-3-pro-preview",
+          "modality": "music",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "0,08 USD je Song.",
+          "freeTier": false
+        },
+        {
+          "id": "gemma-4",
+          "modality": "open",
+          "status": "listed",
+          "source": "google-pricing",
+          "confidence": "page",
+          "priceText": "Kostenpflichtige Stufe nicht verfügbar.",
+          "freeTier": true
+        }
+      ],
+      "tools": [
+        {
+          "id": "grounding_search_gemini_3_plus",
+          "name": "Grounding mit Google Suche (Gemini 3 und neuer)",
+          "usd": 14.0,
+          "unit": "1.000 Anfragen",
+          "notes": "5.000 Anfragen je Monat kostenlos (gemeinsam für alle Gemini-3+-Modelle), Obergrenze 1.500 Anfragen je Tag, kein Tageskontingent."
+        },
+        {
+          "id": "grounding_search_gemini_2_5",
+          "name": "Grounding mit Google Suche (Gemini 2.5)",
+          "usd": 35.0,
+          "unit": "1.000 Prompts",
+          "notes": "1.500 Anfragen je Tag kostenlos (gemeinsam Flash/Flash-Lite); kostenlose Stufe 500 je Tag. Nur aus der Zusammenfassung (summary)."
+        },
+        {
+          "id": "grounding_maps_gemini_3_plus",
+          "name": "Grounding mit Google Maps (Gemini 3 und neuer)",
+          "usd": 14.0,
+          "unit": "1.000 Anfragen",
+          "notes": "5.000 Anfragen je Monat kostenlos."
+        }
+      ],
+      "surcharges": [
+        "Viele Preise 2026 ändern sich zum 01.01.2027; die Seite nennt beide Werte (siehe „changes“).",
+        "Zahlen unter priceText sind aus Seitentext oder Zusammenfassung übernommen und nicht weiter strukturiert."
+      ],
+      "notes": [
+        "Auf der Seite steht kein „Zuletzt aktualisiert“-Datum.",
+        "confidence „summary“: Wert stammt aus einer Zusammenfassung des Lesemodells (Text nach Zeichen 79.894), nicht aus dem wörtlichen Seitentext.",
+        "ai.google.dev leitet per 301 auf aistudio.google.com/docs/pricing weiter."
+      ]
+    },
+    "azure": {
+      "models": [
+        {
+          "id": "gpt-5.6-luna",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 0.2,
+              "output": 1.2,
+              "cachedInput": 0.02
+            },
+            "standardDataZone": {
+              "input": 0.22,
+              "output": 1.32,
+              "cachedInput": 0.022
+            }
+          },
+          "effectiveFrom": "2026-08-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        },
+        {
+          "id": "gpt-5.6-sol",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 4,
+              "output": 20,
+              "cachedInput": 0.4
+            },
+            "standardDataZone": {
+              "input": 4.4,
+              "output": 22,
+              "cachedInput": 0.44
+            }
+          },
+          "effectiveFrom": "2026-09-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        },
+        {
+          "id": "gpt-5.6-terra",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 12,
+              "cachedInput": 0.2
+            },
+            "standardDataZone": {
+              "input": 2.2,
+              "output": 13.2,
+              "cachedInput": 0.22
+            }
+          },
+          "effectiveFrom": "2026-08-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        },
+        {
+          "id": "gpt-6-astra",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 10,
+              "output": 50,
+              "cachedInput": 1
+            },
+            "standardDataZone": {
+              "input": 12,
+              "output": 60,
+              "cachedInput": 1.2
+            }
+          },
+          "effectiveFrom": "2026-09-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        },
+        {
+          "id": "gpt-6-luna",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 0.1,
+              "output": 0.5,
+              "cachedInput": 0.01
+            },
+            "standardDataZone": {
+              "input": 0.12,
+              "output": 0.6,
+              "cachedInput": 0.012
+            }
+          },
+          "effectiveFrom": "2026-09-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        },
+        {
+          "id": "gpt-6-sol",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 10,
+              "cachedInput": 0.2
+            },
+            "standardDataZone": {
+              "input": 2.4,
+              "output": 12,
+              "cachedInput": 0.24
+            }
+          },
+          "effectiveFrom": "2026-09-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        },
+        {
+          "id": "gpt-6.1-sol",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 10,
+              "cachedInput": 0.1
+            },
+            "standardDataZone": {
+              "input": 2.4,
+              "output": 12,
+              "cachedInput": 0.12
+            }
+          },
+          "effectiveFrom": "2026-10-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 1,
+              "output": 5,
+              "cachedInput": 0.05
+            },
+            "standardDataZone": {
+              "input": 1.2,
+              "output": 6,
+              "cachedInput": 0.06
+            }
+          },
+          "effectiveFrom": "2026-10-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        },
+        {
+          "id": "gpt-6.2-astra",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 8,
+              "output": 40,
+              "cachedInput": 0.4
+            },
+            "standardDataZone": {
+              "input": 9.6,
+              "output": 48,
+              "cachedInput": 0.48
+            }
+          },
+          "effectiveFrom": "2026-11-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "status": "listed",
+          "prices": {
+            "standard": {
+              "input": 2,
+              "output": 10,
+              "cachedInput": 0.1
+            },
+            "standardDataZone": {
+              "input": 2.4,
+              "output": 12,
+              "cachedInput": 0.12
+            }
+          },
+          "effectiveFrom": "2026-11-01",
+          "source": "azure-retail-api",
+          "confidence": "api",
+          "notes": [
+            "Standard-Bereitstellung, kurzer Kontext. „standard“ = Global, „standardDataZone“ = Datenzone (EU/US)."
+          ]
+        }
+      ],
+      "tools": [],
+      "surcharges": [
+        "Datenzone (Data Zone) kostet in den gelesenen Positionen das 1,1-Fache von Global.",
+        "Laut Preisseite: Batch-API mit 50 % Rabatt auf Global-Standard-Preise (Zahl nicht von der Seite gelesen)."
+      ],
+      "notes": [
+        "Die Preisseite azure.microsoft.com zeigt beim maschinellen Lesen nur Platzhalter („$-“); die Zahlen stammen deshalb aus der öffentlichen Azure Retail Prices API (https://prices.azure.com/api/retail/prices), Dienst „Foundry Models“, Produkte „Azure OpenAI GPT5“ und „Azure OpenAI GPT6“, Region swedencentral, USD, Verbrauch.",
+        "Nicht erfasst: Long-Context, Flex, Priority, Batch, Cache-Schreibvorgänge, Provisioned Throughput (PTU), ältere Modelle (GPT-4.x), Bing-Grounding und Fremdmodelle in Foundry (Mistral, Llama, Grok, DeepSeek u. a.). PTU-Stundenpreise: nicht gelesen. Die Preise können sich je nach Region unterscheiden; nur swedencentral wurde ausgewertet.",
+        "Die Preise weichen teils von OpenAI direkt ab (z. B. gpt-5.6-sol: Azure Global 4,00 / 20,00 gegenüber OpenAI 5,00 / 30,00)."
+      ]
+    }
+  }
+}
