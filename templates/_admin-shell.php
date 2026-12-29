@@ -16,6 +16,7 @@ $groups = [
         ['anreicherung', '/admin/anreicherung', 'Anreicherung', '◈', 'control.view'],
         ['empfaenger', '/admin/empfaenger', 'Empfängerschlüssel', '⚿', 'control.view'],
         ['provider', '/admin/provider', 'KI-Provider', '✦', 'control.view'],
+        ['kostenmatrix', '/admin/kostenmatrix', 'Kostenmatrix', '€', 'control.view'],
         ['kurzlinks', '/admin/kurzlinks', 'Kurz-URL', '⛓', 'admin'],
         ['mcp', '/admin/agenten/mcp-quellen', 'MCP-Integrationen', '⌘', 'control.view'],
         ['azure', '/admin/azure', 'Azure und Gruppen', '☁', 'control.view'],

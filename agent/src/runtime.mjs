@@ -22,6 +22,7 @@ import { planResearch, markDone, withNotices } from './research/orchestrator.mjs
 import { jobPrompt } from './job-prompt.mjs';
 import { AzureTokens, QueueApi, thumbprint } from './azure.mjs';
 import { existsSync, readFileSync } from 'node:fs';
+import { setPricingDir, syncPricing } from './pricing.mjs';
 
 const STALE_MS = 180_000;
 const fail = (code) => Object.assign(new Error(code), { code, retryable: false });
@@ -30,6 +31,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
   const db = new Db(dbPath);
   const repo = new AgentRepo(db, now);
   const batches = new BatchManager({ db, now });
+  setPricingDir(dir); // Kostenmatrix-Überlagerung der Zentrale liegt unter <Datenverzeichnis>/pricing
   const imported = repo.importLegacy(dir);
   if (imported.imported || imported.failed.length) log(`Import definitions.json: ${imported.imported} übernommen${imported.failed.length ? ', Fehler: ' + imported.failed.join('; ') : ''}`);
   const outbox = new Outbox({ db, now });
@@ -84,7 +86,7 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     return queueFor.api;
   };
   const qworker = new QueueWorker({ db, central, sched, repo, api: async (p, b) => makeApi()(p, b), queueFor, now, log });
-  let stopping = false, beat = now(), lastCheck = 0, lastPurge = 0, catBusy = null, loopDone = Promise.resolve();
+  let stopping = false, beat = now(), lastCheck = 0, lastPurge = 0, lastPricing = 0, catBusy = null, loopDone = Promise.resolve();
   const sleep = async (ms) => { const step = Math.min(250, ms); for (let i = 0; i < ms / step && !stopping; i++) await new Promise((r) => setTimeout(r, step)); };
 
   async function cycle() {
@@ -99,6 +101,8 @@ export function createRuntime({ dir, conn, profile, worker, version, gateway = n
     if (worker && !push.blocked) { try { await qworker.tick(); } catch (e) { log('Queue: ' + (e.code ?? e.name)); } }
     // Catalog-Abrufe laufen im Hintergrund (höchstens einer gleichzeitig): lange Abrufe (Lookups, langsame Hosts) dürfen Synchronisation und Heartbeat nie blockieren.
     if (worker && !push.blocked && conn.paired && !catBusy) { catBusy = catalogs.tick().catch((e) => log('Catalog: ' + (e.code ?? e.name))).finally(() => { catBusy = null; }); }
+    // Kostenmatrix der Zentrale (ADR-AI-007): beim ersten Zyklus und dann alle 6 Stunden; Fehler blockieren nichts und ändern den Bestand nicht.
+    if (conn.paired && !push.blocked && (lastPricing === 0 || now() - lastPricing >= 6 * 3_600_000)) { lastPricing = now(); syncPricing((p, b) => makeApi()(p, b)).then((r) => { if (r.code === 'updated' || r.code === 'rejected') log('Kostenmatrix: ' + r.code); }).catch(() => {}); }
     if (worker && !push.blocked) sched.tick(); // ohne Erreichbarkeit des Servers läuft der Zeitplan weiter; nur Widerruf/Ablehnung hält ihn an
     if (now() - lastPurge > 3_600_000) { lastPurge = now(); outbox.purge(); }
   }

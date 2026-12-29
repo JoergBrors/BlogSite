@@ -45,6 +45,7 @@ function stageApp(target) {
     run('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: join(target, p), shell: process.platform === 'win32' });
   }
   mkdirSync(join(target, 'agent', 'ui'), { recursive: true });
+  cpSync(join(ROOT, 'agent', 'pricing'), join(target, 'agent', 'pricing'), { recursive: true }); // Kostenmatrix: Anfangsstand (ADR-AI-007)
   cpSync(join(ROOT, 'agent', 'ui', 'agent.css'), join(target, 'agent', 'ui', 'agent.css'));
   cpSync(join(ROOT, 'public', 'assets', 'css', 'tokens.css'), join(target, 'agent', 'ui', 'tokens.css'));
   cpSync(join(ROOT, 'THIRD_PARTY_NOTICES.md'), join(target, 'THIRD_PARTY_NOTICES.md'));
