@@ -48,9 +48,14 @@ $allOk = !$d['attention'] && $c['total'] > 0 && $c['offline'] === 0;
 <?= V::render('_enrich-monitor', ['en' => $d['enrichment'], 'heading' => 'Enrichment Operations', 'more' => '/admin/anreicherung']) ?>
 <?php endif; ?>
 
+<?php if (!empty($message)): ?><p class="notice" role="<?= !empty($ok) ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <h2>Aufmerksamkeit erforderlich</h2>
 <?php if (!$d['attention']): ?><?php if ($c['total'] === 0): ?><p class="mc-alert" role="status"><span class="t">Noch keine Runtime gekoppelt.</span> Koppele zuerst eine Runtime; danach erscheinen hier Betriebsdaten.</p><?php else: ?><p class="mc-alert ok" role="status"><span class="t">Alles in Ordnung.</span> Es gibt aktuell nichts zu tun.</p><?php endif; ?><?php else: ?>
 <ul class="app-list"><?php foreach ($d['attention'] as $a): ?><li><span class="mc-status <?= $a['level'] === 'info' ? '' : V::e($a['level']) ?>"><?= $a['level'] === 'bad' ? '✕' : ($a['level'] === 'warn' ? '!' : 'i') ?></span> <a href="<?= V::e($a['link']) ?>"><?= V::e($a['text']) ?></a></li><?php endforeach; ?></ul>
+<?php endif; ?>
+<?php if (!empty($canReset)): ?>
+<form method="post" action="/admin/cockpit/zuruecksetzen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit" aria-describedby="rs-help"<?= $d['attention'] || !empty($d['acked']) ? '' : ' disabled' ?>>Cockpit zurücksetzen</button></form>
+<span class="meta" id="rs-help">Quittiert den aktuellen Stand gemeldeter Fehler (fehlgeschlagene Übertragungen, offene Prüfungen). Nichts wird gelöscht, neue Fehler erscheinen wieder.<?php if (!empty($d['acked'])): ?> Zuletzt zurückgesetzt: <?= V::e(substr((string) $d['acked']['at'], 0, 16)) ?> UTC<?= (int) $d['acked']['hidden'] > 0 ? ', ' . (int) $d['acked']['hidden'] . ' Meldung(en) ausgeblendet' : '' ?>.<?php endif; ?></span>
 <?php endif; ?>
 
 <h2>Runtimes</h2>

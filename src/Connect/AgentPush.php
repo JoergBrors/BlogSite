@@ -511,8 +511,12 @@ final class AgentPush
         $now = ($this->now)();
         $out = [];
         $rows = $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.last_seen_at, rt.reported_at, rt.agent_version, rt.scheduler_state, rt.outbox_pending, rt.outbox_failed, rt.grant_valid_until, (SELECT MAX(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current') AS cert_not_after FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id WHERE c.type != 'author_app' AND c.status IN ('active','pending','disabled') ORDER BY c.name")->fetchAll();
+        $ackr = new CockpitAck($this->pdo, $this->now);
+        $acks = $ackr->all();
         foreach ($rows as $c) {
             $cid = (int) $c['id'];
+            $c['outbox_failed_raw'] = (int) ($c['outbox_failed'] ?? 0); // Cockpit zurücksetzen: quittierter Stand zählt nicht mit
+            $c['outbox_failed'] = $ackr->effective('outbox_failed:' . $cid, $c['outbox_failed_raw'], $acks);
             $st = $this->pdo->prepare('SELECT a.id, a.local_key, a.current_version, a.enabled, s.* FROM agents a LEFT JOIN connect_agent_status s ON s.agent_id = a.id WHERE a.connection_id = ? AND a.enabled = 1 ORDER BY a.local_key');
             $st->execute([$cid]);
             $cmd = $this->pdo->prepare("SELECT COUNT(*) FROM connect_commands WHERE connection_id = ? AND status IN ('pending','delivered') AND expires_at > ?");

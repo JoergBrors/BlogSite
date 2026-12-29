@@ -32,7 +32,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(mcp/public|api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren|verschieben)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/kurzlinks(/\d{1,9}/widerrufen|/erstellen|/sammel|/[a-z0-9]{4,16}/(deaktivieren|aktivieren))?|vorlagen/einreichen|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen|oeffentlich))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|veroeffentlichen|synchronisieren|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren|v2-kopie|loeschen|anr-vorschau|anr-speichern|anr-schalter|anr-umschalten|anr-loeschen|anr-duplizieren|anr-hoch|anr-runter|anr-test|profil-speichern|profil-loeschen|vorschlag-uebernehmen|vorschlag-ablehnen|master-migrieren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(mcp/public|api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/cockpit/zuruecksetzen|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren|verschieben)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/kurzlinks(/\d{1,9}/widerrufen|/erstellen|/sammel|/[a-z0-9]{4,16}/(deaktivieren|aktivieren))?|vorlagen/einreichen|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen|oeffentlich))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|veroeffentlichen|synchronisieren|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren|v2-kopie|loeschen|anr-vorschau|anr-speichern|anr-schalter|anr-umschalten|anr-loeschen|anr-duplizieren|anr-hoch|anr-runter|anr-test|profil-speichern|profil-loeschen|vorschlag-uebernehmen|vorschlag-ablehnen|master-migrieren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -143,6 +143,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})$#', $path, $m) && $method === 'GET' => $this->agentResultView((int) $m[1]),
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             $path === '/admin' && $method === 'GET' => $this->adminHome(),
+            $path === '/admin/cockpit/zuruecksetzen' && $method === 'POST' => $this->cockpitReset(),
             $path === '/admin/system' && $method === 'GET' => $this->systemPage(),
             $path === '/admin/benutzer' && $method === 'GET' => $this->usersPage(),
             str_starts_with($path, '/auth/agent') => $this->agentAuth($path, $method),
@@ -155,6 +156,35 @@ final class ProtectedRoutes
     }
 
     /* ---------------- Admin und Audit ---------------- */
+
+    /** POST /admin/cockpit/zuruecksetzen: aktuellen Stand gemeldeter Fehler quittieren (ADR-UX-002); löscht nichts, neue Fehler erscheinen wieder. */
+    private function cockpitReset(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('workload.manage')) {
+            $this->audit()->log('cockpit.reset', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        if (!Session::csrfValid($_POST['csrf'] ?? null)) {
+            $this->plain(403, 'Ungültige Anfrage.');
+            return;
+        }
+        if (!$this->limiter()->allow('connect-admin', $id->oid, 30, 60)) {
+            $this->plain(429, 'Zu viele Aktionen.');
+            return;
+        }
+        $ack = new \BlogSite\Connect\CockpitAck(Db::pdo(), $this->clock());
+        $n = $ack->reset($ack->currentRaw(), $id->oid);
+        $this->audit()->log('cockpit.reset', 'success', $id->oid, null, (string) $n);
+        $_SESSION['flash'] = ['message' => 'Cockpit zurückgesetzt: der aktuelle Stand gemeldeter Fehler gilt als gesehen. Neue Fehler erscheinen wieder.', 'ok' => true];
+        $this->redirect('/admin');
+    }
 
     private function adminHome(): void
     {
@@ -176,7 +206,9 @@ final class ProtectedRoutes
         } catch (\Throwable) {
             $data['enrichment'] = null; // Migration 055 noch nicht angewandt: Abschnitt entfällt
         }
-        $this->render('cockpit', 'Cockpit', ['identity' => $id, 'csrf' => Session::csrfToken(), 'd' => $data]);
+        $flash = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $this->render('cockpit', 'Cockpit', ['identity' => $id, 'csrf' => Session::csrfToken(), 'd' => $data, 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canReset' => $id->can('workload.manage')]);
     }
 
     private function systemPage(): void
