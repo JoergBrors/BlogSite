@@ -3,14 +3,14 @@
 Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Paketbau, kein Rollout. Jeder Schritt unten braucht die ausdrückliche Freigabe des Betreibers.
 
 ## 1. Was ist neu gegenüber dem letzten veröffentlichten Stand?
-- Letzter Tag: `agent-v0.1.2`. Seitdem 50 Commits in `agent/`, `runner/`, `packaging/`; `agent/package.json` steht auf **0.1.3** (noch nicht getaggt).
+- Letzter Tag: `agent-v0.1.2`. Seitdem 50 Commits in `agent/`, `runner/`, `packaging/`; `agent/package.json` steht auf **0.2.0** (Entscheidung des Betreibers am 2026-12-29, vorher 0.1.3; noch nicht getaggt). Ältere Doku nennt „Agent 0.1.3“ für Catalog-Funktionen: gemeint ist dieser Release 0.2.0.
 - Der Tag `agent-v0.1.2` enthält **keinen** Catalog-Worker. Wer 0.1.2 betreibt, hat weder Catalog-Abrufe, Lookups, Recherche-Zeitplan noch Anreicherung. Das ist also kein kleiner Patch, sondern ein großer Sprung (Catalogs, Lookups, Knowledge Store, KI-Recherche, Anreicherung V2, Testlabor).
 - Anreicherung (ADR-CATALOG-024..027): Engine in `agent/src/catalog/enrich/`, Probe `enrich_test`, Upload `op:'enrich'` nur für öffentliche Catalogs.
 
 ## 2. Entscheidung vor dem Release
 | Frage | Empfehlung |
 |---|---|
-| Versionsnummer | **0.2.0** statt 0.1.3 (großer Funktionssprung; `package.json` müsste dann angepasst werden). 0.1.3 ist ebenfalls möglich. |
+| Versionsnummer | **entschieden: 0.2.0** (großer Funktionssprung); `agent/package.json` und Lockfile sind angepasst. |
 | Wege | Docker-Image (`release-docker`, Freigabe `RELEASE`, Umgebung `release`) und/oder Pakete .msi/.deb (`deploy-strato` mit `agent_packages=true`, Freigabe `strato-production`). |
 | Zielgruppe | Welche Runtimes laufen aktuell mit welcher Version? Im Cockpit je Runtime prüfen (angewendete Version), bevor entschieden wird. |
 
@@ -26,7 +26,7 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Noch offen vor dem Release: Trockenlauf des Paketbaus in der CI (`deploy-strato` mit `dry_run=true`, `agent_packages=true`) – baut und zeigt Dateiliste, überträgt nichts.
 
 ## 5. Ablauf (jeder Schritt einzeln freigeben)
-1. Version festlegen und in `agent/package.json` setzen (PR, CI, Merge).
+1. Version 0.2.0 (in diesem PR gesetzt): PR, CI, Merge.
 2. Trockenlauf Paketbau: `deploy-strato` mit `dry_run=true`, `agent_packages=true`. Ergebnis (Dateiliste, SHA-256) prüfen.
 3. Tag `agent-v<version>` setzen.
 4. Docker: `release-docker` mit `version` und `confirm=RELEASE`, Freigabe in der Umgebung `release`; Digest, SBOM und Signatur prüfen.
