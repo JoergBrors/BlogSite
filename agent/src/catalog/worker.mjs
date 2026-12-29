@@ -9,8 +9,8 @@ import { runEnrichment } from './enrich/engine.mjs';
 import { configHash } from './enrich/cache.mjs';
 
 export class CatalogWorker {
-  constructor({ api, dir, now = Date.now, log = () => {}, fetchOpts = {}, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
-    Object.assign(this, { api, now, log, fetchOpts, listEveryMs, sourceEveryMs }); this.file = join(dir, 'catalogs-state.json'); this.lastList = 0; this.catalogs = []; this.cache = new Map();
+  constructor({ api, dir, now = Date.now, log = () => {}, logger = null, fetchOpts = {}, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
+    Object.assign(this, { api, now, log, logger, fetchOpts, listEveryMs, sourceEveryMs }); this.file = join(dir, 'catalogs-state.json'); this.lastList = 0; this.catalogs = []; this.cache = new Map();
   }
   #load() { try { return JSON.parse(readFileSync(this.file, 'utf8')); } catch { return { shapes: {}, last: {} }; } }
   #save(s) { const t = this.file + '.tmp'; writeFileSync(t, JSON.stringify(s), { mode: 0o600 }); renameSync(t, this.file); }
@@ -192,8 +192,9 @@ export class CatalogWorker {
         if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
         st.last[k] = this.now(); out.ran++;
         await this.#mark(c, s, true);
-        let res;
-        try { res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond: st.http?.[k] ?? null }); } catch (e) { await this.#mark(c, s, false); throw e; }
+        let res; const t0 = this.now();
+        try { res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond: st.http?.[k] ?? null }); } catch (e) { this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: typeof e?.code === 'string' ? e.code : 'error' }); await this.#mark(c, s, false); throw e; }
+        this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: res.code, records: res.records?.length ?? 0 });
         if (res.shape) st.shapes[k] = res.shape;
         this.cache.set(k, { at: this.now(), records: res.records, code: res.code });
         const { up, sent } = await this.#upload(c, s, res, out);

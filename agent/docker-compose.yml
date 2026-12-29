@@ -8,6 +8,7 @@ services:
     environment:
       AGENT_PROFILE: ${AGENT_PROFILE:-connect}          # connect | worker | research | all-in-one
       AGENT_NAME: ${AGENT_NAME:-}                      # Anzeigename dieser Installation (optional)
+      AGENT_LOG: ${AGENT_LOG:-off}                     # Betriebsprotokoll: off | info | debug (Dateien unter /data/logs, höchstens 3 Tage, gzip)
       AGENT_UI_PORT: ${AGENT_UI_PORT:-8787}            # Port in Container und Host; bei Belegung z. B. 8788
       # Provider-Schlüssel nur hier oder als Secret – nie ins Image oder Repository:
       # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

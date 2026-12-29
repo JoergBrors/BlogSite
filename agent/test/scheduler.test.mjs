@@ -279,3 +279,37 @@ test('Auftrag mit Zustellart plain: Klartext statt Chiffrat; encrypted bleibt ve
   const encPayload = res.find((p) => p.trigger_id.startsWith('job-E'));
   assert.ok(encPayload.ciphertext_b64 && encPayload.plaintext_b64 === undefined, 'verschlüsselter Auftrag: nur Chiffrat');
 });
+
+test('Verbrauch fehlgeschlagener Versuche bleibt in den Kosten des Laufs (ADR-AI-008); unbekannt bleibt unbekannt', async () => {
+  let n = 0;
+  const e = env({ runAdapter: async (d) => {
+    n++;
+    if (d.name === 'cut') throw Object.assign(new Error('x'), { code: 'invalid_output', retryable: false, hint: 'antwort_abgeschnitten:max_tokens', usage: { inTokens: 10, outTokens: 20, costCents: 7 } });
+    if (d.name === 'unk') throw Object.assign(new Error('x'), { code: 'invalid_output', retryable: false, usage: { inTokens: 1, outTokens: 1 } });
+    return { text: '---\ntitle: x\n---\nbody', costCents: 2 };
+  } });
+  e.repo.save('cut', { ...every15, name: 'cut' }); e.repo.save('unk', { ...every15, name: 'unk' }); e.repo.save('ok', { ...every15, name: 'ok' });
+  e.sched.tick(); e.advance(15); e.sched.tick(); await e.sched.idle();
+  const by = (k) => runs(e, `WHERE agent_key='${k}'`)[0];
+  assert.equal(by('cut').state, 'failed'); assert.equal(by('cut').cost_cents, 7, 'Kosten des Fehlversuchs gebucht');
+  assert.equal(by('unk').cost_cents, null, 'unbekannte Kosten werden nicht zu 0');
+  assert.equal(by('ok').cost_cents, 2);
+});
+
+test('Betriebsprotokoll: Lauf erzeugt run.start/run.end mit Zahlen, ohne Inhalte und ohne Laufschlüssel (ADR-AGENT-009)', async () => {
+  const { Logger } = await import('../src/logger.mjs');
+  const ldir = mkdtempSync(join(tmpdir(), 'lgs-'));
+  const logger = new Logger({ level: 'info', dir: ldir, flushMs: 3_600_000 });
+  const e = env({ runAdapter: async (d) => { if (d.name === 'bad') throw Object.assign(new Error('x'), { code: 'invalid_output', retryable: false, hint: 'antwort_abgeschnitten:max_tokens', usage: { inTokens: 5, outTokens: 6, costCents: 1 } }); return { text: '---\ntitle: GEHEIMER-TITEL\n---\nGEHEIMER-TEXT', costCents: 2 }; } });
+  e.sched.logger = logger;
+  e.repo.save('ok', { ...every15, name: 'ok' }); e.repo.save('bad', { ...every15, name: 'bad' });
+  e.sched.tick(); e.advance(15); e.sched.tick(); await e.sched.idle(); logger.flush();
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const text = readFileSync(join(ldir, readdirSync(ldir)[0]), 'utf8'); const ev = text.trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(ev.map((x) => x.ev).sort(), ['run.end', 'run.end', 'run.start', 'run.start']);
+  const end = (k) => ev.find((x) => x.ev === 'run.end' && x.agent === k);
+  assert.equal(end('ok').state, 'succeeded'); assert.equal(end('ok').costKnown, true);
+  assert.equal(end('bad').state, 'error'); assert.equal(end('bad').why, 'antwort_abgeschnitten:max_tokens'); assert.equal(end('bad').outTokens, 6);
+  assert.doesNotMatch(text, /GEHEIMER/); assert.ok(ev.every((x) => x.run === undefined || /^[0-9a-f]{8}$/.test(x.run)));
+  logger.close();
+});

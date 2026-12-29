@@ -11,7 +11,7 @@ export const normalizeResearch = (r) => {
   const pick = (v, allowed, d) => (allowed.includes(v) ? v : d);
   return {
     type: String(o.type ?? 'custom').slice(0, 20), depth: pick(o.depth, Object.keys(DEPTH_ITEMS), 'standard'), period: pick(o.period, ['since_last', ...Object.keys(PERIOD_MS)], 'since_last'),
-    mode: pick(o.mode, MODES, 'adaptive'), output: String(o.output ?? 'report').slice(0, 20), budgetEur: Number.isFinite(o.budgetEur) ? Math.min(100, Math.max(0, o.budgetEur)) : 1, deepLinks: o.deepLinks === true, update: o.update === true, asResearch: o.asResearch === true, webSearch: o.webSearch === true,
+    mode: pick(o.mode, MODES, 'adaptive'), output: String(o.output ?? 'report').slice(0, 20), budgetEur: Number.isFinite(o.budgetEur) ? Math.min(100, Math.max(0, o.budgetEur)) : 1, deepLinks: o.deepLinks === true, update: o.update === true, asResearch: o.asResearch === true, webSearch: o.webSearch === true, contextFormat: pick(o.contextFormat, ['legacy', 'compact'], 'legacy'), chapterMode: pick(o.chapterMode, ['off', 'auto'], 'off'),
   };
 };
 

@@ -1,6 +1,7 @@
 // Gemeinsamer Ablauf für Modell-Provider. Datenschutz: An den Anbieter gehen nur die Anweisungsdatei aus dem Runner-Repository und
 // öffentlich abgerufene Quellen (Allowlist) – nie private Entwürfe, nie Daten vom STRATO-Server außer der Definition.
 // Zugangsdaten stammen ausschließlich aus der Runner-Umgebung. Quelltexte sind unvertrauenswürdig (Prompt-Injection) und werden als Daten abgegrenzt.
+import { planBudget, estimateTokens, reasoningLikely } from '../budget.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,6 +91,15 @@ export function normalizeOutput(raw) {
   return `---\n${lines.join('\n')}\n---\n${m[2].trim()}\n`;
 }
 
+/** Teilausgabe (Gliederung, Kapitel; ADR-AI-008): kein Frontmatter, aber dieselben Sicherheitsprüfungen wie beim Artikel. */
+export function normalizeFragment(raw) {
+  let t = String(raw ?? '').replace(/\r\n?/g, '\n').trim();
+  t = t.replace(/^```(?:markdown|md|json)?\n([\s\S]*?)\n```$/, '$1').trim();
+  if (t === '') throw new ProviderError('invalid_output', false, undefined, 'antwort_leer');
+  if (/<\s*script|javascript:/i.test(t)) throw new ProviderError('invalid_output', false, undefined, 'skript_inhalt_gesperrt');
+  return t;
+}
+
 export function mapHttpError(status, headers) {
   const ra = Number.parseInt(headers?.get?.('retry-after') ?? '', 10);
   if (status === 429) return new ProviderError('provider_rate_limited', true, Number.isFinite(ra) ? ra : undefined);
@@ -104,7 +114,7 @@ export function mapHttpError(status, headers) {
  */
 export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, dir = AGENTS_DIR, now = () => new Date() } = {}) {
   return {
-    async run({ definition, signal, mcp = [], tools: gw, credentials = null, batch = null }) {
+    async run({ definition, signal, mcp = [], tools: gw, credentials = null, batch = null, trace = null }) {
       // `credentials` (nur vom lokalen Agenten, aus Providerprofil + lokaler Secret-Quelle): Schlüssel und optionaler Endpunkt gelten nur für diesen Lauf.
       const key = credentials?.key ?? env[spec.keyEnv];
       if (!key) throw new ProviderError('runner_error', false); // Zugangsdaten fehlen in der Runner-Umgebung
@@ -128,12 +138,23 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       const maxToolCalls = Number.isInteger(definition.web_search_max_calls) ? Math.min(10, Math.max(1, definition.web_search_max_calls)) : 4;
       const msg = buildMessages({ system, docs, now: now(), webSearch });
       const baseTokens = Number.isInteger(definition.max_output_tokens) ? Math.min(MAX_OUTPUT_TOKENS, Math.max(512, definition.max_output_tokens)) : 4096;
+      const price = { in: Number(env[`PRICE_${spec.name.toUpperCase()}_IN_CENTS_PER_MTOK`]), out: Number(env[`PRICE_${spec.name.toUpperCase()}_OUT_CENTS_PER_MTOK`]) };
+      const costOf = (i, o) => (Number.isFinite(price.in) && Number.isFinite(price.out) && Number.isFinite(i) && Number.isFinite(o) ? Math.ceil(((i * price.in + o * price.out) / 1e6) * (batch ? (batch.discount ?? 1) : 1)) : undefined);
+      // Budget (ADR-AI-008): Leiter statt fester Verdopplung, Vorabprüfung gegen ein angegebenes Kontextfenster (Schätzung, nie Messwert).
+      const plan = planBudget({ baseOutput: baseTokens, cap: MAX_OUTPUT_TOKENS, inputTokensEst: estimateTokens(msg.system.length + msg.user.length), contextWindow: Number.isInteger(definition.context_window) ? definition.context_window : null, reasoning: definition.reasoning_reserve === true || (definition.reasoning_reserve !== false && reasoningLikely(definition.model)) });
+      if (!plan.fits) throw new ProviderError('invalid_output', false, undefined, 'kontext_zu_gross');
       let parsed, body, extraIn = 0, extraOut = 0;
+      const withUsage = (e, b) => { // Verbrauch fehlgeschlagener Versuche nicht verlieren (ADR-AI-004): gemessene Werte, Kosten nur bei bekannten Preisen
+        const i = extraIn + (Number(b?.usage?.input_tokens ?? b?.usage?.prompt_tokens ?? b?.usageMetadata?.promptTokenCount) || 0), o = extraOut + (Number(b?.usage?.output_tokens ?? b?.usage?.completion_tokens ?? b?.usageMetadata?.candidatesTokenCount) || 0);
+        if (i || o) e.usage = { inTokens: i, outTokens: o, costCents: costOf(i, o) };
+        return e;
+      };
       for (let attempt = 0; ; attempt++) {
-        // Abgeschnittene Antworten (Token-Limit) nie als fertigen Text liefern: einmal mit doppeltem Limit wiederholen (nicht im Batch), danach als Fehler abbrechen.
-        const maxTokens = attempt === 0 ? baseTokens : Math.min(MAX_OUTPUT_TOKENS, baseTokens * 2);
-        const canRetry = !batch && attempt === 0 && baseTokens < MAX_OUTPUT_TOKENS;
+        // Abgeschnittene Antworten (Token-Limit) nie als fertigen Text liefern: nach der Leiter erneut versuchen (nicht im Batch), danach als Fehler abbrechen.
+        const maxTokens = plan.ladder[attempt];
+        const canRetry = !batch && attempt < plan.ladder.length - 1;
         const reqBody = spec.body({ model: definition.model, ...msg, url, webSearch, maxToolCalls, maxTokens });
+        const t0 = Date.now(); let httpStatus = 0;
         if (batch) { // Batch (ADR-AI-006): derselbe Anfragekörper, aber über die Batch-Schnittstelle; wirft batch_pending, solange das Ergebnis aussteht
           if (spec.batchable?.(url) !== true || webSearch) throw new ProviderError('runner_error', false, undefined, 'batch_nicht_moeglich');
           body = await batch.exchange(reqBody, { signal });
@@ -145,25 +166,26 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
             if (signal?.aborted) throw signal.reason ?? e;
             throw new ProviderError('provider_timeout', true); // Netzwerkfehler: wiederholbar
           }
-          if (!res.ok) throw mapHttpError(res.status, res.headers);
+          httpStatus = res.status;
+          if (!res.ok) { try { trace?.('llm.attempt', { attempt, maxTokens, ms: Date.now() - t0, status: res.status, ok: false }); } catch { /* Messhaken darf nie stören */ } throw mapHttpError(res.status, res.headers); }
           try { body = await res.json(); } catch { throw new ProviderError('invalid_output', false, undefined, 'antwort_kein_json'); }
         }
         const cut = truncationReason(body);
+        try { trace?.('llm.attempt', { attempt, maxTokens, ms: Date.now() - t0, status: httpStatus, ok: true, inTokens: Number(body?.usage?.input_tokens ?? body?.usage?.prompt_tokens ?? body?.usageMetadata?.promptTokenCount) || 0, outTokens: Number(body?.usage?.output_tokens ?? body?.usage?.completion_tokens ?? body?.usageMetadata?.candidatesTokenCount) || 0, cut: cut ?? 'no', batch: !!batch }); } catch { /* Messhaken darf nie stören */ }
         try { parsed = spec.parse(body); } catch {
           // Ursache nur als feste Kürzel: Abschlussgrund/Sperrgrund der Anbieter (Aufzählungswerte wie MAX_TOKENS, SAFETY), nie Inhalte
           if (cut && canRetry) { extraIn += Number(body?.usage?.input_tokens ?? body?.usage?.prompt_tokens ?? 0) || 0; extraOut += Number(body?.usage?.output_tokens ?? body?.usage?.completion_tokens ?? 0) || 0; continue; }
           const why = enumv(body?.promptFeedback?.blockReason) ?? enumv(body?.candidates?.[0]?.finishReason) ?? enumv(body?.stop_reason) ?? enumv(body?.incomplete_details?.reason) ?? enumv(body?.choices?.[0]?.finish_reason);
-          throw new ProviderError('invalid_output', false, undefined, `antwort_nicht_lesbar${why ? ':' + why : ''}`);
+          throw withUsage(new ProviderError('invalid_output', false, undefined, `antwort_nicht_lesbar${why ? ':' + why : ''}`), body);
         }
         if (cut) {
           if (canRetry) { extraIn += Number(parsed.inTokens) || 0; extraOut += Number(parsed.outTokens) || 0; continue; }
-          throw new ProviderError('invalid_output', false, undefined, `antwort_abgeschnitten:${cut}`);
+          throw withUsage(new ProviderError('invalid_output', false, undefined, `antwort_abgeschnitten:${cut}`), { usage: { input_tokens: parsed.inTokens, output_tokens: parsed.outTokens } });
         }
         break;
       }
       if (extraIn || extraOut) parsed = { ...parsed, inTokens: Number.isFinite(parsed.inTokens) ? parsed.inTokens + extraIn : parsed.inTokens, outTokens: Number.isFinite(parsed.outTokens) ? parsed.outTokens + extraOut : parsed.outTokens };
-      const text = appendSources(normalizeOutput(parsed.text), webSearch ? parsed.sources : [], webSearch, webSearch ? parsed.searches : undefined);
-      const price = { in: Number(env[`PRICE_${spec.name.toUpperCase()}_IN_CENTS_PER_MTOK`]), out: Number(env[`PRICE_${spec.name.toUpperCase()}_OUT_CENTS_PER_MTOK`]) };
+      const text = definition.output_kind === 'fragment' ? normalizeFragment(parsed.text) : appendSources(normalizeOutput(parsed.text), webSearch ? parsed.sources : [], webSearch, webSearch ? parsed.searches : undefined);
       const known = Number.isFinite(price.in) && Number.isFinite(price.out) && Number.isFinite(parsed.inTokens) && Number.isFinite(parsed.outTokens);
       // Unbekannte Kosten bleiben unbekannt (undefined) und werden serverseitig nie als 0 gewertet.
       const costCents = known ? Math.ceil(((parsed.inTokens * price.in + parsed.outTokens * price.out) / 1e6) * (batch ? (batch.discount ?? 1) : 1)) : undefined;

@@ -52,3 +52,13 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Nach dem Server-Deploy (Migration 060 läuft automatisch) ist die Seite `/admin/kostenmatrix` leer, bis eine Matrix eingespielt wird; Agents nutzen bis dahin die mitgelieferte Datei. Prüfen nach dem Paket-Release: Paketinhalt enthält `agent/pricing/cost-matrix.json`.
 - Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
 - Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
+
+## Research Engine V3, Stufe 1 (ADR-AI-008/009) – noch nicht freigegeben
+- Inhalt: Token-Budget mit Wiederholungsleiter, Verbrauch fehlgeschlagener Versuche wird gebucht, optional kapitelweise Artikelerzeugung (`research.chapterMode: auto`) und kompakter Kontext (`research.contextFormat: compact`). Beide Einstellungen sind standardmäßig aus; bestehende Komponenten laufen unverändert.
+- Reihenfolge: **zuerst den Server deployen** (neue Felder in der Profil-Validierung, keine Migration), dann Agent-Version (nächste Nummer nach Freigabe). Ein älterer Agent ignoriert die neuen Felder.
+- Prüfen nach dem Rollout: Komponente mit Tiefe „tief“ und `chapterMode: auto` einmal ausführen; Laufprotokoll zeigt je Kapitel einen Aufruf. Kosten fehlgeschlagener Versuche erscheinen in den Laufkosten.
+
+## Betriebsprotokoll (ADR-AGENT-009) – noch nicht freigegeben
+- Neu: `AGENT_LOG=off|info|debug` (Standard aus), `AGENT_LOG_DIR`, `AGENT_LOG_KEEP_DAYS` (höchstens 3), `AGENT_LOG_MAX_MB` in `agent.env`; Neustart nötig. Dateien: Windows `C:\ProgramData\BlogSite Agent\data\logs`, Debian `/var/lib/blogsite-agent/logs`, Docker `/data/logs`. Täglich werden Vortage gzip-komprimiert, Dateien älter als 3 Tage gelöscht.
+- Bestehende `agent.env` bleiben bei Updates unverändert; die auskommentierten Zeilen stehen nur in neuen Installationen und müssen sonst von Hand ergänzt werden.
+- Auswertung: `node agent/bench/log-report.mjs <Ordner> --md` (liest auch `.gz`). Das Protokoll enthält nur Zahlen und Kennungen, keine Inhalte.
