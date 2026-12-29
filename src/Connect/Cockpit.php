@@ -109,6 +109,10 @@ final class Cockpit
         $today = $c1->fetch();
         $month = $c2->fetch();
         $review = (new \BlogSite\Agents\Monitor($this->pdo, $this->now, new \DateTimeZone('UTC')))->reviewSummary();
+        $ackr = new CockpitAck($this->pdo, $this->now);
+        $acks = $ackr->all();
+        $review['open_raw'] = (int) $review['open'];
+        $review['open'] = $ackr->effective('review_open', $review['open_raw'], $acks);
         if ($review['open'] > 0) {
             $attention[] = ['level' => $review['overdue'] ? 'warn' : 'info', 'text' => $review['open'] . ' Ergebnis(se) warten auf Prüfung.', 'link' => '/workspace/pruefungen'];
         }
@@ -117,8 +121,14 @@ final class Cockpit
         }
         usort($attention, static fn($a, $b) => ['bad' => 0, 'warn' => 1, 'info' => 2][$a['level']] <=> ['bad' => 0, 'warn' => 1, 'info' => 2][$b['level']]);
         return ['period' => isset(self::PERIODS[$period]) ? $period : '24h', 'generated_at' => $this->ts(), 'runtimes' => $runtimes, 'counts' => $counts, 'workloads' => $wl,
-            'jobs' => $jobs + ['now_running' => (int) $running], 'series' => $series, 'review' => $review, 'attention' => $attention,
+            'jobs' => $jobs + ['now_running' => (int) $running], 'series' => $series, 'review' => $review, 'attention' => $attention, 'acked' => $acks ? ['at' => max(array_column($acks, 'at')), 'hidden' => (int) ($review['open_raw'] - $review['open']) + $this->hiddenFailed($rts)] : null,
             'cost' => ['today_cents' => (int) $today['cents'], 'today_unknown' => (int) $today['unknown'], 'month_cents' => (int) $month['cents'], 'month_unknown' => (int) $month['unknown']]];
+    }
+
+    /** Zahl der durch „Zurücksetzen“ ausgeblendeten fehlgeschlagenen Übertragungen. @param list<array<string,mixed>> $rts */
+    private function hiddenFailed(array $rts): int
+    {
+        return array_sum(array_map(static fn($r) => max(0, (int) ($r['outbox_failed_raw'] ?? 0) - (int) ($r['outbox_failed'] ?? 0)), $rts));
     }
 
     /**
