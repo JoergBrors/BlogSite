@@ -20,6 +20,7 @@ COPY runner/package.json runner/package.json
 COPY runner/src runner/src
 COPY agent/package.json agent/package.json
 COPY agent/src agent/src
+COPY agent/pricing agent/pricing
 # Design System (ADR-PLATFORM-010): Tokens aus der Website plus Agent-Stylesheet, vom Agenten selbst ausgeliefert
 COPY agent/ui/agent.css agent/ui/agent.css
 COPY public/assets/css/tokens.css agent/ui/tokens.css

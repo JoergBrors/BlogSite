@@ -75,3 +75,88 @@ test('Unbekanntes bleibt unbekannt (null, nie 0): Modell, Anbieter, Stufe, fehle
   assert.equal(estimateCostUsd({ provider: 'google', model: 'gemini-live-1', inputTokens: 1, outputTokens: 1 }), null, 'nur priceText, keine Zahlen');
   assert.equal(estimateCostUsd({ provider: 'openai', model: 'gpt-5.5-pro', inputTokens: 100, outputTokens: 1, cachedInputTokens: 10 }), null, 'Cache-Preis „-“: keine Schätzung');
 });
+
+// ---- Verteilung der Kostenmatrix (ADR-AI-007) ----
+import { mkdtempSync, writeFileSync as wf, readFileSync as rf, existsSync as ex } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join as pj } from 'node:path';
+import { createHash } from 'node:crypto';
+import { validateMatrix, setPricingDir, syncPricing, overlayChecksum, matrixInfo, resetOverlay } from '../src/pricing.mjs';
+
+const BUNDLED = JSON.parse(rf(new URL('../pricing/cost-matrix.json', import.meta.url), 'utf8'));
+const withDate = (d) => JSON.stringify({ ...BUNDLED, retrievedAt: d });
+const sha = (t) => createHash('sha256').update(t).digest('hex');
+const server = (pricing, status = 200) => async () => ({ status, body: { pricing } });
+const fresh = () => { const d = mkdtempSync(pj(tmpdir(), 'pm-')); setPricingDir(d); return d; };
+
+test('validateMatrix: mitgelieferte Datei ist gültig, Fehler werden gefunden', () => {
+  assert.equal(validateMatrix(JSON.stringify(BUNDLED)).ok, true);
+  const bad = (f) => { const d = structuredClone(BUNDLED); f(d); return validateMatrix(JSON.stringify(d)); };
+  assert.equal(bad((d) => { d.schemaVersion = 2; }).ok, false);
+  assert.equal(bad((d) => { d.retrievedAt = '2026-13-40'; }).ok, false);
+  assert.equal(bad((d) => { d.sources[0].url = 'http://x.org'; }).ok, false);
+  assert.equal(bad((d) => { d.providers.openai.models[0].source = 'gibts-nicht'; }).ok, false);
+  assert.equal(bad((d) => { d.providers.openai.models[0].prices.standard.input = -1; }).ok, false);
+  assert.equal(bad((d) => { d.providers.openai.models[0].prices.standard.output = 'viel'; }).ok, false);
+  assert.equal(bad((d) => { d.providers.openai.models[1].id = d.providers.openai.models[0].id; }).ok, false);
+  for (const t of ['', 'kein json', '[]', '"x"', ' '.repeat(2_000_000)]) assert.equal(validateMatrix(t).ok, false);
+});
+
+test('Sync: ohne Zentralstand gilt die mitgelieferte Matrix', async () => {
+  fresh();
+  assert.equal((await syncPricing(server(null))).code, 'none');
+  assert.equal(matrixInfo().source, 'bundled');
+  assert.equal(overlayChecksum(), '');
+});
+
+test('Sync: neuere Zentralmatrix wird geprüft, abgelegt und verwendet, danach unverändert', async () => {
+  const dir = fresh();
+  const text = withDate('2099-01-01'); const checksum = sha(text);
+  assert.deepEqual(await syncPricing(server({ checksum, version: 3, retrievedAt: '2099-01-01', json: text })), { code: 'updated', checksum });
+  assert.equal(matrixInfo().source, 'central');
+  assert.equal(matrixInfo().retrievedAt, '2099-01-01');
+  assert.equal(rf(pj(dir, 'pricing', 'cost-matrix.json'), 'utf8'), text);
+  assert.equal(overlayChecksum(), checksum);
+  let sent; const api = async (p, b) => { sent = b; return { status: 200, body: { pricing: { unchanged: true, checksum, version: 3 } } }; };
+  assert.equal((await syncPricing(api)).code, 'unchanged');
+  assert.equal(sent.op, 'pricing'); assert.equal(sent.have, checksum, 'Agent meldet seinen Stand');
+  // nach Neustart (Modulzustand zurückgesetzt) bleibt der Stand erhalten
+  setPricingDir(dir);
+  assert.equal(matrixInfo().source, 'central');
+});
+
+test('Sync: ältere Zentralmatrix verdrängt die mitgelieferte nicht; gleiches Datum: Zentralstand gilt', async () => {
+  fresh();
+  const old = withDate('2001-01-01');
+  assert.equal((await syncPricing(server({ checksum: sha(old), json: old }))).code, 'updated');
+  assert.equal(matrixInfo().source, 'bundled');
+  const same = withDate(BUNDLED.retrievedAt);
+  assert.equal((await syncPricing(server({ checksum: sha(same), json: same }))).code, 'updated');
+  assert.equal(matrixInfo().source, 'central');
+  resetOverlay();
+  assert.equal(matrixInfo().source, 'bundled');
+});
+
+test('Sync: manipulierte, ungültige oder fehlerhafte Antworten ändern nichts', async () => {
+  const dir = fresh();
+  const text = withDate('2099-01-01');
+  assert.equal((await syncPricing(server({ checksum: sha('anderes'), json: text }))).code, 'rejected', 'Prüfsumme passt nicht');
+  const broken = '{"schemaVersion":1}';
+  assert.equal((await syncPricing(server({ checksum: sha(broken), json: broken }))).code, 'rejected', 'Struktur ungültig');
+  assert.equal((await syncPricing(server({ checksum: 'zz', json: text }))).code, 'rejected');
+  assert.equal((await syncPricing(server({ checksum: sha(text) }))).code, 'rejected', 'ohne Inhalt');
+  assert.equal((await syncPricing(server({}, 500))).code, 'error');
+  assert.equal((await syncPricing(async () => { throw new Error('offline'); })).code, 'error');
+  assert.equal(ex(pj(dir, 'pricing', 'cost-matrix.json')), false);
+  assert.equal(matrixInfo().source, 'bundled');
+});
+
+test('Beschädigte oder von Hand veränderte Überlagerung wird ignoriert', async () => {
+  const dir = fresh();
+  const text = withDate('2099-01-01');
+  await syncPricing(server({ checksum: sha(text), json: text }));
+  wf(pj(dir, 'pricing', 'cost-matrix.json'), '{kaputt');
+  setPricingDir(dir);
+  assert.equal(matrixInfo().source, 'bundled');
+  assert.ok(findModel('openai', BUNDLED.providers.openai.models[0].id), 'Nachschlagen funktioniert weiter');
+});

@@ -403,6 +403,9 @@ final class AgentPush
             $repo->activity((string) ($in['catalog'] ?? ''), (string) ($in['source'] ?? ''), (string) $name->fetchColumn(), $in['op'] === 'run_start');
             return ['result' => 'ok'];
         }
+        if (($in['op'] ?? '') === 'pricing') { // Kostenmatrix (ADR-AI-007): nur Daten; der Agent meldet die Prüfsumme seines Stands
+            return (new \BlogSite\Pricing\CostMatrix($this->pdo, $this->now))->forAgent($conn, (string) ($in['have'] ?? ''));
+        }
         if (($in['op'] ?? '') === 'enrich_progress') { // Live-Status der Anreicherung: nur Zähler, keine Inhalte
             $g = $repo->get((string) ($in['catalog'] ?? ''));
             if (!$g) {
