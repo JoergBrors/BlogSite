@@ -19,7 +19,7 @@ if (is_array($draft ?? null) && isset($_GET['wizard'])) {
     $cur = $draft['rule'];
     $edit = (string) $draft['edit'];
 }
-$lib = array_values((new \BlogSite\Catalog\ProfileRepository(\BlogSite\Db::pdo(), static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))))->all());
+$lib = array_values($lib ?? \BlogSite\Catalog\EnrichmentEditor::library());
 usort($lib, static fn($a, $b) => [$b['available'], $a['title']] <=> [$a['available'], $b['title']]);
 $tpl = (string) ($_GET['tpl'] ?? '');
 if ($cur === null && $tpl !== '') {

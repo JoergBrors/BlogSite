@@ -316,7 +316,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
   </details>
 
 <?php elseif ($tab === 'anreicherung'): ?>
-  <?= V::render('_catalog-enrich', ['c' => $c, 'key' => $key, 'base' => $base, 'hidden' => $hidden, 'canManage' => !empty($canManage), 'draft' => $draft ?? null, 'warnings' => $anrWarnings ?? [], 'test' => $anrTest ?? null, 'mon' => $mon ?? null, 'runtimes' => $runtimes ?? [], 'csrf' => $csrf]) ?>
+  <?= V::render('_catalog-enrich', ['c' => $c, 'key' => $key, 'base' => $base, 'hidden' => $hidden, 'canManage' => !empty($canManage), 'draft' => $draft ?? null, 'warnings' => $anrWarnings ?? [], 'test' => $anrTest ?? null, 'mon' => $mon ?? null, 'lib' => $lib ?? null, 'runtimes' => $runtimes ?? [], 'csrf' => $csrf]) ?>
 
 <?php elseif ($tab === 'versionen'): ?>
   <table class="checks"><thead><tr><th>Version</th><th>Erstellt</th><th>Prüfsumme</th><?php if (!empty($canManage)): ?><th>Aktion</th><?php endif; ?></tr></thead><tbody>
