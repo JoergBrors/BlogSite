@@ -1,5 +1,6 @@
 <p>Neben dem Docker-Image (<a href="/support/docker-desktop">Docker Desktop</a>) gibt es den BlogSite Agent als Installationspaket. Die Pakete enthalten die Laufzeit (Node.js) und keinerlei Zugangsdaten oder Schlüssel; diese entstehen erst beim Koppeln im lokalen Datenordner.</p>
-<p><strong>Download:</strong> direkt von dieser Seite (Vorabversion) – <a href="/downloads/agent/blogsite-agent-0.1.2-x64.msi">Windows (.msi)</a>, <a href="/downloads/agent/blogsite-agent_0.1.2_amd64.deb">Debian/Ubuntu (.deb)</a>; Prüfsummen: <a href="/downloads/agent/blogsite-agent-0.1.2-x64.msi.sha256">msi</a>, <a href="/downloads/agent/blogsite-agent_0.1.2_amd64.deb.sha256">deb</a>. Dieselben Dateien liegen auch als <a href="https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.2" rel="noopener noreferrer">GitHub-Release</a>.</p>
+<p><strong>Download:</strong> direkt von dieser Seite (Vorabversion) – <a href="/downloads/agent/blogsite-agent-0.2.0-x64.msi">Windows (.msi)</a>, <a href="/downloads/agent/blogsite-agent_0.1.2_amd64.deb">Debian/Ubuntu (.deb)</a>; Prüfsummen: <a href="/downloads/agent/blogsite-agent-0.2.0-x64.msi.sha256">msi</a>, <a href="/downloads/agent/blogsite-agent_0.1.2_amd64.deb.sha256">deb</a>. Dieselben Dateien liegen auch als <a href="https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.2" rel="noopener noreferrer">GitHub-Release</a>.</p>
+<p><strong>Hinweis:</strong> Das Windows-Paket ist bereits Version 0.2.0 (neu: Catalogs, Lookups, Anreicherung). Das Debian-Paket 0.2.0 folgt; bis dahin gilt die hier genannte Version 0.1.2.</p>
 <div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
 <thead>
 <tr>
@@ -10,7 +11,7 @@
 <tbody>
 <tr>
 <td>Windows 64 Bit</td>
-<td><code>blogsite-agent-0.1.2-x64.msi</code></td>
+<td><code>blogsite-agent-0.2.0-x64.msi</code></td>
 </tr>
 <tr>
 <td>Debian, Ubuntu (amd64)</td>
@@ -21,7 +22,7 @@
 <h2>Vor der Installation: Datei prüfen</h2>
 <p>Zu jeder Datei gibt es eine <code>.sha256</code>-Datei. Die Prüfsumme muss mit der Datei übereinstimmen; vergleiche sie im Zweifel mit der Prüfsumme im GitHub-Release.</p>
 <ul>
-<li>Windows (PowerShell): <code>Get-FileHash .\blogsite-agent-0.1.2-x64.msi -Algorithm SHA256</code></li>
+<li>Windows (PowerShell): <code>Get-FileHash .\blogsite-agent-0.2.0-x64.msi -Algorithm SHA256</code></li>
 <li>Linux: <code>sha256sum -c blogsite-agent_0.1.2_amd64.deb.sha256</code></li>
 </ul>
 <h2>Windows</h2>
