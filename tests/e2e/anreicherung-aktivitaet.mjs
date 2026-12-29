@@ -23,6 +23,13 @@ try {
     if (process.env.DBG) console.log(await row.innerText());
     ok(await row.locator('table tbody tr').count() >= 1, `${n}: letzte Regelläufe gelistet`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1, `${n}: kein Seitenüberlauf`);
+    php('catalog-enrich-seed.php', 'progress', 'tst-e2e-v1-' + n, '7');
+    await p.goto(WS + '/admin/anreicherung');
+    const lr = p.locator('.enr-act:has(a[href*="tst-e2e-v1-' + n + '"])').first();
+    ok((await lr.locator('.enr-state').innerText()).includes('läuft gerade'), `${n}: Live-Status überschreibt Zustand`);
+    ok(await lr.locator('progress').getAttribute('value') === '7' && await lr.locator('progress').getAttribute('max') === '20', `${n}: Fortschrittsbalken 7 von 20`);
+    ok((await lr.innerText()).includes('Regel art') && (await lr.innerText()).includes('1 von 2'), `${n}: laufende Regel genannt`);
+    ok(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1, `${n}: kein Überlauf mit Fortschritt`);
     await p.screenshot({ path: `out/aktivitaet-${n}.png`, fullPage: false });
     await p.goto(WS + '/admin/catalogs');
     ok(await p.locator('h1', { hasText: 'Catalogs' }).count() === 1 && await p.locator('table tbody tr').count() >= 1, `${n}: Catalog-Liste rendert weiter`);

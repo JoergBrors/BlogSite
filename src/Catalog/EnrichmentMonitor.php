@@ -85,6 +85,7 @@ final class EnrichmentMonitor
     {
         $repo = new CatalogRepository($this->pdo, $this->now);
         $all = $repo->statusAll();
+        $live = (new EnrichmentProgress($this->pdo, $this->now))->current();
         $now = ($this->now)()->getTimestamp();
         $last = $this->pdo->prepare('SELECT e.rule_id, e.kind, e.n_ok, e.n_failed, e.n_skipped, e.requests, e.cache_hits, e.ms, e.created_at FROM catalog_enrichment_runs e JOIN (SELECT rule_id, MAX(id) AS mid FROM catalog_enrichment_runs WHERE catalog_id = ? GROUP BY rule_id) m ON m.mid = e.id WHERE e.catalog_id = ? ORDER BY e.created_at DESC LIMIT 12');
         $out = [];
@@ -109,7 +110,11 @@ final class EnrichmentMonitor
                 $id = (string) $r['rule_id'];
                 $rules[] = ['rule' => $id, 'kind' => (string) $r['kind'], 'ok' => (int) $r['n_ok'], 'failed' => (int) $r['n_failed'], 'skipped' => (int) $r['n_skipped'], 'requests' => (int) $r['requests'], 'hits' => (int) $r['cache_hits'], 'ms' => (int) $r['ms'], 'at' => (string) $r['created_at'], 'enabled' => isset($byId[$id]) ? !empty($byId[$id]['enabled']) : null];
             }
-            $out[] = ['key' => (string) $c['catalog_key'], 'name' => (string) $c['name'], 'state' => $st[0], 'detail' => $st[1], 'code' => $st[2], 'running' => $ps['running'] ?? [], 'last_at' => $ps['last_at'] ?? null, 'next_at' => $ps['next_at'] ?? null, 'open_keys' => (int) ($ps['open_keys'] ?? 0), 'lookup_sources' => (int) ($ps['lookup_sources'] ?? 0), 'rules' => $rules];
+            $pg = $live[(int) $g['id']] ?? null;
+            if ($pg) { // Live-Meldung des Agents hat Vorrang vor dem Abrufstatus
+                $st = ['läuft gerade', 'Anreicherung: Regel ' . $pg['rule'] . ' (' . $pg['ruleIndex'] . ' von ' . $pg['ruleCount'] . '), ' . $pg['done'] . ' von ' . $pg['total'] . ' Einträgen bearbeitet' . ($pg['runtime'] !== '' ? ' · Runtime ' . $pg['runtime'] : '') . ' · seit ' . substr($pg['since'], 11, 8) . ' UTC.', 'running'];
+            }
+            $out[] = ['progress' => $pg, 'key' => (string) $c['catalog_key'], 'name' => (string) $c['name'], 'state' => $st[0], 'detail' => $st[1], 'code' => $st[2], 'running' => $ps['running'] ?? [], 'last_at' => $ps['last_at'] ?? null, 'next_at' => $ps['next_at'] ?? null, 'open_keys' => (int) ($ps['open_keys'] ?? 0), 'lookup_sources' => (int) ($ps['lookup_sources'] ?? 0), 'rules' => $rules];
         }
         return $out;
     }

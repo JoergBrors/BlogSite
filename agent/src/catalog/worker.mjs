@@ -141,6 +141,16 @@ export class CatalogWorker {
   }
 
   /** Anreicherung (V2, ADR-CATALOG-024): Regeln auf die zwischengespeicherten Listeneinträge anwenden. Nur schemaVersion 2 mit aktivierter Anreicherung; V1 bleibt unberührt. */
+  /** Gedrosselte Fortschrittsmeldung (höchstens alle 2 s, Anfang/Ende einer Regel immer); Meldungen laufen nacheinander und blockieren die Engine nicht. */
+  #liveStatus(c) {
+    let chain = Promise.resolve(); let last = -Infinity;
+    const send = (body) => { chain = chain.then(() => this.api('/api/connect/agent/catalogs', { op: 'enrich_progress', catalog: c.key, ...body })).catch(() => {}); };
+    return {
+      update: (ev) => { const t = this.now(); if (ev.done !== 0 && ev.done !== ev.total && t - last < 2000) return; last = t; send(ev); },
+      end: async () => { send({ state: 'end' }); await chain; },
+    };
+  }
+
   async #enrich(c, st, forced, out) {
     const en = c.definition?.enrichment;
     if (c.definition?.schemaVersion !== 2 || !en?.enabled) return;
@@ -151,7 +161,9 @@ export class CatalogWorker {
     if (!records.length) return;
     st.last[k] = this.now(); out.ran++;
     const findSource = (cid, sid) => { const t = this.catalogs.find((x) => x.key === cid); const s = t?.definition?.sources?.find((x) => x.id === sid); return s ? { source: s, catalogEnabled: t.enabled !== false } : null; };
-    const res = await runEnrichment(c, records, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now });
+    const live = this.#liveStatus(c); // Live-Status für den Monitor: nur Zähler, nie Inhalte; Fehler dabei stören den Lauf nicht
+    let res;
+    try { res = await runEnrichment(c, records, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, onProgress: live.update }); } finally { await live.end(); }
     this.lastEnrich = res;
     let sent = 0;
     if (c.visibility === 'public' && res.results.length) { // nur öffentliche Catalogs: Ergebnisse (ohne Rohinhalte) und Messwerte an den Server; privat bleibt am Agent

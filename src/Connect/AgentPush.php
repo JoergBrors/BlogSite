@@ -403,6 +403,16 @@ final class AgentPush
             $repo->activity((string) ($in['catalog'] ?? ''), (string) ($in['source'] ?? ''), (string) $name->fetchColumn(), $in['op'] === 'run_start');
             return ['result' => 'ok'];
         }
+        if (($in['op'] ?? '') === 'enrich_progress') { // Live-Status der Anreicherung: nur Zähler, keine Inhalte
+            $g = $repo->get((string) ($in['catalog'] ?? ''));
+            if (!$g) {
+                throw new \InvalidArgumentException('catalog');
+            }
+            $name = $this->pdo->prepare('SELECT name FROM connect_connections WHERE id = ?');
+            $name->execute([$conn]);
+            (new \BlogSite\Catalog\EnrichmentProgress($this->pdo, $this->now))->report((int) $g['id'], (string) $name->fetchColumn(), $in);
+            return ['result' => 'ok'];
+        }
         if (($in['op'] ?? '') === 'ingest') {
             $name = $this->pdo->prepare('SELECT name FROM connect_connections WHERE id = ?');
             $name->execute([$conn]);

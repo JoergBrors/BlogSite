@@ -178,6 +178,12 @@ test('Worker: V2 öffentlich überträgt Ergebnisse (enrich), V2 privat nie, V1 
     assert.equal(en[0].results[0].external_id, URN); assert.equal(en[0].results[0].rule, 'heise-article'); assert.match(en[0].results[0].configHash, /^[0-9a-f]{16}$/);
     assert.equal(en[0].runs[0].requests, 1); assert.ok(!JSON.stringify(en).includes('<script'), 'keine Rohinhalte');
     assert.equal(calls.filter((c) => c.op === 'enrich' && c.catalog !== 'v2-pub').length, 0);
+    const pr = calls.filter((c) => c.op === 'enrich_progress'); // Live-Status (ADR-CATALOG-028): auch für private Catalogs, nur Zähler
+    assert.ok(pr.some((c) => c.catalog === 'v2-pub' && c.rule === 'heise-article' && c.total === 1), 'Fortschritt öffentlich');
+    assert.ok(pr.some((c) => c.catalog === 'v2-priv' && c.rule === 'heise-article'), 'Fortschritt auch privat (nur Zähler)');
+    for (const k of ['v2-pub', 'v2-priv']) assert.equal(pr.filter((c) => c.catalog === k).at(-1).state, 'end', 'Ende wird gemeldet: ' + k);
+    assert.equal(pr.filter((c) => c.catalog === 'v1-pub').length, 0, 'V1 meldet nichts');
+    assert.ok(!JSON.stringify(pr).includes('40C3') && !JSON.stringify(pr).includes('heise.de'), 'keine Inhalte im Fortschritt');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -221,4 +227,23 @@ test('Sicherheit (M12): Zugangsdaten in der Adresse, IP-Literale, Herabstufung a
   // Rohinhalt wird nirgends als Ganzes abgelegt: Ergebnis enthält nur Auszug (≤ 2000 Zeichen)
   const big = `<html><body><main>${'Lorem CVE-2026-0001 '.repeat(5000)}</main></body></html>`; const h = counting(() => resp(big));
   const r2 = await runEnrichment(cat([{ ...RULE, http: { ...RULE.http, maxBytes: 1_000_000 } }]), [rec()], env(h)); assert.ok(r2.enriched[URN].enrichment.article.articleBody.length <= 2000);
+});
+
+test('Live-Status: Engine meldet nur Zähler und Regelkennung, nie Inhalte', async () => {
+  const events = [];
+  const rec = [{ external_id: URN, title: 'GEHEIMER TITEL', summary: '', canonical_url: URL1, evidence: [], attributes: {} }];
+  const cat = { key: 'tst-live', visibility: 'private', definition: { enrichment: { enabled: true, execution: { maxRequestsPerRun: 10, maxDepth: 3, maxRunSeconds: 60 }, cache: { enabled: false }, rules: [{ ...RULE, enabled: true }] } } };
+  await runEnrichment(cat, rec, { fetchImpl: async () => resp(ARTICLE), resolve: async () => pub(), onProgress: (e) => events.push(e) });
+  assert.ok(events.length >= 2, 'Beginn und Ende der Regel');
+  assert.deepEqual([events[0].done, events[0].total, events[0].rule, events[0].ruleIndex, events[0].ruleCount], [0, 1, 'heise-article', 1, 1]);
+  assert.equal(events.at(-1).done, 1);
+  const flat = JSON.stringify(events);
+  assert.ok(!flat.includes('GEHEIMER') && !flat.includes('heise.de'), 'keine Titel oder Adressen im Fortschritt');
+});
+
+test('Live-Status: ein werfender onProgress stört die Anreicherung nicht', async () => {
+  const rec = [{ external_id: URN, title: 't', summary: '', canonical_url: URL1, evidence: [], attributes: {} }];
+  const cat = { key: 'tst-live', visibility: 'public', definition: { enrichment: { enabled: true, execution: { maxRequestsPerRun: 10, maxDepth: 3, maxRunSeconds: 60 }, cache: { enabled: false }, rules: [{ ...RULE, enabled: true }] } } };
+  const r = await runEnrichment(cat, rec, { fetchImpl: async () => resp(ARTICLE), resolve: async () => pub(), onProgress: () => { throw new Error('boom'); } });
+  assert.equal(r.results[0].status, 'ok');
 });

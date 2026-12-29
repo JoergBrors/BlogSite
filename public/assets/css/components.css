@@ -467,3 +467,5 @@ body:has(.list-head) .refresh-fab { display: none !important; }
 .enr-act-overdue, .enr-act-waiting { border-left-color: var(--warn); }
 .enr-act-running .enr-state { color: var(--accent); }
 @media (max-width: 640px) { .enr-act { padding-left: .5rem; } }
+.enr-prog { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .25rem 0; }
+.enr-prog progress { width: min(22rem, 100%); height: .75rem; accent-color: var(--accent); }

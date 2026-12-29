@@ -39,11 +39,15 @@ $libIcons = ['article' => '▤', 'shield' => '◈', 'laptop' => '▭', 'cloud' =
 <?php if (!empty($act)): ?>
 <section class="mc-card" aria-labelledby="h-act">
   <h2 id="h-act">Aktivität</h2>
-  <p class="meta">Was die Agenten gerade tun und wann sie zuletzt Regeln angewendet haben. Stand <?= V::e(gmdate('H:i:s')) ?> UTC – Seite neu laden zum Aktualisieren. „läuft gerade“ stammt aus der Abrufmeldung des Agents; Regeln erscheinen nach Abschluss ihres Laufs.</p>
+  <p class="meta">Was die Agenten gerade tun und wann sie zuletzt Regeln angewendet haben. Stand <?= V::e(gmdate('H:i:s')) ?> UTC – Seite neu laden zum Aktualisieren. Seit Agent 0.2.1 meldet der Agent die laufende Regel und den Fortschritt; ältere Agents melden nur den Abruf, und ihre Regeln erscheinen erst nach Abschluss des Laufs.</p>
   <?php foreach ($act as $a): ?>
   <div class="enr-act enr-act-<?= V::e($a['code']) ?>">
     <p><a href="/admin/catalogs/<?= V::e($a['key']) ?>?tab=anreicherung"><strong><?= V::e($a['name']) ?></strong></a> · <strong class="enr-state" role="status"><?= V::e($a['state']) ?></strong></p>
     <p class="meta"><?= V::e($a['detail']) ?></p>
+    <?php if (!empty($a['progress'])): $pg = $a['progress']; ?>
+    <p class="enr-prog"><progress max="<?= max(1, (int) $pg['total']) ?>" value="<?= min((int) $pg['done'], max(1, (int) $pg['total'])) ?>" aria-label="Fortschritt Regel <?= V::e($pg['rule']) ?>"><?= (int) $pg['done'] ?> von <?= (int) $pg['total'] ?></progress>
+      <span class="meta">Regel <code><?= V::e($pg['rule']) ?></code> · <?= (int) $pg['done'] ?> / <?= (int) $pg['total'] ?> · <?= (int) $pg['ok'] ?> ok · <?= (int) $pg['failed'] ?> Fehler · <?= (int) $pg['requests'] ?> Abrufe · <?= (int) $pg['cacheHits'] ?> Cache</span></p>
+    <?php endif; ?>
     <p class="meta">
       <?= $a['last_at'] ? 'Letzter Abruf ' . V::e(substr((string) $a['last_at'], 0, 16)) . ' UTC' : 'Noch kein Abruf' ?>
       <?= $a['next_at'] ? ' · nächster ' . V::e(substr((string) $a['next_at'], 0, 16)) . ' UTC' : '' ?>

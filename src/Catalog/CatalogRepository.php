@@ -140,6 +140,7 @@ final class CatalogRepository
         $this->pdo->beginTransaction();
         try {
             $this->pdo->prepare('DELETE FROM catalog_activity WHERE catalog_id = ?')->execute([(int) $id]);
+            $this->pdo->prepare('DELETE FROM catalog_enrich_progress WHERE catalog_id = ?')->execute([(int) $id]);
             $this->pdo->prepare('UPDATE evidence_records SET catalog_id = NULL WHERE catalog_id = ?')->execute([(int) $id]);
             $this->pdo->prepare('DELETE FROM catalogs WHERE id = ?')->execute([(int) $id]);
             $this->pdo->commit();
