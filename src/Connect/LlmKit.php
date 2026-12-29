@@ -64,8 +64,9 @@ final class LlmKit
     }
 
     /** @return array<string,string> Pfad im ZIP → Inhalt */
-    public static function files(): array
+    public static function files(?array $live = null): array
     {
+        $live ??= self::live(null);
         $tpl = ComponentTemplate::blank();
         unset($tpl['_hilfe']);
         $ex = self::exampleTemplate();
@@ -86,7 +87,79 @@ final class LlmKit
         if (is_file($schemaFile)) {
             $f['schema/component-template.schema.json'] = (string) file_get_contents($schemaFile);
         }
+        // Anreicherung (SchemaVersion 2) und zentrale Profile: dynamisch aus Code und aktuellem Bestand (ADR-CATALOG-026)
+        $f['06-anreicherung-v2.md'] = self::enrichmentDoc($live);
+        $f['vorlagen/catalog-v2-leer.json'] = self::json(self::blankCatalogV2());
+        $ex2 = dirname(__DIR__, 2) . '/catalogs/examples/heise-security-article.v2.catalog.json';
+        if (is_file($ex2)) {
+            $f['beispiele/catalog-v2-mit-anreicherung.json'] = (string) file_get_contents($ex2);
+        }
+        $sch2 = dirname(__DIR__, 2) . '/docs/schema/catalog-v2.schema.json';
+        if (is_file($sch2)) {
+            $f['schema/catalog-v2.schema.json'] = (string) file_get_contents($sch2);
+        }
+        foreach ($live['profiles'] as $p) {
+            $f['profile/' . $p['id'] . '.json'] = self::json(['id' => $p['id'], 'version' => $p['version'], 'title' => $p['title'], 'subtitle' => $p['subtitle'], 'icon' => $p['icon'], 'note' => $p['note'], 'rule' => $p['rule']]);
+        }
+        $f['stand.json'] = self::json(['generatedAt' => gmdate('c'), 'catalogSchemaVersions' => [1, 2], 'enrichmentRuleTypes' => \BlogSite\Catalog\CatalogSchemaV2::RULE_TYPES,
+            'profiles' => array_map(static fn($p) => ['id' => $p['id'], 'version' => $p['version'], 'source' => $p['source']], $live['profiles']), 'mcpTools' => self::mcpTools()]);
         return $f;
+    }
+
+    /**
+     * Aktueller Bestand der globalen Profile (eingebaute und eigene); ohne Datenbank nur die eingebauten. Enthält nur Konfiguration, nie Zugangsdaten.
+     * @return array{profiles:list<array<string,mixed>>}
+     */
+    public static function live(?\PDO $pdo): array
+    {
+        try {
+            $all = (new \BlogSite\Catalog\ProfileRepository($pdo ?? \BlogSite\Db::pdo(), static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))))->all();
+        } catch (\Throwable) {
+            $all = [];
+            foreach (\BlogSite\Catalog\EnrichmentEditor::library() as $t) {
+                $all[$t['id']] = $t + ['source' => 'builtin', 'version' => 1];
+            }
+        }
+        $out = [];
+        foreach ($all as $p) {
+            if (!empty($p['available'])) {
+                $out[] = ['id' => (string) $p['id'], 'version' => (int) ($p['version'] ?? 1), 'title' => (string) $p['title'], 'subtitle' => (string) $p['subtitle'], 'icon' => (string) $p['icon'], 'note' => (string) $p['note'], 'source' => (string) $p['source'], 'rule' => (array) $p['rule']];
+            }
+        }
+        return ['profiles' => $out];
+    }
+
+    /** @return list<string> */
+    private static function mcpTools(): array
+    {
+        return array_values(array_filter(array_keys(\BlogSite\Mcp\McpServer::catalog()), static fn($n) => str_starts_with($n, 'enrichment_') || str_starts_with($n, 'catalog_')));
+    }
+
+    /** @return array<string,mixed> */
+    public static function blankCatalogV2(): array
+    {
+        $c = self::blankCatalog();
+        $c['schemaVersion'] = 2;
+        $c['id'] = 'meine.anreicherung';
+        $c['enrichment'] = ['enabled' => false, 'execution' => ['mode' => 'deterministic', 'maxRequestsPerRun' => 60, 'maxDepth' => 2, 'maxConcurrency' => 2, 'maxRunSeconds' => 120],
+            'cache' => ['enabled' => true, 'scope' => 'public-global', 'negativeCacheHours' => 6], 'rules' => []];
+        return $c;
+    }
+
+    private static function enrichmentDoc(array $live): string
+    {
+        $v2 = \BlogSite\Catalog\CatalogSchemaV2::class;
+        $l = static fn(array $a): string => '`' . implode('`, `', $a) . '`';
+        $rows = '';
+        foreach ($live['profiles'] as $p) {
+            $rows .= '| `' . $p['id'] . '` | ' . $p['version'] . ' | ' . ($p['source'] === 'builtin' ? 'eingebaut' : 'eigen') . ' | `' . ($p['rule']['type'] ?? '') . '` | ' . str_replace('|', '/', $p['title'] . ' – ' . $p['subtitle']) . " |\n";
+        }
+        return "# Anreicherung (Catalog SchemaVersion 2)\n\nDiese Datei wird beim Herunterladen aus dem aktuellen Stand der Installation erzeugt (Felder aus dem Code, Profile aus dem Bestand). Sie enthält keine Zugangsdaten.\n\n"
+            . "Ein V2-Catalog hat `\"schemaVersion\": 2` und einen Block `enrichment` mit `enabled`, `execution`, `cache` und `rules[]`. Ausgeführt wird nur am Agent; der Server speichert und prüft. Ein Import aktiviert nie etwas (Regeln kommen deaktiviert an).\n\n"
+            . "## Möglichkeiten\n\n- Regeltypen: " . $l($v2::RULE_TYPES) . "\n- Eingabefelder: " . $l($v2::INPUT_FIELDS) . "\n- Bedingungen (`when.operator`): " . $l($v2::WHEN_OPS) . "\n- erlaubte Inhaltstypen: " . $l($v2::CONTENT_TYPES) . "\n- Extraktion: " . $l($v2::EXTRACT_FLAGS) . " sowie Kennungen " . $l($v2::IDENT_TYPES) . "\n- höchstens " . $v2::MAX_RULES . " Regeln je Catalog; jede Regel braucht `http.allowedHosts` (https, öffentliche Hosts), Limits und ein Ausgabeziel `enrichment.<name>`\n\n"
+            . "## Globale Profile (Master)\n\nProfile sind zentral definierte Regelbausteine. Eine Catalog-Regel enthält ihre eigene angepasste Regel plus `\"profile\": {\"id\": \"…\", \"version\": 1}`. Beim Export eines Catalogs stehen die verwiesenen Profile unter `profiles`; beim Import werden fehlende angelegt, abweichende als Kopie importiert.\n\n"
+            . "| Profil | Version | Herkunft | Regeltyp | Titel |\n|---|---|---|---|---|\n" . $rows
+            . "\nDie Dateien liegen unter `profile/<id>.json`.\n\n## MCP\n\nLesen: `enrichment_list_profiles`, `enrichment_get_profile`, `catalog_list`, `catalog_get` (nur öffentliche Catalogs). Schreiben: `enrichment_propose_profile`, `catalog_propose_change` erzeugen nur einen **Vorschlag**, den ein Mensch in BlogSite prüft und übernimmt. Verfügbar: " . $l(self::mcpTools()) . ".\n";
     }
 
     private static function readme(): string

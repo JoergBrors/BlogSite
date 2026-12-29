@@ -148,6 +148,15 @@ trait CatalogRoutes
             $this->plain(403, 'Dafür fehlt dir eine Rolle.');
             return;
         }
+        if ($verb === 'vorschlag') { // Inhalt eines Vorschlags nur als Text anzeigen
+            $st = Db::pdo()->prepare('SELECT kind, target, note, payload FROM enrichment_proposals WHERE id = ?');
+            $st->execute([(int) ($_GET['id'] ?? 0)]);
+            $r = $st->fetch();
+            header('Content-Type: text/plain; charset=utf-8');
+            header('X-Content-Type-Options: nosniff');
+            echo $r ? $r['kind'] . ' ' . $r['target'] . "\n" . $r['note'] . "\n\n" . json_encode(json_decode((string) $r['payload']), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : 'Vorschlag unbekannt.';
+            return;
+        }
         if ($verb === 'verwenden') { // nur Weiterleitung in den Assistenten des gewählten Catalogs; die Prüfung dort entscheidet
             $k = (string) ($_GET['catalog'] ?? '');
             $t = (string) ($_GET['tpl'] ?? '');
@@ -174,7 +183,7 @@ trait CatalogRoutes
             $summary = null;
             $ov = ['v2' => [], 'v1' => []];
         }
-        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'summary' => $summary, 'ov' => $ov, 'lib' => $lib, 'used' => $used]);
+        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'summary' => $summary, 'ov' => $ov, 'lib' => $lib, 'used' => $used, 'proposals' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->pending(), 'migPlan' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->migrationPlan()]);
     }
 
     /** @return string Rücksprungadresse @throws \InvalidArgumentException */
@@ -199,6 +208,20 @@ trait CatalogRoutes
                     }
                     $s = $pr->save(['id' => (string) ($_POST['pid'] ?? ''), 'title' => $_POST['title'] ?? '', 'subtitle' => $_POST['subtitle'] ?? '', 'icon' => $_POST['icon'] ?? '', 'note' => $_POST['note'] ?? '', 'rule' => $rule], $oid);
                     $_SESSION['flash'] = ['message' => 'Profil „' . $s['id'] . '“ gespeichert (Version ' . $s['version'] . '). Catalogs behalten ihre Version, bis du die Regel dort bewusst anpasst.', 'ok' => true];
+                }
+            } catch (\InvalidArgumentException $e) {
+                $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
+            }
+            return '/admin/anreicherung';
+        }
+        if (in_array($verb, ['vorschlag-uebernehmen', 'vorschlag-ablehnen', 'master-migrieren'], true)) { // Master-Migration und Freigabe von Vorschlägen (ADR-CATALOG-026)
+            $mm = new EnrichmentMaster(Db::pdo(), $this->clock());
+            try {
+                if ($verb === 'master-migrieren') {
+                    $r = $mm->migrate($oid);
+                    $_SESSION['flash'] = ['message' => $r['rules'] . ' Regel(n) auf Master-Profile umgestellt, ' . $r['profiles'] . ' Profil(e) neu angelegt (neue Catalog-Versionen, Aktivstatus unverändert).', 'ok' => true];
+                } else {
+                    $_SESSION['flash'] = ['message' => $mm->decide((int) ($_POST['pid'] ?? 0), $verb === 'vorschlag-uebernehmen', $oid), 'ok' => true];
                 }
             } catch (\InvalidArgumentException $e) {
                 $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];

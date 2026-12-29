@@ -60,3 +60,6 @@ Menüpunkt unter „Agentenplattform“ (`/admin/anreicherung`, Recht `control.v
 
 ### Globale Profile (ADR-CATALOG-025)
 Auf der Seite „Anreicherung“ werden globale Profile verwaltet (anlegen, neue Version, Kopie eines eingebauten Profils, löschen). Catalogs verweisen mit `profile: {id, version}` und behalten ihre eigene Regel. Export legt die Profile unter `profiles` bei; Import legt fehlende an und importiert abweichende als Kopie (`<id>-k2`), auf die der Catalog verweist. Migration 056 (`enrichment_profiles`) ist bisher nur lokal angewendet. Tests: `ProfileRepositoryTest`, `tests/e2e/anreicherung-page.mjs`.
+
+### Master, MCP und Hilfe-Paket (ADR-CATALOG-026)
+Seite „Anreicherung“: Migration der Catalog-Regeln zu Master-Profilen (mit Plan vorab), offene MCP-Vorschläge (übernehmen/ablehnen). MCP: lesend Profile und öffentliche Catalogs, schreibend nur als Vorschlag mit menschlicher Freigabe. Das Hilfe-Paket `/vorlagen/hilfe-paket.zip` wird dynamisch erzeugt und enthält den aktuellen Stand der Anreicherung. Migration 057 ist nur lokal angewendet. Tests: `EnrichmentMasterTest`.

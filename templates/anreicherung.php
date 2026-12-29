@@ -60,6 +60,33 @@ $libIcons = ['article' => '▤', 'shield' => '◈', 'laptop' => '▭', 'cloud' =
   </ul>
 </section>
 
+<?php if (!empty($canManage) && ($proposals ?? [])): ?>
+<section aria-labelledby="h-prop">
+  <h2 id="h-prop">Offene Vorschläge (MCP)</h2>
+  <p class="meta">Vorschläge ändern nichts, bis du sie übernimmst. Prüfe den Inhalt vorher; neue Quellen und Regeln starten deaktiviert.</p>
+  <div class="table-wrap" role="region" aria-label="Vorschläge" tabindex="0"><table class="checks">
+    <thead><tr><th>Art</th><th>Ziel</th><th>Hinweis</th><th>Größe</th><th>Entscheidung</th></tr></thead><tbody>
+    <?php foreach ($proposals as $x): ?>
+      <tr><td><?= $x['kind'] === 'profile' ? 'Profil' : 'Catalog' ?></td><td><?= V::e($x['target']) ?></td><td><?= V::e($x['note']) ?></td><td><?= (int) $x['size'] ?> B</td>
+        <td><form method="post" action="/admin/catalogs/vorschlag-uebernehmen" class="inline"><?= $hidden ?><input type="hidden" name="pid" value="<?= (int) $x['id'] ?>"><button class="btn btn-primary" type="submit">Übernehmen</button></form>
+        <form method="post" action="/admin/catalogs/vorschlag-ablehnen" class="inline"><?= $hidden ?><input type="hidden" name="pid" value="<?= (int) $x['id'] ?>"><button class="btn" type="submit">Ablehnen</button></form>
+        <details><summary>Inhalt</summary><a href="/admin/anreicherung/vorschlag?id=<?= (int) $x['id'] ?>">anzeigen</a></details></td></tr>
+    <?php endforeach; ?>
+    </tbody></table></div>
+</section>
+<?php endif; ?>
+<?php if (!empty($canManage) && ($migPlan ?? [])): ?>
+<section aria-labelledby="h-mig">
+  <h2 id="h-mig">Regeln aus Catalogs zu Master-Profilen machen</h2>
+  <p class="meta">Diese Catalog-Regeln haben noch keinen Verweis auf ein globales Profil. „Migrieren“ legt je (gleiche) Regel ein Master-Profil an und setzt den Verweis; die Regeln, Hosts und der Aktivstatus im Catalog bleiben unverändert.</p>
+  <div class="table-wrap" role="region" aria-label="Migrationsplan" tabindex="0"><table class="checks">
+    <thead><tr><th>Catalog</th><th>Regel</th><th>Master-Profil</th></tr></thead><tbody>
+    <?php foreach ($migPlan as $x): ?><tr><td><?= V::e($x['catalog']) ?></td><td><?= V::e($x['rule']) ?></td><td><?= V::e($x['profile']) ?><?= $x['isNew'] ? ' <span class="meta">(neu)</span>' : '' ?></td></tr><?php endforeach; ?>
+    </tbody></table></div>
+  <form method="post" action="/admin/catalogs/master-migrieren" class="stack"><?= $hidden ?><p><button class="btn btn-primary" type="submit">Jetzt migrieren</button></p></form>
+</section>
+<?php endif; ?>
+
 <section aria-labelledby="h-prof">
   <h2 id="h-prof">Globale Profile verwalten</h2>
   <p class="meta">Hier definierst du Anreicherungen, die in mehreren Catalogs gelten. Catalog-spezifisches (Hosts, Limits, Zuordnung) stellst du im jeweiligen Catalog ein. Ein Catalog verweist mit ID und Version auf ein Profil und behält seine eigene, angepasste Regel; neue Profilversionen wirken erst, wenn du sie dort übernimmst. Beim Export eines Catalogs werden die verwiesenen Profile mitgeliefert; beim Import werden fehlende angelegt und abweichende als Kopie importiert.</p>

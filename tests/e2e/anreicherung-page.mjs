@@ -9,6 +9,8 @@ const [sidE] = php('make-session.php', 'test-ap-editor-' + t, 'BlogSite.Editor')
 const browser = await chromium.launch({ channel: 'msedge' });
 try {
   php('catalog-enrich-seed.php', 'seed'); php('catalog-enrich-seed.php', 'runs');
+  const zip = await fetch(WS + '/vorlagen/hilfe-paket.zip'); const zb = Buffer.from(await zip.arrayBuffer());
+  ok(zip.status === 200 && zb.subarray(0, 2).toString() === 'PK' && zb.includes('06-anreicherung-v2.md') && zb.includes('profile/article-reader.json'), 'Hilfe-Paket enthält Anreicherung und Profile');
   const anon = await fetch(WS + '/admin/anreicherung', { redirect: 'manual' });
   ok(anon.status === 302, 'ohne Anmeldung: Weiterleitung');
   const ed = await fetch(WS + '/admin/anreicherung', { redirect: 'manual', headers: { cookie: '__Host-blogsite=' + sidE } });
@@ -28,6 +30,7 @@ try {
     await p.goto(WS + '/admin/anreicherung');
     ok(await p.locator('#h-ov ~ .table-wrap td', { hasText: 'tst-e2e-v1-' + n }).count() === 1, `${n}: Kopie in der V2-Übersicht`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1, `${n}: kein Seitenüberlauf`);
+    ok(await p.locator('section[aria-labelledby=h-prof]').count() === 1, `${n}: Profilverwaltung`);
     const pid = 'tst-e2e-prof-' + n;
     await p.locator('#h-prof ~ details summary', { hasText: 'Neues Profil' }).click();
     const nf = p.locator('#h-prof ~ details form');
