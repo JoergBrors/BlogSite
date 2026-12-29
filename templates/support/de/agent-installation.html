@@ -1,6 +1,6 @@
 <p>Neben dem Docker-Image (<a href="/support/docker-desktop">Docker Desktop</a>) gibt es den BlogSite Agent als Installationspaket. Die Pakete enthalten die Laufzeit (Node.js) und keinerlei Zugangsdaten oder Schlüssel; diese entstehen erst beim Koppeln im lokalen Datenordner.</p>
-<p><strong>Download:</strong> direkt von dieser Seite (Vorabversion) – <a href="/downloads/agent/blogsite-agent-0.2.0-x64.msi">Windows (.msi)</a>, <a href="/downloads/agent/blogsite-agent_0.1.2_amd64.deb">Debian/Ubuntu (.deb)</a>; Prüfsummen: <a href="/downloads/agent/blogsite-agent-0.2.0-x64.msi.sha256">msi</a>, <a href="/downloads/agent/blogsite-agent_0.1.2_amd64.deb.sha256">deb</a>. Dieselben Dateien liegen auch als <a href="https://github.com/JoergBrors/BlogSite/releases/tag/agent-v0.1.2" rel="noopener noreferrer">GitHub-Release</a>.</p>
-<p><strong>Hinweis:</strong> Das Windows-Paket ist bereits Version 0.2.0 (neu: Catalogs, Lookups, Anreicherung). Das Debian-Paket 0.2.0 folgt; bis dahin gilt die hier genannte Version 0.1.2.</p>
+<p><strong>Download:</strong> direkt von dieser Seite (Vorabversion) – <a href="/downloads/agent/blogsite-agent-0.2.0-x64.msi">Windows (.msi)</a>, <a href="/downloads/agent/blogsite-agent_0.2.0_amd64.deb">Debian/Ubuntu (.deb)</a>; Prüfsummen: <a href="/downloads/agent/blogsite-agent-0.2.0-x64.msi.sha256">msi</a>, <a href="/downloads/agent/blogsite-agent_0.2.0_amd64.deb.sha256">deb</a>.</p>
+<p><strong>Hinweis:</strong> Beide Pakete sind Version 0.2.0 (neu: Catalogs, Lookups, Anreicherung).</p>
 <div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
 <thead>
 <tr>
@@ -15,7 +15,7 @@
 </tr>
 <tr>
 <td>Debian, Ubuntu (amd64)</td>
-<td><code>blogsite-agent_0.1.2_amd64.deb</code></td>
+<td><code>blogsite-agent_0.2.0_amd64.deb</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -23,7 +23,7 @@
 <p>Zu jeder Datei gibt es eine <code>.sha256</code>-Datei. Die Prüfsumme muss mit der Datei übereinstimmen; vergleiche sie im Zweifel mit der Prüfsumme im GitHub-Release.</p>
 <ul>
 <li>Windows (PowerShell): <code>Get-FileHash .\blogsite-agent-0.2.0-x64.msi -Algorithm SHA256</code></li>
-<li>Linux: <code>sha256sum -c blogsite-agent_0.1.2_amd64.deb.sha256</code></li>
+<li>Linux: <code>sha256sum -c blogsite-agent_0.2.0_amd64.deb.sha256</code></li>
 </ul>
 <h2>Windows</h2>
 <ol>
@@ -35,7 +35,7 @@
 <p><strong>Freier Port:</strong> Ist der gewünschte Port (Standard 8787) bei der Installation belegt, wählt der Installer automatisch den nächsten freien und nennt ihn in der Zusammenfassung; ist er später belegt, nimmt der Agent beim Start den nächsten freien (Adresse im Protokoll). Mit <code>msiexec /i … UI_PORT=8800</code> lässt sich ein Wunschport vorgeben. Das Installationsprotokoll liegt unter <code>C:\ProgramData\BlogSite Agent\install.log</code> (nur für Administratoren; Zeitstempel, Port, Fehler, keine Schlüssel). Für ein ausführliches Windows-Installer-Protokoll: <code>msiexec /i … /l*v %TEMP%\blogsite-agent-install.log</code>. Bei stiller Installation (<code>/qn</code>) erscheint keine Zusammenfassung.</p>
 <p>Daten, Konfiguration (<code>agent.env</code>) und Protokoll liegen unter <code>C:\ProgramData\BlogSite Agent</code> und sind nur für Administratoren und den Agenten zugänglich. Provider-Schlüssel gehören in <code>agent.env</code>, nie in BlogSite.</p>
 <h2>Debian / Ubuntu</h2>
-<pre tabindex="0"><code>sudo apt install ./blogsite-agent_0.1.2_amd64.deb
+<pre tabindex="0"><code>sudo apt install ./blogsite-agent_0.2.0_amd64.deb
 sudo blogsite-agent-url
 </code></pre>
 <p>Die Installation gibt eine Zusammenfassung aus (Port, Pfade, Befehle); ist der Port belegt, wählt sie automatisch den nächsten freien. Der zweite Befehl zeigt die Einrichtungs-Adresse mit Token. Der Dienst <code>blogsite-agent</code> läuft gehärtet unter einem eigenen Benutzer; Daten liegen in <code>/var/lib/blogsite-agent</code>, die Konfiguration in <code>/etc/blogsite-agent/agent.env</code> (nach Änderung <code>sudo systemctl restart blogsite-agent</code>).</p>
