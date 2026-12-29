@@ -45,3 +45,9 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Inhalt: der Agent meldet während der Anreicherung die laufende Regel und den Fortschritt (nur Zähler, keine Inhalte). Sonst unverändert gegenüber 0.2.0; `agent/package.json` und Lockfile stehen auf **0.2.1** (noch nicht getaggt, nicht veröffentlicht).
 - Reihenfolge: **zuerst den Server deployen** (Migration 059 läuft automatisch), dann Paketbau/Tag `agent-v0.2.1` und Ausrollen wie oben. Ein 0.2.1-Agent gegen einen Server ohne die Operation funktioniert weiter (Meldung wird ignoriert); ein 0.2.0-Agent gegen den neuen Server zeigt nur den bisherigen Abrufstatus.
 - Support-Seiten, Download-Namen und Tag werden erst beim Release auf 0.2.1 umgestellt.
+
+## Agent 0.2.3 – abgeschnittene KI-Antworten (ADR-RESEARCH-009)
+
+- Inhalt: Der Runner erkennt Antworten, die am Token-Limit des Anbieters enden. Er wiederholt einmal mit doppeltem Limit (höchstens 32.000) und bricht sonst mit `antwort_abgeschnitten:<Kürzel>` ab; es entsteht kein Entwurf mit Teiltext. Sonst unverändert gegenüber 0.2.1. Die Kostenmatrix (`agent/pricing`) ist nicht Teil der Pakete.
+- Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
+- Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
