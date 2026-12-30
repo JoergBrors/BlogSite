@@ -10,6 +10,8 @@ namespace BlogSite\Catalog;
 final class CatalogSchema
 {
     public const SOURCE_TYPES = ['rss', 'atom', 'json', 'csv', 'html', 'opml'];
+    /** Quelltypen, die der Agent tatsächlich verarbeitet. html und opml sind (noch) keine Laufzeit-Quelltypen: OPML dient nur dem Import/Export von Feed-Sammlungen, HTML-Discovery ist nicht umgesetzt. */
+    public const RUNTIME_SOURCE_TYPES = ['rss', 'atom', 'json', 'csv'];
     public const STEPS = ['fetch', 'parse', 'validate', 'map', 'filter', 'normalize', 'deduplicate', 'enrich', 'score', 'ai', 'output', 'classify'];
     public const FILTER_OPS = ['contains', 'not_contains', 'equals', 'word'];
     public const TRUST = ['official', 'community', 'unknown'];
@@ -137,6 +139,9 @@ final class CatalogSchema
         $type = (string) ($s['type'] ?? '');
         if (!in_array($type, self::SOURCE_TYPES, true)) {
             throw new \InvalidArgumentException('Quellentyp ungültig: ' . $id);
+        }
+        if (!in_array($type, self::RUNTIME_SOURCE_TYPES, true)) {
+            throw new \InvalidArgumentException('Quellentyp ' . $type . ' ist noch nicht verfügbar (Quelle ' . $id . '); verfügbar: ' . implode(', ', self::RUNTIME_SOURCE_TYPES));
         }
         $url = (string) ($s['url'] ?? '');
         $lookup = isset($s['lookup']) ? self::lookup((array) $s['lookup'], $type, $url, $id) : null;
