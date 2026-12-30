@@ -131,6 +131,26 @@ final class Discovery
         return $x . "</feed>\n";
     }
 
+    /** Erstes eigenes Bild des Artikels (Medien-Adresse /media/<sha>.<ext>) als absolute URL, sonst das Standardbild (Open Graph, JSON-LD). */
+    public static function articleImage(string $bodyHtml): string
+    {
+        if (preg_match('#<img\b[^>]*\bsrc="(/media/[0-9a-f]{64}\.(?:jpg|png|webp))"#i', $bodyHtml, $m) === 1) {
+            return self::abs($m[1]);
+        }
+        return self::abs('/assets/img/og-default.png');
+    }
+
+    /**
+     * Autor als Person (Anzeigename SITE_AUTHOR, sonst Seitentitel) mit den eigenen Profilen (AUTHOR_SAMEAS, nur https). Keine Kontaktdaten, keine IDs.
+     * @return array<string,mixed>
+     */
+    public static function author(): array
+    {
+        $name = trim((string) (Env::get('SITE_AUTHOR', '') ?: Env::get('SITE_TITLE', '') ?: 'BlogSite'));
+        $same = array_values(array_filter(array_map('trim', explode(',', (string) Env::get('AUTHOR_SAMEAS', ''))), static fn($u) => preg_match('#^https://[^\s,"<>]{4,190}$#', $u) === 1));
+        return array_filter(['@type' => 'Person', 'name' => $name, 'url' => self::abs('/'), 'sameAs' => $same]);
+    }
+
     /**
      * Metadaten für den <head>: Canonical (ohne Such-/Sitzungsparameter), Beschreibung, Open Graph/Twitter, JSON-LD.
      * @param array<string,mixed>|null $article @param list<array{lang:string,kind:string,slug:string}> $alternates
@@ -140,19 +160,21 @@ final class Discovery
     {
         $desc = I18n::t('site.desc');
         $ld = [];
-        $og = ['og:site_name' => 'BlogSite', 'og:locale' => I18n::lang() === 'en' ? 'en_US' : 'de_DE'];
+        $og = ['og:site_name' => 'BlogSite', 'og:locale' => ($article !== null && in_array((string) ($article['lang'] ?? ''), ['de', 'en'], true) ? $article['lang'] : I18n::lang()) === 'en' ? 'en_US' : 'de_DE'];
+        $author = self::author();
         if ($article !== null) {
             $tr = $alternates !== [];
             $canonical = self::articleUrl((string) $article['kind'], (string) $article['slug'], (string) ($article['lang'] ?? ''), $tr);
             $d = trim((string) ($article['summary'] ?? '')) !== '' ? (string) $article['summary'] : mb_substr(trim((string) preg_replace('/\s+/u', ' ', (string) ($article['body_text'] ?? ''))), 0, 160);
             $desc = $d !== '' ? $d : $desc;
-            $og += ['og:type' => 'article', 'og:title' => (string) $article['title'], 'og:description' => $desc, 'og:url' => $canonical];
+            $img = self::articleImage((string) ($article['body_html'] ?? ''));
+            $og += ['og:type' => 'article', 'og:title' => (string) $article['title'], 'og:description' => $desc, 'og:url' => $canonical, 'og:image' => $img];
             $ld[] = (string) json_encode(array_filter([
                 '@context' => 'https://schema.org', '@type' => 'BlogPosting', 'headline' => (string) $article['title'], 'description' => $desc, 'url' => $canonical,
                 'mainEntityOfPage' => $canonical, 'inLanguage' => (string) ($article['lang'] ?? 'de'),
                 'datePublished' => self::iso((string) ($article['published_at'] ?? '')), 'dateModified' => self::iso((string) ($article['updated_at'] ?? $article['published_at'] ?? '')),
                 'keywords' => $article['topics'] ? implode(', ', array_map('strval', (array) $article['topics'])) : '',
-                'publisher' => ['@type' => 'Organization', 'name' => 'BlogSite'],
+                'publisher' => ['@type' => 'Organization', 'name' => 'BlogSite'], 'author' => $author, 'image' => [$img],
             ]), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             $ld[] = (string) json_encode(['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => [
                 ['@type' => 'ListItem', 'position' => 1, 'name' => 'BlogSite', 'item' => self::abs('/')],
@@ -161,11 +183,11 @@ final class Discovery
             ]], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         } else {
             $canonical = self::abs($path === '' ? '/' : $path);
-            $og += ['og:type' => 'website', 'og:title' => $title, 'og:description' => $desc, 'og:url' => $canonical];
+            $og += ['og:type' => 'website', 'og:title' => $title, 'og:description' => $desc, 'og:url' => $canonical, 'og:image' => self::abs('/assets/img/og-default.png')];
             if ($path === '/' || $path === '') {
-                $ld[] = (string) json_encode(['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'BlogSite', 'url' => self::abs('/'), 'description' => $desc], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                $ld[] = (string) json_encode(['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'BlogSite', 'url' => self::abs('/'), 'description' => $desc, 'inLanguage' => I18n::lang(), 'publisher' => $author], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             }
         }
-        return ['canonical' => self::base() === '' ? '' : $canonical, 'description' => $desc, 'og' => $og, 'ld' => self::base() === '' ? [] : $ld, 'noindex' => $searchLike];
+        return ['canonical' => self::base() === '' ? '' : $canonical, 'description' => $desc, 'og' => $og, 'twitter_card' => 'summary_large_image', 'ld' => self::base() === '' ? [] : $ld, 'noindex' => $searchLike];
     }
 }

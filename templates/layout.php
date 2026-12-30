@@ -26,12 +26,14 @@ $tabs = [
 <?php endif; ?>
 <?php if (!empty($seo['canonical'])): ?><link rel="canonical" href="<?= V::e($seo['canonical']) ?>">
 <?php foreach ($seo['og'] as $ogk => $ogv): ?><meta property="<?= V::e($ogk) ?>" content="<?= V::e($ogv) ?>">
-<?php endforeach; ?><meta name="twitter:card" content="summary">
+<?php endforeach; ?><meta name="twitter:card" content="<?= V::e($seo['twitter_card'] ?? 'summary') ?>">
 <?php foreach ($seo['ld'] as $ldj): ?><script type="application/ld+json"><?= $ldj ?></script>
 <?php endforeach; ?>
 <?php endif; ?>
 <link rel="alternate" type="application/atom+xml" title="BlogSite" href="<?= V::e(\BlogSite\Discovery::abs('/feed.atom')) ?>">
 <?php if (!empty($alternates) && !empty($seo['canonical']) && !empty($article['lang'])): ?><link rel="alternate" hreflang="<?= V::e($article['lang']) ?>" href="<?= V::e($seo['canonical']) ?>">
+<?php endif; ?>
+<?php if (!empty($alternates) && !empty($seo['canonical'])): ?><link rel="alternate" hreflang="x-default" href="<?= V::e($seo['canonical']) ?>">
 <?php endif; ?>
 <?php foreach ($alternates ?? [] as $alt): ?><link rel="alternate" hreflang="<?= V::e($alt['lang']) ?>" href="<?= V::e(\BlogSite\Discovery::abs('/' . V::section((string) $alt['kind']) . '/' . $alt['slug'] . '?lang=' . $alt['lang'])) ?>">
 <?php endforeach; ?>
