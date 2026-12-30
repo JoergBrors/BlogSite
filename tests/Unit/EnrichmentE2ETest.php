@@ -317,4 +317,19 @@ final class EnrichmentE2ETest extends TestCase
             }
         }
     }
+
+    public function testStandardLevelCarriesCoreValuesOfLookupResultsForMcpAndLlm(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(['data' => [
+            ['key' => 'CVE-2099-12345', 'source' => 'tst-e2e/nvd-detail', 'status' => 'ok', 'attributes' => ['cvss' => '6.5', 'cwe' => 'CWE-639'], 'references' => ['https://a.example/1', 'https://a.example/2']],
+            ['key' => 'CVE-2099-12345', 'source' => 'tst-e2e/epss-lookup', 'status' => 'ok', 'attributes' => ['epss' => '0.00566']],
+        ]])]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $k = (new \BlogSite\Knowledge\KnowledgeItem($this->pdo))->forRecords([$id], 'standard')[$id];
+        $v = $k['results'][0]['values'];
+        $this->assertSame(['nvd-detail', 'ok', '6.5', 2], [$v[0]['source'], $v[0]['status'], $v[0]['attributes']['cvss'], $v[0]['references']]);
+        $this->assertSame('0.00566', $v[1]['attributes']['epss']);
+        $this->assertArrayNotHasKey('data', $k['results'][0], 'Rohdaten nur auf Stufe full');
+    }
 }

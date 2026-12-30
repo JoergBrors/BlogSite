@@ -2,8 +2,8 @@
 // Je Eintrag: Datum, Titel, Quelle, Einstufung, Vertrauen, Zusammenfassung, Link, Fakten, Belegzahl – ohne Zusammenfassung kann die KI keine Details berichten.
 import { rankItems } from './rank.mjs';
 export const estimateTokens = (chars, charsPerToken = 4) => Math.ceil(chars / (charsPerToken > 0 ? charsPerToken : 4));
-const LABELS = [['\n  Zusammenfassung: ', '\n  Z: '], ['\n  Fakten: ', '\n  F: '], ['\n  Belege: ', '\n  B: '], ['\n  Anreicherung: ', '\n  A: '], ['\n  Kennzahlen: ', '\n  K: '], ['\n  Kennungen: ', '\n  I: '], ['\n  Referenzen: ', '\n  R: '], ['\n  Anreicherungsstand: ', '\n  S: ']];
-const LEGEND = 'Kurzform: Z=Zusammenfassung, F=Fakten, B=Belege, A=Anreicherung, K=Kennzahlen, I=Kennungen, R=Referenzen, S=Anreicherungsstand; [s1] usw. verweisen auf die Quellenliste.';
+const LABELS = [['\n  Zusammenfassung: ', '\n  Z: '], ['\n  Fakten: ', '\n  F: '], ['\n  Belege: ', '\n  B: '], ['\n  Anreicherung: ', '\n  A: '], ['\n  Kennzahlen: ', '\n  K: '], ['\n  Kennungen: ', '\n  I: '], ['\n  Referenzen: ', '\n  R: '], ['\n  Anreicherungsstand: ', '\n  S: '], ['\n  Anreicherungsdaten: ', '\n  D: ']];
+const LEGEND = 'Kurzform: Z=Zusammenfassung, F=Fakten, B=Belege, A=Anreicherung, K=Kennzahlen, I=Kennungen, R=Referenzen, S=Anreicherungsstand, D=Anreicherungsdaten; [s1] usw. verweisen auf die Quellenliste.';
 /** Kompakte Form (ADR-AI-009): gleiche Inhalte wie lineOf, aber kurze Feldbezeichner und Quellen-IDs statt wiederholter Quellennamen. Keine Daten gehen verloren. */
 export function compactLine(i, summaryChars, ids) {
   let l = lineOf(i, summaryChars);
@@ -31,7 +31,9 @@ export function knowledgeText(i) {
   if (refs.length) out.push('\n  Referenzen: ' + refs.map((r) => clean(r.url, 140)).join(' ; '));
   const res = (k.results ?? []).slice(0, 6);
   if (res.length) out.push('\n  Anreicherungsstand: ' + res.map((r) => `${clean(r.rule, 30)}=${r.lastOkAt ? 'ok seit ' + String(r.lastOkAt).slice(0, 10) : 'unbekannt'}${r.validity && r.validity !== 'valid' ? ' (' + clean(r.validity, 12) + ')' : ''}${r.lastAttempt?.code && r.lastAttempt.status !== 'ok' ? ' letzter Versuch: ' + clean(r.lastAttempt.code, 30) : ''}`).join('; '));
-  else if (k.enrichmentStatus && k.enrichmentStatus !== 'none') out.push(`\n  Anreicherungsstand: ${clean(k.enrichmentStatus, 12)}`);
+  const vals = res.flatMap((r) => (r.values ?? []).map((v) => (v.source !== undefined ? `${clean(v.source, 40)} ${clean(v.status, 12)}${v.attributes ? ': ' + Object.entries(v.attributes).slice(0, 8).map(([a, b]) => `${clean(a, 20)}=${clean(b, 70)}`).join(', ') : ''}${v.references ? `, ${Number(v.references)} Referenzen` : ''}` : `${clean(r.rule, 30)}: ` + Object.entries(v).slice(0, 8).map(([a, b]) => `${clean(a, 20)}=${clean(b, 90)}`).join(', ')))).slice(0, 10);
+  if (vals.length) out.push('\n  Anreicherungsdaten: ' + vals.join(' | '));
+  if (!res.length && k.enrichmentStatus && k.enrichmentStatus !== 'none') out.push(`\n  Anreicherungsstand: ${clean(k.enrichmentStatus, 12)}`);
   return out.join('');
 }
 export const lineOf = (i, summaryChars = 600) => {

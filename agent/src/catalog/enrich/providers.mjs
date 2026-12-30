@@ -63,9 +63,12 @@ registerProvider('legacy_lookup', {
       if (!t) { entries.push({ source: id, status: 'target_missing' }); continue; }
       if (!t.catalogEnabled || !t.source.enabled || !t.source.lookup) { entries.push({ source: id, status: 'target_disabled' }); continue; }
       if (t.source.lookup.keyType !== want) { entries.push({ source: id, status: 'keytype_mismatch' }); continue; }
-      const done = env.lookupDone?.(id) ?? {};
+      const shared = env.lookupDone?.(id) ?? {};
+      // „Bekannt“ ohne Daten genügt für V2 nicht: ein früherer Katalog-Lookup liefert hier keine Ergebnisdaten. Nur Fehlschläge bleiben im Zwischenspeicher, Erfolge werden einmal erneut geholt (ADR-CATALOG-029).
+      const done = Object.fromEntries(Object.entries(shared).filter(([, d]) => !d?.ok));
       const res = await runLookup(t.source, values, { done, now: env.now, sleep: env.sleep, fetchOpts: env.fetchOpts ?? { ...(env.fetchImpl ? { fetchImpl: env.fetchImpl } : {}), ...(env.resolve ? { resolve: env.resolve } : {}) } });
       requests += res.tried;
+      Object.assign(shared, done); // neue Ergebnisse gelten auch für den Catalog-Lookup
       for (const key of values) {
         const recs = res.records.filter((r) => r.external_id === key || r.title === key || Object.values(r.attributes ?? {}).includes(key));
         if (recs.length) for (const r of recs.slice(0, 2)) entries.push({ key, source: id, status: 'ok', title: r.title, summary: r.summary.slice(0, 500), ...(r.attributes ? { attributes: r.attributes } : {}), ...(r.evidence ? { references: r.evidence } : {}) });

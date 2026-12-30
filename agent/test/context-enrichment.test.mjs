@@ -54,3 +54,11 @@ test('unvollständige Anreicherung wird im Kontextkopf vermerkt', () => {
   assert.match(buildContext([item()], { enrichPending: 3 }).header, /noch nicht abgeschlossen \(3 offen\)/);
   assert.doesNotMatch(buildContext([item()], {}).header, /noch nicht abgeschlossen/);
 });
+
+test('V2-Kernwerte (Kennzahlen je Quelle) erscheinen im Kontext, legacy und compact', () => {
+  const k = { ...know, results: [{ rule: 'cve-intel', lastOkAt: '2026-12-30 10:00:00', validity: 'valid', lastAttempt: { status: 'ok' }, values: [{ source: 'nvd-detail', status: 'ok', attributes: { cvss: '6.5', cwe: 'CWE-639' }, references: 4 }, { source: 'epss-lookup', status: 'ok', attributes: { epss: '0.00566' } }] }] };
+  for (const format of ['legacy', 'compact']) {
+    const t = buildContext([item({ knowledge: k })], { format }).text;
+    for (const x of ['nvd-detail ok: cvss=6.5', 'cwe=CWE-639', '4 Referenzen', 'epss-lookup ok: epss=0.00566']) assert.ok(t.includes(x), format + ' ' + x);
+  }
+});

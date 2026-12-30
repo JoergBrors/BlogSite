@@ -12,8 +12,8 @@ import { runEnrichment } from './enrich/engine.mjs';
 import { configHash } from './enrich/cache.mjs';
 
 export class CatalogWorker {
-  constructor({ api, dir, now = Date.now, log = () => {}, logger = null, fetchOpts = {}, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
-    Object.assign(this, { api, now, log, logger, fetchOpts, listEveryMs, sourceEveryMs }); this.file = join(dir, 'catalogs-state.json'); this.lastList = 0; this.catalogs = []; this.cache = new Map();
+  constructor({ api, dir, now = Date.now, log = () => {}, logger = null, fetchOpts = {}, sleep = undefined, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
+    Object.assign(this, { api, now, log, logger, fetchOpts, sleep, listEveryMs, sourceEveryMs }); this.file = join(dir, 'catalogs-state.json'); this.lastList = 0; this.catalogs = []; this.cache = new Map();
     try { this.store = new LocalStore(join(dir, 'catalogs-local.db')); } catch { this.store = new LocalStore(':memory:'); }
     try { this.store.queueResumeRunning(); } catch { /* ältere Datei ohne Warteschlange: wird beim Öffnen migriert */ } // dauerhafte Datenbasis (ADR-CATALOG-029); ohne Datei nur im Arbeitsspeicher
   }
@@ -128,7 +128,7 @@ export class CatalogWorker {
       const keys = extractKeys(base, s.lookup.keyType).filter((k) => !stoppers.some((e) => st.lookups[`${c.key}/${e.id}`]?.[k]?.ok === true)); // bereits gefunden: kein weiterer Lookup für diese Kennung
       await this.#mark(c, s, true);
       let res;
-      try { res = await runLookup(s, keys, { done, now: this.now, fetchOpts: this.fetchOpts }); } catch (e) { await this.#mark(c, s, false); throw e; }
+      try { res = await runLookup(s, keys, { done, now: this.now, fetchOpts: this.fetchOpts, ...(this.sleep ? { sleep: this.sleep } : {}) }); } catch (e) { await this.#mark(c, s, false); throw e; }
       for (const d of Object.keys(done)) if (this.now() - done[d].at > 30 * 86_400_000) delete done[d]; // Zwischenspeicher begrenzen
       const worst = res.records.length || !res.failed ? 'ok' : (Object.keys(res.codes).find((x) => x !== 'ok') ?? 'network');
       const info = { k: keys.length, t: res.tried, ok: res.ok, f: res.failed, p: dueKeys(s, keys, done, this.now).length, c: res.codes }; // Warteschlange: offene Kennungen nach diesem Lauf
@@ -189,7 +189,7 @@ export class CatalogWorker {
     const findSource = (cid, sid) => { const t = this.catalogs.find((x) => x.key === cid); const s = t?.definition?.sources?.find((x) => x.id === sid); return s ? { source: s, catalogEnabled: t.enabled !== false } : null; };
     const live = this.#liveStatus(c); // Live-Status für den Monitor: nur Zähler, nie Inhalte; Fehler dabei stören den Lauf nicht
     let res;
-    (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(c, batch, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
+    (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(c, batch, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, ...(this.sleep ? { sleep: this.sleep } : {}), onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
     this.lastEnrich = res;
     const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = [];
     for (const x of res.results) {

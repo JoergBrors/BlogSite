@@ -140,7 +140,7 @@ test('legacy_lookup: erkannte CVEs gehen an die bestehende Lookup-Quelle; fehlen
   const v = r.enriched[URN].enrichment.vulnerabilities; assert.equal(v[0].status, 'ok'); assert.equal(v[0].attributes.cvss, '9.8'); assert.equal(v[0].source, 'blogsite.security-radar/nvd-detail');
   assert.ok(dones['blogsite.security-radar/nvd-detail']['CVE-2026-1111'].ok, 'nutzt den Zwischenspeicher des bestehenden Catalog-Lookups');
   const again = await runEnrichment(cat([RULE, lk]), [rec()], env(f, { findSource, lookupDone: (id) => dones[id] ?? {}, cacheStore: {} }));
-  assert.equal(calls.filter((u) => u.includes('nvd')).length, 2, 'bereits abgerufene Kennungen werden nicht erneut angefragt'); assert.equal(again.enriched[URN].enrichment.vulnerabilities[0].status, 'known');
+  assert.equal(calls.filter((u) => u.includes('nvd')).length, 4, 'V2 holt „bekannte“ Kennungen einmal erneut, weil der frühere Catalog-Lookup keine Ergebnisdaten liefert (ADR-CATALOG-029)'); assert.equal(again.enriched[URN].enrichment.vulnerabilities[0].status, 'ok');
   const off = await runEnrichment(cat([RULE, lk]), [rec()], env(f, { findSource: () => ({ source: { ...NVD, enabled: false }, catalogEnabled: true }) })); assert.equal(off.results.find((x) => x.ruleId === 'enrich-cves').code, 'target_disabled');
   const miss = await runEnrichment(cat([RULE, lk]), [rec()], env(f, { findSource: () => null })); assert.equal(miss.results.find((x) => x.ruleId === 'enrich-cves').code, 'target_missing');
 });

@@ -13,8 +13,11 @@ os.makedirs(OUT, exist_ok=True)
 last = {}
 manifest = []
 snap = json.load(open(SNAP, encoding='utf8'))
-srcs = {s['id']: s for c in snap['catalogs'] for s in c['definition']['sources']}
-catalog_of = {s['id']: c['key'] for c in snap['catalogs'] for s in c['definition']['sources']}
+srcs = {}  # Szenario Security Radar: Quellen-IDs gelten für den Catalog blogsite.security-radar (gleiche IDs in anderen Catalogs haben teils andere URLs)
+for c in snap['catalogs']:
+    if c['key'] == 'blogsite.security-radar':
+        srcs.update({s['id']: s for s in c['definition']['sources']})
+catalog_of = {i: 'blogsite.security-radar' for i in srcs}
 
 def get(fid, url, source=None, role='discovery'):
     host = re.match(r'https?://([^/]+)', url).group(1)
@@ -38,6 +41,21 @@ def get(fid, url, source=None, role='discovery'):
         'bytes': len(body), 'sha256': hashlib.sha256(body).hexdigest() if status == 200 else None, 'file': path if status == 200 else None, 'origin': 'recorded', 'synthetic': False})
     print(f'{status:>3} {fid} ({len(body)} B)')
     return body if status == 200 else None
+
+# Nachaufzeichnung: exakt die Adressen, die die Pipeline im Replay angefragt hat und die noch keine Fixture haben (nur solche, die eine der genannten Kennungen enthalten)
+if '--misses' in sys.argv:
+    mp = json.load(open(os.path.join(OUT, 'fixture-manifest.json'), encoding='utf8'))
+    manifest.extend(mp['fixtures'])
+    have = {m['url'] for m in manifest}
+    want = sys.argv[sys.argv.index('--contains') + 1].split(',')
+    todo = [u for u in json.load(open(sys.argv[sys.argv.index('--misses') + 1]))['allMisses'] if any(w in u for w in want) and u not in have]
+    for u in todo:
+        host = re.match(r'https?://([^/]+)', u).group(1)
+        sid = next((i for i, x in srcs.items() if x.get('url', '').split('{')[0].split('?')[0] and u.startswith(x['url'].split('{')[0].split('?')[0]) and x.get('lookup')), None)
+        get('url.' + hashlib.sha256(u.encode()).hexdigest()[:10], u, sid, 'lookup-exact-url')
+    mp['fixtures'] = manifest
+    json.dump(mp, open(os.path.join(OUT, 'fixture-manifest.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False)
+    print('nachaufgezeichnet:', len(todo)); sys.exit(0)
 
 DISC = ['cisa-kev', 'epss-top', 'github-keycloak-reviewed', 'redhat-keycloak-discovery', 'nvd-keycloak-discovery', 'keycloak-releases']
 bodies = {s: get(s, srcs[s]['url'], s) for s in DISC}
