@@ -252,3 +252,16 @@ test('Live-Status: ein werfender onProgress stört die Anreicherung nicht', asyn
   const r = await runEnrichment(cat, rec, { fetchImpl: async () => resp(ARTICLE), resolve: async () => pub(), onProgress: () => { throw new Error('boom'); } });
   assert.equal(r.results[0].status, 'ok');
 });
+
+test('reference_url: Seitenrahmen-Links auf nicht erlaubte Hosts verbrauchen die Grenze nicht (F-15); ohne erlaubten Verweis: übersprungen statt fehlgeschlagen', async () => {
+  const chrome = Array.from({ length: 6 }, (_v, i) => `<a href="https://cdn${i}.example.net/x">c</a>`).join(' ');
+  const page = ARTICLE.replace('<main><article>', `<main>${chrome}<article>`);
+  const dep = { ...RULE, id: 'second', name: 'Zweite', dependsOn: ['heise-article'], type: 'reference_url', input: { field: 'references' }, limits: { ...RULE.limits, maxPerRun: 2 }, http: { ...RULE.http, allowedHosts: ['vendor.example'] }, output: { target: 'enrichment.reference', includeProvenance: true, persistRawBody: false } };
+  const f = counting((u) => resp(u.startsWith('https://vendor.example') ? '<html><head><title>Advisory 1</title></head><body><main><p>x</p></main></body></html>' : page));
+  let r = await runEnrichment(cat([RULE, dep]), [rec()], env(f));
+  assert.deepEqual(f.calls, [URL1, 'https://vendor.example/advisory/1'], 'erlaubter Verweis wird trotz vorangehender Fremd-Links abgerufen, Fremd-Hosts nie');
+  assert.equal(r.results.find((x) => x.ruleId === 'second').status, 'ok');
+  const none = { ...dep, http: { ...dep.http, allowedHosts: ['docs.example'] } };
+  r = await runEnrichment(cat([RULE, none]), [rec()], env(counting(() => resp(page))));
+  const sk = r.results.find((x) => x.ruleId === 'second'); assert.equal(sk.status, 'skipped'); assert.equal(sk.code, 'no_input');
+});

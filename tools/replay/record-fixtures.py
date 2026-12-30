@@ -75,11 +75,12 @@ if '--lookups' in sys.argv:
     mp['fixtures'] = manifest; json.dump(mp, open(os.path.join(OUT, 'fixture-manifest.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False); sys.exit(0)
 
 # Szenario Security Community: alle aktivierten Feeds des Catalogs blogsite.security-community einmal (Artikelseiten folgen exakt nach den Replay-Anfragen: --misses)
-if '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1] == 'community':
+if '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1] in ('community', 'commvault'):
+    ckey = {'community': 'blogsite.security-community', 'commvault': 'blogsite.commvault-technical-v2'}[sys.argv[sys.argv.index('--scenario') + 1]]
     mp = json.load(open(os.path.join(OUT, 'fixture-manifest.json'), encoding='utf8')); manifest.extend(mp['fixtures']); have = {m['url'] for m in manifest}
-    cc = next(c for c in snap['catalogs'] if c['key'] == 'blogsite.security-community')
+    cc = next(c for c in snap['catalogs'] if c['key'] == ckey)
     for s_ in cc['definition']['sources']:
-        if s_.get('enabled') and not s_.get('lookup') and s_['url'] not in have: get('community.' + s_['id'], s_['url'], s_['id'])
+        if s_.get('enabled') and not s_.get('lookup') and s_['url'] not in have: get(ckey.split('.')[-1] + '.' + s_['id'], s_['url'], s_['id'])
     mp['fixtures'] = manifest; json.dump(mp, open(os.path.join(OUT, 'fixture-manifest.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False)
     print('Manifest:', len(manifest)); sys.exit(0)
 
