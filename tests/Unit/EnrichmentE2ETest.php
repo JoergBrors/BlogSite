@@ -214,4 +214,75 @@ final class EnrichmentE2ETest extends TestCase
         $this->assertNull($row['enrichment_hash'], 'zurückgezogene Ergebnisse zählen nicht');
         $this->assertNotNull($row['data'], 'Daten bleiben nachvollziehbar');
     }
+
+    public function testKnowledgeItemAggregatesBatchwiseWithLevels(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(), $this->res(['source' => 'heise-two', 'rule' => 'heise-article-2', 'identifiers' => ['cve' => ['CVE-2099-12345'], 'ghsa' => ['GHSA-aaaa-bbbb-cccc']]])]);
+        $ids = array_map('intval', $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' ORDER BY r.id")->fetchAll(\PDO::FETCH_COLUMN));
+        $ki = new \BlogSite\Knowledge\KnowledgeItem($this->pdo);
+        $full = $ki->forRecords($ids, 'full');
+        $this->assertCount(2, $full);
+        foreach ($full as $k) {
+            $this->assertSame('complete', $k['enrichmentStatus']);
+            $this->assertNotNull($k['enrichmentHash']);
+            $this->assertSame('ok', $k['results'][0]['status']);
+            $this->assertNotNull($k['results'][0]['lastOkAt']);
+            $this->assertIsArray($k['results'][0]['data']);
+        }
+        $std = $ki->forRecords($ids, 'standard');
+        $this->assertArrayNotHasKey('data', $std[$ids[0]]['results'][0], 'Standard liefert keine Rohdaten');
+        $this->assertContains('title', $std[$ids[0]]['results'][0]['fields']);
+        $sum = $ki->forRecords($ids, 'summary');
+        $this->assertSame([], $sum[$ids[0]]['results']);
+        $this->assertNotNull($sum[$ids[0]]['enrichmentHash']);
+        $this->assertSame([], $ki->forRecords([], 'full'));
+    }
+
+    public function testFailedAttemptShowsPartialStatusAndKeepsLastOk(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(), $this->res(['rule' => 'heise-article-2'])]);
+        $this->t = $this->t->modify('+1 hour');
+        $this->push = new AgentPush($this->pdo, fn() => $this->t);
+        $this->send([$this->res(['rule' => 'heise-article-2', 'status' => 'failed', 'code' => 'timeout', 'data' => null, 'identifiers' => [], 'references' => []])]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $k = (new \BlogSite\Knowledge\KnowledgeItem($this->pdo))->forRecords([$id], 'full')[$id];
+        $this->assertSame('complete', $k['enrichmentStatus'], 'letzter Erfolg bleibt vorhanden');
+        $by = array_column($k['results'], null, 'rule');
+        $this->assertSame('timeout', $by['heise-article-2']['lastAttempt']['code']);
+        $this->assertNotNull($by['heise-article-2']['lastOkAt']);
+    }
+
+    public function testSelectReselectsOldRecordWhenOnlyEnrichmentIsNew(): void
+    {
+        $this->setup2();
+        $this->pdo->exec("UPDATE catalog_records r JOIN catalogs c ON c.id = r.catalog_id SET r.published_at = '2020-01-01 00:00:00', r.updated_at = '2020-01-01 00:00:00', r.retrieved_at = '2020-01-01 00:00:00' WHERE c.catalog_key = 'tst-e2e'");
+        $kq = new \BlogSite\Knowledge\KnowledgeQuery($this->pdo, fn() => $this->t);
+        $since = $this->t->modify('-1 day')->format('Y-m-d H:i:s');
+        $this->assertSame([], $kq->select(['tst-e2e'], $since, 10), 'ohne Anreicherung alt');
+        $this->send([$this->res()]);
+        $this->pdo->exec("UPDATE catalog_records r JOIN catalogs c ON c.id = r.catalog_id SET r.enriched_at = '" . $this->t->format('Y-m-d H:i:s') . "' WHERE c.catalog_key = 'tst-e2e'");
+        $items = $kq->select(['tst-e2e'], $since, 10);
+        $this->assertNotEmpty($items, 'neue Anreicherung macht den Eintrag erneut auswählbar');
+        $this->assertNotNull($items[0]['enrichmentHash']);
+        $this->assertSame('complete', $items[0]['knowledge']['enrichmentStatus']);
+    }
+
+    public function testMcpKnowledgeToolsExposeEnrichmentWithPaginationFields(): void
+    {
+        $tools = \BlogSite\Mcp\McpServer::catalog();
+        $this->assertArrayHasKey('knowledge_get_item', $tools);
+        $this->assertTrue($tools['knowledge_get_item'][3], 'nur lesend');
+        $this->assertSame(['summary', 'standard', 'full'], $tools['research_get_knowledge'][1]['properties']['detail']['enum']);
+        $rt = new \BlogSite\Mcp\ResearchTools($this->pdo, fn() => $this->t);
+        $this->setup2();
+        $this->send([$this->res()]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $it = $rt->item($id);
+        $this->assertSame(2, $it['schemaVersion']);
+        $this->assertSame('ok', $it['item']['knowledge']['results'][0]['status']);
+        $this->expectException(\InvalidArgumentException::class);
+        $rt->item(99999999);
+    }
 }
