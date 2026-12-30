@@ -64,6 +64,14 @@ export function pinnedFetch(url, { address, method = 'GET', headers = {}, body, 
   });
 }
 
+/** Zeichensatz aus Content-Type, sonst aus <meta charset>/XML-Deklaration (erste 2 KB); Standard UTF-8; unbekannte Bezeichnungen fallen auf UTF-8 zurück. */
+export function decodeBody(buf, headers) {
+  let label = /charset\s*=\s*["']?([\w.:-]{1,40})/i.exec(String(headers?.get?.('content-type') ?? ''))?.[1];
+  if (!label) { const head = buf.subarray(0, 2048).toString('latin1'); label = /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]{1,40})/i.exec(head)?.[1] ?? /^\s*<\?xml[^>]+encoding\s*=\s*["']([\w.:-]{1,40})["']/i.exec(head)?.[1]; }
+  if (label && !/^utf-?8$/i.test(label)) { try { return new TextDecoder(label.toLowerCase()).decode(buf); } catch { /* unbekannt: UTF-8 */ } }
+  return buf.toString('utf8');
+}
+
 /** fetch mit Prüfung jedes Umleitungsschritts (max. 3), Zeit- und Größenlimit. */
 export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllow, fetchImpl, timeoutMs = 15000, maxBytes = 1_000_000, maxRedirects = 3, ...init } = {}) {
   let url = raw;
@@ -76,7 +84,7 @@ export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllo
     if (res.status >= 300 && res.status < 400 && res.headers?.get?.('location')) { url = new URL(res.headers.get('location'), url).href; continue; }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > maxBytes) throw new Error('Antwort zu groß');
-    return { status: res.status, headers: res.headers, text: buf.toString('utf8'), url };
+    return { status: res.status, headers: res.headers, text: decodeBody(buf, res.headers), url };
   }
   throw new Error('Zu viele Umleitungen');
 }
