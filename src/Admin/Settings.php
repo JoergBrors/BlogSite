@@ -11,7 +11,30 @@ final class Settings
 {
     public const GROUPS = [
         'db' => 'Datenbank', 'app' => 'Anwendung', 'entra' => 'Anmeldung (Microsoft Entra ID)', 'retention' => 'Aufbewahrung',
-        'shortlink' => 'Kurz-URL', 'mail' => 'Benachrichtigung und E-Mail', 'legal' => 'Rechtliche Angaben (Betreiber)', 'security' => 'Sicherheit',
+        'shortlink' => 'Kurz-URL', 'mail' => 'Benachrichtigung und E-Mail', 'legal' => 'Rechtliche Angaben (Betreiber)', 'security' => 'Sicherheit', 'pubmcp' => 'Öffentlicher Lese-MCP und Catalogs',
+    ];
+
+    /** Kurzbeschreibung je Gruppe (Anzeige unter der Überschrift). */
+    public const GROUP_HELP = [
+        'db' => 'Zugang zur MariaDB. Neue Zugangsdaten werden vor dem Speichern getestet.',
+        'entra' => 'Falsche Werte sperren die Anmeldung aus – deshalb ist beim Speichern eine Bestätigung nötig.',
+        'pubmcp' => 'Lesender Zugriff für Dritte ohne Anmeldung. Standardmäßig aus. Es gibt nur veröffentlichte Inhalte; alles hier ist Auswahl statt Freitext.',
+    ];
+
+    /** Klartext-Beschriftungen für Auswahlfelder (multi:…). */
+    public const OPTION_LABELS = [
+        'PUBLIC_MCP_TOOLS' => [
+            'list_posts' => 'Artikel auflisten (list_posts)', 'search_posts' => 'Artikel suchen (search_posts)', 'get_post' => 'Einen Artikel lesen (get_post)',
+            'list_tags' => 'Kategorien auflisten (list_tags)', 'get_site_info' => 'Seiteninfo (get_site_info)',
+            'list_catalogs' => 'Catalogs auflisten (list_catalogs)', 'search_catalog_items' => 'Catalog-Einträge suchen (search_catalog_items)', 'get_catalog_item' => 'Catalog-Eintrag lesen (get_catalog_item)',
+        ],
+        'PUBLIC_MCP_AREAS' => ['blog' => 'Blog', 'recherche' => 'KI-Recherche', 'outside' => 'Outside'],
+    ];
+
+    /** Zulässige Zahlenbereiche (Eingabe: Ziffern, dann Bereichsprüfung). */
+    public const RANGES = [
+        'DB_PORT' => [1, 65535], 'SMTP_PORT' => [1, 65535], 'MEDIA_MAX_MB' => [1, 50], 'AUDIT_RETENTION_DAYS' => [90, 36500],
+        'AUDIT_ARCHIVE_RETENTION_DAYS' => [365, 36500], 'SESSION_REVALIDATE_SECONDS' => [300, 1800], 'PUBLIC_MCP_MAX_LIMIT' => [1, 50], 'PUBLIC_MCP_RATE' => [1, 600],
     ];
 
     /** key => [gruppe, label, typ, hilfe] – Typen: text|int|url|guid|bool|secret|enum:a,b|email-list */
@@ -59,12 +82,12 @@ final class Settings
         'LEGAL_RESPONSIBLE' => ['legal', 'Verantwortlich für Inhalte / Datenschutz (optional)', 'text-opt', ''],
         'LEGAL_REVIEWED' => ['legal', 'Angaben und Seiten wurden vom Betreiber rechtlich geprüft', 'bool', 'Erst dann werden Impressum, Datenschutz und Disclaimer angezeigt. Diese Software bietet keine Rechtsberatung.'],
         'AGENT_LOGIN_OFF' => ['security', 'Eigene Anmeldung für Agent-Benutzer (/auth/agent) abschalten', 'bool', 'Nur einschalten, wenn niemand sich über das lokale Agent-Konto (Passwort/E-Mail-Code) anmeldet; die Seiten antworten dann mit 404. Standard: aus (Anmeldung bleibt erreichbar, ohne Konto nutzlos, mit Ratenbegrenzung).'],
-        'PUBLIC_CATALOGS' => ['security', 'Öffentliche Catalog-Ergebnisse (API und Lese-MCP) einschalten', 'bool', 'Nur Ergebnisse öffentlicher, aktiver Catalogs: Titel, Zusammenfassung, Link zur Meldung, Hersteller, Produkte, Kennungen. Nie Quellen, Anreicherungsregeln oder Herkunft (ADR-PUBLIC-007). Standard: aus.'],
-        'PUBLIC_MCP' => ['security', 'Öffentlichen Lese-MCP (/mcp/public) einschalten', 'bool', 'Nur lesend, ohne Anmeldung, nur veröffentlichte Artikel, begrenzt auf 60 Aufrufe/Minute je Aufrufer (ADR-PUBLIC-003). Standard: aus.'],
-        'PUBLIC_MCP_TOOLS' => ['security', 'Öffentlicher Lese-MCP: erlaubte Werkzeuge', 'text-opt', 'Kommagetrennt aus: list_posts, search_posts, get_post, list_tags, get_site_info, list_catalogs, search_catalog_items, get_catalog_item. Leer = alle (Catalog-Werkzeuge nur mit Catalog-Freigabe). Nicht aufgeführte Werkzeuge sind weder sichtbar noch aufrufbar.'],
-        'PUBLIC_MCP_AREAS' => ['security', 'Öffentlicher Lese-MCP: erlaubte Bereiche', 'text-opt', 'Kommagetrennt aus: blog, recherche, outside. Leer = alle. Bei Einschränkung ist der Bereich bei Liste und Suche Pflicht und list_tags entfällt.'],
-        'PUBLIC_MCP_MAX_LIMIT' => ['security', 'Öffentlicher Lese-MCP: höchste Trefferzahl je Aufruf (1–50)', 'int-opt', 'Leer = 50.'],
-        'PUBLIC_MCP_RATE' => ['security', 'Öffentlicher Lese-MCP: Aufrufe pro Minute und Aufrufer (1–600)', 'int-opt', 'Leer = 60.'],
+        'PUBLIC_CATALOGS' => ['pubmcp', 'Öffentliche Catalog-Ergebnisse (REST-API und MCP) einschalten', 'bool', 'Nur Ergebnisse öffentlicher, aktiver Catalogs: Titel, Zusammenfassung, Link zur Meldung, Hersteller, Produkte, Kennungen. Nie Quellen, Anreicherungsregeln oder Herkunft (ADR-PUBLIC-007). Standard: aus.'],
+        'PUBLIC_MCP' => ['pubmcp', 'Lese-MCP (/mcp/public) einschalten', 'bool', 'Nur lesend, ohne Anmeldung, nur veröffentlichte Artikel, begrenzt auf 60 Aufrufe/Minute je Aufrufer (ADR-PUBLIC-003). Standard: aus.'],
+        'PUBLIC_MCP_TOOLS' => ['pubmcp', 'Erlaubte Werkzeuge', 'multi:list_posts,search_posts,get_post,list_tags,get_site_info,list_catalogs,search_catalog_items,get_catalog_item', 'Alle angehakt = alles erlaubt. Abgewählte Werkzeuge sind weder sichtbar noch aufrufbar; Catalog-Werkzeuge gibt es nur, wenn die Catalog-Ergebnisse oben eingeschaltet sind.'],
+        'PUBLIC_MCP_AREAS' => ['pubmcp', 'Erlaubte Bereiche', 'multi:blog,recherche,outside', 'Alle angehakt = alle Bereiche. Bei Einschränkung ist der Bereich bei Liste und Suche Pflicht, und die Kategorienliste entfällt. Mindestens ein Bereich.'],
+        'PUBLIC_MCP_MAX_LIMIT' => ['pubmcp', 'Höchste Trefferzahl je Aufruf', 'int-opt', 'Leer = 50.'],
+        'PUBLIC_MCP_RATE' => ['pubmcp', 'Aufrufe pro Minute und Aufrufer', 'int-opt', 'Leer = 60.'],
         'USAGE_STATS' => ['security', 'Nutzungszähler einschalten (anonyme Tageszähler)', 'bool', 'Zählt Artikel-, Feed-, API- und MCP-Aufrufe je Tag, ohne IP, Referer, User-Agent oder Suchtexte; 90 Tage Aufbewahrung (ADR-PUBLIC-004). Standard: aus.'],
         'SESSION_REVALIDATE_SECONDS' => ['security', 'Rollen-Neubestätigung (Sekunden)', 'int-opt', '300–1800, Standard 600'],
         'DB_ADMIN_EXCEPTION' => ['security', 'Ausnahme: Datenbankbenutzer mit erweiterten Rechten', 'bool', 'Setzt die Prüfung von Fehler auf Warnung (ADR-SEC-001). Ersetzt keine Rechtetrennung.'],
@@ -84,7 +107,20 @@ final class Settings
         $errors = [];
         foreach (self::FIELDS as $key => [, $label, $type]) {
             $raw = $post[$key] ?? null;
-            if ($type === 'bool') {
+            if (str_starts_with($type, 'multi:')) {
+                if (!isset($post[$key . '__sent'])) {
+                    continue; // Feld nicht gesendet: unverändert
+                }
+                $opts = explode(',', explode(':', $type)[1]);
+                $sel = is_array($raw) ? $raw : [];
+                $bad = array_filter($sel, static fn($x) => !is_string($x) || preg_match('/^[a-z_]{1,30}$/', $x) !== 1 || !in_array($x, $opts, true));
+                if ($bad !== []) {
+                    $errors[$key] = "$label: ungültige Auswahl.";
+                    continue;
+                }
+                $picked = array_values(array_intersect($opts, $sel));
+                $new = count($picked) === count($opts) ? '' : ($picked === [] ? 'none' : implode(',', $picked));
+            } elseif ($type === 'bool') {
                 $new = ($raw === '1') ? '1' : '';
             } elseif (!is_string($raw)) {
                 continue; // nicht gesendet: unverändert
@@ -113,9 +149,23 @@ final class Settings
         return ['values' => $values, 'errors' => $errors, 'changed' => array_keys($values)];
     }
 
+    /** Auswahlfeld: leer = alles, „none“ = nichts, sonst Liste aus der Allowlist (nur [a-z_], kommagetrennt, ohne Doppelte). */
+    private static function checkMulti(string $key, string $type, string $v): ?string
+    {
+        $valid = explode(',', explode(':', $type)[1]);
+        if ($v === 'none') {
+            return $key === 'PUBLIC_MCP_AREAS' ? 'Mindestens ein Bereich muss erlaubt sein.' : null;
+        }
+        if (preg_match('/^[a-z_]{1,30}(,[a-z_]{1,30}){0,15}$/', $v) !== 1) {
+            return 'ungültige Auswahl.';
+        }
+        $parts = explode(',', $v);
+        return !array_diff($parts, $valid) && count($parts) === count(array_unique($parts)) ? null : 'unbekannte Auswahl.';
+    }
+
     private static function check(string $key, string $type, string $v): ?string
     {
-        $optional = str_ends_with($type, '-opt') || str_starts_with($key, 'SHORTLINK_') || $type === 'bool' || in_array($key, ['DB_SSL_CA', 'SITE_TITLE', 'NOTIFY_MAIL_TO', 'NOTIFY_MAIL_FROM', 'SMTP_USER', 'SMTP_HOST', 'AGENT_API_AUDIENCE', 'SMTP_PORT', 'NOTIFY_MAIL_TRANSPORT', 'SMTP_AUTH', 'MEDIA_MAX_MB', 'MAIL_CERT_PATH', 'MAIL_KEY_PATH'], true);
+        $optional = str_ends_with($type, '-opt') || str_starts_with($key, 'SHORTLINK_') || $type === 'bool' || str_starts_with($type, 'multi:') || in_array($key, ['DB_SSL_CA', 'SITE_TITLE', 'NOTIFY_MAIL_TO', 'NOTIFY_MAIL_FROM', 'SMTP_USER', 'SMTP_HOST', 'AGENT_API_AUDIENCE', 'SMTP_PORT', 'NOTIFY_MAIL_TRANSPORT', 'SMTP_AUTH', 'MEDIA_MAX_MB', 'MAIL_CERT_PATH', 'MAIL_KEY_PATH'], true);
         if ($v === '') {
             return $optional ? null : 'darf nicht leer sein.';
         }
@@ -129,10 +179,7 @@ final class Settings
                     return 'ganze Zahl erwartet.';
                 }
                 $n = (int) $v;
-                $range = match ($key) {
-                    'DB_PORT', 'SMTP_PORT' => [1, 65535], 'MEDIA_MAX_MB' => [1, 50], 'PUBLIC_MCP_MAX_LIMIT' => [1, 50], 'PUBLIC_MCP_RATE' => [1, 600], 'AUDIT_RETENTION_DAYS' => [90, 36500],
-                    'AUDIT_ARCHIVE_RETENTION_DAYS' => [365, 36500], 'SESSION_REVALIDATE_SECONDS' => [300, 1800], default => [0, 999999],
-                };
+                $range = self::RANGES[$key] ?? [0, 999999];
                 return $n >= $range[0] && $n <= $range[1] ? null : "Wert zwischen {$range[0]} und {$range[1]}.";
             case 'url':
                 $u = parse_url($v);
@@ -156,16 +203,13 @@ final class Settings
                 return preg_match('#^(config/certs/[A-Za-z0-9._-]{1,60}\.(crt|pem|key|cer)|/[A-Za-z0-9._/-]{1,200})$#', $v) === 1 && !str_contains($v, '..') && !str_contains($v, '/public/') ? null : 'Pfad ungültig (config/certs/<Name>.crt|key oder absoluter Pfad).';
             case 'bool':
                 return null;
+            case 'multi':
+                return self::checkMulti($key, $type, $v);
             case 'enum':
                 return in_array($v, explode(',', explode(':', $type)[1]), true) ? null : 'unzulässiger Wert.';
             default: // text
                 if ($key === 'APP_TIMEZONE') {
                     return in_array($v, \DateTimeZone::listIdentifiers(), true) ? null : 'unbekannte Zeitzone.';
-                }
-                if ($key === 'PUBLIC_MCP_TOOLS' || $key === 'PUBLIC_MCP_AREAS') {
-                    $valid = $key === 'PUBLIC_MCP_AREAS' ? array_keys(\BlogSite\App::AREAS) : \BlogSite\PublicMcp::TOOL_NAMES;
-                    $bad = array_diff(array_map('trim', explode(',', $v)), $valid);
-                    return $bad === [] ? null : 'unbekannt: ' . mb_substr(implode(', ', $bad), 0, 60);
                 }
                 if ($key === 'DB_HOST' || $key === 'SMTP_HOST') {
                     return preg_match('/^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/', $v) === 1 ? null : 'Hostname ungültig.';

@@ -155,3 +155,26 @@ form[data-dirty] { max-width: none; }
 .kl-row { display: flex; gap: var(--space-2); align-items: flex-end; flex-wrap: wrap; margin: var(--space-3) 0; }
 .kl-grow { flex: 1 1 18rem; }
 .checks td.actions { white-space: nowrap; display: flex; gap: var(--space-1); flex-wrap: wrap; }
+
+/* Einstellungen: Karten je Gruppe, Auswahl statt Freitext, feste Speicherleiste (ADR-UX-012) */
+.set-jump { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
+.set-form { max-width: none; }
+.set-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: start; }
+.set-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); padding: var(--space-4) var(--space-5); display: grid; gap: var(--space-4); scroll-margin-top: var(--space-5); }
+.set-card h2 { margin: 0; font-size: 1.125rem; }
+.set-intro { margin: calc(var(--space-2) * -1) 0 0; }
+.set-row { display: grid; gap: var(--space-1); border: 0; margin: 0; padding: 0; min-width: 0; }
+.set-row > label, .set-multi > legend { font-weight: 600; font-size: 0.9375rem; padding: 0; }
+.set-row .field { width: 100%; box-sizing: border-box; }
+.set-row .set-num { max-width: 9rem; }
+.set-row p.meta { margin: 0; }
+.set-state { font-weight: 400; font-size: 0.8125rem; color: var(--ink-muted); margin-left: var(--space-2); }
+.set-switch, .set-check { display: flex; align-items: flex-start; gap: var(--space-3); min-height: var(--touch-min); align-items: center; cursor: pointer; }
+.set-switch input, .set-check input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--accent); }
+.set-checks { display: grid; gap: var(--space-1); }
+.set-row-toggle { padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.set-row-toggle:first-of-type { border-top: 0; }
+.set-bar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-5); padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: var(--shadow); }
+.set-bar .set-check { flex: 1 1 24rem; font-size: 0.875rem; }
+@media (max-width: 767px) { .set-card { padding: var(--space-4); } .set-bar .btn { width: 100%; } }
+.set-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }

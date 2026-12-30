@@ -144,8 +144,18 @@ final class PublicApiTest extends TestCase
         self::assertSame('tst-dis-pub', $o['result']['structuredContent']['items'][0]['slug']);
         $all = new PublicMcp(new PublicApi($this->pdo), null, ['areas' => 'blog,recherche']);
         self::assertNotContains('list_tags', array_column($call($all, '{"jsonrpc":"2.0","id":7,"method":"tools/list"}')['result']['tools'], 'name'));
-        self::assertSame(\BlogSite\Admin\Settings::validate(['PUBLIC_MCP_TOOLS' => 'delete_all'], [])['errors'] !== [], true);
-        self::assertSame([], \BlogSite\Admin\Settings::validate(['PUBLIC_MCP_TOOLS' => 'get_post,list_posts', 'PUBLIC_MCP_AREAS' => 'blog'], [])['errors']);
+        $v = static fn(array $post, array $cur = []) => \BlogSite\Admin\Settings::validate($post, $cur);
+        self::assertSame([], $v(['PUBLIC_MCP_TOOLS' => ['get_post', 'list_posts'], 'PUBLIC_MCP_TOOLS__sent' => '1', 'PUBLIC_MCP_AREAS' => ['blog'], 'PUBLIC_MCP_AREAS__sent' => '1'])['errors']);
+        self::assertSame('list_posts,get_post', $v(['PUBLIC_MCP_TOOLS' => ['get_post', 'list_posts'], 'PUBLIC_MCP_TOOLS__sent' => '1'])['values']['PUBLIC_MCP_TOOLS']);
+        self::assertNotSame([], $v(['PUBLIC_MCP_TOOLS' => ['delete_all'], 'PUBLIC_MCP_TOOLS__sent' => '1'])['errors']);
+        self::assertSame('none', $v(['PUBLIC_MCP_TOOLS__sent' => '1'])['values']['PUBLIC_MCP_TOOLS']);
+        self::assertArrayHasKey('PUBLIC_MCP_AREAS', $v(['PUBLIC_MCP_AREAS__sent' => '1'])['errors']);
+        self::assertSame('', $v(['PUBLIC_MCP_AREAS' => ['blog', 'recherche', 'outside'], 'PUBLIC_MCP_AREAS__sent' => '1'], ['PUBLIC_MCP_AREAS' => 'blog'])['values']['PUBLIC_MCP_AREAS']);
+        self::assertSame([], $v(['PUBLIC_MCP_TOOLS' => ['get_post']])['values']); // nicht gesendet: unverändert
+        self::assertArrayHasKey('PUBLIC_MCP_RATE', $v(['PUBLIC_MCP_RATE' => '601'])['errors']);
+        self::assertArrayHasKey('PUBLIC_MCP_MAX_LIMIT', $v(['PUBLIC_MCP_MAX_LIMIT' => '0'])['errors']);
+        self::assertArrayHasKey('PUBLIC_MCP_RATE', $v(['PUBLIC_MCP_RATE' => '5; DROP'])['errors']);
+        self::assertSame([], $v(['PUBLIC_MCP_RATE' => '120', 'PUBLIC_MCP_MAX_LIMIT' => '10'])['errors']);
     }
 
     public function testMcpProtocolAndReadOnlyTools(): void
