@@ -125,4 +125,23 @@ final class DeepLinkKnowledgeTest extends TestCase
         $tools = array_keys((new \ReflectionClassConstant(McpServer::class, 'TOOLS'))->getValue());
         $this->assertSame([], array_values(array_filter($tools, static fn($n) => str_contains($n, 'document') || str_contains($n, 'knowledge_search'))));
     }
+
+    public function testPrivateCatalogNeverStoresDocumentsAndSearchStaysScopedToTheCatalog(): void
+    {
+        $d = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/catalogs/examples/heise-security-article.v2.catalog.json'), true);
+        $d['id'] = 'tst-deeplink-priv';
+        $d['visibility'] = 'private';
+        $d['linkPolicy'] = ['enabled' => true, 'hosts' => ['docs.example.org'], 'paths' => [], 'types' => ['html'], 'maxLinks' => 2, 'maxBytes' => 100000];
+        $this->repo->save($d, 'oid');
+        $this->repo->setEnabled('tst-deeplink-priv', true);
+        try {
+            $this->push->catalogs(1, $this->doc(['catalog' => 'tst-deeplink-priv']));
+            $this->fail('privater Catalog darf zentral keine Dokumente speichern');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame('host_not_allowed', $e->getMessage());
+        }
+        $this->push->catalogs(1, $this->doc());
+        $hits = $this->push->catalogs(1, ['op' => 'search', 'catalog' => 'tst-deeplink-priv', 'q' => 'Zebrafink'])['results'];
+        $this->assertSame([], array_values(array_filter($hits, static fn($h) => ($h['kind'] ?? '') === 'section')), 'Suche im anderen Catalog findet fremde Abschnitte nicht');
+    }
 }

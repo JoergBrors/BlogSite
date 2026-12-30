@@ -88,3 +88,14 @@ Lokal, Replay-Modus A, isolierte Datenbank `test_replay`, keine Netzwerkzugriffe
 - Alle acht eingebauten Profile sind gelistet (auch die geplanten `legal-research`, `research-papers`); eingebaute Profile bleiben unveränderlich; `usedBy` nennt nur öffentliche Catalogs.
 - **F-29 (behoben):** Freigabe, Ablehnung und Master-Migration schrieben keinen Audit-Eintrag (nur die Vorschlagstabelle hielt Entscheider und Zeit). Neu: `enrichment.proposal_apply`, `enrichment.proposal_reject`, `enrichment.master_migrate` im Audit. Der Test dafür ist statisch (Quelltextprüfung), kein HTTP-Test der Admin-Route.
 - Nicht abgedeckt: HTTP-Transport/OAuth, Admin-Oberfläche im Browser, `enrichment_update_profile`-Schreibpfad über echten Admin-Token (dazu `CatalogAdminToolsTest`).
+
+## Security-Regression (Tests: `agent/test/security-regression.test.mjs`, `tests/Unit/DeepLinkKnowledgeTest.php`)
+
+Nur Mocks und lokale Testserver, keine echten externen Ziele. Geprüft:
+- **SSRF:** IP-Matrix (IPv4, IPv6 in allen Schreibweisen, IPv4-mapped/-kompatibel/-translated, 6to4, Teredo, NAT64, Dokumentation, Site-Local, Metadaten), Adress-Tricks (Dezimal/Hex/Oktal, Kurzformen, Zugangsdaten, Backslash, Fragment, Scheinhost, Schemata `file`/`gopher`/`data`/`javascript`), Wildcard-Grenzen, gemischte DNS-Antworten, DNS-Rebinding (jede Prüfung neu), Weiterleitungen (Zugangsdaten, http, private Literale, fremder Host, Schleife), lokale Freigabe nur exakt `host:port`.
+- **Anreicherung:** Eingabe-Adressen aus Datensätzen lösen nie einen Abruf aus; Skripte, Ereignisattribute, `javascript:`-Verweise und Kommentare werden nie Daten mit Wirkung; Zwischenspeicher-Trennung (privat/öffentlich/Catalog/Regelkonfiguration).
+- **Parser:** XXE/Billion Laughs abgelehnt, tiefe Verschachtelung begrenzt, Prototype-Pollution über JSON-Schlüssel wirkungslos.
+- **Kontext:** Prompt-Injection (Anweisungen, Zeilenumbrüche, Rollenmarker) bleibt in einer Datenzeile (legacy und compact).
+- **Mandanten:** privater Catalog speichert zentral keine Dokumente; die Suche bleibt an den Catalog gebunden. Ergänzend bestehen Tests zu `enrichment_not_allowed` für private Catalogs und zu MCP „nur öffentlich“.
+- **F-30 (behoben, Härtung):** `isBlockedIp` erkannte etliche IPv6-Formen nicht (`::127.0.0.1`, `::7f00:1`, `0:0:0:0:0:ffff:127.0.0.1`, `::ffff:0:7f00:1`, 6to4 mit privater IPv4, Teredo, `fec0::/10`) sowie die Dokumentationsnetze 198.51.100/24, 203.0.113/24, 192.88.99/24. Erreichbar wäre das nur über eine manipulierte DNS-Antwort für einen freigegebenen Host; die Prüfung parst IPv6 jetzt in Gruppen. Keine Hinweise auf eine tatsächliche Ausnutzung.
+- Nicht abgedeckt: echte DNS-Rebinding-Zeitfenster zwischen Prüfung und Verbindung auf Netzwerkebene (die Verbindung ist an die geprüfte Adresse gepinnt, `gateway.test.mjs`), Metadaten-Dienste echter Cloud-Hosts, Mandantengrenzen über echte Sitzungen/OAuth.
