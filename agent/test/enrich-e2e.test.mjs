@@ -215,3 +215,13 @@ test('Neustart nimmt unterbrochene Läufe (running) wieder auf; private Catalogs
     await w2.tick(); assert.ok(!calls.includes('enrich') && !calls.includes('ingest'), 'privat: nichts wird übertragen'); assert.equal(w2.store.outboxCount('tst-p'), 0); assert.ok(w2.store.queueRows('tst-p').size >= 1, 'Zustand bleibt lokal');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Backfill: Obergrenze begrenzt den Lauf, enrichPending zählt offene Arbeit', async () => {
+  const w = new CatalogWorker({ api: async () => ({ status: 200, body: {} }), dir: mkdtempSync(join(tmpdir(), 'bf-')), now: () => 1, log: () => {} });
+  w.requestBackfill('x-cat', 5000);
+  assert.equal(w.backfill.get('x-cat'), 500, 'auf MAX_DUE_RECORDS begrenzt');
+  w.requestBackfill('x-cat', 'abc'); assert.equal(w.backfill.get('x-cat'), 100);
+  assert.equal(w.enrichPending(['x-cat']), 0);
+  w.store.queuePut('x-cat', [{ source: 's', extId: '1', rule: 'r', state: 'pending', attempts: 0, nextMs: 0 }], 1);
+  assert.equal(w.enrichPending(['x-cat']), 1);
+});

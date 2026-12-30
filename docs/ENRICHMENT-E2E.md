@@ -12,12 +12,13 @@ Stand 2026-12-30. Entscheidungen: ADR-CATALOG-029, ADR-DATA-005, ADR-AI-012. **N
 | Queue ging beim Neustart verloren | `enrich_queue` mit Wiederaufnahme, Backoff, Fairness | `enrich-e2e.test.mjs` |
 | Wissensmodell ohne V2-Daten | `KnowledgeItem`, MCP `knowledge_get_item`, `detail` | `EnrichmentE2ETest` |
 | LLM-Kontext ohne Kennungen/Stand, Hash ohne Anreicherung | `knowledgeText`, `omitted`, `itemsHash` | `context-enrichment.test.mjs` |
+| Kein Nachlauf/Bestand sichtbar | Karte „Bestand und Nachlauf“, Befehl `catalog.backfill` (ADR-UX-014) | `EnrichmentE2ETest`, `enrich-e2e.test.mjs` |
+| Lauf startet mitten in der Anreicherung | `enrichWaitSeconds`, Hinweis „unvollständig“ (ADR-AI-012) | `context-enrichment.test.mjs` |
 
 ## Noch offen (nicht umgesetzt)
-- Wartezeit auf laufende Anreicherung vor dem Lauf (`enrichWaitSeconds`), Snapshot-Kennung.
-- Admin: Backfill-Prüfung/-Steuerung, Monitoring je Regel (ADR-UX-014), Pipeline-Korrelations-ID (ADR-MONITOR-004).
+- Server-seitige Snapshot-Kennung, Pause/Fortsetzen des Nachlaufs, Pipeline-Korrelations-ID (ADR-MONITOR-004).
 - Protokollversion `enrichProto`, Kompatibilitätsmatrix-Generator, MCP-Cursor und `knowledge_find_by_identifier`.
-- `research.rankProfile` in `ResearchProfile`/Formular; Kombinierter Durchstich mit Golden-Dateien.
+- Kombinierter Durchstich mit Golden-Dateien.
 - Hilfe-Paket (`LlmKit`) um neue MCP-Felder.
 
 ## Migration und Reihenfolge

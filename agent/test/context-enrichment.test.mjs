@@ -49,3 +49,8 @@ test('Ranking in buildContext ändert die Auswahl unter Budget', () => {
   const c = buildContext(items, { maxChars: 380, rank: { profile: 'security' } });
   assert.equal(c.items[0].title, 'hoch');
 });
+
+test('unvollständige Anreicherung wird im Kontextkopf vermerkt', () => {
+  assert.match(buildContext([item()], { enrichPending: 3 }).header, /noch nicht abgeschlossen \(3 offen\)/);
+  assert.doesNotMatch(buildContext([item()], {}).header, /noch nicht abgeschlossen/);
+});

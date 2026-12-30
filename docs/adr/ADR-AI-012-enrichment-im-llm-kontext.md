@@ -8,5 +8,8 @@ Status: umgesetzt auf Branch `feature/enrichment-e2e`, nicht deployt; wirkt erst
 - **Priorisierung ohne KI** (ADR-AI-001) in `rank.mjs`: Profil = gewichtete Signale (KEV, ausgenutzt, CVSS, EPSS getrennt, Hersteller, Aktualität, Vertrauen, Anreicherung). Unbekannte Signale fließen **nicht als 0** ein; `known` zeigt den Anteil bekannter Gewichte, `reasons[]` erklärt. Standardprofil `neutral`, nicht CVE-spezifisch; Aktivierung nur über `research.rankProfile` (aus), Reihenfolge ohne Profil unverändert.
 - **Änderungserkennung**: `itemsHash` enthält `enrichmentHash` (ohne Abrufzeitstempel); identische Anreicherung ⇒ `reuse` ohne LLM-Aufruf, neue Anreicherung ⇒ neuer Hash.
 
+- **Wartezeit**: `research.enrichWaitSeconds` (0–120, Standard 0) lässt den Lauf höchstens so lange auf offene Anreicherung der Catalogs warten (`enrichPending`, nur Zähler; Protokoll `research.enrich.wait`); danach startet er und vermerkt im Kontextkopf „Anreicherung noch nicht abgeschlossen (n offen)“. Später eintreffende Ergebnisse ändern `enrichmentHash` und führen zu einem Folgelauf.
+- `research.rankProfile` (`''|neutral|security`) ist in `ResearchProfile`, Formularen, MCP-Patch und Agent-Definition verdrahtet.
+
 ## Grenzen
-`research.rankProfile` ist agentseitig gelesen, aber noch nicht in `ResearchProfile`/Formular (server-seitig würde das Feld verworfen). Wartezeit auf laufende Anreicherung, Admin-Backfill und Pipeline-Monitoring (geplant als ADR-MONITOR-004/ADR-UX-014) sind in diesem Stand **nicht** umgesetzt.
+Der Snapshot-Zeitpunkt der Auswahl ist der Planzeitpunkt (`plan.now`); eine eigene Snapshot-Kennung des Servers gibt es nicht. Pipeline-Monitoring (ADR-MONITOR-004) und die Kompatibilitätsmatrix sind nicht umgesetzt.

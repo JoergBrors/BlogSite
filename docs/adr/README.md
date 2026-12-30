@@ -79,6 +79,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-UX-011 – Bilder im Editor und in manuellen Entwürfen](ADR-UX-011-editor-images.md)
 - [ADR-UX-012 – Einstellungsseite: Karten, Auswahl statt Freitext](ADR-UX-012-einstellungen.md)
 - [ADR-UX-013 – Dokument-Scroll, H1 und Reflow im Shell-Modus](ADR-UX-013-scroll-h1-reflow.md)
+- [ADR-UX-014 – Bestand und Nachlauf der Anreicherung](ADR-UX-014-anreicherung-nachlauf.md)
 - [ADR-IAM-011 – Eigenständige Agent-Benutzeridentität](ADR-IAM-011-agent-user-identity.md)
 - [ADR-IAM-012 – Passwort und E-Mail-Sicherheitscode](ADR-IAM-012-password-and-email-code.md)
 - [ADR-IAM-013 – Runtime-Sitzungen und Recovery](ADR-IAM-013-runtime-sessions-and-recovery.md)

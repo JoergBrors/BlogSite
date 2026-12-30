@@ -51,7 +51,7 @@ export function stats(items, { since = null, now = null } = {}) {
   const cves = [...new Set(items.flatMap((i) => [...(i.facts ?? []).filter((f) => /cve/i.test(f.predicate ?? f.type ?? '')).map((f) => f.value), ...cvesOf(i)]))];
   return `Recherchezeitraum: ${since ? String(since).slice(0, 16) + ' UTC' : 'unbekannt'} bis ${now ? String(now).slice(0, 16) + ' UTC' : 'jetzt'}. Ausgewertet: ${items.length} Einträge aus ${Object.keys(by).length} Quellen (${Object.entries(by).map(([k, v]) => `${k}: ${v}`).join(', ') || 'keine'}); älteste/neueste Veröffentlichung: ${oldest || 'unbekannt'} / ${newest || 'unbekannt'}; erkannte CVE-Kennungen: ${cves.length ? `${cves.length} (${cves.slice(0, 40).join(', ')}${cves.length > 40 ? ', …' : ''})` : 'keine'}. Diese Zahlen sind gezählt, nicht geschätzt.`;
 }
-export function buildContext(rawItems, { maxChars = 55_000, summaryChars = 600, since = null, now = null, lowItems = 0, format = 'legacy', charsPerToken = 4, rank = null } = {}) {
+export function buildContext(rawItems, { maxChars = 55_000, summaryChars = 600, since = null, now = null, lowItems = 0, format = 'legacy', charsPerToken = 4, rank = null, enrichPending = 0 } = {}) {
   const compact = format === 'compact';
   const base = compact ? dedupe(rawItems) : rawItems;
   const items = rank ? rankItems(base, { ...rank, now: rank.now ?? (now ? Date.parse(now) : undefined) }) : base; // optionale, deterministische Priorisierung (ADR-AI-012)
@@ -62,7 +62,8 @@ export function buildContext(rawItems, { maxChars = 55_000, summaryChars = 600, 
   for (const i of items) { const n = line(i).length + 1; if (used + n > maxChars) break; kept.push(i); used += n; }
   const omittedEnriched = items.slice(kept.length).filter((i) => (i.knowledge?.results ?? []).length > 0).length;
   const low = lowItems > 0 && items.length < lowItems ? ` Hinweis zur Datenbasis: Im Zeitraum gibt es nur ${items.length} Eintrag${items.length === 1 ? '' : 'e'} (erwartet mindestens ${lowItems}). Weise im Bericht ausdrücklich auf die dünne Datenlage hin und ergänze nichts, was nicht in den Daten steht.` : '';
-  const header = `${head}${kept.length < items.length ? ` Wegen der Kontextgrenze sind nur ${kept.length} von ${items.length} Einträgen enthalten${omittedEnriched ? ` (ausgelassen: ${omittedEnriched} angereicherte Einträge)` : ''}.` : ''}${low}`;
+  const inc = enrichPending > 0 ? ` Hinweis: Die Anreicherung der Datenquellen ist noch nicht abgeschlossen (${enrichPending} offen); Angaben zu Kennungen und Details können unvollständig sein.` : '';
+  const header = `${head}${kept.length < items.length ? ` Wegen der Kontextgrenze sind nur ${kept.length} von ${items.length} Einträgen enthalten${omittedEnriched ? ` (ausgelassen: ${omittedEnriched} angereicherte Einträge)` : ''}.` : ''}${low}${inc}`;
   return { items: kept, header, text: header + '\n\n' + kept.map(line).join('\n'), dropped: items.length - kept.length, omitted: { records: items.length - kept.length, enriched: omittedEnriched }, chars: used, tokensEst: estimateTokens(used, charsPerToken), format: compact ? 'compact' : 'legacy', duplicates: rawItems.length - items.length };
 }
 

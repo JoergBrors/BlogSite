@@ -179,13 +179,15 @@ trait CatalogRoutes
         try {
             $summary = $mon->summary(7);
             $ov = $mon->overview();
+            $cov = $mon->coverage();
             $act = $mon->activity((new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock()))->offlineRuntimes());
         } catch (\Throwable) {
             $summary = null;
+            $cov = [];
             $act = [];
             $ov = ['v2' => [], 'v1' => []];
         }
-        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'summary' => $summary, 'ov' => $ov, 'act' => $act, 'lib' => $lib, 'used' => $used, 'proposals' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->pending(), 'migPlan' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->migrationPlan()]);
+        $this->render('anreicherung', 'Anreicherung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'cov' => $cov, 'summary' => $summary, 'ov' => $ov, 'act' => $act, 'lib' => $lib, 'used' => $used, 'proposals' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->pending(), 'migPlan' => (new EnrichmentMaster(Db::pdo(), $this->clock()))->migrationPlan()]);
     }
 
     /** @return string Rücksprungadresse @throws \InvalidArgumentException */
@@ -277,6 +279,25 @@ trait CatalogRoutes
             }
             $_SESSION['flash'] = ['message' => 'Abruf angefordert (' . $n . ' Runtime' . ($n === 1 ? '' : 's') . '). Der Agent führt ihn bei der nächsten Synchronisation aus; danach Seite neu laden.', 'ok' => true];
             return ($_POST['back'] ?? '') === 'detail' ? '/admin/catalogs/' . $key : '/admin/catalogs';
+        }
+        if ($verb === 'backfill') { // Kontrollierter Nachlauf (ADR-UX-014): nur öffentliche, aktive V2-Catalogs mit Anreicherung, Obergrenze 1–500, nie automatisch
+            $c = $keyOk ? $repo->get($key) : null;
+            if (!$c || (int) ($c['definition']['schemaVersion'] ?? 1) !== 2 || empty($c['definition']['enrichment']['enabled']) || ($c['definition']['visibility'] ?? 'public') !== 'public') {
+                throw new \InvalidArgumentException('Nachlauf nur für öffentliche Catalogs mit aktiver Anreicherung.');
+            }
+            $limit = max(1, min(500, (int) ($_POST['limit'] ?? 100)));
+            $cfg = new \BlogSite\Connect\ConfigService(Db::pdo(), $this->clock());
+            $push = new \BlogSite\Connect\AgentPush(Db::pdo(), $this->clock());
+            $n = 0;
+            foreach ($cfg->runtimes() as $rt) {
+                $push->enqueueCommand((int) $rt['id'], null, 'catalog.backfill', $oid, ['catalog' => $key, 'limit' => $limit]);
+                $n++;
+            }
+            if ($n === 0) {
+                throw new \InvalidArgumentException('Keine gekoppelte Runtime vorhanden.');
+            }
+            $_SESSION['flash'] = ['message' => 'Nachlauf für „' . $key . '“ angefordert (höchstens ' . $limit . ' Datensätze, ' . $n . ' Runtime' . ($n === 1 ? '' : 's') . '). Der Agent führt ihn bei der nächsten Synchronisation aus; Fortschritt siehe unten.', 'ok' => true];
+            return '/admin/anreicherung';
         }
         if ($verb === 'pruefen') {
             $ck = new \BlogSite\Connect\Probes(Db::pdo(), $this->clock());

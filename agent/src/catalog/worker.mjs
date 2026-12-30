@@ -184,12 +184,12 @@ export class CatalogWorker {
     const backlog = due.some((x) => x.rank <= 1);
     if (!forced.has('*') && !forced.has(c.key) && now - (st.last[k] ?? 0) < (backlog ? Math.min(this.sourceEveryMs, BACKLOG_EVERY_MS) : this.sourceEveryMs)) return;
     st.last[k] = now; out.ran++;
-    due.sort((x, y) => x.rank - y.rank); const batch = due.slice(0, MAX_DUE_RECORDS).map((x) => x.rec);
+    const bfl = this.backfill?.get(c.key); this.backfill?.delete(c.key); due.sort((x, y) => x.rank - y.rank); const batch = due.slice(0, bfl ?? MAX_DUE_RECORDS).map((x) => x.rec);
     this.store.queuePut(c.key, batch.flatMap((rec) => rules.filter((r) => !r.sourceIds?.length || r.sourceIds.includes(rec._src)).map((r) => ({ ...(rows.get(`${rec._src}|${rec.external_id}|${r.id}`) ?? { attempts: 0, nextMs: 0 }), source: rec._src, extId: rec.external_id, rule: r.id, state: 'running', configHash: ch.get(r.id) }))), now);
     const findSource = (cid, sid) => { const t = this.catalogs.find((x) => x.key === cid); const s = t?.definition?.sources?.find((x) => x.id === sid); return s ? { source: s, catalogEnabled: t.enabled !== false } : null; };
     const live = this.#liveStatus(c); // Live-Status für den Monitor: nur Zähler, nie Inhalte; Fehler dabei stören den Lauf nicht
     let res;
-    try { res = await runEnrichment(c, batch, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, onProgress: live.update }); } finally { await live.end(); }
+    (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(c, batch, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
     this.lastEnrich = res;
     const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = [];
     for (const x of res.results) {
@@ -245,6 +245,10 @@ export class CatalogWorker {
   }
 
   /** Sofortabruf angefordert (Befehl catalog.fetch): betroffene Catalogs beim nächsten tick() unabhängig vom Takt abrufen. */
+  /** Kontrollierter Nachlauf (Befehl catalog.backfill, ADR-CATALOG-029): ein sofortiger Anreicherungslauf mit Obergrenze; nie automatisch. */
+  requestBackfill(key, limit = 100) { (this.backfill ??= new Map()).set(key, Math.max(1, Math.min(MAX_DUE_RECORDS, Number(limit) || 100))); this.requestFetch(key); }
+  /** Offene Anreicherungsarbeit der Catalogs (für die kurze Wartezeit vor einem Recherchelauf, ADR-AI-012): nur Zahlen. */
+  enrichPending(keys) { let n = this.enriching?.size ?? 0; for (const k of keys ?? []) { const s = this.store.queueStats(k); n += (s.pending ?? 0) + (s.running ?? 0) + (s.retry_pending ?? 0); } return n; }
   requestFetch(key = null) { (this.forced ??= new Set()).add(key ?? '*'); }
 
   async tick() {

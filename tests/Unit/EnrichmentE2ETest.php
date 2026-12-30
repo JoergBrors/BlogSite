@@ -285,4 +285,36 @@ final class EnrichmentE2ETest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $rt->item(99999999);
     }
+
+    public function testCoverageCountsMissingAndPerRuleWithoutContent(): void
+    {
+        $this->setup2();
+        $this->send([$this->res()]);
+        $this->t = $this->t->modify('+1 hour');
+        $this->push = new AgentPush($this->pdo, fn() => $this->t);
+        $this->send([$this->res(['source' => 'heise-two', 'status' => 'failed', 'code' => 'timeout', 'data' => null, 'identifiers' => [], 'references' => []])]);
+        $cov = (new \BlogSite\Catalog\EnrichmentMonitor($this->pdo, fn() => $this->t))->coverage()[self::CAT];
+        $this->assertSame(2, $cov['records']);
+        $this->assertSame(1, $cov['missing'], 'ein Datensatz ohne Erfolg = Backfill-Kandidat');
+        $r = array_column($cov['rules'], null, 'rule')['heise-article'];
+        $this->assertSame([1, 1, 1], [$r['ok'], $r['never'], $r['lastfail']]);
+        $this->assertArrayNotHasKey('data', $r);
+    }
+
+    public function testBackfillCommandKindIsKnownAndResearchProfileValidatesNewFields(): void
+    {
+        $this->assertContains('catalog.backfill', AgentPush::KINDS);
+        $d = \BlogSite\Connect\ResearchProfile::defaults();
+        $this->assertSame([0, ''], [$d['enrichWaitSeconds'] ?? 0, $d['rankProfile'] ?? '']);
+        $ok = \BlogSite\Connect\ResearchProfile::validate(array_merge($d, ['enrichWaitSeconds' => 30, 'rankProfile' => 'security']));
+        $this->assertSame([30, 'security'], [$ok['enrichWaitSeconds'], $ok['rankProfile']]);
+        foreach ([['enrichWaitSeconds' => 500], ['enrichWaitSeconds' => 'x'], ['rankProfile' => 'ki']] as $bad) {
+            try {
+                \BlogSite\Connect\ResearchProfile::validate(array_merge($d, $bad));
+                $this->fail('muss abgelehnt werden');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }
