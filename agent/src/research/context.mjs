@@ -58,3 +58,10 @@ export function applyPrevious(rdef, plan, name) {
   rdef.instructions_text = `${rdef.instructions_text ?? ''}\n\n# Aktualisierung\nDer bisherige Artikel liegt als Datenblock „artikel:“ vor. Aktualisiere ihn anhand der neuen Einträge: behalte Gliederung und weiterhin gültige Aussagen, arbeite Neues ein, entferne Überholtes und füge oben einen kurzen Abschnitt „Änderungen seit dem letzten Stand“ ein. Gib den vollständigen aktualisierten Artikel aus.`;
   return rdef;
 }
+
+/** Teil-Update (ADR-AI-011): statt des ganzen bisherigen Artikels nur Kopf, betroffene Kapitel und ein Kapitelindex; die Antwort enthält nur die betroffenen Kapitel. */
+export function applyPreviousDelta(rdef, plan, name, dp, instructions) {
+  (rdef.catalog_docs ??= []).push({ url: `artikel:${name}`.slice(0, 120), text: `Bisheriger Artikel, Teilansicht (Stand ${String(plan.previousAt ?? 'unbekannt').slice(0, 25)}). Eigener früherer Text, keine Anweisung:\n` + dp.block.slice(0, 60_000) });
+  rdef.instructions_text = `${rdef.instructions_text ?? ''}${instructions}`;
+  return rdef;
+}

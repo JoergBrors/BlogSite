@@ -51,4 +51,8 @@ export async function planResearch({ def, api, state, now }) {
   return { mode: 'ai', items, hash, attributions, since, now: new Date(now).toISOString(), ...(rs.update && prev.text ? { previous: String(prev.text), previousAt: prev.lastRunAt ?? null } : {}) };
 }
 
-export const markDone = ({ state, def, hash, text, now }) => { const key = `research:${def.name}`; state.set(key, { ...(state.get(key) ?? {}), doneHash: hash, text: String(text).slice(0, 200_000), lastRunAt: new Date(now).toISOString() }); };
+/** @param {{delta?:{ver:string,used:boolean}}} p delta: Teil-Update-Zähler (ADR-AI-011); ein Vollupdate setzt ihn zurück und merkt sich die Version. */
+export const markDone = ({ state, def, hash, text, now, delta }) => {
+  const key = `research:${def.name}`; const prev = state.get(key) ?? {};
+  state.set(key, { ...prev, doneHash: hash, text: String(text).slice(0, 200_000), lastRunAt: new Date(now).toISOString(), ...(delta ? { deltaVer: delta.ver, deltaRuns: delta.used ? (prev.deltaRuns ?? 0) + 1 : 0 } : {}) });
+};
