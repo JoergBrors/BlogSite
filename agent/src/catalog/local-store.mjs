@@ -8,6 +8,11 @@ import { createHash } from 'node:crypto';
 const MIGRATIONS = [
   `CREATE TABLE src_records (catalog TEXT NOT NULL, source TEXT NOT NULL, ext_id TEXT NOT NULL, rec TEXT NOT NULL, hash TEXT NOT NULL, seen_ms INTEGER NOT NULL, PRIMARY KEY (catalog, source, ext_id));
    CREATE TABLE src_state (catalog TEXT NOT NULL, source TEXT NOT NULL, state TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, def_hash TEXT, at_ms INTEGER NOT NULL, ok_ms INTEGER, PRIMARY KEY (catalog, source));`,
+  // Version 2 (ADR-CATALOG-029): persistente Anreicherungs-Warteschlange und Ausgang (Übertragung mit Quittung, Wiederholung)
+  `CREATE TABLE enrich_queue (catalog TEXT NOT NULL, source TEXT NOT NULL, ext_id TEXT NOT NULL, rule TEXT NOT NULL, state TEXT NOT NULL, config_hash TEXT, attempts INTEGER NOT NULL DEFAULT 0, next_ms INTEGER NOT NULL DEFAULT 0, last_ok_ms INTEGER, code TEXT, updated_ms INTEGER NOT NULL, PRIMARY KEY (catalog, source, ext_id, rule));
+   CREATE INDEX ix_eq_due ON enrich_queue (catalog, state, next_ms);
+   CREATE TABLE enrich_outbox (okey TEXT PRIMARY KEY, catalog TEXT NOT NULL, payload TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_ms INTEGER NOT NULL DEFAULT 0, created_ms INTEGER NOT NULL);
+   CREATE INDEX ix_eo_due ON enrich_outbox (catalog, next_ms);`,
 ];
 export const LOCAL_SCHEMA_VERSION = MIGRATIONS.length;
 export const MAX_LOCAL_RECORDS = 5000; // je Quelle (entspricht dem Grenzwert der Engine)
@@ -69,4 +74,53 @@ export class LocalStore {
   wipe(catalog, source) {
     this.#use((sql) => { sql.prepare('DELETE FROM src_records WHERE catalog = ? AND source = ?').run(catalog, source); sql.prepare('DELETE FROM src_state WHERE catalog = ? AND source = ?').run(catalog, source); });
   }
+
+  // ---- Warteschlange (ADR-CATALOG-029) ----
+  /** Zustandszeilen eines Catalogs als Map `source|ext_id|rule` → Zeile. */
+  queueRows(catalog) {
+    const m = new Map();
+    for (const r of this.#use((sql) => sql.prepare('SELECT source, ext_id, rule, state, config_hash, attempts, next_ms, last_ok_ms, code FROM enrich_queue WHERE catalog = ?').all(catalog))) {
+      m.set(`${r.source}|${r.ext_id}|${r.rule}`, { source: r.source, extId: r.ext_id, rule: r.rule, state: r.state, configHash: r.config_hash, attempts: r.attempts, nextMs: r.next_ms, lastOkMs: r.last_ok_ms, code: r.code });
+    }
+    return m;
+  }
+  /** @param {{source:string, extId:string, rule:string, state:string, configHash?:string|null, attempts?:number, nextMs?:number, lastOkMs?:number|null, code?:string|null}[]} rows */
+  queuePut(catalog, rows, now) {
+    this.#use((sql) => {
+      sql.exec('BEGIN IMMEDIATE');
+      try {
+        const q = sql.prepare('INSERT OR REPLACE INTO enrich_queue (catalog, source, ext_id, rule, state, config_hash, attempts, next_ms, last_ok_ms, code, updated_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+        for (const r of rows) q.run(catalog, r.source, String(r.extId).slice(0, 190), r.rule, r.state, r.configHash ?? null, r.attempts ?? 0, r.nextMs ?? 0, r.lastOkMs ?? null, r.code ?? null, now);
+        sql.exec('COMMIT');
+      } catch (e) { sql.exec('ROLLBACK'); throw e; }
+    });
+  }
+  /** Nach Neustart: unterbrochene Läufe (`running`) wieder aufnehmen (wie ADR-AGENT-005, Wiederherstellung). */
+  queueResumeRunning() { return this.#use((sql) => Number(sql.prepare("UPDATE enrich_queue SET state = 'pending', next_ms = 0 WHERE state = 'running'").run().changes)); }
+  /** Zähler je Zustand (Monitoring). */
+  queueStats(catalog) {
+    const o = {};
+    for (const r of this.#use((sql) => sql.prepare('SELECT state, COUNT(*) AS n FROM enrich_queue WHERE catalog = ? GROUP BY state').all(catalog))) o[r.state] = r.n;
+    return o;
+  }
+  queuePrune(olderThanMs) { return this.#use((sql) => Number(sql.prepare('DELETE FROM enrich_queue WHERE updated_ms < ?').run(olderThanMs).changes)); }
+
+  // ---- Ausgang: Ergebnisse, die der Server noch nicht quittiert hat ----
+  outboxPut(catalog, items, now) {
+    this.#use((sql) => {
+      sql.exec('BEGIN IMMEDIATE');
+      try {
+        const q = sql.prepare('INSERT OR REPLACE INTO enrich_outbox (okey, catalog, payload, tries, next_ms, created_ms) VALUES (?,?,?,?,0,?)');
+        for (const it of items) q.run(it.key, catalog, JSON.stringify(it), 0, now);
+        sql.exec('COMMIT');
+      } catch (e) { sql.exec('ROLLBACK'); throw e; }
+    });
+  }
+  outboxDue(catalog, now, limit = 50) {
+    return this.#use((sql) => sql.prepare('SELECT okey, payload, tries, created_ms FROM enrich_outbox WHERE catalog = ? AND next_ms <= ? ORDER BY created_ms LIMIT ?').all(catalog, now, limit))
+      .map((r) => ({ key: r.okey, item: JSON.parse(r.payload), tries: r.tries, createdMs: r.created_ms }));
+  }
+  outboxDone(keys) { if (keys.length) this.#use((sql) => { const q = sql.prepare('DELETE FROM enrich_outbox WHERE okey = ?'); for (const k of keys) q.run(k); }); }
+  outboxRetry(keys, nextMs) { if (keys.length) this.#use((sql) => { const q = sql.prepare('UPDATE enrich_outbox SET tries = tries + 1, next_ms = ? WHERE okey = ?'); for (const k of keys) q.run(nextMs, k); }); }
+  outboxCount(catalog) { return this.#use((sql) => sql.prepare('SELECT COUNT(*) AS n FROM enrich_outbox WHERE catalog = ?').get(catalog).n); }
 }
