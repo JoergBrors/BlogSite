@@ -50,21 +50,21 @@ final class KnowledgeQuery
      * Auswahl für eine Recherche (Orchestrator, Phase „SQL-Selektion“): Einträge der Catalogs seit einem Zeitpunkt, wichtigste zuerst, mit wenigen Fakten und der Zahl der Belege.
      * @param list<string> $keys @return list<array<string,mixed>>
      */
-    public function select(array $keys, string $since, int $limit): array
+    public function select(array $keys, string $since, int $limit, string $detail = 'standard'): array
     {
         $t = strtotime($since);
         $from = gmdate('Y-m-d H:i:s', $t === false ? time() - 7 * 86400 : $t);
         $limit = max(1, min(100, $limit));
         $out = [];
-        $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id AS source, r.external_id, r.attributes, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at,
+        $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id AS source, r.external_id, r.attributes, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at, r.enrichment_hash, r.enriched_at,
             (SELECT COUNT(*) FROM evidence_records e WHERE e.record_id = r.id) AS evidence FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id
-            WHERE c.catalog_key = ? AND c.enabled = 1 AND r.source_id = ? AND r.classification <> \'lookup\' AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 30');
-        $sq = $this->pdo->prepare('SELECT DISTINCT r.source_id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND c.enabled = 1 AND r.classification <> \'lookup\' AND COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ?');
+            WHERE c.catalog_key = ? AND c.enabled = 1 AND r.source_id = ? AND r.classification <> \'lookup\' AND (COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? OR r.enriched_at >= ?) ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 30');
+        $sq = $this->pdo->prepare('SELECT DISTINCT r.source_id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND c.enabled = 1 AND r.classification <> \'lookup\' AND (COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? OR r.enriched_at >= ?)');
         $fq = $this->pdo->prepare('SELECT t.name AS entity, f.predicate, f.value, f.origin FROM evidence_records e JOIN fact_evidence x ON x.evidence_id = e.id JOIN technical_facts f ON f.id = x.fact_id JOIN technical_entities t ON t.id = f.entity_id WHERE e.record_id = ? ORDER BY f.id LIMIT 5');
         foreach (array_slice(array_values(array_unique($keys)), 0, 10) as $k) {
-            $sq->execute([$k, $from]);
+            $sq->execute([$k, $from, $from]);
             foreach ($sq->fetchAll(PDO::FETCH_COLUMN) as $src) { // je Quelle die jüngsten Einträge: eine große Quelle verdrängt die anderen nicht schon in der Abfrage
-                $st->execute([$k, (string) $src, $from]);
+                $st->execute([$k, (string) $src, $from, $from]);
                 foreach ($st->fetchAll() as $r) {
                     $fq->execute([$r['id']]);
                     $r['facts'] = $fq->fetchAll();
@@ -160,15 +160,27 @@ final class KnowledgeQuery
             }
         }
         unset($m);
+        $kv = (new KnowledgeItem($this->pdo))->forRecords(array_map(static fn($r) => (int) $r['id'], $mix), $detail);
+        foreach ($mix as &$m) {
+            $m['knowledge'] = $kv[(int) $m['id']] ?? null;
+            $m['enrichmentHash'] = $m['enrichment_hash'] ?: null;
+            unset($m['enrichment_hash']);
+        }
+        unset($m);
         return $mix;
     }
 
     /** @return ?array<string,mixed> */
-    public function getItem(int $id): ?array
+    public function getItem(int $id, string $detail = 'full'): ?array
     {
         $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id, r.external_id, r.title, r.summary, r.canonical_url AS url, r.published_at, r.updated_at, r.vendor, r.products, r.classification, r.trust_level, r.revisions, r.retrieved_at FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE r.id = ? AND c.enabled = 1');
         $st->execute([$id]);
-        return $st->fetch() ?: null;
+        $row = $st->fetch();
+        if (!$row) {
+            return null;
+        }
+        $row['knowledge'] = (new KnowledgeItem($this->pdo))->forRecords([$id], $detail)[$id] ?? null;
+        return $row;
     }
 
     /** @return list<array<string,mixed>> */

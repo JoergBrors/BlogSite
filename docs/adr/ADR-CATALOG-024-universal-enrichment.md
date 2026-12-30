@@ -1,6 +1,6 @@
 # ADR-CATALOG-024 – Universal Lookup & Content Enrichment (Catalog SchemaVersion 2)
 
-Status: umgesetzt auf Branch `feature/catalog-enrichment`, **noch nicht freigegeben/deployt** (Stand 2026-12-29; Nachweis und Grenzen: CATALOG-ENRICHMENT.md) · ergänzt ADR-CATALOG-014/015/016/023 · Stufe: wird meilensteinweise umgesetzt (Stand siehe [CATALOG-ENRICHMENT.md](../CATALOG-ENRICHMENT.md))
+Status: umgesetzt und live (Stand 2026-12-30; Nachweis und Grenzen: CATALOG-ENRICHMENT.md); Reparaturen und Erweiterungen: ADR-CATALOG-029 · ergänzt ADR-CATALOG-014/015/016/023 · Stufe: wird meilensteinweise umgesetzt (Stand siehe [CATALOG-ENRICHMENT.md](../CATALOG-ENRICHMENT.md))
 
 ## Problem
 Der Catalog liefert Listeneinträge; Lookup-Quellen (ADR-CATALOG-016) kennen nur CVE/GHSA/ADV, Deep Links (ADR-CATALOG-015) rufen Referenzen nur nach Link-Richtlinie ab. Es fehlt eine konfigurierbare, deterministische Anreicherung (Originalartikel, Kennungen, Referenzen, Ketten) ohne KI-Kosten.
