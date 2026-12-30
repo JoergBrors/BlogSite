@@ -29,7 +29,7 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 1. Version 0.2.0 (in diesem PR gesetzt): PR, CI, Merge.
 2. Trockenlauf Paketbau: `deploy-strato` mit `dry_run=true`, `agent_packages=true`. Ergebnis (Dateiliste, SHA-256) prüfen.
 3. Tag `agent-v<version>` setzen.
-4. Docker: `release-docker` mit `version` und `confirm=RELEASE`, Freigabe in der Umgebung `release`; Digest, SBOM und Signatur prüfen.
+4. Docker: zuerst Trockenlauf `release-docker` mit `dry_run=true` (baut amd64+arm64, scannt, veröffentlicht nie, ohne `confirm`); dann `release-docker` mit `version` und `confirm=RELEASE`, Freigabe in der Umgebung `release`; Digest, SBOM und Signatur prüfen.
 5. Pakete: `deploy-strato` mit `dry_run=false`, `agent_packages=true`, Freigabe `strato-production`. Das deployt gleichzeitig die Website. Danach die Support-Seiten mit festen Versionsnummern anpassen (`docs/support/*/anleitungen/18-agent-installation.md`, bisher 0.1.2).
 6. Je Runtime: Paket installieren bzw. Image-Digest in `docker-compose.yml` tauschen. Kopplung bleibt.
 7. Prüfen: Cockpit zeigt die neue Version; ein Catalog-Lauf (Jetzt ausführen) läuft durch; Testlabor `enrich_test` an einer deaktivierten V2-Regel; Monitoring auf `/admin/anreicherung`.
