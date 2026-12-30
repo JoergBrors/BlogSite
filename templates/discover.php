@@ -12,6 +12,7 @@ use BlogSite\View as V; ?>
   <h2><?= V::t('disc.api') ?></h2>
   <p><?= V::t('disc.api.text') ?></p>
   <p><code><?= V::e(Discovery::abs('/api/public/posts?area=blog&limit=10')) ?></code></p>
+  <p><code><?= V::e(Discovery::abs('/api/public/posts/{area}/{slug}')) ?></code> · <a href="/api/public/openapi.json">OpenAPI</a></p>
   <h2><?= V::t('disc.mcp') ?></h2>
   <?php if (!empty($mcpOn)): ?>
     <p><?= V::t('disc.mcp.on') ?></p>
