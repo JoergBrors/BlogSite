@@ -32,13 +32,14 @@ export function report(events) {
       case 'chapters.call': add(`Kapitelmodus ${e.kind} (ms)`, e.ms); break;
       case 'llm.attempt': attempts++; add('Modellversuch (ms)', e.ms); if (e.cut && e.cut !== 'no') cuts++; if (e.ok) { inT += e.inTokens ?? 0; outT += e.outTokens ?? 0; meas += e.inTokens ?? 0; add('Ausgabe-Tokens je Versuch', e.outTokens); } break;
       case 'run.end': {
+        if (e.code === 'batch_pending') { runs.pending = (runs.pending ?? 0) + 1; break; } // wartet nur auf den Anbieter, kein Fehler
         const c = C(e.agent ?? 'unbekannt'); c.runs++; if (e.state === 'succeeded') c.ok++; else c.error++;
         if (/antwort_abgeschnitten/.test(e.why ?? '')) c.truncated++;
         if (Number.isFinite(e.inTokens) && e.inTokens > 0) c.inT.push(e.inTokens); if (Number.isFinite(e.outTokens) && e.outTokens > 0) c.outT.push(e.outTokens);
         if (Number.isFinite(e.outLimit) && e.outLimit > 0) c.limit.push(e.outLimit); if (Number.isFinite(e.tokensEst) && e.tokensEst > 0) c.est.push(e.tokensEst);
         c.reasoning += e.reasoningTokens ?? 0; c.cached += e.cachedTokens ?? 0;
       }
-      if (e.ev === 'run.end') { if (e.state === 'succeeded') { runs.ok++; add('Lauf gesamt (ms)', e.ms); add('Verschlüsseln (ms)', e.encryptMs); } else { runs.error++; const k = `${e.code}${e.why && e.why !== 'none' ? ':' + e.why : ''}`; err[k] = (err[k] ?? 0) + 1; } } break;
+      if (e.ev === 'run.end' && e.code !== 'batch_pending') { if (e.state === 'succeeded') { runs.ok++; add('Lauf gesamt (ms)', e.ms); add('Verschlüsseln (ms)', e.encryptMs); } else { runs.error++; const k = `${e.code}${e.why && e.why !== 'none' ? ':' + e.why : ''}`; err[k] = (err[k] ?? 0) + 1; } } break;
       case 'catalog.source': add('Catalog-Quelle (ms)', e.ms); break;
       case 'log.capped': capped++; break;
     }

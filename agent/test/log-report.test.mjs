@@ -27,3 +27,13 @@ test('Pro Komponente: Maximum, zuletzt, Wachstum und Limitauslastung der Token',
   assert.equal(r.components.find((x) => x.name === 'security').inGrowthPct, null, 'unter 4 Läufen kein Wachstum');
   assert.equal(growthPct([1, 2, 3]), null); assert.equal(growthPct([100, 100, 150, 150]), 50);
 });
+
+test('Wartender Batch (batch_pending) zählt nicht als Fehler oder Lauf', () => {
+  const ev = [
+    { ev: 'run.end', agent: 'commvault', state: 'error', code: 'batch_pending', why: 'none', retry: true },
+    { ev: 'run.end', agent: 'commvault', state: 'succeeded', ms: 10, inTokens: 5944, outTokens: 5851, outLimit: 8000 },
+  ];
+  const r = report(ev); const c = r.components.find((x) => x.name === 'commvault');
+  assert.deepEqual([r.runs.error, r.runs.ok, r.runs.pending, c.runs, c.error], [0, 1, 1, 1, 0]);
+  assert.deepEqual(r.errors, {});
+});

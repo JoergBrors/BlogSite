@@ -308,7 +308,7 @@ test('Betriebsprotokoll: Lauf erzeugt run.start/run.end mit Zahlen, ohne Inhalte
   const text = readFileSync(join(ldir, readdirSync(ldir)[0]), 'utf8'); const ev = text.trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(ev.map((x) => x.ev).sort(), ['run.end', 'run.end', 'run.start', 'run.start']);
   const end = (k) => ev.find((x) => x.ev === 'run.end' && x.agent === k);
-  assert.equal(end('ok').state, 'succeeded'); assert.equal(end('ok').costKnown, true);
+  assert.equal(end('ok').state, 'succeeded'); assert.equal(end('ok').costKnown, true); assert.equal('costCents' in end('ok'), end('ok').costKnown, 'unbekannte Kosten werden nie als 0 protokolliert (ADR-AI-004)');
   assert.equal(end('bad').state, 'error'); assert.equal(end('bad').why, 'antwort_abgeschnitten:max_tokens'); assert.equal(end('bad').outTokens, 6);
   assert.doesNotMatch(text, /GEHEIMER/); assert.ok(ev.every((x) => x.run === undefined || /^[0-9a-f]{8}$/.test(x.run)));
   logger.close();
