@@ -11,7 +11,7 @@ Eine Recherche lässt sich als **eine JSON-Datei** exportieren, importieren und 
 Rollen: Export/Import/Einreichen = `workload.manage`; Freigeben/Ablehnen = `admin`.
 
 ## Format
-Vollständiges Schema: [schemas/component-template.schema.json](schemas/component-template.schema.json). Kurzfassung:
+Vollständiges Schema: [src/schemas/component-template.schema.json](../src/schemas/component-template.schema.json). Kurzfassung:
 
 ```json
 {
