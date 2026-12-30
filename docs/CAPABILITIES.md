@@ -48,3 +48,10 @@ Echter Netzwerkpfad (`pinnedFetch` über TCP) gegen einen lokalen Testserver auf
 - **F-22 (offen):** MS-ADV ist als Schlüssel der Catalog-Lookups gültig, aber kein Kennungstyp der Anreicherung V2 (Agent `IDENT_TYPES`, Server `EnrichmentStore::IDENT`). Eine V2-Regel `identifiers.adv` ruft daher nichts ab. Ein Test hält diesen Ist-Zustand fest.
 - **F-23 (offen):** „Stop-if-found“ über mehrere Lookup-Quellen existiert nicht; jede Quelle wird befragt.
 - reference_url-Format: Der Server akzeptiert Einzelobjekt (alte Agents), Liste je Wert (aktueller Agent) und `items`; leere Liste, Eintrag ohne `url`, Nicht-https und Zugangsdaten in der Adresse werden abgelehnt. Die vermutete Inkompatibilität (Liste vs. Einzelobjekt) besteht in diesem Stand nicht.
+
+## Deep-Link-Fetch (Tests: `agent/test/deeplink-fetch.test.mjs`, `tests/Unit/DeepLinkKnowledgeTest.php`)
+
+- Agent: Typen html/json/text/markdown, Hash = SHA-256 des Rohtexts, Richtlinie (Host, Pfadpräfix, Typ, Größe, ausgeschaltet), Adressprüfung (http, Zugangsdaten, IP-Literale, Metadaten-Adresse), Weiterleitungen (freigegebener Host erlaubt, fremd/intern/Herabstufung blockiert, Schleife endet), Fehlercodes, Skripte entfernt, Anweisungen bleiben Text. Alle Ablehnungen ohne Netzwerkaufruf.
+- **F-24 (behoben):** JS-Hüllen, Anmeldeseiten, Challenges und Einwilligungswände wurden als Dokument „ok“ abgelegt. Der Deep-Link-Pfad nutzt jetzt `classifyPage` wie die Anreicherung; die Codes landen als Wissenslücke.
+- Server: Ablage nur für freigegebene Host/Pfad öffentlicher, aktiver Catalogs (zweite Prüfung), Austausch der Abschnitte bei neuem Hash, Volltextsuche und `get_document` über die Agent-Schnittstelle, Wissenslücken (werden durch späteren Erfolg abgelöst).
+- **F-25 (offen, Integrationslücke):** Dokumente und Abschnitte sind nur über die Agent-Schnittstelle (`search`, `get_document`, `gaps`) lesbar. Kein MCP-Werkzeug liefert sie, und der LLM-Kontext (`research_get_knowledge`, `context.mjs`) enthält keine Dokumentabschnitte. Ein Test hält das fest.
