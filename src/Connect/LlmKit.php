@@ -71,7 +71,7 @@ final class LlmKit
         unset($tpl['_hilfe']);
         $ex = self::exampleTemplate();
         unset($ex['_hilfe']);
-        $schemaFile = dirname(__DIR__, 2) . '/docs/schemas/component-template.schema.json';
+        $schemaFile = dirname(__DIR__, 2) . '/src/schemas/component-template.schema.json';
         $f = [
             'README.md' => self::readme(),
             '01-recherche-vorlage.md' => self::templateDoc(),

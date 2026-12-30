@@ -61,6 +61,8 @@ final class PublicTemplatesTest extends TestCase
         $this->assertNotEmpty(CatalogSchema::validate(json_decode($files['vorlagen/catalog-leer.json'], true)));
         ComponentTemplate::parse($files['vorlagen/recherche-vorlage-leer.json']);
         json_decode($files['schema/component-template.schema.json'], true, 32, JSON_THROW_ON_ERROR);
+        // docs/ gehört nicht ins Release-Paket (tools/build-release.sh): die Schema-Datei muss unter src/ liegen
+        $this->assertFileExists(dirname(__DIR__, 2) . '/src/schemas/component-template.schema.json');
         $zip = LlmKit::zip($files);
         $this->assertSame('PK', substr($zip, 0, 2));
         if (class_exists(\ZipArchive::class)) {
