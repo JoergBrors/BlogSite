@@ -116,6 +116,13 @@ trait McpRoutes
             $this->mcpJson(401, ['error' => 'unauthorized'], [$challenge]);
             return;
         }
+        $scopes = $this->mcpTokens()->ownerScopes($auth); // Rollenentzug beim Besitzer macht das Token wirkungslos
+        if ($scopes === []) {
+            $this->audit()->log('mcp.auth', 'denied', $auth['oid'], null, 'owner_role_revoked');
+            $this->mcpJson(401, ['error' => 'unauthorized'], [$challenge]);
+            return;
+        }
+        $auth['scopes'] = $scopes;
         if (!$this->limiter()->allow('mcp', 'tok' . $auth['id'], 120, 60)) {
             $this->mcpJson(429, ['error' => 'rate_limited']);
             return;
@@ -284,6 +291,9 @@ trait McpRoutes
                     $_SESSION['flash'] = ['message' => 'Client angelegt: ' . $cid, 'ok' => true];
                 } elseif ($manage && $verb === 'client-aus') {
                     $pdo->prepare('UPDATE mcp_clients SET enabled = ? WHERE client_id = ?')->execute([$p('on') === '1' ? 1 : 0, $p('client')]);
+                    if ($p('on') !== '1') {
+                        $tokens->revokeClient($p('client')); // bereits ausgestellte Tokens sofort widerrufen
+                    }
                     $_SESSION['flash'] = ['message' => 'Client geändert.', 'ok' => true];
                 } elseif ($manage && $verb === 'werkzeug' && isset(McpServer::catalog()[$p('tool')])) {
                     $pdo->prepare('INSERT INTO mcp_tool_grants (tool, enabled) VALUES (?,?) ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)')->execute([$p('tool'), $p('on') === '1' ? 1 : 0]);

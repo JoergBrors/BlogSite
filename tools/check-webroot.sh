@@ -14,4 +14,7 @@ for h in "${hosts[@]}"; do
   chk "$h" /VERSION.txt "404"
   for p in /config/.env /src/App.php /vendor/autoload.php /.env /.git/config /docker/.env /AGENTS.md /public/index.php; do chk "$h" "$p" "403 404"; done
 done
+for h in "${hosts[@]}"; do
+  if curl -s -m 20 -I "$h/" | grep -qi '^x-powered-by:'; then echo "FAIL $h/ verrät X-Powered-By"; fail=1; else echo "PASS $h/ ohne X-Powered-By"; fi
+done
 [ $fail = 0 ] && echo "Webroot-Prüfung bestanden" || { echo "FEHLER: Webroot-Prüfung fehlgeschlagen"; exit 1; }

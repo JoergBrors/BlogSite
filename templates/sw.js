@@ -43,14 +43,18 @@ self.addEventListener('fetch', (event) => {
     })());
     return;
   }
-  if (/^\/media\/[0-9a-f]{64}\.(jpg|png|webp)$/.test(path)) { // öffentliche, hashbenannte Bilder: Cache zuerst
+  if (/^\/media\/[0-9a-f]{64}\.(jpg|png|webp)$/.test(path)) { // öffentliche, hashbenannte Bilder: Cache höchstens einen Tag
     event.respondWith((async () => {
       const cache = await caches.open(PAGES_CACHE);
       const hit = await cache.match(req);
-      if (hit) return hit;
-      const res = await fetch(req);
-      if (cacheable(res)) cache.put(req, res.clone());
-      return res;
+      const at = hit ? Date.parse(hit.headers.get('date') || '') : 0;
+      if (hit && at && Date.now() - at < 86400000) return hit; // höchstens ein Tag alt; danach prüft das Netz, ob das Bild noch veröffentlicht ist
+      try {
+        const res = await fetch(req);
+        if (res.status === 404 || res.status === 410) await cache.delete(req); // zurückgenommen: aus dem Cache entfernen
+        else if (cacheable(res)) cache.put(req, res.clone());
+        return res;
+      } catch { return hit || Response.error(); }
     })());
     return;
   }

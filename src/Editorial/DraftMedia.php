@@ -34,7 +34,7 @@ final class DraftMedia
      * Baut aus dem Editor-Markdown den zu speichernden Text. Bilder werden aus dem bisherigen Paket, dem Pool oder den veröffentlichten Medien aufgelöst.
      * @param array<string,array<string,mixed>> $existing bisherige Medien nach Pfad @throws DraftRejected
      */
-    public function compose(string $markdown, array $existing = []): string
+    public function compose(string $markdown, array $existing = [], ?string $owner = null): string
     {
         $paths = Bundle::imagePaths($markdown);
         if ($paths === []) {
@@ -45,7 +45,7 @@ final class DraftMedia
             if (!preg_match('#^media/([0-9a-f]{64})\.(jpg|png|webp)$#', $p, $m)) {
                 throw new DraftRejected('Bilder nur aus dem Bildpool („Bild“ in der Werkzeugleiste), keine externen Adressen.');
             }
-            $x = $existing[$p] ?? $this->resolve($m[1]);
+            $x = $existing[$p] ?? $this->resolve($m[1], $owner);
             if ($x === null) {
                 throw new DraftRejected('Ein Bild des Textes wurde nicht gefunden (Pool-Bilder verfallen nach 14 Tagen). Bitte erneut hochladen.');
             }
@@ -60,13 +60,15 @@ final class DraftMedia
     }
 
     /** @return array<string,mixed>|null Medium im Paketformat (mit bytes) */
-    public function resolve(string $sha): ?array
+    public function resolve(string $sha, ?string $owner = null): ?array
     {
-        $s = $this->pdo->prepare('SELECT sha256, ext, mime, width, height, data AS bytes, alt, caption, creator, license, source FROM mcp_media WHERE sha256 = ? AND expires_at >= UTC_TIMESTAMP() LIMIT 1');
-        $s->execute([$sha]);
+        // Pool-Bilder gehören dem Hochladenden: ohne Besitzerangabe werden sie nie ausgeliefert (SEC: Zuordnung privater Bilder).
+        $s = $this->pdo->prepare('SELECT sha256, ext, mime, width, height, data AS bytes, alt, caption, creator, license, source FROM mcp_media WHERE sha256 = ? AND (owner = ? OR owner LIKE \'mcp:%\') AND expires_at >= UTC_TIMESTAMP() LIMIT 1');
+        $s->execute([$sha, $owner === null ? '-' : 'user:' . substr(hash('sha256', $owner), 0, 12)]); // eigene Uploads und die öffentlich freigegebenen MCP-Eingaben
         $r = $s->fetch();
         if (!$r) {
-            $s = $this->pdo->prepare('SELECT sha256, ext, mime, width, height, data AS bytes, alt, caption, creator, license, source FROM media WHERE sha256 = ? LIMIT 1');
+            // Nur Bilder veröffentlichter Artikel (öffentlich ohnehin abrufbar); nie Bilder zurückgenommener/archivierter oder privater Texte.
+            $s = $this->pdo->prepare("SELECT m.sha256, m.ext, m.mime, m.width, m.height, m.data AS bytes, m.alt, m.caption, m.creator, m.license, m.source, 1 AS pool_public FROM media m JOIN articles a ON a.id = m.article_id WHERE m.sha256 = ? AND a.status = 'published' LIMIT 1");
             $s->execute([$sha]);
             $r = $s->fetch();
         }
@@ -74,17 +76,17 @@ final class DraftMedia
     }
 
     /** Bild für die Anzeige im Editor: aus dem Entwurf (falls angegeben und berechtigt, Prüfung beim Aufrufer), sonst Pool/veröffentlicht. @return array{mime:string,bytes:string}|null */
-    public function serve(string $sha, ?string $storedBody): ?array
+    public function serve(string $sha, ?string $storedBody, ?string $owner = null): ?array
     {
         if ($storedBody !== null && Bundle::isBundle($storedBody)) {
             foreach (self::split($storedBody)['media'] as $x) {
                 if ($x['sha256'] === $sha) {
-                    return ['mime' => (string) $x['mime'], 'bytes' => (string) $x['bytes']];
+                    return ['mime' => (string) $x['mime'], 'bytes' => (string) $x['bytes'], 'private' => true];
                 }
             }
         }
-        $r = $this->resolve($sha);
-        return $r ? ['mime' => (string) $r['mime'], 'bytes' => (string) $r['bytes']] : null;
+        $r = $this->resolve($sha, $owner);
+        return $r ? ['mime' => (string) $r['mime'], 'bytes' => (string) $r['bytes'], 'private' => !isset($r['pool_public'])] : null;
     }
 
     /** Ersetzt media/<sha>.<ext> in gerendertem HTML durch eine Editor-Adresse und merkt den Pfad für die Rückwandlung. */

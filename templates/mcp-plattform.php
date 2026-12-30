@@ -82,7 +82,7 @@ $dlgHead = static function (string $id, string $title): string {
     <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
     <div class="dlg-body">
       <div class="fld"><label for="dlg-token-label">Bezeichnung (Pflicht)</label><input class="field" id="dlg-token-label" name="label" maxlength="60" required></div>
-      <div class="fld"><label for="dlg-token-days">Gültig in Tagen (1 bis 90)</label><input class="field mc-short" id="dlg-token-days" name="days" type="number" min="1" max="90" value="30"></div>
+      <div class="fld"><label for="dlg-token-days">Gültig in Tagen (1 bis 30, mit Administrator-Scope höchstens 7)</label><input class="field mc-short" id="dlg-token-days" name="days" type="number" min="1" max="30" value="7"></div>
       <fieldset><legend>Rechte</legend>
         <label class="mc-check"><input type="checkbox" name="scope[]" value="articles:read" checked> <?= V::e($scopes['articles:read']) ?></label>
         <?php if ($canWrite): ?><label class="mc-check"><input type="checkbox" name="scope[]" value="drafts:write"> <?= V::e($scopes['drafts:write']) ?></label><?php endif; ?></fieldset>

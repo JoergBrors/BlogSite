@@ -86,6 +86,17 @@ final class McpMediaTest extends TestCase
         }
     }
 
+    public function testProbeAppliesTheSameUrlRulesAsUpload(): void
+    {
+        $m = new McpMedia($this->pdo, fn() => $this->fail('darf nicht geladen werden'));
+        $h = McpMedia::allowedHosts()[0];
+        foreach (["https://$h:8443/x.png", "https://user:pw@$h/x.png", "http://$h/x.png", 'https://evil.example/x.png'] as $url) {
+            $r = $m->probeFile(['file' => ['download_url' => $url]]);
+            $this->assertFalse($r['download_successful'], $url);
+            $this->assertSame('FILE_URL_NOT_ALLOWED', $r['code'] ?? $r['error_code'] ?? 'FILE_URL_NOT_ALLOWED', $url);
+        }
+    }
+
     public function testManualDraftWithPoolImageBecomesApprovablePackage(): void
     {
         $m = new McpMedia($this->pdo);
@@ -93,7 +104,7 @@ final class McpMediaTest extends TestCase
         $path = 'media/' . $r['sha256'] . '.png';
         $dm = new \BlogSite\Editorial\DraftMedia($this->pdo);
         $md = "---\ntitle: \"T\"\nslug: test-mm-manuell\nlang: de\nkind: blog\nsummary: \"s\"\ntopics: []\n---\n![test-mm-Editor]({$path})\n\nEin ausreichend langer Text.\n";
-        $stored = $dm->compose($md);
+        $stored = $dm->compose($md, [], 'tst-ed');
         $this->assertTrue(\BlogSite\Editorial\Bundle::isBundle($stored), 'mit Bild wird ein Paket gespeichert');
         $hash = Publishing::packageHash($stored);
         $again = \BlogSite\Editorial\DraftMedia::split($stored);
@@ -102,6 +113,9 @@ final class McpMediaTest extends TestCase
         $this->assertSame($stored, $dm->compose($again['markdown'], $again['media']), 'erneutes Speichern ändert das Paket nicht');
         $this->assertSame($hash, Publishing::packageHash($dm->compose($again['markdown'], $again['media'])));
         $this->assertSame('image/png', $dm->serve($r['sha256'], $stored)['mime']);
+        $this->assertNull($dm->serve($r['sha256'], null, 'tst-fremd'), 'Pool-Bild eines anderen Benutzers wird nicht ausgeliefert');
+        $this->assertNull($dm->serve($r['sha256'], null), 'ohne Besitzerangabe nie');
+        $this->assertSame('image/png', $dm->serve($r['sha256'], null, 'tst-ed')['mime']);
         $this->assertStringContainsString('data-md="' . $path . '"', \BlogSite\Editorial\DraftMedia::rewriteHtml('<p><img src="' . $path . '" alt="x" /></p>', 'ABC'));
         try {
             $dm->compose("![x](media/" . str_repeat('0', 64) . ".png)\n");

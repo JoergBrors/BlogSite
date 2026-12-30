@@ -14,7 +14,8 @@ final class Tokens
     public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)', 'catalog:admin' => 'Catalogs und Anreicherung verwalten (nur Administratoren, nur persönliche Tokens)'];
     public const ACCESS_TTL = 3600;
     public const REFRESH_TTL = 2592000;
-    public const PERSONAL_MAX_DAYS = 90;
+    public const PERSONAL_MAX_DAYS = 30;
+    public const ADMIN_MAX_DAYS = 7; // Tokens mit catalog:admin laufen kürzer (ADR-CONNECT-018)
 
     /** @param \Closure():\DateTimeImmutable $now */
     public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
@@ -65,7 +66,8 @@ final class Tokens
         if ($label === '' || mb_strlen($label) > 60) {
             throw new \InvalidArgumentException('Bezeichnung 1–60 Zeichen.');
         }
-        return $this->create('personal', $oid, $scopes, null, $label, max(1, min(self::PERSONAL_MAX_DAYS, $days)) * 86400);
+        $max = in_array('catalog:admin', $scopes, true) ? self::ADMIN_MAX_DAYS : self::PERSONAL_MAX_DAYS;
+        return $this->create('personal', $oid, $scopes, null, $label, max(1, min($max, $days)) * 86400);
     }
 
     /** @return array{id:int,oid:string,scopes:list<string>,client_id:?string,kind:string}|null gültiges Access-/Personal-Token */
@@ -74,7 +76,7 @@ final class Tokens
         if (preg_match('/^bs[ma]_[A-Za-z0-9_-]{43}$/', $plain) !== 1) {
             return null;
         }
-        $st = $this->pdo->prepare("SELECT id, owner_oid, scopes, client_id, kind, last_used_at FROM mcp_tokens WHERE token_hash = ? AND kind IN ('personal','access') AND revoked_at IS NULL AND expires_at > ?");
+        $st = $this->pdo->prepare("SELECT t.id, t.owner_oid, t.scopes, t.client_id, t.kind, t.last_used_at FROM mcp_tokens t LEFT JOIN mcp_clients c ON c.client_id = t.client_id WHERE t.token_hash = ? AND t.kind IN ('personal','access') AND t.revoked_at IS NULL AND t.expires_at > ? AND (t.client_id IS NULL OR c.enabled = 1)"); // deaktivierter OAuth-Client: Access-Token sofort ungültig
         $st->execute([self::hash($plain), $this->ts(($this->now)())]);
         $r = $st->fetch();
         if (!$r) {
@@ -116,6 +118,35 @@ final class Tokens
         }
         $scopes = explode(' ', (string) $r['scopes']);
         return ['access' => $this->create('access', (string) $r['owner_oid'], $scopes, $clientId, null, self::ACCESS_TTL, (string) $r['family']), 'refresh' => $this->create('refresh', (string) $r['owner_oid'], $scopes, $clientId, null, self::REFRESH_TTL, (string) $r['family']), 'scopes' => $scopes];
+    }
+
+    /** Welche Rolle ein Scope voraussetzt (Berechtigung der Anwendung). */
+    private static function permissionFor(string $scope): string
+    {
+        return $scope === 'articles:read' ? 'personal.area' : ($scope === 'catalog:admin' ? 'workload.manage' : 'draft.create');
+    }
+
+    /**
+     * Scopes des Tokens, die der Besitzer nach seinen zuletzt bekannten Rollen (Anmeldung) noch haben darf. Leer = Token wirkungslos.
+     * Rollenentzug wirkt damit sofort nach der nächsten Anmeldung der Person bzw. nach Entfernen der Rolle in BlogSite, nicht erst bei Token-Ablauf.
+     * @param array{oid:string,scopes:list<string>} $auth @return list<string>
+     */
+    public function ownerScopes(array $auth): array
+    {
+        $st = $this->pdo->prepare('SELECT roles FROM known_users WHERE oid = ?');
+        $st->execute([$auth['oid']]);
+        $roles = array_values(array_filter(explode(',', (string) $st->fetchColumn())));
+        if ($roles === []) {
+            return [];
+        }
+        $id = new \BlogSite\Auth\Identity('', $auth['oid'], '', $roles);
+        return array_values(array_filter($auth['scopes'], static fn(string $s) => $id->can(self::permissionFor($s))));
+    }
+
+    /** Alle Tokens eines OAuth-Clients widerrufen (Deaktivieren des Clients). */
+    public function revokeClient(string $clientId): void
+    {
+        $this->pdo->prepare('UPDATE mcp_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE client_id = ?')->execute([$this->ts(($this->now)()), $clientId]);
     }
 
     public function revokeFamily(string $family): void

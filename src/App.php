@@ -346,7 +346,7 @@ final class App
             return;
         }
         header('Content-Type: ' . $row['mime']);
-        header('Cache-Control: public, max-age=31536000, immutable');
+        header('Cache-Control: public, max-age=86400'); // höchstens ein Tag: nach Rücknahme eines Artikels verschwindet das Bild aus Browser- und Geräte-Caches
         header("Content-Security-Policy: default-src 'none'; sandbox");
         header('Content-Length: ' . strlen($row['data']));
         echo $row['data'];

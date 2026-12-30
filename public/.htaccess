@@ -26,6 +26,7 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [L]
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
+  Header always unset X-Powered-By
   # HSTS nur über HTTPS und nur für diesen Host (ohne includeSubDomains/preload, bis alle Subdomains geprüft sind); auch auf Redirects und Fehlerseiten
   Header always set Strict-Transport-Security "max-age=7776000" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
 </IfModule>

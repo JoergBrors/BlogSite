@@ -29,6 +29,22 @@ final class McpMedia
         return array_values(array_filter(array_map(static fn($h) => strtolower(trim($h)), $list)));
     }
 
+    /** Gemeinsame URL-Prüfung für Upload und Probe. @return string kleingeschriebener Host @throws MediaError */
+    private static function checkFileUrl(string $url): string
+    {
+        $p = parse_url($url);
+        $host = strtolower((string) ($p['host'] ?? ''));
+        if (($p['scheme'] ?? '') !== 'https' || $host === '' || isset($p['user']) || isset($p['pass']) || (isset($p['port']) && (int) $p['port'] !== 443)) {
+            throw new MediaError('FILE_URL_NOT_ALLOWED', 'Dateiadresse ungültig (nur https, Port 443).');
+        }
+        foreach (self::allowedHosts() as $h) {
+            if ($host === $h || str_ends_with($host, '.' . $h)) {
+                return $host;
+            }
+        }
+        throw new MediaError('FILE_URL_NOT_ALLOWED', 'Dateiadresse nicht erlaubt (Host ' . $host . ' ist nicht freigegeben, siehe MCP_FILE_HOSTS).');
+    }
+
     /**
      * ChatGPT-Dateiübergabe (openai/fileParams): lädt das Original von der übergebenen Adresse. Nur https, nur erlaubte Hosts,
      * keine privaten/lokalen Adressen (Auflösung wird festgenagelt), keine Weiterleitungen, höchstens 2 MB.
@@ -37,20 +53,7 @@ final class McpMedia
     public function uploadFromUrl(string $oid, array $a): array
     {
         $url = (string) ($a['file']['download_url'] ?? '');
-        $p = parse_url($url);
-        $host = strtolower((string) ($p['host'] ?? ''));
-        if (($p['scheme'] ?? '') !== 'https' || $host === '' || isset($p['user']) || isset($p['port']) && (int) $p['port'] !== 443) {
-            throw new MediaError('FILE_URL_NOT_ALLOWED', 'Dateiadresse ungültig (nur https).');
-        }
-        $ok = false;
-        foreach (self::allowedHosts() as $h) {
-            if ($host === $h || str_ends_with($host, '.' . $h)) {
-                $ok = true;
-            }
-        }
-        if (!$ok) {
-            throw new MediaError('FILE_URL_NOT_ALLOWED', 'Dateiadresse nicht erlaubt (Host ' . $host . ' ist nicht freigegeben, siehe MCP_FILE_HOSTS).');
-        }
+        $host = self::checkFileUrl($url);
         $bytes = $this->fetch !== null ? ($this->fetch)($url, []) : $this->download($url, $host);
         if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
             throw new MediaError('FILE_TOO_LARGE', 'Datei leer oder größer als 2 MB.');
@@ -122,17 +125,7 @@ final class McpMedia
         $r['stage'] = 'download';
         try {
             $url = (string) $f['download_url'];
-            $p = parse_url($url);
-            $allowed = false;
-            foreach (self::allowedHosts() as $h) {
-                $allowed = $allowed || $host === $h || str_ends_with($host, '.' . $h);
-            }
-            if (($p['scheme'] ?? '') !== 'https' || $host === '' || isset($p['user'])) {
-                throw new MediaError('FILE_URL_NOT_ALLOWED', 'Adresse ungültig (nur https).');
-            }
-            if (!$allowed) {
-                throw new MediaError('FILE_URL_NOT_ALLOWED', 'Host nicht freigegeben (MCP_FILE_HOSTS).');
-            }
+            $host = self::checkFileUrl($url); // gleiche Prüfung wie beim Upload (nur https, Port 443, keine Zugangsdaten, freigegebener Host)
             $bytes = $this->fetch !== null ? ($this->fetch)($url, []) : $this->download($url, $host);
             $r['download_successful'] = true;
             $r['size_bytes'] = strlen($bytes);

@@ -98,6 +98,45 @@ final class McpPlatformTest extends TestCase
         $this->oauth->token(['grant_type' => 'refresh_token', 'client_id' => $cid, 'refresh_token' => $r1['refresh_token']]);
     }
 
+    public function testDisablingAClientInvalidatesItsTokensImmediately(): void
+    {
+        $cid = $this->oauth->addClient('Tst Client Off', ['https://client.example/cb']);
+        $t = $this->tokens->create('access', 'tst-u9', ['articles:read'], $cid, null, 3600);
+        $this->assertNotNull($this->tokens->authenticate($t['token']));
+        $this->pdo->prepare('UPDATE mcp_clients SET enabled = 0 WHERE client_id = ?')->execute([$cid]);
+        $this->assertNull($this->tokens->authenticate($t['token']), 'deaktivierter Client: sofort ungültig, auch ohne Widerruf');
+        $this->pdo->prepare('UPDATE mcp_clients SET enabled = 1 WHERE client_id = ?')->execute([$cid]);
+        $this->tokens->revokeClient($cid);
+        $this->assertNull($this->tokens->authenticate($t['token']), 'revokeClient widerruft alle Tokens des Clients');
+    }
+
+    public function testOwnerRoleLossMakesScopesIneffective(): void
+    {
+        $this->pdo->prepare("INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES ('tst-roles', 'BlogSite.Admin', UTC_TIMESTAMP(), UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE roles = 'BlogSite.Admin'")->execute();
+        try {
+            $t = $this->tokens->createPersonal('tst-roles', ['articles:read', 'drafts:write', 'catalog:admin'], 'Test', 30);
+            $auth = $this->tokens->authenticate($t['token']);
+            $this->assertSame(['articles:read', 'catalog:admin', 'drafts:write'], $this->tokens->ownerScopes($auth), 'Administrator darf alle');
+            $this->pdo->exec("UPDATE known_users SET roles = 'BlogSite.Viewer' WHERE oid = 'tst-roles'");
+            $this->assertSame(['articles:read'], $this->tokens->ownerScopes($auth), 'Admin- und Schreib-Scope verfallen mit der Rolle');
+            $this->pdo->exec("UPDATE known_users SET roles = '' WHERE oid = 'tst-roles'");
+            $this->assertSame([], $this->tokens->ownerScopes($auth), 'ohne Rollen wirkungslos');
+            $this->assertSame([], $this->tokens->ownerScopes(['oid' => 'tst-unbekannt', 'scopes' => ['articles:read']]), 'unbekannter Besitzer wirkungslos');
+        } finally {
+            $this->pdo->exec("DELETE FROM known_users WHERE oid = 'tst-roles'");
+        }
+    }
+
+    public function testPersonalTokensAreShortLivedAndAdminScopeEvenShorter(): void
+    {
+        $day = 86400;
+        $a = $this->tokens->createPersonal('tst-ttl', ['articles:read'], 'a', 90);
+        $b = $this->tokens->createPersonal('tst-ttl', ['catalog:admin'], 'b', 90);
+        $now = time();
+        $this->assertEqualsWithDelta($now + 30 * $day, strtotime($a['expires'] . ' UTC'), 5);
+        $this->assertEqualsWithDelta($now + 7 * $day, strtotime($b['expires'] . ' UTC'), 5);
+    }
+
     public function testAuthorizeRejectsBadRequests(): void
     {
         $cid = $this->oauth->addClient('Tst Client2', ['https://client.example/cb']);
