@@ -70,11 +70,11 @@ Lokal, Replay-Modus A, isolierte Datenbank `test_replay`, keine Netzwerkzugriffe
 
 | Kette | Umsetzung | Stand |
 |---|---|---|
-| A Security Intelligence | Szenarien multi, keycloak, community: Replay-Treiber → MCP → LLM-Anfrage | keycloak und community PASS; **multi FAIL** (F-28) |
+| A Security Intelligence | Szenarien multi, keycloak, community: Replay-Treiber → MCP → LLM-Anfrage | PASS: 390 Prüfungen bestanden, 0 fehlgeschlagen, **5 BLOCKED** (zählen nicht als bestanden; z. B. CVE-2026-162663 liegt in keinem aufgezeichneten Backfill-Fenster) |
 | B Technische Dokumentation | echte Seiten MS Learn, Commvault-Doku: Anreicherung, Deep-Link-Dokument, Fehlschlag als Lücke | PASS |
 | C Release Intelligence | echte Seiten GitHub-Release, Keycloak-Release-Notes: Version, CVE nur aus dem Original, Größenlimit (F-14), stabiler Hash | PASS |
 | D Commvault | Szenario commvault | PASS |
 | E Apple | Szenario apple | PASS |
 
 - Die Zuordnung der Ketten zu Szenarien ist eine Festlegung dieser Etappe (Katalog-Vorlagen und aufgezeichnete Quellen), keine Aussage über Produktivdefinitionen.
-- **F-28 (offen):** Das Szenario multi schlägt seit der Datumskorrektur F-27 fehl (MCP 12, LLM 4 Prüfungen), obwohl der Produktcode richtig arbeitet: Die Reihenfolge der Kennungen hängt vom Datum ab, und die zusammengesetzten Sammelabrufe (50 Kennungen je Adresse) weichen von den aufgezeichneten Adressen ab → `replay_miss`, Werte fehlen. Mit dem alten Datumscode: 0 FAIL. Behebung: Fixtures des Szenarios neu aufzeichnen (öffentliche Quellen, braucht Freigabe für Netzzugriff) oder Fixture-Abgleich unabhängig von der Reihenfolge machen. Bis dahin gilt die Kette A als FAIL, nicht als bestanden.
+- **F-28 (behoben):** Das Szenario multi schlug nach der Datumskorrektur F-27 fehl, weil sich die Reihenfolge der Kennungen und damit die Sammelabrufe (50 Kennungen je Adresse) änderten; die Adressen fehlten in den Fixtures. Die zwei fehlenden Sammelabrufe (NVD, EPSS) wurden einmalig aus öffentlichen Quellen nachaufgezeichnet (nur GET, generischer User-Agent, nur unter `artifacts/`, nicht im Git). Der Läufer setzt für multi 40 Ticks. Lehre: Das Replay ist an die Reihenfolge der Kennungen gebunden; Änderungen an Sortierung oder Datumsnormalisierung erfordern Nachaufzeichnung der Sammelabrufe.
