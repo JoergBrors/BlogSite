@@ -854,11 +854,11 @@ final class App
             http_response_code(403); // Browser-Seiten fremder Herkunft (DNS-Rebinding) nicht bedienen
             return;
         }
-        if (!$this->publicLimit('pubmcp', 60)) {
+        if (!$this->publicLimit('pubmcp', max(1, min(600, (int) Env::get('PUBLIC_MCP_RATE', '') ?: 60)))) {
             return;
         }
         Usage::record('mcp');
-        [$status, $out] = (new PublicMcp(new PublicApi(Db::pdo()), Env::get('PUBLIC_CATALOGS', '') === '1' ? new PublicCatalog(Db::pdo()) : null))->handle((string) file_get_contents('php://input', false, null, 0, PublicMcp::MAX_BODY + 1));
+        [$status, $out] = (new PublicMcp(new PublicApi(Db::pdo()), Env::get('PUBLIC_CATALOGS', '') === '1' ? new PublicCatalog(Db::pdo()) : null, ['tools' => Env::get('PUBLIC_MCP_TOOLS', ''), 'areas' => Env::get('PUBLIC_MCP_AREAS', ''), 'max_limit' => Env::get('PUBLIC_MCP_MAX_LIMIT', '')]))->handle((string) file_get_contents('php://input', false, null, 0, PublicMcp::MAX_BODY + 1));
         http_response_code($status);
         if ($out !== null) {
             header('Content-Type: application/json; charset=utf-8');

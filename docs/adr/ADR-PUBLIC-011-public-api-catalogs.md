@@ -9,6 +9,8 @@ Status: angenommen (lokal umgesetzt, nicht deployt)
 - **MCP-Validierung:** Argumente werden gegen das veröffentlichte `inputSchema` geprüft (Typ, enum, Länge, min/max, Pflichtfelder, keine unbekannten Felder); Verstoß ⇒ JSON-RPC `-32602` `invalid_argument: …`.
 - **Doku:** `GET /api/public/openapi.json` (handgepflegt, OpenAPI 3.1, `docs/schemas/public-api.openapi.json`), Hinweise auf `/entdecken`, `llms.txt` nennt Einzelartikel, OpenAPI, MCP und das Limit (60/Minute).
 
+- **Admin-Steuerung des Lese-MCP** (Einstellungen, Gruppe Sicherheit): `PUBLIC_MCP_TOOLS` (erlaubte Werkzeuge, leer = alle), `PUBLIC_MCP_AREAS` (erlaubte Bereiche; bei Einschränkung ist `area` bei Liste/Suche Pflicht und `list_tags` entfällt), `PUBLIC_MCP_MAX_LIMIT` (1–50), `PUBLIC_MCP_RATE` (1–600 Aufrufe/Minute, Standard 60). Nicht erlaubte Werkzeuge sind weder in `tools/list` sichtbar noch aufrufbar; das veröffentlichte Schema spiegelt die Grenzen. Eingaben werden gegen die Werkzeug- und Bereichsnamen geprüft.
+
 ## Abgrenzung
 Gleiche Sichtbarkeit wie die Website (veröffentlicht, keine Testdaten). Keine Schreibzugriffe, keine Anmeldung, kein neues Paket. Ändert ADR-PUBLIC-003 nur additiv.
 

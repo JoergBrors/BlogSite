@@ -61,6 +61,10 @@ final class Settings
         'AGENT_LOGIN_OFF' => ['security', 'Eigene Anmeldung für Agent-Benutzer (/auth/agent) abschalten', 'bool', 'Nur einschalten, wenn niemand sich über das lokale Agent-Konto (Passwort/E-Mail-Code) anmeldet; die Seiten antworten dann mit 404. Standard: aus (Anmeldung bleibt erreichbar, ohne Konto nutzlos, mit Ratenbegrenzung).'],
         'PUBLIC_CATALOGS' => ['security', 'Öffentliche Catalog-Ergebnisse (API und Lese-MCP) einschalten', 'bool', 'Nur Ergebnisse öffentlicher, aktiver Catalogs: Titel, Zusammenfassung, Link zur Meldung, Hersteller, Produkte, Kennungen. Nie Quellen, Anreicherungsregeln oder Herkunft (ADR-PUBLIC-007). Standard: aus.'],
         'PUBLIC_MCP' => ['security', 'Öffentlichen Lese-MCP (/mcp/public) einschalten', 'bool', 'Nur lesend, ohne Anmeldung, nur veröffentlichte Artikel, begrenzt auf 60 Aufrufe/Minute je Aufrufer (ADR-PUBLIC-003). Standard: aus.'],
+        'PUBLIC_MCP_TOOLS' => ['security', 'Öffentlicher Lese-MCP: erlaubte Werkzeuge', 'text-opt', 'Kommagetrennt aus: list_posts, search_posts, get_post, list_tags, get_site_info, list_catalogs, search_catalog_items, get_catalog_item. Leer = alle (Catalog-Werkzeuge nur mit Catalog-Freigabe). Nicht aufgeführte Werkzeuge sind weder sichtbar noch aufrufbar.'],
+        'PUBLIC_MCP_AREAS' => ['security', 'Öffentlicher Lese-MCP: erlaubte Bereiche', 'text-opt', 'Kommagetrennt aus: blog, recherche, outside. Leer = alle. Bei Einschränkung ist der Bereich bei Liste und Suche Pflicht und list_tags entfällt.'],
+        'PUBLIC_MCP_MAX_LIMIT' => ['security', 'Öffentlicher Lese-MCP: höchste Trefferzahl je Aufruf (1–50)', 'int-opt', 'Leer = 50.'],
+        'PUBLIC_MCP_RATE' => ['security', 'Öffentlicher Lese-MCP: Aufrufe pro Minute und Aufrufer (1–600)', 'int-opt', 'Leer = 60.'],
         'USAGE_STATS' => ['security', 'Nutzungszähler einschalten (anonyme Tageszähler)', 'bool', 'Zählt Artikel-, Feed-, API- und MCP-Aufrufe je Tag, ohne IP, Referer, User-Agent oder Suchtexte; 90 Tage Aufbewahrung (ADR-PUBLIC-004). Standard: aus.'],
         'SESSION_REVALIDATE_SECONDS' => ['security', 'Rollen-Neubestätigung (Sekunden)', 'int-opt', '300–1800, Standard 600'],
         'DB_ADMIN_EXCEPTION' => ['security', 'Ausnahme: Datenbankbenutzer mit erweiterten Rechten', 'bool', 'Setzt die Prüfung von Fehler auf Warnung (ADR-SEC-001). Ersetzt keine Rechtetrennung.'],
@@ -126,7 +130,7 @@ final class Settings
                 }
                 $n = (int) $v;
                 $range = match ($key) {
-                    'DB_PORT', 'SMTP_PORT' => [1, 65535], 'MEDIA_MAX_MB' => [1, 50], 'AUDIT_RETENTION_DAYS' => [90, 36500],
+                    'DB_PORT', 'SMTP_PORT' => [1, 65535], 'MEDIA_MAX_MB' => [1, 50], 'PUBLIC_MCP_MAX_LIMIT' => [1, 50], 'PUBLIC_MCP_RATE' => [1, 600], 'AUDIT_RETENTION_DAYS' => [90, 36500],
                     'AUDIT_ARCHIVE_RETENTION_DAYS' => [365, 36500], 'SESSION_REVALIDATE_SECONDS' => [300, 1800], default => [0, 999999],
                 };
                 return $n >= $range[0] && $n <= $range[1] ? null : "Wert zwischen {$range[0]} und {$range[1]}.";
@@ -157,6 +161,11 @@ final class Settings
             default: // text
                 if ($key === 'APP_TIMEZONE') {
                     return in_array($v, \DateTimeZone::listIdentifiers(), true) ? null : 'unbekannte Zeitzone.';
+                }
+                if ($key === 'PUBLIC_MCP_TOOLS' || $key === 'PUBLIC_MCP_AREAS') {
+                    $valid = $key === 'PUBLIC_MCP_AREAS' ? array_keys(\BlogSite\App::AREAS) : \BlogSite\PublicMcp::TOOL_NAMES;
+                    $bad = array_diff(array_map('trim', explode(',', $v)), $valid);
+                    return $bad === [] ? null : 'unbekannt: ' . mb_substr(implode(', ', $bad), 0, 60);
                 }
                 if ($key === 'DB_HOST' || $key === 'SMTP_HOST') {
                     return preg_match('/^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/', $v) === 1 ? null : 'Hostname ungültig.';

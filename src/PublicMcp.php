@@ -13,8 +13,31 @@ final class PublicMcp
     public const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
     public const MAX_BODY = 8192;
 
-    public function __construct(private readonly PublicApi $api, private readonly ?PublicCatalog $catalog = null)
+    public const TOOL_NAMES = ['list_posts', 'search_posts', 'get_post', 'list_tags', 'get_site_info', 'list_catalogs', 'search_catalog_items', 'get_catalog_item'];
+
+    /** @var list<string> */
+    private array $allowTools;
+    /** @var list<string> */
+    private array $allowAreas;
+    private int $maxLimit;
+
+    /**
+     * @param array{tools?:string,areas?:string,max_limit?:int|string} $opts Admin-Einschränkungen (leer = alles erlaubt):
+     *        tools = erlaubte Werkzeuge, areas = erlaubte Bereiche, max_limit = höchste Trefferzahl je Aufruf
+     */
+    public function __construct(private readonly PublicApi $api, private readonly ?PublicCatalog $catalog = null, array $opts = [])
     {
+        $list = static fn(string $v, array $valid): array => array_values(array_intersect($valid, array_map('trim', explode(',', $v))));
+        $t = $list((string) ($opts['tools'] ?? ''), self::TOOL_NAMES);
+        $this->allowTools = trim((string) ($opts['tools'] ?? '')) === '' ? self::TOOL_NAMES : $t;
+        $a = $list((string) ($opts['areas'] ?? ''), array_keys(App::AREAS));
+        $this->allowAreas = trim((string) ($opts['areas'] ?? '')) === '' ? array_keys(App::AREAS) : $a;
+        $this->maxLimit = max(1, min((int) ($opts['max_limit'] ?? 0) ?: PublicApi::MAX_LIMIT, PublicApi::MAX_LIMIT));
+    }
+
+    private function areasRestricted(): bool
+    {
+        return count($this->allowAreas) < count(App::AREAS);
     }
 
     /** @return array{0:int,1:?array<string,mixed>} */
@@ -59,8 +82,37 @@ final class PublicMcp
         return ['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => $code, 'message' => $msg]];
     }
 
-    /** @return list<array<string,mixed>> */
+    /** Veröffentlichte Werkzeuge nach Admin-Einschränkung (Werkzeuge, Bereiche, Höchstmenge). @return list<array<string,mixed>> */
     private function tools(): array
+    {
+        $out = [];
+        foreach ($this->allTools() as $t) {
+            if (!in_array($t['name'], $this->allowTools, true)) {
+                continue;
+            }
+            $props = (array) ($t['inputSchema']['properties'] ?? []);
+            if (isset($props['limit'])) {
+                $props['limit']['maximum'] = $this->maxLimit;
+            }
+            if ($this->areasRestricted()) {
+                if ($t['name'] === 'list_tags') {
+                    continue; // Kategorie-Zähler gelten über alle Bereiche
+                }
+                if (isset($props['area'])) {
+                    $props['area']['enum'] = $this->allowAreas;
+                    if ($t['name'] !== 'get_post') {
+                        $t['inputSchema']['required'] = array_values(array_unique([...(array) ($t['inputSchema']['required'] ?? []), 'area']));
+                    }
+                }
+            }
+            $t['inputSchema']['properties'] = $props ?: new \stdClass();
+            $out[] = $t;
+        }
+        return $out;
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function allTools(): array
     {
         $ro = ['readOnlyHint' => true, 'destructiveHint' => false, 'openWorldHint' => false];
         $area = ['type' => 'string', 'enum' => array_keys(App::AREAS)];
@@ -143,6 +195,9 @@ final class PublicMcp
                     return $this->err($id, -32602, 'invalid_argument: ' . $bad);
                 }
             }
+        }
+        if (!in_array($name, array_column($this->tools(), 'name'), true)) {
+            return $this->err($id, -32602, 'Unbekanntes Werkzeug.');
         }
         $out = match ($name) {
             'list_posts' => $this->api->posts(self::s($a['area'] ?? ''), self::s($a['lang'] ?? ''), '', (int) ($a['limit'] ?? 20), (int) ($a['offset'] ?? 0), self::s($a['updated_since'] ?? ''), self::s($a['cursor'] ?? '')),

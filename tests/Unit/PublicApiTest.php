@@ -124,6 +124,30 @@ final class PublicApiTest extends TestCase
         }
     }
 
+    public function testAdminRestrictionsOnToolsAreasAndLimit(): void
+    {
+        $call = static fn(PublicMcp $m, string $json) => $m->handle($json)[1];
+        $m = new PublicMcp(new PublicApi($this->pdo), null, ['tools' => 'search_posts, get_post', 'areas' => 'blog', 'max_limit' => '5']);
+        $o = $call($m, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+        self::assertSame(['search_posts', 'get_post'], array_column($o['result']['tools'], 'name'));
+        self::assertSame(['blog'], $o['result']['tools'][0]['inputSchema']['properties']['area']['enum']);
+        self::assertSame(5, $o['result']['tools'][0]['inputSchema']['properties']['limit']['maximum']);
+        $o = $call($m, '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_posts","arguments":{}}}');
+        self::assertSame(-32602, $o['error']['code']);
+        $o = $call($m, '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_posts","arguments":{"q":"x"}}}');
+        self::assertSame(-32602, $o['error']['code']);
+        $o = $call($m, '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"search_posts","arguments":{"q":"Persönlich","area":"outside"}}}');
+        self::assertSame(-32602, $o['error']['code']);
+        $o = $call($m, '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"search_posts","arguments":{"q":"Pubtitel","area":"blog","limit":6}}}');
+        self::assertSame(-32602, $o['error']['code']);
+        $o = $call($m, '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"search_posts","arguments":{"q":"Pubtitel","area":"blog","limit":5}}}');
+        self::assertSame('tst-dis-pub', $o['result']['structuredContent']['items'][0]['slug']);
+        $all = new PublicMcp(new PublicApi($this->pdo), null, ['areas' => 'blog,recherche']);
+        self::assertNotContains('list_tags', array_column($call($all, '{"jsonrpc":"2.0","id":7,"method":"tools/list"}')['result']['tools'], 'name'));
+        self::assertSame(\BlogSite\Admin\Settings::validate(['PUBLIC_MCP_TOOLS' => 'delete_all'], [])['errors'] !== [], true);
+        self::assertSame([], \BlogSite\Admin\Settings::validate(['PUBLIC_MCP_TOOLS' => 'get_post,list_posts', 'PUBLIC_MCP_AREAS' => 'blog'], [])['errors']);
+    }
+
     public function testMcpProtocolAndReadOnlyTools(): void
     {
         $m = new PublicMcp(new PublicApi($this->pdo));
