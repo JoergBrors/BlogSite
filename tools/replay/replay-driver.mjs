@@ -15,6 +15,7 @@ const OUT = process.argv.includes('--out') ? process.argv[process.argv.indexOf('
 const FIX = join(OUT, 'fixtures');
 const SCENARIOS = {
   keycloak: { catalog: 'blogsite.security-radar', sources: ['github-keycloak-reviewed', 'redhat-keycloak-discovery', 'nvd-keycloak-discovery', 'keycloak-releases', 'nvd-detail', 'epss-lookup', 'cveorg-record', 'redhat-cve'] },
+  community: { catalog: 'blogsite.security-community', expect: 'community', sources: ['bleepingcomputer', 'hackernews-thn', 'krebs', 'heise-security', 'securityweek', 'therecord', 'rapid7', 'tenable', 'qualys', 'crowdstrike', 'mandiant', 'unit42', 'talos', 'huntress', 'wiz', 'nvd-detail', 'epss-lookup'], companions: [{ catalog: 'blogsite.security-radar', sources: ['nvd-detail', 'epss-lookup', 'cveorg-record'] }] },
   multi: { catalog: 'blogsite.security-radar', expect: 'multi', sources: ['nvd-critical-backfill-202612', 'nvd-critical-modified-backfill-202612', 'cisa-kev', 'redhat-critical-discovery', 'github-critical-reviewed', 'nvd-detail', 'epss-lookup', 'cveorg-record', 'redhat-cve'] },
   // Wettbewerb um das Lookup-Budget: zusätzlich KEV und EPSS-Top (viele neuere Kennungen vor den Keycloak-CVEs)
   'keycloak-contention': { catalog: 'blogsite.security-radar', sources: ['github-keycloak-reviewed', 'redhat-keycloak-discovery', 'nvd-keycloak-discovery', 'keycloak-releases', 'cisa-kev', 'epss-top', 'nvd-detail', 'epss-lookup', 'cveorg-record', 'redhat-cve'] },
@@ -27,8 +28,8 @@ const php = spawn(process.env.PHP_BIN ?? 'php', [...(process.env.PHP_INI ? ['-c'
 const rl = createInterface({ input: php.stdout }); const waiting = [];
 rl.on('line', (l) => waiting.shift()?.(JSON.parse(l)));
 const bridge = (body) => new Promise((res) => { waiting.push(res); php.stdin.write(JSON.stringify(body) + '\n'); });
-let only = null; // Szenario: nur dieser Catalog wird vom Worker gesehen
-const api = async (_path, body) => { const r = await bridge(body); if (body.op === 'list' && only && Array.isArray(r.body?.catalogs)) r.body.catalogs = r.body.catalogs.filter((c) => c.key === only); return r; };
+let only = []; // Szenario: nur dieser Catalog wird vom Worker gesehen
+const api = async (_path, body) => { const r = await bridge(body); if (body.op === 'list' && only && Array.isArray(r.body?.catalogs)) r.body.catalogs = r.body.catalogs.filter((c) => only.includes(c.key)); return r; };
 
 // ---- Replay-fetch: nur aufgezeichnete Antworten ----
 const manifest = JSON.parse(readFileSync(join(FIX, 'fixture-manifest.json'), 'utf8')).fixtures;
@@ -44,13 +45,20 @@ const publicIp = () => [{ address: '93.184.216.34' }]; // Namensauflösung erset
 
 // ---- Test-Override: nur Quellen mit Fixture aktiv (ausgewiesen, Regeln unverändert) ----
 const snap = JSON.parse(readFileSync(join(ROOT, 'tests/BlogSite_Produktiv_Catalog_Snapshot_2026-12-30.json'), 'utf8'));
-const sc = SCENARIOS[name]; only = sc.catalog;
+const sc = SCENARIOS[name]; only = [sc.catalog, ...(sc.companions ?? []).map((c) => c.catalog)];
 const def = structuredClone(snap.catalogs.find((c) => c.key === sc.catalog).definition);
 const overrides = [];
 for (const s of def.sources) if (s.enabled && !sc.sources.includes(s.id)) { s.enabled = false; overrides.push(s.id); }
 await bridge({ op: '__reset', catalog: sc.catalog });
 const sv = await bridge({ op: '__save', definition: def });
 if (sv.status !== 200) { console.error('Definition abgelehnt', sv); process.exit(1); }
+// Begleit-Catalogs (Regeln verweisen auf Lookup-Quellen anderer Catalogs): nur die genannten Quellen aktiv, Rest unverändert, aber deaktiviert
+for (const cp of sc.companions ?? []) {
+  const d2 = structuredClone(snap.catalogs.find((c) => c.key === cp.catalog).definition);
+  for (const s of d2.sources) if (s.enabled && !cp.sources.includes(s.id)) { s.enabled = false; overrides.push(cp.catalog + '/' + s.id); }
+  await bridge({ op: '__reset', catalog: cp.catalog });
+  const r2 = await bridge({ op: '__save', definition: d2 }); if (r2.status !== 200) { console.error('Begleit-Definition abgelehnt', r2); process.exit(1); }
+}
 
 // ---- Worker mit virtueller Uhr ----
 let clock = Date.now(); const now = () => clock; const sleep = async (ms) => { clock += ms; };

@@ -49,6 +49,14 @@ if '--misses' in sys.argv:
     have = {m['url'] for m in manifest}
     want = sys.argv[sys.argv.index('--contains') + 1].split(',')
     todo = [u for u in json.load(open(sys.argv[sys.argv.index('--misses') + 1]))['allMisses'] if any(w in u for w in want) and u not in have]
+    if '--per-host' in sys.argv:  # nur wenige Seiten je Host (Urheberrecht/Höflichkeit): erste N je Host
+        n_, cnt = int(sys.argv[sys.argv.index('--per-host') + 1]), {}
+        keep = []
+        for u in todo:
+            h_ = re.match(r'https?://([^/]+)', u).group(1)
+            cnt[h_] = cnt.get(h_, 0) + 1
+            if cnt[h_] <= n_: keep.append(u)
+        todo = keep
     for u in todo:
         host = re.match(r'https?://([^/]+)', u).group(1)
         sid = next((i for i, x in srcs.items() if x.get('url', '').split('{')[0].split('?')[0] and u.startswith(x['url'].split('{')[0].split('?')[0]) and x.get('lookup')), None)
@@ -65,6 +73,15 @@ if '--lookups' in sys.argv:
             u = srcs[sid]['url'].replace('{key}', cve)
             if u not in have: get(f'{sid}.{cve}', u, sid, 'lookup')
     mp['fixtures'] = manifest; json.dump(mp, open(os.path.join(OUT, 'fixture-manifest.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False); sys.exit(0)
+
+# Szenario Security Community: alle aktivierten Feeds des Catalogs blogsite.security-community einmal (Artikelseiten folgen exakt nach den Replay-Anfragen: --misses)
+if '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1] == 'community':
+    mp = json.load(open(os.path.join(OUT, 'fixture-manifest.json'), encoding='utf8')); manifest.extend(mp['fixtures']); have = {m['url'] for m in manifest}
+    cc = next(c for c in snap['catalogs'] if c['key'] == 'blogsite.security-community')
+    for s_ in cc['definition']['sources']:
+        if s_.get('enabled') and not s_.get('lookup') and s_['url'] not in have: get('community.' + s_['id'], s_['url'], s_['id'])
+    mp['fixtures'] = manifest; json.dump(mp, open(os.path.join(OUT, 'fixture-manifest.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False)
+    print('Manifest:', len(manifest)); sys.exit(0)
 
 # Szenario Mehrfach-CVE: dieselbe CVE aus mehreren Quellen (NVD-Backfill ×2, GitHub, Red Hat, CVE-Liste, KEV); ergänzt das bestehende Manifest
 if '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1] == 'multi':
