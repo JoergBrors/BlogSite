@@ -46,17 +46,21 @@ final class Jobs
         if (($component !== null && preg_match('/^[a-z0-9][a-z0-9-]{1,27}$/', $component) !== 1) || ($idemKey !== null && preg_match('/^[A-Za-z0-9._:-]{8,80}$/', $idemKey) !== 1)) {
             throw new \InvalidArgumentException('Komponente oder Idempotenzschlüssel ungültig.');
         }
+        $hash = hash('sha256', $op . '|' . ($component ?? '') . '|' . $json);
         if ($idemKey !== null) {
-            $st = $this->pdo->prepare('SELECT id FROM mcp_jobs WHERE idempotency_key = ?');
+            $st = $this->pdo->prepare('SELECT id, payload_hash FROM mcp_jobs WHERE idempotency_key = ?');
             $st->execute([$idemKey]);
-            if ($id = $st->fetchColumn()) {
-                return ['id' => (string) $id, 'created' => false];
+            if ($row = $st->fetch()) {
+                if ($row['payload_hash'] !== null && !hash_equals((string) $row['payload_hash'], $hash)) {
+                    throw new McpError('Diese Kennung wurde bereits mit anderem Inhalt verwendet. Eine Überarbeitung oder Änderung braucht eine neue idempotencyKey.', 'idempotency_conflict');
+                }
+                return ['id' => (string) $row['id'], 'created' => false];
             }
         }
         $now = ($this->now)();
         $id = strtoupper(substr(bin2hex(random_bytes(13)), 0, 26));
-        $this->pdo->prepare('INSERT INTO mcp_jobs (id, idempotency_key, group_id, operation, component, payload, created_by, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-            ->execute([$id, $idemKey, $group, $op, $component, $json, $by, $this->ts($now->modify('+' . max(60, min(604800, $ttl)) . ' seconds')), $this->ts($now)]);
+        $this->pdo->prepare('INSERT INTO mcp_jobs (id, idempotency_key, group_id, operation, component, payload, payload_hash, created_by, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$id, $idemKey, $group, $op, $component, $json, $hash, $by, $this->ts($now->modify('+' . max(60, min(604800, $ttl)) . ' seconds')), $this->ts($now)]);
         return ['id' => $id, 'created' => true];
     }
 
@@ -108,6 +112,77 @@ final class Jobs
     }
 
     /** @return array<string,mixed>|null */
+    /**
+     * Veröffentlichung eines Auftragsergebnisses festhalten (beim menschlichen Veröffentlichen). Frühere Aufträge zum selben Artikel gelten danach als überholt.
+     * Nur Metadaten (Adresse, Version); nie Text.
+     */
+    public function recordPublication(string $jobId, int $articleId, ?int $version): void
+    {
+        $j = $this->get($jobId);
+        $a = $this->pdo->prepare('SELECT kind, lang, slug FROM articles WHERE id = ?');
+        $a->execute([$articleId]);
+        $art = $a->fetch();
+        if (!$j || !$art) {
+            return;
+        }
+        $now = $this->ts();
+        $this->pdo->prepare('UPDATE mcp_job_publications SET superseded_at = ? WHERE article_id = ? AND job_id <> ? AND superseded_at IS NULL')->execute([$now, $articleId, $jobId]);
+        $this->pdo->prepare('INSERT INTO mcp_job_publications (job_id, owner, article_id, kind, lang, slug, version_no, published_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE article_id = VALUES(article_id), kind = VALUES(kind), lang = VALUES(lang), slug = VALUES(slug), version_no = VALUES(version_no), published_at = VALUES(published_at), superseded_at = NULL')
+            ->execute([$jobId, (string) $j['created_by'], $articleId, (string) $art['kind'], (string) $art['lang'], (string) $art['slug'], $version, $now, $now]);
+    }
+
+    /**
+     * Statusmodell für den Besitzer: Verarbeitung, Prüfung und Veröffentlichung getrennt („done“ heißt nur: verarbeitet).
+     * publicAvailability beruht auf dem Datenbankstand (veröffentlicht und nicht archiviert), nicht auf einem HTTP-Abruf.
+     * @param array<string,mixed>|null $job @return array<string,mixed>
+     */
+    public function lifecycle(?array $job, string $jobId): array
+    {
+        $p = $this->pdo->prepare('SELECT p.*, a.status AS art_status FROM mcp_job_publications p LEFT JOIN articles a ON a.id = p.article_id WHERE p.job_id = ?');
+        $p->execute([$jobId]);
+        $pub = $p->fetch() ?: null;
+        $state = $job['state'] ?? 'done';
+        $processing = match ($state) {
+            'registered', 'enqueued' => 'queued', 'claimed', 'running' => 'running', 'result_received' => 'result_received', 'done' => 'done', default => 'failed',
+        };
+        $task = null;
+        if ($job) {
+            $t = $this->pdo->prepare('SELECT state, assigned_to, dismiss_code FROM review_tasks WHERE mcp_job_id = ? ORDER BY id DESC LIMIT 1');
+            $t->execute([$jobId]);
+            $task = $t->fetch() ?: null;
+        }
+        if ($pub) {
+            $review = 'approved';
+        } elseif ($task === null) {
+            $review = 'none';
+        } elseif ($task['state'] === 'dismissed') {
+            $review = $task['dismiss_code'] === 'veroeffentlicht' ? 'approved' : 'rejected';
+        } elseif ($task['state'] === 'adopted') {
+            $review = 'in_review';
+        } else {
+            $review = ($task['assigned_to'] ?? '') !== '' ? 'in_review' : 'draft_ready';
+        }
+        $article = null;
+        $publication = 'not_published';
+        if ($pub) {
+            $publication = ($pub['art_status'] ?? '') === 'published' ? 'published' : 'withdrawn';
+            $area = array_search((string) $pub['kind'], \BlogSite\App::AREAS, true);
+            $article = ['slug' => (string) $pub['slug'], 'area' => $area === false ? '' : (string) $area, 'lang' => (string) $pub['lang'], 'publishedVersion' => $pub['version_no'] !== null ? (int) $pub['version_no'] : null,
+                'publishedAt' => str_replace(' ', 'T', (string) $pub['published_at']) . 'Z', 'publicUrl' => \BlogSite\Discovery::abs('/' . \BlogSite\View::section((string) $pub['kind']) . '/' . $pub['slug']), 'superseded' => $pub['superseded_at'] !== null];
+        }
+        $avail = $publication === 'published' ? 'verified' : ($publication === 'withdrawn' || $review === 'rejected' || $processing === 'failed' ? 'unavailable' : 'pending');
+        return ['processingStatus' => $processing, 'reviewStatus' => $review, 'publicationStatus' => $publication, 'publicAvailability' => $avail, 'article' => $article];
+    }
+
+    public function publicationOwner(string $jobId): ?string
+    {
+        $st = $this->pdo->prepare('SELECT owner FROM mcp_job_publications WHERE job_id = ?');
+        $st->execute([$jobId]);
+        $o = $st->fetchColumn();
+        return $o === false ? null : (string) $o;
+    }
+
     public function get(string $id): ?array
     {
         $st = $this->pdo->prepare('SELECT * FROM mcp_jobs WHERE id = ?');

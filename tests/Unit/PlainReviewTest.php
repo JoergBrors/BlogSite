@@ -86,6 +86,59 @@ final class PlainReviewTest extends TestCase
 
     private const TEXT = "# Ein Titel aus der KI\n\nDies ist der erste, ausreichend lange Absatz des Artikels über etwas Wichtiges.\n\n## Abschnitt\n\nMehr Text.\n";
 
+    public function testJobLifecycleLinksPublishedArticleAndSurvivesWithdrawal(): void
+    {
+        $id = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+        $jobId = (string) $this->pdo->query("SELECT mcp_job_id FROM review_tasks WHERE id = $id")->fetchColumn();
+        $this->pdo->prepare("UPDATE mcp_jobs SET state = 'done' WHERE id = ?")->execute([$jobId]);
+        $lc = $this->jobs->lifecycle($this->jobs->get($jobId), $jobId);
+        self::assertSame(['done', 'draft_ready', 'not_published', 'pending', null], [$lc['processingStatus'], $lc['reviewStatus'], $lc['publicationStatus'], $lc['publicAvailability'], $lc['article']]);
+        $this->review->publish($this->publisher, $id, ['title' => 'Verknüpft', 'slug' => 'test-pr-link', 'lang' => 'de', 'summary' => 'Kurz']);
+        $lc = $this->jobs->lifecycle($this->jobs->get($jobId), $jobId);
+        self::assertSame(['approved', 'published', 'verified'], [$lc['reviewStatus'], $lc['publicationStatus'], $lc['publicAvailability']]);
+        self::assertSame(['test-pr-link', 1, false], [$lc['article']['slug'], $lc['article']['publishedVersion'], $lc['article']['superseded']]);
+        self::assertStringEndsWith('/test-pr-link', $lc['article']['publicUrl']);
+        $this->pdo->exec("UPDATE articles SET status = 'archived' WHERE slug = 'test-pr-link'");
+        $lc = $this->jobs->lifecycle($this->jobs->get($jobId), $jobId);
+        self::assertSame(['withdrawn', 'unavailable'], [$lc['publicationStatus'], $lc['publicAvailability']]);
+        $this->pdo->exec("DELETE FROM mcp_jobs WHERE id = '$jobId'"); // Auftrag bereinigt: Verknüpfung bleibt
+        self::assertSame('admin', $this->jobs->publicationOwner($jobId));
+        self::assertSame('withdrawn', $this->jobs->lifecycle(null, $jobId)['publicationStatus']);
+        $this->pdo->exec("DELETE FROM mcp_job_publications WHERE job_id = '$jobId'");
+    }
+
+    public function testRejectedResultIsNeverPublicAndNewerJobSupersedesOlder(): void
+    {
+        $id = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+        $jobId = (string) $this->pdo->query("SELECT mcp_job_id FROM review_tasks WHERE id = $id")->fetchColumn();
+        $this->pdo->exec("UPDATE review_tasks SET state = 'dismissed', dismiss_code = 'abgelehnt' WHERE id = $id");
+        $lc = $this->jobs->lifecycle($this->jobs->get($jobId), $jobId);
+        self::assertSame(['rejected', 'not_published', 'unavailable'], [$lc['reviewStatus'], $lc['publicationStatus'], $lc['publicAvailability']]);
+
+        $a = $this->task('article.draft.request', ['topic' => 'A'], self::TEXT);
+        $ja = (string) $this->pdo->query("SELECT mcp_job_id FROM review_tasks WHERE id = $a")->fetchColumn();
+        $this->review->publish($this->publisher, $a, ['title' => 'Eins', 'slug' => 'test-pr-sup', 'lang' => 'de', 'summary' => 'k']);
+        $b = $this->task('article.revise.request', ['slug' => 'test-pr-sup', 'kind' => 'article', 'language' => 'de', 'instruction' => 'kürzen'], self::TEXT);
+        $jb = (string) $this->pdo->query("SELECT mcp_job_id FROM review_tasks WHERE id = $b")->fetchColumn();
+        $this->review->publish($this->publisher, $b, ['title' => 'Eins', 'slug' => 'test-pr-sup', 'lang' => 'de', 'summary' => 'k']);
+        self::assertTrue($this->jobs->lifecycle($this->jobs->get($ja), $ja)['article']['superseded']);
+        self::assertFalse($this->jobs->lifecycle($this->jobs->get($jb), $jb)['article']['superseded']);
+        $this->pdo->exec("DELETE FROM mcp_job_publications WHERE job_id IN ('$ja', '$jb')");
+    }
+
+    public function testIdempotencyConflictOnDifferentPayload(): void
+    {
+        $r1 = $this->jobs->register($this->group, 'article.draft.request', ['topic' => 'A'], 'komp', 'tst-pr-idem-key1', 'admin');
+        $same = $this->jobs->register($this->group, 'article.draft.request', ['topic' => 'A'], 'komp', 'tst-pr-idem-key1', 'admin');
+        self::assertSame([$r1['id'], false], [$same['id'], $same['created']]);
+        try {
+            $this->jobs->register($this->group, 'article.draft.request', ['topic' => 'B'], 'komp', 'tst-pr-idem-key1', 'admin');
+            self::fail('Konflikt erwartet');
+        } catch (\BlogSite\Mcp\McpError $e) {
+            self::assertSame('idempotency_conflict', $e->errorCode);
+        }
+    }
+
     public function testDefaultsAreDerivedFromTextAndJob(): void
     {
         $t = $this->tasks->find($this->editor, $this->task('article.draft.request', ['topic' => 'X'], self::TEXT));

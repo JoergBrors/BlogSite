@@ -59,10 +59,16 @@ final class JobsTest extends TestCase
     public function testRegisterIsIdempotentAndValidates(): void
     {
         $a = $this->jobs->register($this->group, 'probe.ping', ['n' => 1], null, 'idem-key-0001', 'tester');
-        $b = $this->jobs->register($this->group, 'probe.ping', ['n' => 2], null, 'idem-key-0001', 'tester');
+        $b = $this->jobs->register($this->group, 'probe.ping', ['n' => 1], null, 'idem-key-0001', 'tester');
         $this->assertTrue($a['created']);
         $this->assertFalse($b['created']);
         $this->assertSame($a['id'], $b['id']);
+        try {
+            $this->jobs->register($this->group, 'probe.ping', ['n' => 2], null, 'idem-key-0001', 'tester');
+            $this->fail('Konflikt erwartet (ADR-CONNECT-019)');
+        } catch (\BlogSite\Mcp\McpError $e) {
+            $this->assertSame('idempotency_conflict', $e->errorCode);
+        }
         foreach ([['evil.exec', []], ['probe.ping', ['x' => str_repeat('a', 64001)]]] as [$op, $pl]) {
             try {
                 $this->jobs->register($this->group, $op, $pl, null, null, 't');
