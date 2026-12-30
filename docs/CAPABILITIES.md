@@ -63,3 +63,18 @@ Echter Netzwerkpfad (`pinnedFetch` über TCP) gegen einen lokalen Testserver auf
 - **F-27 (behoben):** Datumswerte hingen von der Zeitzone der Laufzeit ab, und `01.12.2026` wurde als 12. Januar gelesen. Jetzt gilt: immer UTC, `TT.MM.JJJJ` tagesfolgend, mehrdeutiges `a/b/JJJJ` wird nicht geraten (→ kein Datum), Werte ohne Zone (z. B. NVD) gelten als UTC. Agent und Browser-Vorschau (`rules-sandbox.js`) sind paritätsgetestet, auch unter fremder Zeitzone.
 - **F-26 (offen, dokumentiert):** CSV kennt nur das Komma. Semikolon- oder Tab-getrennte Dateien ergeben eine einzige Spalte, ohne Fehlermeldung.
 - Offen: ein Eintrag mit Anführungszeichen mitten im Feld (`x"y`) öffnet ein Zitat (Ist-Verhalten, getestet).
+
+## Regelketten A–E (Tests: `agent/test/rule-chains.test.mjs`, Läufer: `tools/capabilities/run-chains.mjs`)
+
+Lokal, Replay-Modus A, isolierte Datenbank `test_replay`, keine Netzwerkzugriffe, keine Kosten. Ergebnis: `artifacts/capability-coverage/chain-results.{json,md}`. Aufruf: `PHP_INI=<php.ini mit PDO> node tools/capabilities/run-chains.mjs [A|D|E]` (Dauer einige Minuten).
+
+| Kette | Umsetzung | Stand |
+|---|---|---|
+| A Security Intelligence | Szenarien multi, keycloak, community: Replay-Treiber → MCP → LLM-Anfrage | keycloak und community PASS; **multi FAIL** (F-28) |
+| B Technische Dokumentation | echte Seiten MS Learn, Commvault-Doku: Anreicherung, Deep-Link-Dokument, Fehlschlag als Lücke | PASS |
+| C Release Intelligence | echte Seiten GitHub-Release, Keycloak-Release-Notes: Version, CVE nur aus dem Original, Größenlimit (F-14), stabiler Hash | PASS |
+| D Commvault | Szenario commvault | PASS |
+| E Apple | Szenario apple | PASS |
+
+- Die Zuordnung der Ketten zu Szenarien ist eine Festlegung dieser Etappe (Katalog-Vorlagen und aufgezeichnete Quellen), keine Aussage über Produktivdefinitionen.
+- **F-28 (offen):** Das Szenario multi schlägt seit der Datumskorrektur F-27 fehl (MCP 12, LLM 4 Prüfungen), obwohl der Produktcode richtig arbeitet: Die Reihenfolge der Kennungen hängt vom Datum ab, und die zusammengesetzten Sammelabrufe (50 Kennungen je Adresse) weichen von den aufgezeichneten Adressen ab → `replay_miss`, Werte fehlen. Mit dem alten Datumscode: 0 FAIL. Behebung: Fixtures des Szenarios neu aufzeichnen (öffentliche Quellen, braucht Freigabe für Netzzugriff) oder Fixture-Abgleich unabhängig von der Reihenfolge machen. Bis dahin gilt die Kette A als FAIL, nicht als bestanden.
