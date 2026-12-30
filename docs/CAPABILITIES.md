@@ -35,3 +35,9 @@ Echter Netzwerkpfad (`pinnedFetch` über TCP) gegen einen lokalen Testserver auf
 - **F-20 (behoben):** Antworten wurden immer als UTF-8 gelesen; ISO-8859-1/Windows-1252-Seiten ergaben falsche Umlaute. `decodeBody` liest den Zeichensatz aus Content-Type, `<meta charset>` oder XML-Deklaration (unbekannt → UTF-8).
 - **F-19 (offen, dokumentiert):** `Retry-After` (429/503) wird nicht ausgewertet; die Wartezeit stammt aus dem Backoff (500 ms · 2^n mit Jitter, 2 Wiederholungen). Der Zwischenspeicher-Header `Cache-Control` steuert den Agent nicht (Zeitplan über cacheDays/Quellenintervall).
 - Nicht geprüft: IPv6-Zieladressen im echten Netz, HTTP/2-Besonderheiten, Proxy-Betrieb, Verhalten hinter STRATO/Reverse Proxy (Staging).
+
+## json_api-Provider (Tests: `agent/test/json-api-provider.test.mjs`)
+
+- Echte Antwortstrukturen (NVD, FIRST EPSS, CVE Program, Red Hat, GitHub Advisories) mit den Zuordnungen der produktiven Lookup-Quellen, Erwartungswerte unabhängig aus der Rohantwort; ohne lokale Fixtures SKIP. Es wird kein produktiver Catalog verändert, kein Live-Abruf ausgeführt.
+- Synthetisch (gekennzeichnet): verschachtelt, Array-Index, `a|b`-Alternativen, Zahl/Boolean/Datum, null/fehlend, 429/500/404, kaputtes JSON, falscher Inhaltstyp, Parametersicherheit, Host-Erlaubnisliste, Weiterleitung.
+- Befund F-21 (dokumentiert, offen): keine Pagination, nur die erste Antwortseite; höchstens 5 Ergebnisse je Abruf; ein Datensatz ohne Titel wird verworfen. Die serverseitige Persistenz/MCP/LLM-Übergabe von json_api-Ergebnissen ist noch nicht getestet.
