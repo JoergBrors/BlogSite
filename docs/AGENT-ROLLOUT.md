@@ -53,6 +53,13 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
 - Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
 
+## Agent 0.2.5 – Ausgabelimits, Batch-Wiederholung, Token-Messung (ADR-AI-010)
+
+- Version in `agent/package.json` und Lockfile: **0.2.5** (Tag `agent-v0.2.5` und Pakete erst nach Freigabe). Der Server ist bereits auf dem passenden Stand (Deploy von `main` vom 2026-12-30, Migration 061 läuft automatisch); Support-Seiten nennen bis zum Release 0.2.3.
+- Enthalten: neue Ausgabelimits (quick 3000, standard 8000, detail 12000, deep 16000), einmalige Wiederholung abgeschnittener Batch-Läufe mit größerem Limit, Meldung gemessener Token je Lauf (Panel „Token-Größe“ je Komponente), ausführlicheres Debug-Protokoll (`llm.input`, `research.items`, `run.sys`, `batch.*`).
+- Auswirkung: Ausgabelimits sind höher (mehr mögliche Ausgabekosten je Lauf); eine Batch-Wiederholung kostet bis zu doppelt. Ein älterer Server kennt `ai_mode` `batch` und die neuen Felder nicht, deshalb Server zuerst (erledigt).
+- Prüfen nach dem Rollout: `AGENT_LOG=debug` setzen, einen Lauf ausführen, `llm.input` auswerten (Ursache des Eingabe-Overheads), Panel „Token-Größe“ der Komponente öffnen.
+
 ## Agent 0.2.4 – Research Engine V3 Stufe 1 und Betriebsprotokoll (ADR-AI-008/009, ADR-AGENT-009)
 
 - Version in `agent/package.json` und Lockfile: **0.2.4** (Tag `agent-v0.2.4` und Pakete erst nach Freigabe). Der Server ist bereits auf dem passenden Stand (Deploy von `main` vom 2026-12-29); Support-Seiten nennen bis zum Release 0.2.3.
