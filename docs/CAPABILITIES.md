@@ -55,3 +55,11 @@ Echter Netzwerkpfad (`pinnedFetch` über TCP) gegen einen lokalen Testserver auf
 - **F-24 (behoben):** JS-Hüllen, Anmeldeseiten, Challenges und Einwilligungswände wurden als Dokument „ok“ abgelegt. Der Deep-Link-Pfad nutzt jetzt `classifyPage` wie die Anreicherung; die Codes landen als Wissenslücke.
 - Server: Ablage nur für freigegebene Host/Pfad öffentlicher, aktiver Catalogs (zweite Prüfung), Austausch der Abschnitte bei neuem Hash, Volltextsuche und `get_document` über die Agent-Schnittstelle, Wissenslücken (werden durch späteren Erfolg abgelöst).
 - **F-25 (offen, Integrationslücke):** Dokumente und Abschnitte sind nur über die Agent-Schnittstelle (`search`, `get_document`, `gaps`) lesbar. Kein MCP-Werkzeug liefert sie, und der LLM-Kontext (`research_get_knowledge`, `context.mjs`) enthält keine Dokumentabschnitte. Ein Test hält das fest.
+
+## Mapping, Filter, CSV, OPML (Tests: `agent/test/mapping-formats.test.mjs`, `agent/test/sandbox-parity.test.mjs`)
+
+- Geprüft (synthetisch, gekennzeichnet): Pfade und Alternativen (`a|b`), Zahl/Boolean/0/false/null, Array → Liste, Objekt → leer, Kennzahlen (höchstens 8), Titel-Pflicht, https-Adressen, Verweise, Bereinigung (Skripte, Steuerzeichen, Längen), Schema-Drift (fehlender Listenpfad → `schema`, doppelt kodiertes JSON, neue/umbenannte Felder), Filteroperatoren `contains`/`not_contains`/`equals`/Wort ohne Musterauswertung, CSV (BOM, CRLF/LF/CR, Anführungszeichen, Umbrüche, leere/kurze/lange Zeilen, 5000 Zeilen), OPML (Ordner, text/title, xmlUrl/url, nur https, 500, XXE abgelehnt).
+- **OPML-Semantik (festgelegt):** Liste von Feed-Adressen für Catalog-Import/-Export, kein Laufzeit-Quelltyp.
+- **F-27 (behoben):** Datumswerte hingen von der Zeitzone der Laufzeit ab, und `01.12.2026` wurde als 12. Januar gelesen. Jetzt gilt: immer UTC, `TT.MM.JJJJ` tagesfolgend, mehrdeutiges `a/b/JJJJ` wird nicht geraten (→ kein Datum), Werte ohne Zone (z. B. NVD) gelten als UTC. Agent und Browser-Vorschau (`rules-sandbox.js`) sind paritätsgetestet, auch unter fremder Zeitzone.
+- **F-26 (offen, dokumentiert):** CSV kennt nur das Komma. Semikolon- oder Tab-getrennte Dateien ergeben eine einzige Spalte, ohne Fehlermeldung.
+- Offen: ein Eintrag mit Anführungszeichen mitten im Feld (`x"y`) öffnet ein Zitat (Ist-Verhalten, getestet).

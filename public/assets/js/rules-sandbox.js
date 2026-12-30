@@ -23,7 +23,13 @@
     var get = function (t) { var v = map[t] ? pick(item, map[t]) : undefined; return Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : typeof v === 'object' ? '' : String(v); };
     var title = clean(get('title'), 300); if (!title) return null;
     var url = get('canonical_url').trim(); if (!/^https:\/\/[^\s<>"]{4,490}$/.test(url)) url = '';
-    var date = function (v) { var t = Date.parse(v); return v && isFinite(t) ? new Date(t).toISOString() : null; };
+    var date = function (v) { // wie der Agent (adapters.mjs): immer UTC; TT.MM.JJJJ tagesfolgend; mehrdeutige a/b/JJJJ nicht raten; ohne Zone als UTC
+      var s = String(v == null ? '' : v).trim(); if (!s) return null;
+      var de = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
+      if (de) { var hh = +(de[4] || 0), mi = +(de[5] || 0), ss = +(de[6] || 0); var o = new Date(Date.UTC(+de[3], +de[2] - 1, +de[1], hh, mi, ss)); return o.getUTCDate() === +de[1] && o.getUTCMonth() === +de[2] - 1 && hh < 24 && mi < 60 ? o.toISOString() : null; }
+      if (/^\d{1,2}\/\d{1,2}\/\d{2,4}/.test(s)) return null;
+      var naive = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s);
+      var t = Date.parse(naive ? s.replace(' ', 'T') + 'Z' : s); return isFinite(t) ? new Date(t).toISOString() : null; };
     var attributes = {};
     Object.keys(map).forEach(function (t) { var a = /^attr:([a-z][a-z0-9_]{0,19})$/.exec(t); if (a && Object.keys(attributes).length < 8) { var v = get(t); if (v !== '') attributes[a[1]] = clean(v, 120); } });
     var evidence = [];

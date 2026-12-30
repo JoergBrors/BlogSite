@@ -33,3 +33,9 @@ test('Sandbox run: Liste, Einzelobjekt, Diagnose bei falschem Pfad und ungültig
   assert.equal(sb.run(JSON.stringify([{ a: 1 }]), { map: { title: 'x' } }).records.length, 0);
   assert.equal(sb.getPath({ a: {} }, '__proto__.x'), undefined);
 });
+
+test('Sandbox und Agent: Datumsformate (TT.MM.JJJJ, ohne Zone, mehrdeutig) stimmen überein', () => {
+  for (const d of ['01.12.2026', '31.12.2026 14:30', '31.02.2026', '12/01/2026', '2026-12-01 10:00:00', '2026-12-27T23:18:03.560', 'Tue, 01 Dec 2026 10:00:00 GMT', 'gestern', '']) {
+    const m = { title: 't', published_at: 'd' }; assert.equal(sb.normalizeItem({ t: 'T', d }, { trust: 'official' }, m).published_at, normalizeItem({ t: 'T', d }, { trust: 'official' }, m).published_at, d);
+  }
+});
