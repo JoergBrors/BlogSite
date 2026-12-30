@@ -45,7 +45,7 @@ export async function planResearch({ def, api, state, now }) {
   const hash = itemsHash(items);
   state.set(key, { ...prev, lastHash: hash });
   let attributions = []; try { const a = await api('/api/connect/agent/catalogs', { op: 'attributions', catalogs: def.catalogs }); if (a.status === 200 && Array.isArray(a.body?.attributions)) attributions = a.body.attributions; } catch { /* Hinweise sind Zusatz; ohne Antwort bleibt der Bericht gültig */ }
-  if (!items.length || (prev.doneHash === hash && prev.text)) return { mode: 'reuse', items, hash, text: prev.text };
+  if (!items.length || (prev.doneHash === hash && prev.text)) return { mode: 'reuse', reason: items.length ? 'gleicher_hash' : 'keine_neuen_eintraege', items, hash, text: prev.text };
   if (rs.mode === 'no_ai') return { mode: 'rules', items, hash, text: withNotices(ruleReport(items, { title: def.name, depth: rs.depth }), attributions) };
   // Fortlaufender Artikel: der zuletzt erzeugte Text (lokaler Arbeitsstand auf dem Agent) wird mitgegeben, damit nur Neues eingearbeitet wird
   return { mode: 'ai', items, hash, attributions, since, now: new Date(now).toISOString(), ...(rs.update && prev.text ? { previous: String(prev.text), previousAt: prev.lastRunAt ?? null } : {}) };

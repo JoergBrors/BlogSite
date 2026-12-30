@@ -44,6 +44,7 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
   const central = new Central({ db, repo, registry: () => gateway?.registry ?? null, connectionId: () => conn.store.state().connectionId ?? null, adapters: Object.keys(adapters), now, log });
 
   const lg = logger ?? new Logger({ level: 'off' }); // Betriebsprotokoll (ADR-AGENT-009), Standard aus
+  lg.info('agent.start', { version: String(version ?? 'unbekannt').slice(0, 20) });
   const chapterStore = new ChapterStore(now); // Kapitel-Zwischenstände nur im Arbeitsspeicher (ADR-AI-008)
   const catalogs = new CatalogWorker({ api: async (p, b) => makeApi()(p, b), dir, now, log, logger: lg });
   const runAdapter = async (def, run, signal) => {
@@ -60,7 +61,7 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
     if (def.component === 'research' && def.research && def.catalogs?.length) { // Wissensbasis zuerst; KI nur bei Neuem und erlaubtem Modus (ADR-RESEARCH-002)
       const st = { get: (k) => { try { return JSON.parse(db.get('SELECT value FROM meta WHERE key = ?', k)?.value ?? 'null'); } catch { return null; } }, set: (k, v) => db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, JSON.stringify(v)) };
       const tp = now(); plan = await planResearch({ def, api: async (p, b) => makeApi()(p, b), state: st, now: now() });
-      lg.info('research.plan', { agent: def.name.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 40), ms: now() - tp, mode: plan.mode, items: plan.items?.length ?? 0 });
+      lg.info('research.plan', { agent: def.name.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 40), ms: now() - tp, mode: plan.mode, items: plan.items?.length ?? 0, ...(plan.reason ? { reason: plan.reason } : {}), ...(plan.mode === 'reuse' ? { contextFormat: def.research.contextFormat ?? 'legacy', contextDelta: def.research.contextDelta ?? 'off' } : {}) });
       plan.st = st;
       if (plan.mode !== 'ai') { markDone({ state: st, def, hash: plan.hash, text: plan.text, now: now() }); return { text: plan.text, costCents: 0, aiMode: plan.mode, contextItems: plan.items.length }; }
       let exec = decideExecution(def.research.mode, def.provider);

@@ -37,6 +37,7 @@ Zerlegen/Zusammensetzen verlustfrei (Golden), Zuordnung per Kennungen, Erhalt de
 - Kein Delta bei `research.period` ≠ `since_last`, bei kapitelweiser Erzeugung, ohne bisherigen Artikel, bei geänderter Version.
 - Einstellung `research.contextDelta: off|auto` (Standard `off`; `ResearchProfile.php`, `ResearchAdminTools::PATCHABLE`, Formulare, `definition.mjs`). `off` verhält sich unverändert.
 - Debug: `research.delta` (Entscheidung, Grund, Kapitelzahl, gesendete Kapitel, geschätzte gesparte Zeichen), `research.delta.merge`, `research.delta.fallback` (Info).
+- Betrieb (Agent ab 0.2.7): `agent.start` (Info, Version); `research.plan` nennt bei `mode:reuse` den Grund (`keine_neuen_eintraege` oder `gleicher_hash`) sowie die aktive `contextFormat`/`contextDelta` der Definition. Ein `reuse`-Lauf geht nie durch den Delta-Pfad.
 - Messung: `agent/bench/delta-bench.mjs` (synthetisch, Schätzung: Eingabe der Teil-Ansicht −78 % bei ~17.000 und −88 % bei ~50.000 Zeichen Artikel mit ~10 % neuen Einträgen).
 
 ## Grenzen
