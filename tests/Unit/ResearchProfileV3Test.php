@@ -14,6 +14,7 @@ final class ResearchProfileV3Test extends TestCase
         $d = ResearchProfile::validate([]);
         self::assertSame('legacy', $d['contextFormat']);
         self::assertSame('off', $d['chapterMode']);
+        self::assertSame('off', $d['contextDelta'], 'ADR-AI-011: Standard aus');
         self::assertSame('legacy', ResearchProfile::defaults()['contextFormat']);
     }
 
@@ -22,13 +23,13 @@ final class ResearchProfileV3Test extends TestCase
         $d = ResearchProfile::validate(['contextFormat' => 'compact', 'chapterMode' => 'auto']);
         self::assertSame('compact', $d['contextFormat']);
         self::assertSame('auto', $d['chapterMode']);
-        $f = ResearchProfile::validate(ResearchProfile::fromForm(['rs_ctx' => 'compact', 'rs_chapters' => 'auto']));
-        self::assertSame(['compact', 'auto'], [$f['contextFormat'], $f['chapterMode']]);
+        $f = ResearchProfile::validate(ResearchProfile::fromForm(['rs_ctx' => 'compact', 'rs_chapters' => 'auto', 'rs_delta' => 'auto']));
+        self::assertSame(['compact', 'auto', 'auto'], [$f['contextFormat'], $f['chapterMode'], $f['contextDelta']]);
     }
 
     public function testInvalidValuesAreRejected(): void
     {
-        foreach ([['contextFormat' => 'json'], ['chapterMode' => 'ja'], ['chapterMode' => 1], ['contextFormat' => ['x']]] as $bad) {
+        foreach ([['contextFormat' => 'json'], ['chapterMode' => 'ja'], ['chapterMode' => 1], ['contextFormat' => ['x']], ['contextDelta' => 'ja'], ['contextDelta' => true]] as $bad) {
             try {
                 ResearchProfile::validate($bad);
                 self::fail('muss abgelehnt werden: ' . json_encode($bad));

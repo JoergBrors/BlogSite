@@ -166,6 +166,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-AI-007 – Zentrale Verteilung der Kostenmatrix](ADR-AI-007-kostenmatrix-verteilung.md)
 - [ADR-AI-008 – Token-Budget, Wiederholungsleiter und kapitelweise Generierung](ADR-AI-008-token-budget-kapitel.md)
 - [ADR-AI-009 – Kompakte Kontextform](ADR-AI-009-kontext-kompaktform.md)
+- [ADR-AI-011 – Kapitelwissen und Delta im Aktualisierungsmodus](ADR-AI-011-kapitelwissen-delta.md)
 - [ADR-AI-010 – Ausgabelimits, Batch-Wiederholung und gemessene Token](ADR-AI-010-ausgabelimits-messung.md)
 - [ADR-AGENT-009 – Betriebsprotokoll des Agents](ADR-AGENT-009-betriebsprotokoll.md)
 - [ADR-MONITOR-001 – Intelligence Cockpit](ADR-MONITOR-001-intelligence-cockpit.md)

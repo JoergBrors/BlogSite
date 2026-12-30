@@ -17,7 +17,8 @@ import { decideExecution } from './batch/capabilities.mjs';
 import { BatchManager } from './batch/manager.mjs';
 import { OpenAiBatchProvider } from './batch/openai.mjs';
 import { createExchange } from './batch/exchange.mjs';
-import { buildContext, applyPrevious } from './research/context.mjs';
+import { buildContext, applyPrevious, applyPreviousDelta } from './research/context.mjs';
+import { decideDelta, deltaVersion, planDelta, finishDelta, DELTA_INSTRUCTIONS } from './research/knowledge.mjs';
 import { planResearch, markDone, withNotices } from './research/orchestrator.mjs';
 import { jobPrompt } from './job-prompt.mjs';
 import { AzureTokens, QueueApi, thumbprint } from './azure.mjs';
@@ -71,13 +72,21 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
       plan.exec = exec.via; rdef.max_output_tokens = OUTPUT_LIMITS[rs.depth] ?? OUTPUT_LIMITS.standard; plan.ctx = ctx;
       rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Zusammenfassungen, Fakten, Beleganzahl):\n' + ctx.text }];
       if (rs.webSearch === true && WEBSEARCH_PROVIDERS.includes(def.provider)) { rdef.web_search = true; rdef.web_search_max_calls = { quick: 2, standard: 4, detail: 6, deep: 8 }[rs.depth] ?? 4; } // KI-Websuche nur auf ausdrückliche Einstellung (ADR-RESEARCH-007), Aufrufe begrenzt
-      applyPrevious(rdef, plan, def.name); // Aktualisierungsmodus: bisheriger Artikel als Arbeitsstand
+      plan.baseInstructions = rdef.instructions_text; plan.baseDocs = [...rdef.catalog_docs];
+      // Teil-Update (ADR-AI-011): nur mit research.contextDelta=auto; jede Unsicherheit ⇒ bisheriges Vollupdate
+      const dver = deltaVersion(def); const prevSt = st.get(`research:${def.name}`) ?? {};
+      let dd = decideDelta({ rs, previous: plan.previous, prevState: prevSt, version: dver, periodIsSinceLast: rs.period === 'since_last' || rs.period == null, chaptered: rs.chapterMode === 'auto' && CHAPTER_DEPTHS.includes(rs.depth) });
+      let dp = null; if (dd.delta) { dp = planDelta(plan.previous, plan.items); if (!dp.ok) { dd = { delta: false, reason: dp.reason }; dp = null; } }
+      plan.deltaVer = dver; plan.delta = dp;
+      if (rs.contextDelta === 'auto' && lg.wants('debug')) lg.debug('research.delta', { agent: def.name.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 40), delta: !!dp, reason: dd.reason, ...(dp ? { chapters: dp.chapters, sent: dp.send.size, unassigned: dp.unassigned.length, savedCharsEst: dp.saved } : {}), previousChars: String(plan.previous ?? '').length });
+      if (dp) applyPreviousDelta(rdef, plan, def.name, dp, DELTA_INSTRUCTIONS(dp)); else applyPrevious(rdef, plan, def.name); // Aktualisierungsmodus: bisheriger Artikel als Arbeitsstand
     } else if (def.catalogs?.length) rdef.catalog_docs = await catalogs.context(def.catalogs, { signal }); // aufbereitete Catalog-Einträge als untrusted Daten (ADR-CATALOG-008)
     const mcp = resolvedFromRegistry(gateway?.registry);
     if (!checkMcp(rdef, mcp).ok) throw fail('runner_error'); // Server oder Tool nicht (mehr) freigegeben
     const tools = gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw fail('runner_error'); return r.text; } } : undefined;
     let batch = null;
-    if (plan?.ctx && plan.exec === 'batch') { const key = prof.credentials?.key ?? process.env.OPENAI_API_KEY; if (!key) throw fail('runner_error'); batch = createExchange({ trace: lg.wants('debug') ? lg.trace : null, manager: batches, provider: batchProviderFactory ? batchProviderFactory(def.provider, key) : new OpenAiBatchProvider({ key }), name: def.provider, idemKey: `${def.name}:${run.run_key}`, agentKey: def.name, now }); }
+    const makeBatch = (suffix = '') => { const key = prof.credentials?.key ?? process.env.OPENAI_API_KEY; if (!key) throw fail('runner_error'); return createExchange({ trace: lg.wants('debug') ? lg.trace : null, manager: batches, provider: batchProviderFactory ? batchProviderFactory(def.provider, key) : new OpenAiBatchProvider({ key }), name: def.provider, idemKey: `${def.name}:${run.run_key}${suffix}`, agentKey: def.name, now }); };
+    if (plan?.ctx && plan.exec === 'batch') batch = makeBatch();
     const runOnce = (definition) => adapter.run({ definition, attempt: run.attempts, signal, mcp, tools, input: jobInput, trace: lg.wants('debug') ? lg.trace : null, ...(batch ? { batch } : {}), ...(prof.credentials ? { credentials: prof.credentials } : {}) });
     const rs2 = def.research ?? {};
     // Kapitelweise (ADR-AI-008): nur Recherche mit Tiefe detail/deep, live und ohne Websuche; sonst unverändert ein Aufruf.
@@ -85,8 +94,19 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
     const res = chaptered
       ? await (async () => { const g = await generateChaptered({ call: async ({ append, maxTokens }) => { const t = now(); try { return await runOnce({ ...rdef, instructions_text: rdef.instructions_text + append, max_output_tokens: maxTokens, output_kind: 'fragment' }); } finally { lg.info('chapters.call', { kind: append.includes('Gliederung') ? 'outline' : 'chapter', maxTokens, ms: now() - t }); } }, store: chapterStore, runKey: run.run_key, baseTokens: rdef.max_output_tokens }); return { text: normalizeOutput(g.text), costCents: g.costCents }; })()
       : await (async () => { const t = now(); try { return await runOnce(rdef); } finally { lg.info('llm.run', { provider: def.provider, ms: now() - t, webSearch: rdef.web_search === true, batch: !!batch }); } })();
+    let out = res;
+    if (plan?.delta && out?.text) { // Teil-Antwort einsetzen; jede Abweichung ⇒ ein einziges Vollupdate (nie eine Schleife)
+      const f = await finishDelta({ plan, out, runFull: async () => {
+        rdef.instructions_text = plan.baseInstructions; rdef.catalog_docs = [...plan.baseDocs]; applyPrevious(rdef, plan, def.name);
+        if (batch) batch = makeBatch(':voll');
+        const t = now(); try { return await runOnce(rdef); } finally { lg.info('llm.run', { provider: def.provider, ms: now() - t, webSearch: false, batch: !!batch, fallback: 'delta' }); }
+      } });
+      if (f.fallback) { lg.info('research.delta.fallback', { reason: f.fallback }); plan.delta = null; } else if (lg.wants('debug')) lg.debug('research.delta.merge', { ok: true, replaced: f.replaced.length, chars: f.out.text.length });
+      out = f.out;
+    }
+    if (out !== res) Object.assign(res, out);
     if (plan?.attributions?.length && res?.text) res.text = withNotices(res.text, plan.attributions); // Quellenhinweise deterministisch anhängen
-    if (plan?.st && res?.text) markDone({ state: plan.st, def, hash: plan.hash, text: res.text, now: now() });
+    if (plan?.st && res?.text) markDone({ state: plan.st, def, hash: plan.hash, text: res.text, now: now(), ...(def.research?.contextDelta === 'auto' && plan.previous ? { delta: { ver: plan.deltaVer, used: !!plan.delta } } : {}) });
     if (lg.wants('debug')) { const m = process.memoryUsage(); lg.debug('run.sys', { agent: def.name.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 40), rssMb: Math.round(m.rss / 1048576), heapMb: Math.round(m.heapUsed / 1048576), ...metrics.sample() }); }
     return plan?.ctx ? { ...res, aiMode: batch ? 'batch' : 'live', tokensEst: plan.ctx.tokensEst, contextItems: plan.ctx.items.length } : res;
   };

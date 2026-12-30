@@ -16,6 +16,7 @@ final class ResearchProfile
     public const BATCH_PROVIDERS = ['mock', 'openai']; // spiegelt agent/src/batch/capabilities.mjs (ADR-AI-006)
 
     public const CONTEXT_FORMAT = ['legacy' => 'Bisherige Textform', 'compact' => 'Kompakt (Kurzbezeichner, Quellen-IDs, ohne Dubletten)'];
+    public const CONTEXT_DELTA = ['off' => 'Aus – bisheriger Artikel immer vollständig', 'auto' => 'Automatisch – nur betroffene Kapitel (ab 8000 Zeichen Artikel)'];
     public const CHAPTER_MODE = ['off' => 'Ein Aufruf für den ganzen Artikel', 'auto' => 'Kapitelweise (bei Tiefe „ausführlich“ und „tief“)'];
     public const ARTICLE_MODE = ['new' => 'Neuer Artikel – jedes Ergebnis ist ein eigener Entwurf', 'update' => 'Artikel aktualisieren – bisheriges Ergebnis einbeziehen, nur Neues einarbeiten', 'replace' => 'Artikel ersetzen – neu aus den aktuellen Einträgen, derselbe Artikel wird überschrieben'];
 
@@ -74,7 +75,7 @@ final class ResearchProfile
     /** @return array{type:string,depth:string,period:string,mode:string,output:string,budgetEur:float,deepLinks:bool} */
     public static function defaults(): array
     {
-        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false, 'articleMode' => 'new', 'slugTemplate' => '', 'webSearch' => false, 'contextFormat' => 'legacy', 'chapterMode' => 'off'];
+        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false, 'articleMode' => 'new', 'slugTemplate' => '', 'webSearch' => false, 'contextFormat' => 'legacy', 'chapterMode' => 'off', 'contextDelta' => 'off'];
     }
 
     /**
@@ -111,7 +112,7 @@ final class ResearchProfile
             }
             $d[$f] = ($r[$f] ?? false) === true;
         }
-        foreach (['contextFormat' => self::CONTEXT_FORMAT, 'chapterMode' => self::CHAPTER_MODE] as $f => $allowed) { // ADR-AI-008/009: Standard bleibt das bisherige Verhalten
+        foreach (['contextFormat' => self::CONTEXT_FORMAT, 'chapterMode' => self::CHAPTER_MODE, 'contextDelta' => self::CONTEXT_DELTA] as $f => $allowed) { // ADR-AI-008/009/011: Standard bleibt das bisherige Verhalten
             $v = $r[$f] ?? array_key_first($allowed);
             if (!is_string($v) || !isset($allowed[$v])) {
                 throw new \InvalidArgumentException("research.{$f} ungültig");
@@ -168,6 +169,6 @@ final class ResearchProfile
     public static function fromForm(array $p): array
     {
         return ['type' => (string) ($p['rs_type'] ?? 'custom'), 'depth' => (string) ($p['rs_depth'] ?? 'standard'), 'period' => (string) ($p['rs_period'] ?? 'since_last'), 'mode' => (string) ($p['rs_mode'] ?? 'adaptive'),
-            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'webSearch' => !empty($p['rs_web']), 'articleMode' => (string) ($p['rs_article_mode'] ?? 'new'), 'slugTemplate' => (string) ($p['rs_slug'] ?? ''), 'contextFormat' => (string) ($p['rs_ctx'] ?? 'legacy'), 'chapterMode' => (string) ($p['rs_chapters'] ?? 'off')];
+            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'webSearch' => !empty($p['rs_web']), 'articleMode' => (string) ($p['rs_article_mode'] ?? 'new'), 'slugTemplate' => (string) ($p['rs_slug'] ?? ''), 'contextFormat' => (string) ($p['rs_ctx'] ?? 'legacy'), 'chapterMode' => (string) ($p['rs_chapters'] ?? 'off'), 'contextDelta' => (string) ($p['rs_delta'] ?? 'off')];
     }
 }
