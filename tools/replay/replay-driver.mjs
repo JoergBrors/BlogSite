@@ -15,6 +15,7 @@ const OUT = process.argv.includes('--out') ? process.argv[process.argv.indexOf('
 const FIX = join(OUT, 'fixtures');
 const SCENARIOS = {
   keycloak: { catalog: 'blogsite.security-radar', sources: ['github-keycloak-reviewed', 'redhat-keycloak-discovery', 'nvd-keycloak-discovery', 'keycloak-releases', 'nvd-detail', 'epss-lookup', 'cveorg-record', 'redhat-cve'] },
+  multi: { catalog: 'blogsite.security-radar', expect: 'multi', sources: ['nvd-critical-backfill-202612', 'nvd-critical-modified-backfill-202612', 'cisa-kev', 'redhat-critical-discovery', 'github-critical-reviewed', 'nvd-detail', 'epss-lookup', 'cveorg-record', 'redhat-cve'] },
   // Wettbewerb um das Lookup-Budget: zusätzlich KEV und EPSS-Top (viele neuere Kennungen vor den Keycloak-CVEs)
   'keycloak-contention': { catalog: 'blogsite.security-radar', sources: ['github-keycloak-reviewed', 'redhat-keycloak-discovery', 'nvd-keycloak-discovery', 'keycloak-releases', 'cisa-kev', 'epss-top', 'nvd-detail', 'epss-lookup', 'cveorg-record', 'redhat-cve'] },
 };
@@ -57,12 +58,12 @@ const dir = mkdtempSync(join(tmpdir(), 'replay-agent-'));
 const dbg = process.env.REPLAY_DEBUG ? (m) => console.error('LOG', m) : () => {};
 const w = new CatalogWorker({ api, dir, now, sleep, log: dbg, fetchOpts: { fetchImpl, resolve: publicIp }, listEveryMs: 1, sourceEveryMs: 1 });
 const log = [];
-for (let i = 0; i < 12; i++) {
+for (let i = 0; i < Number(process.env.REPLAY_TICKS || 12); i++) {
   w.requestFetch('*'); const r = await w.tick(); clock += 130_000;
   const st = w.store.queueStats(sc.catalog); log.push({ tick: i + 1, ran: r.ran, uploaded: r.uploaded, queue: st, outbox: w.store.outboxCount(sc.catalog) });
   if (i > 1 && r.ran === 0 && !(st.pending || st.retry_pending || st.running) && !w.store.outboxCount(sc.catalog)) break;
 }
-const expected = JSON.parse(readFileSync(join(FIX, 'expected-values.json'), 'utf8')).keycloak;
+const expected = JSON.parse(readFileSync(join(FIX, 'expected-values.json'), 'utf8'))[sc.expect ?? 'keycloak'];
 const base = []; for (const o of def.sources) if (o.enabled && !o.lookup) base.push(...(w.cache.get(`${sc.catalog}/${o.id}`)?.records ?? []));
 const keys = extractKeys(base, 'cve'); const lookupSeen = new Set(requests.filter((r) => r.fixture && /^(nvd-detail|epss-lookup|cveorg-record|redhat-cve)\./.test(r.fixture)).map((r) => r.fixture.split('.').slice(1, -0 || undefined).join('.')));
 const keyRank = Object.fromEntries(Object.keys(expected).map((c) => [c, { rankInLookupKeys: keys.indexOf(c) + 1 || null, of: keys.length, lookedUp: [...lookupSeen].some((x) => x.includes(c)) }]));

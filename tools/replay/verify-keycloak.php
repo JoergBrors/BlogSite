@@ -5,7 +5,7 @@ require dirname(__DIR__, 2) . '/vendor/autoload.php';
 BlogSite\Env::load(dirname(__DIR__, 2) . '/config');
 $pdo = BlogSite\Db::pdo();
 if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'test_replay') { exit("falsche DB\n"); }
-$exp = json_decode(file_get_contents($argv[1]), true)['keycloak'];
+$exp = json_decode(file_get_contents($argv[1]), true)[$argv[2] ?? 'keycloak'];
 $cat = 'blogsite.security-radar';
 $out = [];
 $q = fn(string $sql, array $a = []) => (function () use ($pdo, $sql, $a) { $s = $pdo->prepare($sql); $s->execute($a); return $s->fetchAll(); })();
@@ -20,5 +20,5 @@ foreach ($exp as $cve => $e) {
 }
 $kq = new BlogSite\Knowledge\KnowledgeQuery($pdo, fn() => new DateTimeImmutable('now', new DateTimeZone('UTC')));
 $items = $kq->select([$cat], gmdate('Y-m-d H:i:s', time() - 400 * 86400), 100);
-$out['_knowledge'] = ['returned' => count($items), 'items' => array_values(array_filter($items, fn($i) => preg_match('/CVE-2026-17059|CVE-2026-11800|CVE-2023-3597/', json_encode($i)) === 1))];
+$out['_knowledge'] = ['returned' => count($items), 'items' => array_values(array_filter($items, fn($i) => preg_match('/' . implode('|', array_keys($exp)) . '/', json_encode($i)) === 1))];
 echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT), "\n";

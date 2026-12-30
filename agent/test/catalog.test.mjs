@@ -229,3 +229,11 @@ test('Worker.find: neue Quelle im Catalog ist für Prüfungen sofort bekannt (Li
   t += 30_000; assert.equal((await w.find('tst-find')).definition.sources.length, 2, 'danach: aktuelle Definition');
   rmSync(dir, { recursive: true, force: true });
 });
+
+test('parseSource json: doppelt kodierte Antwort (JSON als String) wird gelesen; Nicht-JSON-String bleibt Schemafehler', () => {
+  const inner = JSON.stringify([{ CVE: 'CVE-2026-1', severity: 'critical' }]);
+  const r = parseSource('json', JSON.stringify(inner));
+  assert.equal(r.items.length, 1); assert.equal(r.items[0].CVE, 'CVE-2026-1');
+  assert.throws(() => parseSource('json', JSON.stringify('kein json')), (e) => e.code === 'schema');
+  assert.throws(() => parseSource('json', JSON.stringify('[kaputt')), (e) => e.code === 'format');
+});

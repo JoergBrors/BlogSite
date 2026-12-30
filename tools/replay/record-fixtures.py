@@ -57,6 +57,24 @@ if '--misses' in sys.argv:
     json.dump(mp, open(os.path.join(OUT, 'fixture-manifest.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False)
     print('nachaufgezeichnet:', len(todo)); sys.exit(0)
 
+# Nachaufzeichnung der Einzel-Lookups für genannte CVEs (Security-Radar-Quellen)
+if '--lookups' in sys.argv:
+    mp = json.load(open(os.path.join(OUT, 'fixture-manifest.json'), encoding='utf8')); manifest.extend(mp['fixtures']); have = {m['url'] for m in manifest}
+    for cve in sys.argv[sys.argv.index('--lookups') + 1].split(','):
+        for sid in ('nvd-detail', 'epss-lookup', 'cveorg-record', 'redhat-cve'):
+            u = srcs[sid]['url'].replace('{key}', cve)
+            if u not in have: get(f'{sid}.{cve}', u, sid, 'lookup')
+    mp['fixtures'] = manifest; json.dump(mp, open(os.path.join(OUT, 'fixture-manifest.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False); sys.exit(0)
+
+# Szenario Mehrfach-CVE: dieselbe CVE aus mehreren Quellen (NVD-Backfill ×2, GitHub, Red Hat, CVE-Liste, KEV); ergänzt das bestehende Manifest
+if '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1] == 'multi':
+    mp = json.load(open(os.path.join(OUT, 'fixture-manifest.json'), encoding='utf8')); manifest.extend(mp['fixtures']); have = {m['url'] for m in manifest}
+    for sid in ['nvd-critical-backfill-202612', 'nvd-critical-modified-backfill-202612', 'github-critical-reviewed', 'github-advisories', 'redhat-critical-discovery', 'cvelist-new', 'cisa-kev']:
+        if srcs[sid]['url'] not in have: get(sid, srcs[sid]['url'], sid)
+        elif sid == 'cvelist-new': pass
+    mp['fixtures'] = manifest; json.dump(mp, open(os.path.join(OUT, 'fixture-manifest.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False)
+    print('Manifest:', len(manifest)); sys.exit(0)
+
 DISC = ['cisa-kev', 'epss-top', 'github-keycloak-reviewed', 'redhat-keycloak-discovery', 'nvd-keycloak-discovery', 'keycloak-releases']
 bodies = {s: get(s, srcs[s]['url'], s) for s in DISC}
 
