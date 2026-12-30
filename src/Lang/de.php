@@ -1,5 +1,6 @@
 <?php
 return [
+    'home.seo_title' => 'Technischer Blog und KI-Recherchen',
     'site.desc' => 'Technischer Blog und gekennzeichnete KI-Recherchen.',
     'nav.main' => 'Hauptnavigation', 'nav.mobile' => 'Hauptnavigation mobil',
     'nav.home' => 'Home', 'nav.search' => 'Suche', 'nav.blog' => 'Blog', 'nav.research' => 'Recherche', 'nav.research_long' => 'KI-Recherchen',

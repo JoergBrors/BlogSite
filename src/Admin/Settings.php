@@ -46,6 +46,8 @@ final class Settings
         'DB_PASS' => ['db', 'Datenbankpasswort', 'secret', 'Wird nie angezeigt. Leer lassen = unverändert. Neue Zugangsdaten werden vor dem Speichern getestet.'],
         'DB_SSL_CA' => ['db', 'TLS-Zertifikat der Datenbank (Pfad, optional)', 'text', ''],
         'SITE_TITLE' => ['app', 'Titel der Website', 'text', ''],
+        'SITE_AUTHOR' => ['app', 'Autorenname (Anzeige, strukturierte Daten)', 'text-opt', 'Erscheint als Autor (Person) in den strukturierten Daten und in der öffentlichen API. Leer = Titel der Website.'],
+        'AUTHOR_SAMEAS' => ['app', 'Eigene Profile des Autors (https, kommagetrennt, höchstens 5)', 'https-list', 'z. B. GitHub- und LinkedIn-Profil. Hilft Suchmaschinen, den Autor zuzuordnen. Nur öffentliche Adressen, keine Zugangsdaten.'],
         'APP_URL' => ['app', 'Basis-URL', 'url', 'https://… (http nur für localhost)'],
         'APP_LANG' => ['app', 'Standardsprache', 'enum:de,en', 'Wird verwendet, wenn der Browser keine aktivierte Sprache anfordert und die Besucherin oder der Besucher nichts gewählt hat.'],
         'APP_LANGS' => ['app', 'Aktivierte Sprachen', 'enum:de+en,de,en', 'Sprachen der Oberfläche und der Artikel. Besucher wählen selbst per Umschalter (Cookie, kein Personenbezug).'],
@@ -165,7 +167,7 @@ final class Settings
 
     private static function check(string $key, string $type, string $v): ?string
     {
-        $optional = str_ends_with($type, '-opt') || str_starts_with($key, 'SHORTLINK_') || $type === 'bool' || str_starts_with($type, 'multi:') || in_array($key, ['DB_SSL_CA', 'SITE_TITLE', 'NOTIFY_MAIL_TO', 'NOTIFY_MAIL_FROM', 'SMTP_USER', 'SMTP_HOST', 'AGENT_API_AUDIENCE', 'SMTP_PORT', 'NOTIFY_MAIL_TRANSPORT', 'SMTP_AUTH', 'MEDIA_MAX_MB', 'MAIL_CERT_PATH', 'MAIL_KEY_PATH'], true);
+        $optional = str_ends_with($type, '-opt') || $type === 'https-list' || str_starts_with($key, 'SHORTLINK_') || $type === 'bool' || str_starts_with($type, 'multi:') || in_array($key, ['DB_SSL_CA', 'SITE_TITLE', 'NOTIFY_MAIL_TO', 'NOTIFY_MAIL_FROM', 'SMTP_USER', 'SMTP_HOST', 'AGENT_API_AUDIENCE', 'SMTP_PORT', 'NOTIFY_MAIL_TRANSPORT', 'SMTP_AUTH', 'MEDIA_MAX_MB', 'MAIL_CERT_PATH', 'MAIL_KEY_PATH'], true);
         if ($v === '') {
             return $optional ? null : 'darf nicht leer sein.';
         }
@@ -192,6 +194,10 @@ final class Settings
             case 'email':
             case 'email-opt':
                 return filter_var($v, FILTER_VALIDATE_EMAIL) !== false && strlen($v) <= 120 ? null : 'ungültige Adresse.';
+            case 'https-list':
+                $list = array_map('trim', explode(',', $v));
+                $bad = array_filter($list, static fn($u) => preg_match('#^https://[A-Za-z0-9]([A-Za-z0-9.-]{0,120}[A-Za-z0-9])?(/[A-Za-z0-9._~%/+-]{0,120})?$#', $u) !== 1);
+                return count($list) <= 5 && !$bad && count($list) === count(array_unique($list)) ? null : 'bis zu 5 verschiedene Adressen der Form https://host/pfad, kommagetrennt.';
             case 'email-list':
                 $list = array_filter(array_map('trim', explode(',', $v)));
                 if (count($list) > 5 || array_filter($list, static fn($a) => filter_var($a, FILTER_VALIDATE_EMAIL) === false)) {

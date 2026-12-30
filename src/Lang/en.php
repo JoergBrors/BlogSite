@@ -1,5 +1,6 @@
 <?php
 return [
+    'home.seo_title' => 'Technical blog and AI research',
     'site.desc' => 'Technical blog and labelled AI research.',
     'nav.main' => 'Main navigation', 'nav.mobile' => 'Main navigation (mobile)',
     'nav.home' => 'Home', 'nav.search' => 'Search', 'nav.blog' => 'Blog', 'nav.research' => 'Research', 'nav.research_long' => 'AI research',

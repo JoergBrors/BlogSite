@@ -79,4 +79,25 @@ final class DiscoveryTest extends TestCase
         self::assertSame('BlogPosting', json_decode($m['ld'][0], true)['@type']);
         self::assertTrue(Discovery::meta('/suche', null, '', [], true, 'S')['noindex']);
     }
+
+    public function testSeoImageAuthorLocaleAndSettingsValidation(): void
+    {
+        $sha = str_repeat('a', 64);
+        self::assertStringEndsWith("/media/$sha.png", Discovery::articleImage("<p>x</p><img alt=\"b\" src=\"/media/$sha.png\">"));
+        self::assertStringEndsWith('/assets/img/og-default.png', Discovery::articleImage('<p>kein Bild</p><img src="https://fremd.example/x.png">'));
+        self::assertFileExists(dirname(__DIR__, 2) . '/public/assets/img/og-default.png');
+        $au = Discovery::author();
+        self::assertSame('Person', $au['@type']);
+        self::assertArrayNotHasKey('email', $au);
+        $a = ['kind' => 'blog', 'slug' => 'tst-dis-pub', 'lang' => 'en', 'title' => 'T', 'summary' => 'S', 'body_text' => '', 'body_html' => '', 'published_at' => '2026-12-01 10:00:00', 'updated_at' => '2026-12-02 10:00:00', 'topics' => []];
+        $m = Discovery::meta('/blog/tst-dis-pub', $a, 'blog', [], false, 'T');
+        self::assertSame('en_US', $m['og']['og:locale'], 'Sprache des Artikels, nicht der Oberfläche');
+        self::assertSame('summary_large_image', $m['twitter_card']);
+        self::assertArrayHasKey('og:image', $m['og']);
+        $v = static fn(string $x) => \BlogSite\Admin\Settings::validate(['AUTHOR_SAMEAS' => $x], [])['errors'];
+        self::assertSame([], $v('https://github.com/JoergBrors, https://www.linkedin.com/in/x'));
+        foreach (['http://github.com/x', 'https://a.example/x, https://a.example/x', 'javascript:alert(1)', 'https://x.example/"><script>', 'https://1.example,https://2.example,https://3.example,https://4.example,https://5.example,https://6.example'] as $bad) {
+            self::assertNotSame([], $v($bad), $bad);
+        }
+    }
 }

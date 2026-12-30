@@ -328,7 +328,7 @@ final class App
             'blog' => $this->items($this->searchL(['kind' => 'blog'], 3), []),
             'research' => $this->items($this->searchL(['kind' => 'research'], 3), []),
         ];
-        $this->page('home', ['title' => $searchOpen ? I18n::t('nav.search') : I18n::t('nav.home'), 'type' => 'home', 'area' => $searchOpen ? 'suche' : 'home', 'ctx' => $ctx, 'shelves' => $shelves, 'searchOpen' => $searchOpen, 'searchItems' => $searchItems, 'topics' => $this->repo->topics(I18n::lang(), '')]);
+        $this->page('home', ['title' => $searchOpen ? I18n::t('nav.search') : I18n::t('home.seo_title'), 'type' => 'home', 'area' => $searchOpen ? 'suche' : 'home', 'ctx' => $ctx, 'shelves' => $shelves, 'searchOpen' => $searchOpen, 'searchItems' => $searchItems, 'topics' => $this->repo->topics(I18n::lang(), '')]);
     }
 
     private function list(string $area): void
@@ -523,6 +523,11 @@ final class App
     /** @param array<string,mixed> $vars */
     private function page(string $template, array $vars): void
     {
+        // Ohne ausdrückliche Wahl (?lang= oder Cookie) erscheint die Oberfläche eines Artikels in dessen Sprache; Suchmaschinen und Erstbesucher sehen so nie fremdsprachige Oberfläche zum Text.
+        $al = is_array($vars['article'] ?? null) ? (string) ($vars['article']['lang'] ?? '') : '';
+        if ($al !== '' && in_array($al, I18n::enabled(), true) && !isset($_GET['lang']) && !isset($_COOKIE[I18n::COOKIE])) {
+            I18n::set($al);
+        }
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-cache'); // öffentlich cachebar, aber immer revalidieren
         header('Vary: Accept-Language, Cookie');

@@ -143,6 +143,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-PUBLIC-009 – Bereichswahl bei der Freigabe, Verschieben, MCP-Vorschlag](ADR-PUBLIC-009-bereichswahl-verschieben.md)
 - [ADR-PUBLIC-010 – HTML-Mails mit Button und Details](ADR-PUBLIC-010-html-mail.md)
 - [ADR-PUBLIC-011 – Öffentliche Artikel-API erweitert und öffentliche Catalogs](ADR-PUBLIC-011-public-api-catalogs.md)
+- [ADR-PUBLIC-012 – SEO-Grundlagen: Sprache, Titel, Autor, Bilder](ADR-PUBLIC-012-seo-grundlagen.md)
 - [ADR-DATA-001 – STRATO Knowledge Store](ADR-DATA-001-knowledge-store.md)
 - [ADR-DATA-002 – Fakten und Beziehungen](ADR-DATA-002-facts-relationships.md)
 - [ADR-DATA-003 – Evidence und Historie](ADR-DATA-003-evidence-history.md)
