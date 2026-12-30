@@ -91,6 +91,7 @@ final class KnowledgeQuery
             }
             unset($rows);
         }
+        $mix = $this->withSiblings($mix, $from, $limit);
         usort($mix, static fn($a, $b) => strcmp((string) $b['published_at'], (string) $a['published_at']));
         // Darstellungsregeln und Kennungstypen kommen aus der Catalog-Definition (JSON), nicht aus dem Code
         $repo = new \BlogSite\Catalog\CatalogRepository($this->pdo, $this->now);
@@ -287,5 +288,64 @@ final class KnowledgeQuery
         $st = $this->pdo->prepare("SELECT c.catalog_key AS catalog, d.url, d.status, d.fetched_at FROM technical_documents d JOIN catalogs c ON c.id = d.catalog_id WHERE d.status <> 'ok' AND (? = '' OR c.catalog_key = ?) ORDER BY d.fetched_at DESC LIMIT 100");
         $st->execute([$catalog, $catalog]);
         return array_slice($st->fetchAll(), 0, max(1, min(100, $limit)));
+    }
+
+    /**
+     * Auswahl nach fachlicher Entität (ADR-CATALOG-029): Datensätze verschiedener Quellen mit derselben Kennung (z. B. CVE) werden gemeinsam
+     * ausgewählt, damit die Herkunft aus mehreren Quellen nicht an der Quellenverteilung scheitert. Das Limit bleibt hart; je Ausgangseintrag
+     * höchstens 5 weitere Quellen-Datensätze, nur im selben Catalog und Zeitfenster, nie Lookup-Datensätze.
+     *
+     * @param list<array<string,mixed>> $mix
+     * @return list<array<string,mixed>>
+     */
+    private function withSiblings(array $mix, string $from, int $limit): array
+    {
+        if (count($mix) < 2) {
+            return $mix;
+        }
+        try {
+            $iq = $this->pdo->prepare('SELECT DISTINCT id_type, id_value FROM catalog_item_identifiers WHERE record_id = ? LIMIT 12');
+            $sib = $this->pdo->prepare('SELECT DISTINCT r.id FROM catalog_item_identifiers i JOIN catalog_records r ON r.id = i.record_id JOIN catalogs c ON c.id = r.catalog_id
+                WHERE i.id_type = ? AND i.id_value = ? AND c.catalog_key = ? AND c.enabled = 1 AND r.id <> ? AND r.source_id <> ? AND r.classification <> \'lookup\'
+                AND (COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? OR r.enriched_at >= ?) ORDER BY r.id DESC LIMIT 5');
+            $one = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id AS source, r.external_id, r.attributes, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at, r.enrichment_hash, r.enriched_at,
+                (SELECT COUNT(*) FROM evidence_records e WHERE e.record_id = r.id) AS evidence FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE r.id = ?');
+            $fq = $this->pdo->prepare('SELECT t.name AS entity, f.predicate, f.value, f.origin FROM evidence_records e JOIN fact_evidence x ON x.evidence_id = e.id JOIN technical_facts f ON f.id = x.fact_id JOIN technical_entities t ON t.id = f.entity_id WHERE e.record_id = ? ORDER BY f.id LIMIT 5');
+        } catch (\Throwable) {
+            return $mix; // ohne Migration 055 keine Entitätsgruppierung
+        }
+        $out = [];
+        $have = [];
+        foreach ($mix as $r) {
+            if (count($out) >= $limit) {
+                break;
+            }
+            if (isset($have[(int) $r['id']])) {
+                continue;
+            }
+            $have[(int) $r['id']] = true;
+            $out[] = $r;
+            $added = 0;
+            $iq->execute([(int) $r['id']]);
+            foreach ($iq->fetchAll() as $ident) {
+                $sib->execute([$ident['id_type'], $ident['id_value'], (string) $r['catalog'], (int) $r['id'], (string) $r['source'], $from, $from]);
+                foreach ($sib->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+                    if (count($out) >= $limit || $added >= 5 || isset($have[(int) $sid])) {
+                        continue;
+                    }
+                    $one->execute([(int) $sid]);
+                    $row = $one->fetch();
+                    if (!$row) {
+                        continue;
+                    }
+                    $fq->execute([(int) $sid]);
+                    $row['facts'] = $fq->fetchAll();
+                    $have[(int) $sid] = true;
+                    $out[] = $row;
+                    $added++;
+                }
+            }
+        }
+        return $out;
     }
 }
