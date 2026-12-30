@@ -61,9 +61,10 @@
 .hit-text strong { line-height: 1.25; overflow-wrap: anywhere; }
 
 /* Navigation (Glas) */
-.nav { flex-direction: column; gap: var(--space-2); padding: var(--space-3); overflow: auto; border-radius: var(--radius-l); }
+.nav { flex-direction: column; gap: var(--space-2); padding: var(--space-3); overflow-x: hidden; overflow-y: auto; border-radius: var(--radius-l); }
 .nav-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.nav-links, .nav-topics { display: grid; gap: 2px; }
+.nav-links, .nav-topics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.nav-topics .nav-label, .nav-links .nav-label { min-width: 0; overflow-wrap: anywhere; } /* UI-002: lange Themen brechen um statt zu überlaufen */
 .nav-links a, .nav-topics a, .nav-theme {
   display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--touch-min);
   padding: 0 var(--space-3); border: 0; border-radius: var(--radius-m); background: transparent;
@@ -151,7 +152,7 @@
 .overlay::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); }
 .overlay-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); }
 .overlay-head h2 { font-size: 1rem; }
-.overlay-search { position: fixed; top: max(var(--space-5), 10dvh); left: 50%; transform: translateX(-50%); width: min(44rem, calc(100% - 2 * var(--space-3))); max-height: calc(100dvh - 2 * var(--space-5)); overflow: auto; }
+.overlay-search { position: fixed; top: max(var(--space-5), 10dvh); left: 50%; transform: translateX(-50%); width: min(44rem, calc(100% - 2 * var(--space-3))); max-height: calc(100dvh - max(var(--space-5), 10dvh) - var(--space-4)); overflow: auto; } /* UI-007: Oberkante + Höhe bleiben im Fenster */
 .overlay-search[open], .overlay-sheet[open] { animation: bds-in var(--motion-window) var(--ease); }
 .search-form { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); padding: 0 var(--space-4) var(--space-2); }
 .search-form .seg { grid-column: 1 / -1; }
