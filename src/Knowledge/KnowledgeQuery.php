@@ -58,21 +58,28 @@ final class KnowledgeQuery
         $out = [];
         $st = $this->pdo->prepare('SELECT r.id, c.catalog_key AS catalog, r.source_id AS source, r.external_id, r.attributes, r.title, r.summary, r.canonical_url AS url, r.published_at, r.vendor, r.classification, r.trust_level, r.content_hash, r.revisions, r.retrieved_at, r.enrichment_hash, r.enriched_at,
             (SELECT COUNT(*) FROM evidence_records e WHERE e.record_id = r.id) AS evidence FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id
-            WHERE c.catalog_key = ? AND c.enabled = 1 AND r.source_id = ? AND r.classification <> \'lookup\' AND (COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? OR r.enriched_at >= ?) ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 30');
+            WHERE c.catalog_key = ? AND c.enabled = 1 AND r.source_id = ? AND r.classification <> \'lookup\' AND (COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? OR r.enriched_at >= ?) ORDER BY r.relevance_score DESC, r.published_at DESC, r.id DESC LIMIT 150');
         $sq = $this->pdo->prepare('SELECT DISTINCT r.source_id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND c.enabled = 1 AND r.classification <> \'lookup\' AND (COALESCE(r.updated_at, r.published_at, r.retrieved_at) >= ? OR r.enriched_at >= ?)');
         $fq = $this->pdo->prepare('SELECT t.name AS entity, f.predicate, f.value, f.origin FROM evidence_records e JOIN fact_evidence x ON x.evidence_id = e.id JOIN technical_facts f ON f.id = x.fact_id JOIN technical_entities t ON t.id = f.entity_id WHERE e.record_id = ? ORDER BY f.id LIMIT 5');
         foreach (array_slice(array_values(array_unique($keys)), 0, 10) as $k) {
             $sq->execute([$k, $from, $from]);
             foreach ($sq->fetchAll(PDO::FETCH_COLUMN) as $src) { // je Quelle die jüngsten Einträge: eine große Quelle verdrängt die anderen nicht schon in der Abfrage
                 $st->execute([$k, (string) $src, $from, $from]);
-                foreach ($st->fetchAll() as $r) {
+                $cand = $st->fetchAll();
+                // Kandidatenvorauswahl (F-04): Datensätze, deren Kennung in mehreren Quellen belegt ist, vor reinen Neuheiten; stabil nach Relevanz/Datum
+                $breadth = $this->sourceBreadth(array_map(static fn($r) => (int) $r['id'], $cand));
+                if ($breadth) {
+                    usort($cand, static fn($x, $y) => ($breadth[(int) $y['id']] ?? 1) <=> ($breadth[(int) $x['id']] ?? 1)); // usort ist stabil: Relevanz-/Datumsreihenfolge bleibt innerhalb gleicher Breite
+                }
+                foreach (array_slice($cand, 0, 30) as $r) {
                     $fq->execute([$r['id']]);
                     $r['facts'] = $fq->fetchAll();
+                    $r['_b'] = $breadth[(int) $r['id']] ?? 1;
                     $out[] = $r;
                 }
             }
         }
-        usort($out, static fn($a, $b) => strcmp((string) $b['published_at'], (string) $a['published_at']));
+        usort($out, static fn($a, $b) => ($b['_b'] <=> $a['_b']) ?: strcmp((string) $b['published_at'], (string) $a['published_at'])); // innerhalb jeder Quelle zuerst Mehrquellen-Einträge (F-04)
         // Quellen im Wechsel berücksichtigen, damit eine große Quelle (z. B. Advisories) nicht alle anderen (z. B. KEV, MSRC) verdrängt
         $by = [];
         foreach ($out as $r) {
@@ -92,6 +99,10 @@ final class KnowledgeQuery
             unset($rows);
         }
         $mix = $this->withSiblings($mix, $from, $limit);
+        foreach ($mix as &$mr) {
+            unset($mr['_b']);
+        }
+        unset($mr);
         usort($mix, static fn($a, $b) => strcmp((string) $b['published_at'], (string) $a['published_at']));
         // Darstellungsregeln und Kennungstypen kommen aus der Catalog-Definition (JSON), nicht aus dem Code
         $repo = new \BlogSite\Catalog\CatalogRepository($this->pdo, $this->now);
@@ -345,6 +356,31 @@ final class KnowledgeQuery
                     $added++;
                 }
             }
+        }
+        return $out;
+    }
+
+    /**
+     * Anzahl verschiedener Quellen, die dieselbe Kennung (CVE usw.) wie der Datensatz belegen (mindestens 1); leer ohne Kennungstabelle.
+     *
+     * @param list<int> $ids
+     * @return array<int,int>
+     */
+    private function sourceBreadth(array $ids): array
+    {
+        if (!$ids) {
+            return [];
+        }
+        try {
+            $in = implode(',', array_map('intval', $ids));
+            $rows = $this->pdo->query('SELECT i.record_id, COUNT(DISTINCT r2.source_id) AS n FROM catalog_item_identifiers i JOIN catalog_item_identifiers j ON j.id_type = i.id_type AND j.id_value = i.id_value
+                JOIN catalog_records r2 ON r2.id = j.record_id AND r2.classification <> \'lookup\' WHERE i.record_id IN (' . $in . ') GROUP BY i.record_id')->fetchAll();
+        } catch (\Throwable) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(int) $r['record_id']] = (int) $r['n'];
         }
         return $out;
     }
