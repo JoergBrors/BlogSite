@@ -322,8 +322,8 @@ final class EnrichmentE2ETest extends TestCase
     {
         $this->setup2();
         $this->send([$this->res(['data' => [
-            ['key' => 'CVE-2099-12345', 'source' => 'tst-e2e/nvd-detail', 'status' => 'ok', 'attributes' => ['cvss' => '6.5', 'cwe' => 'CWE-639'], 'references' => ['https://a.example/1', 'https://a.example/2']],
-            ['key' => 'CVE-2099-12345', 'source' => 'tst-e2e/epss-lookup', 'status' => 'ok', 'attributes' => ['epss' => '0.00566']],
+            ['url' => self::URL, 'key' => 'CVE-2099-12345', 'source' => 'tst-e2e/nvd-detail', 'status' => 'ok', 'attributes' => ['cvss' => '6.5', 'cwe' => 'CWE-639'], 'references' => [self::URL, self::URL . '?b=1']],
+            ['url' => self::URL, 'key' => 'CVE-2099-12345', 'source' => 'tst-e2e/epss-lookup', 'status' => 'ok', 'attributes' => ['epss' => '0.00566']],
         ]])]);
         $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
         $k = (new \BlogSite\Knowledge\KnowledgeItem($this->pdo))->forRecords([$id], 'standard')[$id];
