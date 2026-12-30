@@ -68,6 +68,19 @@ final class View
         return I18n::t(['research' => 'kind.research', 'outside' => 'kind.outside'][$kind] ?? 'kind.blog');
     }
 
+    /**
+     * UI-005: Genau eine H1 je Seite. Eine führende H1 im Artikeltext, die dem Titel entspricht, entfällt beim Rendern (der gespeicherte Text bleibt unverändert);
+     * jede andere H1 im Text wird als H2 ausgegeben.
+     */
+    public static function proseHtml(string $html, string $title): string
+    {
+        $norm = static fn(string $t): string => mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($t), ENT_QUOTES | ENT_HTML5, 'UTF-8'))));
+        if (preg_match('#^\s*<h1\b[^>]*>(.*?)</h1>\s*#isu', $html, $m) === 1 && $norm($m[1]) === $norm($title)) {
+            $html = substr($html, strlen($m[0]));
+        }
+        return (string) preg_replace(['#<h1(\b[^>]*)>#i', '#</h1>#i'], ['<h2$1>', '</h2>'], $html);
+    }
+
     /** articles.kind → URL-Abschnitt (blog | recherche | outside). */
     public static function section(string $kind): string
     {

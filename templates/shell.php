@@ -48,7 +48,7 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
   <section class="list" id="list" aria-labelledby="list-title">
     <div class="list-head">
       <button class="icon-btn nav-show" type="button" data-nav-toggle aria-expanded="false" aria-label="<?= V::t('nav.show') ?>"><?= V::icon('sidebar') ?></button>
-      <h2 id="list-title"><?= V::e($listTitle) ?></h2>
+      <?php $lt = $hasArticle ? 'h2' : 'h1'; ?><<?= $lt ?> id="list-title"><?= V::e($listTitle) ?></<?= $lt ?>>
       <?php if (!$inSearch): ?><a class="btn btn-line list-sub" href="/abonnieren?area=<?= V::e($topicSection) ?>" aria-label="<?= V::e(V::t('sub.title') . ': ' . $listTitle) ?>" title="<?= V::e(V::t('sub.title')) ?>"><?= V::icon('mail') ?><span><?= V::t('sub.title') ?></span></a><?php endif; ?>
       <button class="icon-btn" type="button" data-refresh aria-label="<?= V::t('refresh') ?>" title="<?= V::t('refresh') ?>"><?= V::icon('refresh') ?></button>
       <button class="icon-btn theme-mobile" type="button" data-theme-toggle aria-label="<?= V::t('theme.toggle') ?>"><?= V::icon('theme') ?></button>
@@ -111,7 +111,7 @@ $countText = count($items) === 1 ? \BlogSite\I18n::t('count.one') : \BlogSite\I1
         </ul>
         <?php endif; ?>
       </header>
-      <div class="prose"><?= $article['body_html'] ?></div>
+      <div class="prose"><?= V::proseHtml((string) $article['body_html'], (string) $article['title']) ?></div>
       <?php if ($article['sources']): ?>
       <section class="sources" aria-labelledby="sources-title">
         <h2 id="sources-title"><?= V::t('doc.sources') ?></h2>

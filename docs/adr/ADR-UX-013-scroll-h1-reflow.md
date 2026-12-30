@@ -1,0 +1,17 @@
+# ADR-UX-013 – Dokument-Scroll, H1 und Reflow im Shell-Modus
+
+Status: angenommen (lokal umgesetzt, nicht deployt)
+
+## Befunde und Entscheidung
+- **UI-001 äußerer Dokument-Scroll (ab 768 px):** Absolut positionierte Hilfselemente (`.sr-only`-Label, Honeypot `.hp` der Abo-Box am Artikelende) hatten keinen Positionierungskontext und verlängerten das Dokument; neben dem inneren Scroll von `.reader` gab es einen zweiten. `.list` und `.reader` sind im Shell-Modus jetzt `position: relative`. Mobil (< 768 px) bleibt das native Dokument-Scrollen.
+- **UI-005 H1:** Genau eine H1 je Seite. Die Listenüberschrift ist auf Übersichten die H1 (neben einem Artikel H2); eine führende H1 im Artikeltext, die dem Titel entspricht, entfällt beim Rendern (`View::proseHtml`), andere H1 im Text werden H2. Der gespeicherte Text bleibt unverändert.
+- **UI-002 Navigation:** In der Schiene (768–1023 px) stehen die Sprachknöpfe untereinander, kein horizontaler Überlauf.
+- **Reflow (UI-008/010):** Die Kopfleiste der Startseite bricht bei < 360 px um, kein horizontaler Überlauf bei 320 px (WCAG 1.4.10).
+- **UI-003/004/007 geprüft, kein Änderungsbedarf gefunden:** Ergebniszeile bleibt `role=status` und stimmt mit dem Filter überein, die Kopfzeile ändert beim Filtern ihre Höhe nicht, der Suchdialog bleibt in 1440×700 und 390×700 im Fenster. Mit nur 3 Artikeln im Dev-Bestand sind große Trefferlisten damit nicht abgedeckt.
+- **Nicht umgesetzt:** Lesefokus-Schaltfläche und Inhaltsverzeichnis (UI-006), Themenliste/Metadaten-Priorisierung (UI-009) – optionale Kleinschritte, eigener Schritt.
+
+## Betroffene ADRs
+ADR-UX-001 (Shell), ADR-UX-012 (Einstellungsseite, getrennt), DESIGN-ACCEPTANCE (Desktop/Mobile). Echte iPhone-/Safari-Abnahme steht aus.
+
+## Tests
+`tests/e2e/ui-scroll.mjs` (UI-R01…R08, nur öffentliche Seiten, Dev-Server), `tests/Unit/ProseHtmlTest.php`, `python tools/lint-tokens.py`.
