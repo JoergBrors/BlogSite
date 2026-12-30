@@ -75,8 +75,8 @@ if '--lookups' in sys.argv:
     mp['fixtures'] = manifest; json.dump(mp, open(os.path.join(OUT, 'fixture-manifest.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False); sys.exit(0)
 
 # Szenario Security Community: alle aktivierten Feeds des Catalogs blogsite.security-community einmal (Artikelseiten folgen exakt nach den Replay-Anfragen: --misses)
-if '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1] in ('community', 'commvault'):
-    ckey = {'community': 'blogsite.security-community', 'commvault': 'blogsite.commvault-technical-v2'}[sys.argv[sys.argv.index('--scenario') + 1]]
+if '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1] in ('community', 'commvault', 'apple'):
+    ckey = {'community': 'blogsite.security-community', 'commvault': 'blogsite.commvault-technical-v2', 'apple': 'blogsite.apple-macos-v2'}[sys.argv[sys.argv.index('--scenario') + 1]]
     mp = json.load(open(os.path.join(OUT, 'fixture-manifest.json'), encoding='utf8')); manifest.extend(mp['fixtures']); have = {m['url'] for m in manifest}
     cc = next(c for c in snap['catalogs'] if c['key'] == ckey)
     for s_ in cc['definition']['sources']:
