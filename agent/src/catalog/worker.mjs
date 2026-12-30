@@ -3,6 +3,7 @@
 import { fetchReference } from './deeplink.mjs';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+import { LocalStore, sourceHash } from './local-store.mjs';
 import { runSource } from './engine.mjs';
 import { extractKeys, runLookup, dueKeys } from './lookup.mjs';
 import { runEnrichment } from './enrich/engine.mjs';
@@ -11,6 +12,7 @@ import { configHash } from './enrich/cache.mjs';
 export class CatalogWorker {
   constructor({ api, dir, now = Date.now, log = () => {}, logger = null, fetchOpts = {}, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
     Object.assign(this, { api, now, log, logger, fetchOpts, listEveryMs, sourceEveryMs }); this.file = join(dir, 'catalogs-state.json'); this.lastList = 0; this.catalogs = []; this.cache = new Map();
+    try { this.store = new LocalStore(join(dir, 'catalogs-local.db')); } catch { this.store = new LocalStore(':memory:'); } // dauerhafte Datenbasis (ADR-CATALOG-029); ohne Datei nur im Arbeitsspeicher
   }
   #load() { try { return JSON.parse(readFileSync(this.file, 'utf8')); } catch { return { shapes: {}, last: {} }; } }
   #save(s) { const t = this.file + '.tmp'; writeFileSync(t, JSON.stringify(s), { mode: 0o600 }); renameSync(t, this.file); }
@@ -22,6 +24,12 @@ export class CatalogWorker {
     try { const r = await this.api('/api/connect/agent/catalogs', { op: 'get', catalog: key }); return r.status === 200 ? (r.body?.catalog ?? null) : null; } catch { return null; }
   }
   shapes() { return this.#load().shapes ?? {}; }
+
+  /** Zuletzt erfolgreich gelesene Datensätze aus der dauerhaften Datenbasis (nach Neustart); null, wenn nie erfolgreich gelesen. */
+  #fromStore(c, o) {
+    const sx = this.store.state(c.key, o.id); if (!sx || sx.okMs == null || sx.defHash !== sourceHash(o)) return null;
+    const hit = { at: this.now(), records: this.store.records(c.key, o.id), code: sx.state === 'empty' ? 'ok' : 'ok' }; this.cache.set(`${c.key}/${o.id}`, hit); return hit;
+  }
 
   async #refreshList() {
     this.lastList = this.now();
@@ -103,7 +111,7 @@ export class CatalogWorker {
     const base = [];
     for (const o of c.definition.sources) {
       if (!o.enabled || o.lookup) continue;
-      const k = `${c.key}/${o.id}`; let hit = this.cache.get(k);
+      const k = `${c.key}/${o.id}`; let hit = this.cache.get(k) ?? this.#fromStore(c, o);
       if (!hit) { const r = await runSource(o, { fetchOpts: this.fetchOpts, memo }); hit = { at: this.now(), records: r.records, code: r.code }; this.cache.set(k, hit); } // nach Neustart: Quelle einmal lesen
       base.push(...hit.records);
     }
@@ -157,7 +165,7 @@ export class CatalogWorker {
     const k = `${c.key}/@enrich`;
     if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) return;
     const records = [];
-    for (const o of c.definition.sources ?? []) { if (!o.enabled || o.lookup) continue; for (const r of this.cache.get(`${c.key}/${o.id}`)?.records ?? []) records.push({ ...r, _src: o.id }); }
+    for (const o of c.definition.sources ?? []) { if (!o.enabled || o.lookup) continue; for (const r of (this.cache.get(`${c.key}/${o.id}`) ?? this.#fromStore(c, o))?.records ?? []) records.push({ ...r, _src: o.id }); }
     if (!records.length) return;
     st.last[k] = this.now(); out.ran++;
     const findSource = (cid, sid) => { const t = this.catalogs.find((x) => x.key === cid); const s = t?.definition?.sources?.find((x) => x.id === sid); return s ? { source: s, catalogEnabled: t.enabled !== false } : null; };
@@ -192,15 +200,19 @@ export class CatalogWorker {
         if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
         st.last[k] = this.now(); out.ran++;
         await this.#mark(c, s, true);
-        let res; const t0 = this.now();
-        try { res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond: st.http?.[k] ?? null }); } catch (e) { this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: typeof e?.code === 'string' ? e.code : 'error' }); await this.#mark(c, s, false); throw e; }
+        let res; const t0 = this.now(); const dh = sourceHash(s); const base = this.store.state(c.key, s.id);
+        if (base && base.defHash !== dh) { this.store.wipe(c.key, s.id); this.cache.delete(k); } // Definition geändert (URL/Typ/Regeln): alte Datenbasis und Bedingungen verwerfen
+        const haveBase = !!this.store.state(c.key, s.id)?.okMs; const cond = haveBase && st.http?.[k]?.dh === dh ? st.http[k] : null; // bedingte Abrufe nur mit vorhandener Datenbasis
+        try { res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond }); } catch (e) { this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: typeof e?.code === 'string' ? e.code : 'error' }); await this.#mark(c, s, false); throw e; }
         this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: res.code, records: res.records?.length ?? 0 });
         if (res.shape) st.shapes[k] = res.shape;
-        this.cache.set(k, { at: this.now(), records: res.records, code: res.code });
+        if (res.code === 'ok') { this.store.replace(c.key, s.id, res.records, { now: this.now(), defHash: dh }); this.cache.set(k, { at: this.now(), records: res.records, code: 'ok' }); } // erfolgreich (auch leer)
+        else if (res.code === 'not_modified') { this.store.touch(c.key, s.id, 'not_modified', { now: this.now(), defHash: dh }); this.cache.set(k, { at: this.now(), records: this.store.records(c.key, s.id), code: 'not_modified' }); } // 304: Datensätze bleiben
+        else { this.store.touch(c.key, s.id, 'error', { now: this.now() }); if (!this.cache.get(k)) { const old = this.#fromStore(c, s); if (!old) this.cache.set(k, { at: this.now(), records: [], code: res.code }); } } // Fehler verdrängen nie einen Bestand
         const { up, sent } = await this.#upload(c, s, res, out);
         await this.#mark(c, s, false);
         if (c.visibility === 'public' && c.definition?.linkPolicy?.enabled && res.records.length) await this.#deepLinks(c, s, res.records, st, out);
-        if (sent && ['ok', 'not_modified'].includes(res.code) && (res.etag || res.lm)) (st.http ??= {})[k] = { etag: res.etag, lm: res.lm }; // Bedingte Abrufe erst nach erfolgreicher Übertragung
+        if (sent && ['ok', 'not_modified'].includes(res.code) && (res.etag || res.lm)) (st.http ??= {})[k] = { etag: res.etag, lm: res.lm, dh }; // Bedingte Abrufe erst nach erfolgreicher Übertragung
         this.log(`Catalog ${k}: ${res.code}, ${res.records.length} Datensätze${res.drift ? ', Schemaänderung' : ''}${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
       }
       await this.#lookups(c, st, forced, memo, out);
