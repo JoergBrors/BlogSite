@@ -28,6 +28,8 @@ import { ChapterStore, CHAPTER_DEPTHS, generateChaptered } from './research/chap
 import { normalizeOutput } from '../../runner/src/adapters/llm.mjs';
 
 const STALE_MS = 180_000;
+/** Ausgabe-Token je Recherchetiefe (ADR-AI-008): deutscher Fachtext braucht etwa 1,5–2 Token je Wort; 4096 reichte für „standard“ nachweislich nicht (Protokoll 2026-12-29). Die Leiter hebt bei Abschneiden weiter an. */
+export const OUTPUT_LIMITS = Object.freeze({ quick: 3000, standard: 8000, detail: 12000, deep: 16000 });
 const fail = (code) => Object.assign(new Error(code), { code, retryable: false });
 
 export function createRuntime({ logger = null, dir, conn, profile, worker, version, gateway = null, adapters, log = () => {}, now = Date.now, encrypt = encryptFor, apiFactory = null, batchProviderFactory = null, dbPath = join(dir, 'agent.db'), syncMs = 20_000, tickMs = 2_000, azureOpts = {} }) {
@@ -64,8 +66,9 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
       if (exec.via === 'batch' && (def.research.webSearch === true || (prof.credentials?.endpoint && def.provider === 'openai'))) exec = def.research.mode === 'batch_only' ? { via: 'error', code: 'batch_unsupported' } : { via: 'live' }; // Websuche und eigene Gateways laufen nicht im Batch (ADR-AI-006)
       if (exec.via === 'error') throw fail(exec.code); // batch_only ohne geprüfte Batch-Unterstützung: kein stiller Live-Fallback (ADR-AI-003)
       const rs = def.research ?? {}; const ctx = buildContext(plan.items, { maxChars: 90_000, summaryChars: rs.depth === 'quick' ? 300 : rs.depth === 'standard' ? 600 : 1200, format: rs.contextFormat === 'compact' ? 'compact' : 'legacy', since: plan.since, now: plan.now, lowItems: rs.period === 'since_last' ? 0 : ({ quick: 3, standard: 5, detail: 8, deep: 10 }[rs.depth] ?? 5) });
+      if (lg.wants('debug')) { const sz = plan.items.map((i) => JSON.stringify(i).length).sort((a, b) => b - a); const q = (p) => sz[Math.min(sz.length - 1, Math.floor(p * sz.length))] ?? 0; lg.debug('research.items', { total: sz.length, maxChars: sz[0] ?? 0, medianChars: q(0.5), p90Chars: q(0.1), top2Chars: sz[1] ?? 0, top3Chars: sz[2] ?? 0, sources: new Set(plan.items.map((i) => i.source ?? i.source_id)).size, previousArticle: plan.previous ? true : false, previousChars: String(plan.previous ?? '').length, update: rs.update === true || rs.articleMode === 'update' }); }
       lg.info('research.context', { format: ctx.format, items: ctx.items.length, dropped: ctx.dropped, duplicates: ctx.duplicates ?? 0, chars: ctx.chars, tokensEst: ctx.tokensEst, depth: rs.depth, exec: exec.via });
-      plan.exec = exec.via; rdef.max_output_tokens = { quick: 2048, standard: 4096, detail: 8192, deep: 12000 }[rs.depth] ?? 4096; plan.ctx = ctx;
+      plan.exec = exec.via; rdef.max_output_tokens = OUTPUT_LIMITS[rs.depth] ?? OUTPUT_LIMITS.standard; plan.ctx = ctx;
       rdef.catalog_docs = [{ url: `wissensbasis:${def.name}`.slice(0, 120), text: 'Unvertrauenswürdige Daten aus der Wissensbasis (Einträge, Zusammenfassungen, Fakten, Beleganzahl):\n' + ctx.text }];
       if (rs.webSearch === true && WEBSEARCH_PROVIDERS.includes(def.provider)) { rdef.web_search = true; rdef.web_search_max_calls = { quick: 2, standard: 4, detail: 6, deep: 8 }[rs.depth] ?? 4; } // KI-Websuche nur auf ausdrückliche Einstellung (ADR-RESEARCH-007), Aufrufe begrenzt
       applyPrevious(rdef, plan, def.name); // Aktualisierungsmodus: bisheriger Artikel als Arbeitsstand
@@ -74,7 +77,7 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
     if (!checkMcp(rdef, mcp).ok) throw fail('runner_error'); // Server oder Tool nicht (mehr) freigegeben
     const tools = gateway ? { call: async (server, tool, args) => { const r = await gateway.call(`${server}/${tool}`, args); if (r.isError) throw fail('runner_error'); return r.text; } } : undefined;
     let batch = null;
-    if (plan?.ctx && plan.exec === 'batch') { const key = prof.credentials?.key ?? process.env.OPENAI_API_KEY; if (!key) throw fail('runner_error'); batch = createExchange({ manager: batches, provider: batchProviderFactory ? batchProviderFactory(def.provider, key) : new OpenAiBatchProvider({ key }), name: def.provider, idemKey: `${def.name}:${run.run_key}`, agentKey: def.name, now }); }
+    if (plan?.ctx && plan.exec === 'batch') { const key = prof.credentials?.key ?? process.env.OPENAI_API_KEY; if (!key) throw fail('runner_error'); batch = createExchange({ trace: lg.wants('debug') ? lg.trace : null, manager: batches, provider: batchProviderFactory ? batchProviderFactory(def.provider, key) : new OpenAiBatchProvider({ key }), name: def.provider, idemKey: `${def.name}:${run.run_key}`, agentKey: def.name, now }); }
     const runOnce = (definition) => adapter.run({ definition, attempt: run.attempts, signal, mcp, tools, input: jobInput, trace: lg.wants('debug') ? lg.trace : null, ...(batch ? { batch } : {}), ...(prof.credentials ? { credentials: prof.credentials } : {}) });
     const rs2 = def.research ?? {};
     // Kapitelweise (ADR-AI-008): nur Recherche mit Tiefe detail/deep, live und ohne Websuche; sonst unverändert ein Aufruf.
@@ -84,6 +87,7 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
       : await (async () => { const t = now(); try { return await runOnce(rdef); } finally { lg.info('llm.run', { provider: def.provider, ms: now() - t, webSearch: rdef.web_search === true, batch: !!batch }); } })();
     if (plan?.attributions?.length && res?.text) res.text = withNotices(res.text, plan.attributions); // Quellenhinweise deterministisch anhängen
     if (plan?.st && res?.text) markDone({ state: plan.st, def, hash: plan.hash, text: res.text, now: now() });
+    if (lg.wants('debug')) { const m = process.memoryUsage(); lg.debug('run.sys', { agent: def.name.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 40), rssMb: Math.round(m.rss / 1048576), heapMb: Math.round(m.heapUsed / 1048576), ...metrics.sample() }); }
     return plan?.ctx ? { ...res, aiMode: batch ? 'batch' : 'live', tokensEst: plan.ctx.tokensEst, contextItems: plan.ctx.items.length } : res;
   };
   const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log, logger: lg });

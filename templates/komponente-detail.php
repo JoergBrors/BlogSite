@@ -83,6 +83,19 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <?php foreach ($hist['jobs'] as $j): ?><tr><td><?= V::e(V::dateTime($j['created_at'])) ?></td><td><?= $j['trigger_kind'] === 'manual' ? 'manuell' : 'Zeitplan' ?></td><td><?= V::e($stL[$j['state']] ?? $j['state']) ?></td><td><?= V::e(\BlogSite\Connect\Hints::label((string) ($j['error_code'] ?? '')) ?: '–') ?></td><td><?= $j['cost_cents'] === null ? 'unbekannt' : V::e($eur((int) $j['cost_cents'])) ?></td></tr><?php endforeach; ?>
 </tbody></table></div><?php endif; ?>
 </section>
+<section class="mc-panel" data-panel="token" data-title="Token-Größe">
+<h2>Token-Größe</h2>
+<?php $tk = $tokens ?? ['runs' => 0]; $nf = static fn($v) => $v === null ? '–' : number_format((int) $v, 0, ',', '.'); $gp = static fn($v) => $v === null ? 'noch nicht berechenbar (ab 4 Läufen)' : ($v > 0 ? '+' : '') . number_format((float) $v, 1, ',', '.') . ' %'; ?>
+<?php if ((int) $tk['runs'] === 0): ?><p class="meta">Noch keine gemessenen Token gemeldet. Gemessene Werte kommen ab Agent 0.2.4 mit jedem erfolgreichen KI-Lauf; fehlgeschlagene Läufe stehen im Betriebsprotokoll des Agents.</p><?php else: ?>
+<div class="table-scroll"><table class="checks"><thead><tr><th>Größe</th><th>Zuletzt</th><th>Maximum</th><th>Wachstum</th></tr></thead><tbody>
+<tr><td>Eingabe (Token)</td><td><?= $nf($tk['in_last']) ?></td><td><?= $nf($tk['in_max']) ?></td><td><?= V::e($gp($tk['in_growth_pct'])) ?></td></tr>
+<tr><td>Ausgabe (Token)</td><td><?= $nf($tk['out_last']) ?></td><td><?= $nf($tk['out_max']) ?></td><td><?= V::e($gp($tk['out_growth_pct'])) ?></td></tr>
+</tbody></table></div>
+<p class="meta">Ausgabelimit zuletzt: <?= $nf($tk['limit']) ?><?= $tk['limit_used_pct'] !== null ? ' · größte Ausgabe nutzt ' . (int) $tk['limit_used_pct'] . ' % des Limits' : '' ?><?= $tk['est_last'] !== null ? ' · Schätzung des Kontexts im letzten Lauf: ' . $nf($tk['est_last']) : '' ?> · Grundlage: die letzten <?= (int) $tk['runs'] ?> gemeldeten Läufe</p>
+<?php if ($tk['limit_used_pct'] !== null && (int) $tk['limit_used_pct'] >= 90): ?><div class="notice" role="status">Die größte Ausgabe nutzt mehr als 90 % des Limits. Artikel dieser Größe werden leicht abgeschnitten; Tiefe erhöhen oder den Kapitelmodus verwenden.</div><?php endif; ?>
+<?php endif; ?>
+<details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Gemessen heißt: vom KI-Anbieter gemeldet, nicht geschätzt. Wachstum vergleicht das Mittel der neueren Hälfte mit dem der älteren Hälfte der letzten 30 Läufe. Läufe ohne Meldung zählen nicht mit.</p></div></details>
+</section>
 <section class="mc-panel" data-panel="kosten" data-title="Kosten">
 <h2>Kosten</h2>
 <div class="table-scroll"><table class="checks"><thead><tr><th>Zeitraum</th><th>Erfolgreiche Läufe</th><th>Gemessen</th><th>Ohne Kostenangabe</th><th>Geschätzt (nur Läufe ohne Angabe)</th></tr></thead><tbody>

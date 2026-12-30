@@ -135,6 +135,37 @@ final class AgentPushTest extends TestCase
         $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM agent_results r JOIN agents a ON a.id = r.agent_id WHERE a.connection_id = ?', [$c['id']]));
     }
 
+    public function testMeasuredTokensAreStoredSeparatelyAndBatchModeIsAccepted(): void
+    {
+        $c = $this->connection();
+        $p = $this->payload() + ['ai_mode' => 'batch', 'tokens_est' => 1357, 'context_items' => 7, 'tokens_in' => 6340, 'tokens_out' => 3100, 'out_limit' => 8000];
+        $this->assertSame(201, $this->call($c, 'results', $p)[0]);
+        $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM ai_usage u JOIN agents a ON a.id = u.agent_id WHERE a.connection_id = ? AND u.ai_mode = ? AND u.tokens_in = 6340 AND u.tokens_out = 3100 AND u.out_limit = 8000 AND u.tokens_estimated = 1357', [$c['id'], 'batch']));
+        $q = $this->payload('recherche', '2026-12-21T10:00:00.000Z') + ['ai_mode' => 'live', 'tokens_in' => -5, 'tokens_out' => '99', 'out_limit' => 9999999];
+        $this->call($c, 'results', $q);
+        $this->assertSame(1, $this->rows('SELECT COUNT(*) FROM ai_usage u JOIN agents a ON a.id = u.agent_id WHERE a.connection_id = ? AND u.ai_mode = ? AND u.tokens_in IS NULL AND u.tokens_out IS NULL AND u.out_limit IS NULL', [$c['id'], 'live']), 'ungültige Werte werden nicht gespeichert (NULL, nie 0)');
+    }
+
+    public function testTokenStatsShowLastMaxAndGrowthPerComponent(): void
+    {
+        $c = $this->connection();
+        $sizes = [[6000, 3000], [6200, 3500], [7800, 4200], [9000, 7900], [9500, 7950]];
+        foreach ($sizes as $i => [$in, $out]) {
+            $p = $this->payload('recherche', sprintf('2026-12-2%dT10:00:00.000Z', $i), 'a' . $i) + ['ai_mode' => 'batch', 'tokens_est' => 1300, 'context_items' => 7, 'tokens_in' => $in, 'tokens_out' => $out, 'out_limit' => 8000];
+            $this->assertSame(201, $this->call($c, 'results', $p)[0]);
+        }
+        $a = $this->pdo->prepare("SELECT local_key FROM agents WHERE connection_id = ? AND local_key = 'recherche'");
+        $a->execute([$c['id']]);
+        $this->assertSame('recherche', $a->fetchColumn());
+        $cfg = new \BlogSite\Connect\ConfigService($this->pdo, fn() => (new \DateTimeImmutable('@' . $this->t))->setTimezone(new \DateTimeZone('UTC')));
+        $s = $cfg->tokenStats('recherche');
+        $this->assertSame([5, 9500, 9500, 7950, 7950, 8000, 99], [$s['runs'], $s['in_last'], $s['in_max'], $s['out_last'], $s['out_max'], $s['limit'], $s['limit_used_pct']]);
+        $this->assertEqualsWithDelta(round(((9250 - 6100) / 6100) * 100, 1), $s['in_growth_pct'], 0.05, 'Mittel der neueren gegen die ältere Hälfte');
+        $this->assertSame(1300, $s['est_last']);
+        $this->assertNull($cfg->tokenStats('unbekannt')['in_growth_pct']);
+        $this->assertSame(0, $cfg->tokenStats('unbekannt')['runs']);
+    }
+
     public function testAiUsageIsStoredOnceAndMissingCostStaysNull(): void
     {
         $c = $this->connection();

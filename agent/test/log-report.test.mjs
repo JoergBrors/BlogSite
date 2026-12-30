@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { readEvents, report } from '../bench/log-report.mjs';
+import { readEvents, report, growthPct } from '../bench/log-report.mjs';
 
 test('Auswertung liest .log und .log.gz, ignoriert fremde/beschädigte Zeilen und fasst Phasen zusammen', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lr-'));
@@ -16,4 +16,14 @@ test('Auswertung liest .log und .log.gz, ignoriert fremde/beschädigte Zeilen un
   assert.equal(r.events, 5); assert.deepEqual(r.runs, { ok: 1, error: 1 }); assert.equal(r.attempts, 2); assert.equal(r.truncatedAttempts, 1);
   assert.deepEqual(r.tokens, { measuredIn: 2100, measuredOut: 11192 }); assert.deepEqual(r.errors, { 'invalid_output:antwort_abgeschnitten:max_tokens': 1 });
   assert.equal(r.rows.find((x) => x.phase === 'Lauf gesamt (ms)').median, 12000);
+});
+
+test('Pro Komponente: Maximum, zuletzt, Wachstum und Limitauslastung der Token', () => {
+  const e = (agent, i, o, lim, st = 'succeeded', why = 'none') => ({ ev: 'run.end', agent, state: st, ms: 1000, inTokens: i, outTokens: o, outLimit: lim, why, tokensEst: Math.round(i / 3) });
+  const ev = [e('commvault', 6000, 3000, 8000), e('commvault', 6200, 3500, 8000), e('commvault', 7800, 4200, 8000), e('commvault', 9000, 7900, 8000), e('security', 2000, 800, 4096), e('commvault', 9500, 8000, 8000, 'error', 'antwort_abgeschnitten:max_output_tokens')];
+  const r = report(ev); const c = r.components.find((x) => x.name === 'commvault');
+  assert.deepEqual([c.runs, c.error, c.truncated, c.inMax, c.inLast, c.outMax, c.outLimit, c.outUsePct], [5, 1, 1, 9500, 9500, 8000, 8000, 100]);
+  assert.equal(c.inGrowthPct, Math.round(((9250 - 6100) / 6100) * 1000) / 10, 'Mittel zweite Hälfte gegen erste Hälfte');
+  assert.equal(r.components.find((x) => x.name === 'security').inGrowthPct, null, 'unter 4 Läufen kein Wachstum');
+  assert.equal(growthPct([1, 2, 3]), null); assert.equal(growthPct([100, 100, 150, 150]), 50);
 });

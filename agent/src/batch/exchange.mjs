@@ -6,11 +6,16 @@ export const DISCOUNT = 0.5; // OpenAI-Dokumentation: Batch-Preis 50 % des Live-
 const pending = (retryAfter) => Object.assign(new Error('batch_pending'), { code: 'batch_pending', retryable: true, retryAfter });
 const fail = (code, hint) => Object.assign(new Error(code), { code, retryable: false, hint });
 
-export function createExchange({ manager, provider, name, idemKey, agentKey, now = Date.now }) {
+export function createExchange({ manager, provider, name, idemKey: baseKey, agentKey, now = Date.now, trace = null }) {
+  const tr = (ev, f) => { try { trace?.(ev, f); } catch { /* Messhaken darf nie stören */ } };
   return {
     discount: DISCOUNT,
-    async exchange(body) {
+    resubmit: true, // abgeschnittene Antwort darf als neue Anfrage (eigener Schlüssel je Stufe) mit höherem Limit wiederholt werden; dieselbe Stufe wird nie doppelt eingereicht
+    async exchange(body, o = {}) {
+      const attempt = Number.isInteger(o.attempt) && o.attempt > 0 ? o.attempt : 0;
+      const idemKey = attempt > 0 ? `${baseKey}:a${attempt}` : baseKey;
       let b = manager.get(idemKey);
+      tr('batch.state', { attempt, known: !!b, state: b?.state ?? 'none', ageMs: b ? now() - b.created_ms : 0 });
       if (!b) {
         const customId = 'r-' + createHash('sha256').update(idemKey).digest('hex').slice(0, 24);
         const payload = { customId, body };
@@ -20,6 +25,7 @@ export function createExchange({ manager, provider, name, idemKey, agentKey, now
         await manager.reconcile(provider, name);
         b = manager.get(idemKey);
       }
+      tr('batch.after', { attempt, state: b.state, ageMs: now() - b.created_ms, submitted: !!b.provider_batch_id });
       if (b.state === 'completed') { try { return JSON.parse(b.result); } catch { throw fail('invalid_output', 'antwort_kein_json'); } }
       if (b.state === 'failed' && !b.provider_batch_id && /^(provider_timeout|provider_error)$/.test(b.error_code ?? '')) { const code = b.error_code; manager.discard(idemKey); throw Object.assign(new Error(code), { code, retryable: true }); }
       if (b.state === 'failed') throw fail(/^provider_auth$/.test(b.error_code ?? '') ? 'provider_auth' : 'provider_error', 'batch_failed');
