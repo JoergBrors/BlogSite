@@ -53,6 +53,13 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
 - Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
 
+## Agent 0.2.6 – Teil-Update großer Artikel, Protokollkorrekturen (ADR-AI-011)
+
+- Version in `agent/package.json` und Lockfile: **0.2.6** (Tag `agent-v0.2.6` und Pakete erst nach Freigabe). Der Server ist bereits auf dem passenden Stand (Deploy von `main` vom 2026-12-30); die Support-Seite „Agent installieren“ nennt ab diesem Stand 0.2.6 – **vor dem Release kein weiterer Server-Deploy ohne Pakete**, sonst zeigen die Download-Links auf noch nicht vorhandene Dateien. Der Release-Deploy (mit Paketen) liefert beides zusammen.
+- Enthalten: Teil-Update großer Artikel (`research.contextDelta: auto`, Standard `off`, ADR-AI-011; Debug `research.delta*`), Protokollkorrekturen (unbekannte Kosten werden nicht als 0 geloggt, `batch_pending` zählt in `log-report.mjs` nicht als Fehler, PR #42).
+- Auswirkung: Mit `off` unverändert. Mit `auto` sparen große Aktualisierungen Eingabe, Ausgabe und Laufzeit (Schätzung auf synthetischen Daten −78 % bis −88 % Eingabe); jede Unsicherheit ergibt ein Vollupdate (bis zu doppelte Kosten dieses Laufs), jeder 10. Lauf ist ohnehin voll.
+- Prüfen nach dem Rollout: Komponente mit „Artikel aktualisieren“ auf „Aktualisierung großer Artikel: automatisch“ stellen, `AGENT_LOG=debug`, mehrere Läufe: `research.delta` (Entscheidung, Grund, Kapitel) und `research.delta.fallback` auswerten; Commvault-Text auf erhaltene Kennungen prüfen.
+
 ## Agent 0.2.5 – Ausgabelimits, Batch-Wiederholung, Token-Messung (ADR-AI-010)
 
 - Version in `agent/package.json` und Lockfile: **0.2.5** (Tag `agent-v0.2.5` und Pakete erst nach Freigabe). Der Server ist bereits auf dem passenden Stand (Deploy von `main` vom 2026-12-30, Migration 061 läuft automatisch); Support-Seiten nennen bis zum Release 0.2.3.

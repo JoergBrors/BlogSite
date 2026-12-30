@@ -1,6 +1,6 @@
 <p>Besides the Docker image (<a href="/support/docker-desktop">Docker Desktop</a>), the BlogSite Agent is available as an installation package. The packages contain the runtime (Node.js) and no credentials or keys; these are only created when you pair, in the local data folder.</p>
-<p><strong>Download:</strong> directly from this site (pre-release) – <a href="/downloads/agent/blogsite-agent-0.2.3-x64.msi">Windows (.msi)</a>, <a href="/downloads/agent/blogsite-agent_0.2.3_amd64.deb">Debian/Ubuntu (.deb)</a>; checksums: <a href="/downloads/agent/blogsite-agent-0.2.3-x64.msi.sha256">msi</a>, <a href="/downloads/agent/blogsite-agent_0.2.3_amd64.deb.sha256">deb</a>.</p>
-<p><strong>Note:</strong> Both packages are version 0.2.3 (new: live enrichment status, protection against truncated AI answers, cost matrix).</p>
+<p><strong>Download:</strong> directly from this site (pre-release) – <a href="/downloads/agent/blogsite-agent-0.2.6-x64.msi">Windows (.msi)</a>, <a href="/downloads/agent/blogsite-agent_0.2.6_amd64.deb">Debian/Ubuntu (.deb)</a>; checksums: <a href="/downloads/agent/blogsite-agent-0.2.6-x64.msi.sha256">msi</a>, <a href="/downloads/agent/blogsite-agent_0.2.6_amd64.deb.sha256">deb</a>.</p>
+<p><strong>Note:</strong> Both packages are version 0.2.6 (new: higher output limits with batch retry, token measurement per run, compact context and chapter-wise articles, optional partial update of large articles – off by default).</p>
 <div class="table-wrap" role="region" aria-label="Tabelle" tabindex="0"><table>
 <thead>
 <tr>
@@ -11,19 +11,19 @@
 <tbody>
 <tr>
 <td>Windows 64-bit</td>
-<td><code>blogsite-agent-0.2.3-x64.msi</code></td>
+<td><code>blogsite-agent-0.2.6-x64.msi</code></td>
 </tr>
 <tr>
 <td>Debian, Ubuntu (amd64)</td>
-<td><code>blogsite-agent_0.2.3_amd64.deb</code></td>
+<td><code>blogsite-agent_0.2.6_amd64.deb</code></td>
 </tr>
 </tbody>
 </table></div>
 <h2>Before installing: verify the file</h2>
 <p>Each file has a matching <code>.sha256</code> file. The checksum must match; if in doubt, compare it with the checksum in the GitHub release.</p>
 <ul>
-<li>Windows (PowerShell): <code>Get-FileHash .\blogsite-agent-0.2.3-x64.msi -Algorithm SHA256</code></li>
-<li>Linux: <code>sha256sum -c blogsite-agent_0.2.3_amd64.deb.sha256</code></li>
+<li>Windows (PowerShell): <code>Get-FileHash .\blogsite-agent-0.2.6-x64.msi -Algorithm SHA256</code></li>
+<li>Linux: <code>sha256sum -c blogsite-agent_0.2.6_amd64.deb.sha256</code></li>
 </ul>
 <h2>Windows</h2>
 <ol>
@@ -35,7 +35,7 @@
 <p><strong>Free port:</strong> If the wanted port (default 8787) is taken during installation, the installer picks the next free one and names it in the summary; if it is taken later, the agent uses the next free port at start (address in the log). Use <code>msiexec /i … UI_PORT=8800</code> to request a port. The installation log is <code>C:\ProgramData\BlogSite Agent\install.log</code> (administrators only; timestamps, port, errors, no keys). For a verbose Windows Installer log: <code>msiexec /i … /l*v %TEMP%\blogsite-agent-install.log</code>. A silent install (<code>/qn</code>) shows no summary.</p>
 <p>Data, configuration (<code>agent.env</code>) and log are in <code>C:\ProgramData\BlogSite Agent</code>, accessible only to administrators and the agent. Provider keys belong in <code>agent.env</code>, never in BlogSite.</p>
 <h2>Debian / Ubuntu</h2>
-<pre tabindex="0"><code>sudo apt install ./blogsite-agent_0.2.3_amd64.deb
+<pre tabindex="0"><code>sudo apt install ./blogsite-agent_0.2.6_amd64.deb
 sudo blogsite-agent-url
 </code></pre>
 <p>The installation prints a summary (port, paths, commands) and picks the next free port automatically if the wanted one is taken. The second command shows the setup address with its token. The <code>blogsite-agent</code> service runs hardened under its own user; data is in <code>/var/lib/blogsite-agent</code>, configuration in <code>/etc/blogsite-agent/agent.env</code> (after changes: <code>sudo systemctl restart blogsite-agent</code>).</p>
