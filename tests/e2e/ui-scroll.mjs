@@ -40,7 +40,7 @@ for (const [w, h] of [[800, 900], [1024, 768], [1280, 720], [1440, 900], [1920, 
 // R05: Navigation ohne horizontalen Überlauf
 for (const w of [768, 1024, 1280, 1440, 1920]) {
   const p = await page(w, 900); await p.goto(WS + '/blog'); await p.waitForTimeout(150);
-  const o = await p.evaluate(() => { const n = document.querySelector('#nav'); return n ? n.scrollWidth - n.clientWidth : 0; });
+  const o = await p.evaluate(() => { const ul = document.querySelector('.nav-topics'); const n = document.querySelector('#nav'); if (ul && ul.firstElementChild) for (let i = 0; i < 30; i++) { const li = ul.firstElementChild.cloneNode(true); li.querySelector('.nav-label').textContent = 'Sehrlangesthemaohneleerzeichenundohnebindestrich' + i; ul.appendChild(li); } return n ? n.scrollWidth - n.clientWidth : 0; }); // synthetisch: viele lange Themen (Produktion hat mehr als der Dev-Bestand)
   ok(o <= 1, `R05 Navigation ohne Überlauf bei ${w} px (Δ=${o})`);
 }
 // R06: Ergebniszeile: Singular/Plural, Filter 12→1→0→12; Kopfzeile bleibt stabil
@@ -67,7 +67,7 @@ for (const [w, h] of [[1440, 700], [390, 700]]) {
   await p.locator('[data-search-open]:visible').first().click().catch(() => {}); await p.waitForTimeout(300);
   const inp = p.locator('dialog[open] input[type=search], .overlay-dialog input[type=search]').first();
   if (await inp.count()) { await inp.fill('a'); await p.waitForTimeout(800); }
-  const r = await p.evaluate(() => { const d = document.querySelector('dialog[open], .overlay-dialog[open]'); if (!d) return null; const r = d.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight]; });
+  const r = await p.evaluate(() => { const d = document.querySelector('dialog[open], .overlay-dialog[open]'); if (!d) return null; const hits = d.querySelector('.hits'); if (hits && hits.firstElementChild) for (let i = 0; i < 40; i++) hits.appendChild(hits.firstElementChild.cloneNode(true)); /* synthetisch: viele Treffer */ const r = d.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight]; });
   ok(r !== null && r[0] >= 0 && r[1] <= r[2], `R07 Suchdialog im Fenster bei ${w}×${h}: ${JSON.stringify(r)}`);
 }
 // R08: 320/390/430 px ohne horizontalen Überlauf (Reflow)
