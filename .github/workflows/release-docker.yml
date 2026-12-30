@@ -1,5 +1,6 @@
 # Veröffentlicht das BlogSite-Agent-Image in der GitHub Container Registry (ADR-RELEASE-002/003).
 # NUR nach ausdrücklicher Freigabe: Eingabe confirm=RELEASE und Freigabe in der Umgebung "release" (Prüfer dort einzutragen).
+# Trockenlauf (dry_run=true): baut amd64+arm64 und scannt, veröffentlicht nie (kein Login, kein Push, keine Signatur, keine Freigabe nötig).
 # Ergebnis: Tags <version>, <version>-<commit>, optional latest; unveränderlicher Digest; Multi-Arch; SBOM und Provenance; Cosign-Signatur.
 name: release-docker
 on:
@@ -7,12 +8,14 @@ on:
     inputs:
       version: { description: 'SemVer, z. B. 0.1.0', required: true }
       latest: { description: 'Zusätzlich den Tag latest setzen (nicht für reproduzierbare Installationen)', type: boolean, default: false }
-      confirm: { description: 'Zur Bestätigung RELEASE eingeben', required: true }
+      confirm: { description: 'Zur Bestätigung RELEASE eingeben (beim Trockenlauf nicht nötig)', required: false, default: '' }
+      dry_run: { description: 'Trockenlauf: nur bauen und scannen, nichts veröffentlichen', type: boolean, default: false }
   workflow_call:
     inputs:
       version: { type: string, required: true }
       latest: { type: boolean, default: false }
-      confirm: { type: string, required: true }
+      confirm: { type: string, default: '' }
+      dry_run: { type: boolean, default: false }
     outputs:
       digest: { value: "${{ jobs.publish.outputs.digest }}" }
       image: { value: "${{ jobs.publish.outputs.image }}" }
@@ -26,9 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Eingaben prüfen
-        env: { VERSION: '${{ inputs.version }}', CONFIRM: '${{ inputs.confirm }}' }
+        env: { VERSION: '${{ inputs.version }}', CONFIRM: '${{ inputs.confirm }}', DRY: '${{ inputs.dry_run }}' }
         run: |
-          [ "$CONFIRM" = RELEASE ] || { echo "Zur Veröffentlichung confirm=RELEASE eingeben." >&2; exit 1; }
+          [ "$DRY" = true ] || [ "$CONFIRM" = RELEASE ] || { echo "Zur Veröffentlichung confirm=RELEASE eingeben." >&2; exit 1; }
           printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "Version muss SemVer sein." >&2; exit 1; }
   scan:
     needs: check
@@ -42,8 +45,26 @@ jobs:
       - name: Container-Scan vor der Veröffentlichung
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: { image-ref: 'blogsite-agent:scan', severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1' }
+  dryrun:
+    needs: scan
+    if: ${{ inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Trockenlauf bauen (amd64, arm64, ohne Veröffentlichung)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: ., file: agent/Dockerfile, platforms: 'linux/amd64,linux/arm64', push: false, build-args: 'NODE_IMAGE=${{ env.NODE_IMAGE }}' }
+      - name: Zusammenfassung
+        run: |
+          echo "### Trockenlauf BlogSite Agent ${{ inputs.version }} - gebaut und gescannt, nichts veröffentlicht" >> "$GITHUB_STEP_SUMMARY"
   publish:
     needs: scan
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: release   # Freigabe-Abfrage durch eingetragene Prüfer
