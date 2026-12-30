@@ -52,6 +52,7 @@ export function parseSource(type, body, rules = {}) {
   if (type === 'rss' || type === 'atom') items = feedEntries(body);
   else if (type === 'json') {
     let j; try { j = JSON.parse(body); } catch { throw Object.assign(new Error('Kein JSON'), { code: 'format' }); }
+    if (typeof j === 'string' && /^\s*[\[{]/.test(j)) { try { j = JSON.parse(j); } catch { throw Object.assign(new Error('Kein JSON'), { code: 'format' }); } } // doppelt kodierte Antwort (JSON-Text als String), z. B. Red Hat Security Data API
     const list = rules.items ? getPath(j, rules.items) : j;
     if (rules.single && !Array.isArray(list) && list && typeof list === 'object') return { items: [list], shape: Object.keys(list).sort() }; // Lookup-Quellen: eine Antwort = ein Eintrag
     if (!Array.isArray(list)) throw Object.assign(new Error('Keine Eintragsliste (Pfad zur Liste fehlt)'), { code: 'schema' });

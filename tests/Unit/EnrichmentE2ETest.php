@@ -317,4 +317,35 @@ final class EnrichmentE2ETest extends TestCase
             }
         }
     }
+
+    public function testStandardLevelCarriesCoreValuesOfLookupResultsForMcpAndLlm(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(['data' => [
+            ['url' => self::URL, 'key' => 'CVE-2099-12345', 'source' => 'tst-e2e/nvd-detail', 'status' => 'ok', 'attributes' => ['cvss' => '6.5', 'cwe' => 'CWE-639'], 'references' => [self::URL, self::URL . '?b=1']],
+            ['url' => self::URL, 'key' => 'CVE-2099-12345', 'source' => 'tst-e2e/epss-lookup', 'status' => 'ok', 'publishedAt' => '2026-12-30', 'attributes' => ['epss' => '0.00566']],
+        ]])]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $k = (new \BlogSite\Knowledge\KnowledgeItem($this->pdo))->forRecords([$id], 'standard')[$id];
+        $v = $k['results'][0]['values'];
+        $this->assertSame(['nvd-detail', 'ok', '6.5', 2], [$v[0]['source'], $v[0]['status'], $v[0]['attributes']['cvss'], $v[0]['references']]);
+        $this->assertSame('0.00566', $v[1]['attributes']['epss']);
+        $this->assertSame('2026-12-30', $v[1]['publishedAt'], 'Stand/Datum des Werts (F-05)');
+        $this->assertArrayNotHasKey('publishedAt', $v[0]);
+        $this->assertArrayNotHasKey('data', $k['results'][0], 'Rohdaten nur auf Stufe full');
+    }
+
+    public function testLookupStyleResultStoresStructuredIdentifiersAndReferencesWithRuleProvenance(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(['identifiers' => ['cve' => ['CVE-2099-12345'], 'cwe' => ['CWE-639']], 'references' => ['https://vendor.example/advisory/1', 'http://insecure.example/x', 'https://vendor.example/advisory/1']])]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $k = (new \BlogSite\Knowledge\KnowledgeItem($this->pdo))->forRecords([$id], 'standard')[$id];
+        $ids = array_map(fn($x) => $x['type'] . ':' . $x['value'] . '@' . implode('+', $x['rules']), $k['identifiers']);
+        $this->assertSame(['cve:CVE-2099-12345@heise-article', 'cwe:CWE-639@heise-article'], $ids);
+        $urls = array_column($k['references'], 'url');
+        $this->assertContains('https://vendor.example/advisory/1', $urls);
+        $this->assertNotContains('http://insecure.example/x', $urls, 'nur https');
+        $this->assertCount(1, array_keys($urls, 'https://vendor.example/advisory/1', true), 'keine Duplikate');
+    }
 }

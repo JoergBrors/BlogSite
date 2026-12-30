@@ -102,8 +102,9 @@ final class KnowledgeItem
                 if ($level === 'full') {
                     $e['data'] = is_array($data) ? $data : null;
                     $e['provenance'] = is_array($prov) ? $prov : null;
-                } else { // Standard: Kurzform ohne Rohdaten
-                    $e['fields'] = is_array($data) ? array_slice(array_keys($data), 0, 12) : [];
+                } else { // Standard: Kurzform ohne Rohdaten, aber mit den Kernwerten (Kennzahlen je Quelle), damit MCP und LLM sie sehen
+                    $e['values'] = self::digest($data);
+                    $e['fields'] = is_array($data) && !array_is_list($data) ? array_slice(array_keys($data), 0, 12) : [];
                     $e['source'] = is_array($prov) ? ($prov['host'] ?? $prov['url'] ?? null) : null;
                 }
                 $out[$rid]['results'][] = $e;
@@ -112,6 +113,50 @@ final class KnowledgeItem
             return $this->status($out);
         }
         return $this->status($out);
+    }
+
+    /**
+     * Kernwerte eines Ergebnisses (ohne Volltext): Lookup-Ergebnisse je Quelle mit Status und Kennzahlen, sonst skalare Felder; stark begrenzt.
+     * @return list<array<string,mixed>>
+     */
+    private static function digest(mixed $data): array
+    {
+        $cut = static fn(mixed $v): string => mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string) (is_scalar($v) ? $v : json_encode($v)))) ?? ''), 0, 120);
+        $out = [];
+        if (is_array($data) && array_is_list($data)) {
+            foreach (array_slice($data, 0, 6) as $x) {
+                if (!is_array($x)) {
+                    continue;
+                }
+                $row = ['source' => $cut(basename((string) ($x['source'] ?? ''))), 'status' => $cut($x['status'] ?? '')];
+                if (!empty($x['key'])) {
+                    $row['key'] = $cut($x['key']);
+                }
+                if (!empty($x['publishedAt'])) {
+                    $row['publishedAt'] = $cut($x['publishedAt']);
+                }
+                if (!empty($x['attributes']) && is_array($x['attributes'])) {
+                    $row['attributes'] = array_map($cut, array_slice($x['attributes'], 0, 8, true));
+                }
+                if (!empty($x['references']) && is_array($x['references'])) {
+                    $row['references'] = count($x['references']);
+                }
+                $out[] = $row;
+            }
+        } elseif (is_array($data)) {
+            $row = [];
+            foreach (array_slice($data, 0, 12, true) as $k => $v) {
+                if (is_scalar($v) && $v !== '') {
+                    $row[(string) $k] = $cut($v);
+                } elseif (is_array($v) && $v !== []) {
+                    $row[(string) $k] = count($v) . ' Einträge';
+                }
+            }
+            if ($row) {
+                $out[] = $row;
+            }
+        }
+        return $out;
     }
 
     /** @param array<int,array<string,mixed>> $out @return array<int,array<string,mixed>> */

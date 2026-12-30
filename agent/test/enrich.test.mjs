@@ -131,16 +131,21 @@ test('Abhängigkeiten, Bedingungen, Deaktivierung, Zyklen, Grenzen', async () =>
 });
 
 test('legacy_lookup: erkannte CVEs gehen an die bestehende Lookup-Quelle; fehlende/deaktivierte Ziele ergeben Status', async () => {
-  const NVD = { id: 'nvd-detail', type: 'json', url: 'https://nvd.example.org/api?cveId={key}', trust: 'official', enabled: true, lookup: { keyType: 'cve', batch: 1, maxPerRun: 5, minIntervalMs: 0, cacheDays: 7 }, rules: { items: 'vulnerabilities', map: { external_id: 'cve.id', title: 'cve.id', summary: 'cve.descriptions[0].value', 'attr:cvss': 'cve.metrics.score' } } };
+  const NVD = { id: 'nvd-detail', type: 'json', url: 'https://nvd.example.org/api?cveId={key}', trust: 'official', enabled: true, lookup: { keyType: 'cve', batch: 1, maxPerRun: 5, minIntervalMs: 0, cacheDays: 7 }, rules: { items: 'vulnerabilities', map: { external_id: 'cve.id', title: 'cve.id', published_at: 'cve.published', summary: 'cve.descriptions[0].value', 'attr:cvss': 'cve.metrics.score', 'attr:cwe': 'cve.weaknesses[0].description[0].value', references: 'cve.references[].url' } } };
   const lk = { id: 'enrich-cves', name: 'CVEs', type: 'legacy_lookup', enabled: true, sourceIds: [], dependsOn: ['heise-article'], when: { field: 'identifiers.cve', operator: 'not_empty' }, input: { field: 'identifiers.cve' }, lookupSources: [{ catalogId: 'blogsite.security-radar', sourceId: 'nvd-detail' }], limits: { maxPerRun: 5, cacheDays: 7, minIntervalMs: 0 }, output: { target: 'enrichment.vulnerabilities', includeProvenance: true, persistRawBody: false } };
-  const calls = []; const f = async (u) => { calls.push(u); if (u.startsWith('https://nvd.example.org')) { const id = new URL(u).searchParams.get('cveId'); return resp(JSON.stringify({ vulnerabilities: [{ cve: { id, descriptions: [{ value: 'Beschreibung ' + id }], metrics: { score: 9.8 } } }] }), { type: 'application/json' }); } return resp(ARTICLE); };
+  const calls = []; const f = async (u) => { calls.push(u); if (u.startsWith('https://nvd.example.org')) { const id = new URL(u).searchParams.get('cveId'); return resp(JSON.stringify({ vulnerabilities: [{ cve: { id, published: '2026-12-30T10:00:00Z', descriptions: [{ value: 'Beschreibung ' + id }], metrics: { score: 9.8 }, weaknesses: [{ description: [{ value: 'CWE-639' }] }], references: [{ url: 'https://vendor.example/advisory/' + id }, { url: 'http://insecure.example/x' }] } }] }), { type: 'application/json' }); } return resp(ARTICLE); };
   const dones = {}; const findSource = (c, s) => (c === 'blogsite.security-radar' && s === 'nvd-detail' ? { source: NVD, catalogEnabled: true } : null);
   const r = await runEnrichment(cat([RULE, lk]), [rec()], env(f, { findSource, lookupDone: (id) => (dones[id] ??= {}) }));
   assert.deepEqual(calls.filter((u) => u.includes('nvd')).map((u) => new URL(u).searchParams.get('cveId')), ['CVE-2026-1111', 'CVE-2026-2222']);
-  const v = r.enriched[URN].enrichment.vulnerabilities; assert.equal(v[0].status, 'ok'); assert.equal(v[0].attributes.cvss, '9.8'); assert.equal(v[0].source, 'blogsite.security-radar/nvd-detail');
+  const v = r.enriched[URN].enrichment.vulnerabilities; assert.equal(v[0].status, 'ok'); assert.equal(v[0].attributes.cvss, '9.8'); assert.equal(v[0].publishedAt, '2026-12-30T10:00:00.000Z', 'Datum des Werts wird mitgeführt (F-05)'); assert.equal(v[0].source, 'blogsite.security-radar/nvd-detail');
   assert.ok(dones['blogsite.security-radar/nvd-detail']['CVE-2026-1111'].ok, 'nutzt den Zwischenspeicher des bestehenden Catalog-Lookups');
+  const lr = r.results.find((x) => x.ruleId === 'enrich-cves'); // F-09: strukturierte Kennungen und Referenzen aus belegten Ergebnissen, nie erfunden
+  assert.deepEqual(lr.identifiers.cve, ['CVE-2026-1111', 'CVE-2026-2222']); assert.deepEqual(lr.identifiers.cwe, ['CWE-639']);
+  assert.deepEqual(lr.references, ['https://vendor.example/advisory/CVE-2026-1111', 'https://vendor.example/advisory/CVE-2026-2222'], 'nur https, ohne Duplikate');
+  const noData = await runEnrichment(cat([RULE, lk]), [rec()], env(async (u) => (u.startsWith('https://nvd.example.org') ? resp('{"vulnerabilities":[]}', { type: 'application/json' }) : resp(ARTICLE)), { findSource: () => ({ source: NVD, catalogEnabled: true }), lookupDone: () => ({}) }));
+  const nd = noData.results.find((x) => x.ruleId === 'enrich-cves'); assert.deepEqual(nd.identifiers.cve ?? [], [], 'ohne Ergebnisdaten keine Kennung als „gefunden“'); assert.deepEqual(nd.references, []);
   const again = await runEnrichment(cat([RULE, lk]), [rec()], env(f, { findSource, lookupDone: (id) => dones[id] ?? {}, cacheStore: {} }));
-  assert.equal(calls.filter((u) => u.includes('nvd')).length, 2, 'bereits abgerufene Kennungen werden nicht erneut angefragt'); assert.equal(again.enriched[URN].enrichment.vulnerabilities[0].status, 'known');
+  assert.equal(calls.filter((u) => u.includes('nvd')).length, 4, 'V2 holt „bekannte“ Kennungen einmal erneut, weil der frühere Catalog-Lookup keine Ergebnisdaten liefert (ADR-CATALOG-029)'); assert.equal(again.enriched[URN].enrichment.vulnerabilities[0].status, 'ok');
   const off = await runEnrichment(cat([RULE, lk]), [rec()], env(f, { findSource: () => ({ source: { ...NVD, enabled: false }, catalogEnabled: true }) })); assert.equal(off.results.find((x) => x.ruleId === 'enrich-cves').code, 'target_disabled');
   const miss = await runEnrichment(cat([RULE, lk]), [rec()], env(f, { findSource: () => null })); assert.equal(miss.results.find((x) => x.ruleId === 'enrich-cves').code, 'target_missing');
 });
@@ -246,4 +251,17 @@ test('Live-Status: ein werfender onProgress stört die Anreicherung nicht', asyn
   const cat = { key: 'tst-live', visibility: 'public', definition: { enrichment: { enabled: true, execution: { maxRequestsPerRun: 10, maxDepth: 3, maxRunSeconds: 60 }, cache: { enabled: false }, rules: [{ ...RULE, enabled: true }] } } };
   const r = await runEnrichment(cat, rec, { fetchImpl: async () => resp(ARTICLE), resolve: async () => pub(), onProgress: () => { throw new Error('boom'); } });
   assert.equal(r.results[0].status, 'ok');
+});
+
+test('reference_url: Seitenrahmen-Links auf nicht erlaubte Hosts verbrauchen die Grenze nicht (F-15); ohne erlaubten Verweis: übersprungen statt fehlgeschlagen', async () => {
+  const chrome = Array.from({ length: 6 }, (_v, i) => `<a href="https://cdn${i}.example.net/x">c</a>`).join(' ');
+  const page = ARTICLE.replace('<main><article>', `<main>${chrome}<article>`);
+  const dep = { ...RULE, id: 'second', name: 'Zweite', dependsOn: ['heise-article'], type: 'reference_url', input: { field: 'references' }, limits: { ...RULE.limits, maxPerRun: 2 }, http: { ...RULE.http, allowedHosts: ['vendor.example'] }, output: { target: 'enrichment.reference', includeProvenance: true, persistRawBody: false } };
+  const f = counting((u) => resp(u.startsWith('https://vendor.example') ? '<html><head><title>Advisory 1</title></head><body><main><p>x</p></main></body></html>' : page));
+  let r = await runEnrichment(cat([RULE, dep]), [rec()], env(f));
+  assert.deepEqual(f.calls, [URL1, 'https://vendor.example/advisory/1'], 'erlaubter Verweis wird trotz vorangehender Fremd-Links abgerufen, Fremd-Hosts nie');
+  assert.equal(r.results.find((x) => x.ruleId === 'second').status, 'ok');
+  const none = { ...dep, http: { ...dep.http, allowedHosts: ['docs.example'] } };
+  r = await runEnrichment(cat([RULE, none]), [rec()], env(counting(() => resp(page))));
+  const sk = r.results.find((x) => x.ruleId === 'second'); assert.equal(sk.status, 'skipped'); assert.equal(sk.code, 'no_input');
 });

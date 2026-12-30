@@ -63,18 +63,27 @@ registerProvider('legacy_lookup', {
       if (!t) { entries.push({ source: id, status: 'target_missing' }); continue; }
       if (!t.catalogEnabled || !t.source.enabled || !t.source.lookup) { entries.push({ source: id, status: 'target_disabled' }); continue; }
       if (t.source.lookup.keyType !== want) { entries.push({ source: id, status: 'keytype_mismatch' }); continue; }
-      const done = env.lookupDone?.(id) ?? {};
+      const shared = env.lookupDone?.(id) ?? {};
+      // „Bekannt“ ohne Daten genügt für V2 nicht: ein früherer Katalog-Lookup liefert hier keine Ergebnisdaten. Nur Fehlschläge bleiben im Zwischenspeicher, Erfolge werden einmal erneut geholt (ADR-CATALOG-029).
+      const done = Object.fromEntries(Object.entries(shared).filter(([, d]) => !d?.ok));
       const res = await runLookup(t.source, values, { done, now: env.now, sleep: env.sleep, fetchOpts: env.fetchOpts ?? { ...(env.fetchImpl ? { fetchImpl: env.fetchImpl } : {}), ...(env.resolve ? { resolve: env.resolve } : {}) } });
       requests += res.tried;
+      Object.assign(shared, done); // neue Ergebnisse gelten auch für den Catalog-Lookup
       for (const key of values) {
         const recs = res.records.filter((r) => r.external_id === key || r.title === key || Object.values(r.attributes ?? {}).includes(key));
-        if (recs.length) for (const r of recs.slice(0, 2)) entries.push({ key, source: id, status: 'ok', title: r.title, summary: r.summary.slice(0, 500), ...(r.attributes ? { attributes: r.attributes } : {}), ...(r.evidence ? { references: r.evidence } : {}) });
+        if (recs.length) for (const r of recs.slice(0, 2)) entries.push({ key, source: id, status: 'ok', title: r.title, summary: r.summary.slice(0, 500), ...(typeof r.published_at === 'string' && r.published_at ? { publishedAt: r.published_at.slice(0, 40) } : {}), ...(r.attributes ? { attributes: r.attributes } : {}), ...(r.evidence ? { references: r.evidence } : {}) });
         else entries.push({ key, source: id, status: done[key]?.ok ? 'known' : (done[key] ? 'not_found' : 'pending') }); // „known“: bereits im Catalog-Lookup abgerufen, Daten stehen im Catalog-Ergebnis
       }
       if (['rate_limited', 'http_403'].some((c) => res.codes?.[c])) return { code: 'rate_limited', entries, requests };
     }
+    // Strukturierte Kennungen/Referenzen aus den belegten Ergebnissen (ADR-CATALOG-029): nur Treffer mit Daten; nie erfunden
+    const okE = entries.filter((e) => e.status === 'ok'); const identifiers = {}; const references = [];
+    if (okE.length && IDENT[want]) identifiers[want] = [...new Set(okE.map((e) => e.key).filter((k) => typeof k === 'string' && isIdentifier(want, k)))].slice(0, 50);
+    const cwes = [...new Set(okE.flatMap((e) => String(e.attributes?.cwe ?? '').match(/CWE-\d{1,5}/gi) ?? []).map((x) => x.toUpperCase()))].slice(0, 20); if (cwes.length) identifiers.cwe = cwes;
+    for (const e of okE) for (const u of e.references ?? []) if (typeof u === 'string' && /^https:\/\//i.test(u) && !references.includes(u) && references.length < 50) references.push(u);
+    for (const k of Object.keys(identifiers)) if (!identifiers[k].length) delete identifiers[k];
     const okAny = entries.some((e) => e.status === 'ok' || e.status === 'known');
-    return { code: okAny ? 'ok' : (entries[0]?.status === 'target_missing' || entries[0]?.status === 'target_disabled' ? entries[0].status : 'empty'), entries, requests };
+    return { identifiers, references, code: okAny ? 'ok' : (entries[0]?.status === 'target_missing' || entries[0]?.status === 'target_disabled' ? entries[0].status : 'empty'), entries, requests };
   },
 });
 export { IDENT, KEY_TYPES };

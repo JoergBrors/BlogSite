@@ -25,9 +25,13 @@ export function orderRules(rules) {
 }
 const depthOf = (r, by, memo = new Map()) => { if (memo.has(r.id)) return memo.get(r.id); const d = 1 + Math.max(0, ...(r.dependsOn ?? []).map((x) => depthOf(by.get(x), by, memo))); memo.set(r.id, d); return d; };
 
-function valuesOf(ctx, rec, field, limit) {
+function valuesOf(ctx, rec, field, limit, rule = null) {
   if (field === 'canonical_url') return rec.canonical_url ? [rec.canonical_url] : [];
-  if (field === 'references') return ctx.references.slice(0, limit);
+  if (field === 'references') { // nur Verweise auf erlaubte Hosts der Regel (F-15): Seitenrahmen-Links verbrauchen sonst die Grenze je Lauf
+    const hosts = (rule?.http?.allowedHosts ?? []).map((h) => String(h).toLowerCase());
+    if (!hosts.length) return ctx.references.slice(0, limit);
+    return ctx.references.filter((u) => { try { return hosts.includes(new URL(u).hostname.toLowerCase()); } catch { return false; } }).slice(0, limit);
+  }
   if (field.startsWith('identifiers.')) return (ctx.identifiers[field.slice(12)] ?? []).slice(0, limit);
   return rec[field] ? [String(rec[field])] : [];
 }
@@ -85,7 +89,7 @@ export async function runEnrichment(catalog, records, env = {}) {
       const dep = (rule.dependsOn ?? []).find((d) => ctx.status[d] !== 'ok');
       if (dep) { Object.assign(res, { status: 'skipped', code: `dependency:${dep}` }); done(); continue; }
       if (!whenOk(rule.when, ctx, rec)) { Object.assign(res, { status: 'skipped', code: 'condition_false' }); done(); continue; }
-      const values = valuesOf(ctx, rec, rule.input.field, MAX_VALUES);
+      const values = valuesOf(ctx, rec, rule.input.field, MAX_VALUES, rule);
       if (!values.length) { Object.assign(res, { status: 'skipped', code: 'no_input' }); done(); continue; }
       const entries = []; let lastCode = 'ok';
       const scope = cfg.cache?.scope; const ckey = (v) => cacheKey({ provider: rule.type, input: v, rule, scope, catalogKey: catalog.key, visibility: catalog.visibility });
