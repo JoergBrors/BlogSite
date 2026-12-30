@@ -1,0 +1,217 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests\Unit;
+
+use BlogSite\Catalog\CatalogRepository;
+use BlogSite\Connect\AgentPush;
+use BlogSite\{Db, Env};
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Enrichment Ende-zu-Ende, Server-Teil (ADR-CATALOG-029): eindeutige Datensatz-Identität, Erhalt des letzten Erfolgs, Provenance mehrerer Regeln,
+ * kanonischer Enrichment-Hash, Upload-Quittungen. Nur synthetische `tst-`-Daten (Aufräumen wie CatalogEnrichmentStoreTest).
+ */
+final class EnrichmentE2ETest extends TestCase
+{
+    private \PDO $pdo;
+    private \DateTimeImmutable $t;
+    private CatalogRepository $repo;
+    private AgentPush $push;
+    private const CAT = 'tst-e2e';
+    private const URL = 'https://www.heise.de/news/a-5225479.html';
+
+    protected function setUp(): void
+    {
+        Env::load(dirname(__DIR__, 2) . '/config');
+        try {
+            $this->pdo = Db::pdo();
+            $this->pdo->query('SELECT enrichment_hash, last_ok_at FROM catalog_records r JOIN catalog_enrichment_results e ON e.record_id = r.id LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Datenbank mit Migration 063.');
+        }
+        $this->t = new \DateTimeImmutable('2026-12-28 10:00:00', new \DateTimeZone('UTC'));
+        $this->repo = new CatalogRepository($this->pdo, fn() => $this->t);
+        $this->push = new AgentPush($this->pdo, fn() => $this->t);
+        $this->clean();
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->pdo)) {
+            $this->clean();
+        }
+    }
+
+    private function clean(): void
+    {
+        $this->pdo->exec("DELETE a FROM catalog_activity a JOIN catalogs c ON c.id = a.catalog_id WHERE c.catalog_key LIKE 'tst-%'");
+        $this->pdo->exec("DELETE FROM catalogs WHERE catalog_key LIKE 'tst-%'");
+    }
+
+    /** Catalog mit zwei Quellen (gleiche Kennung in beiden) und zwei Regeln. */
+    private function setup2(): void
+    {
+        $d = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/catalogs/examples/heise-security-article.v2.catalog.json'), true);
+        $d['id'] = self::CAT;
+        $d['visibility'] = 'public';
+        $d['enrichment']['enabled'] = true;
+        $r1 = $d['enrichment']['rules'][0];
+        $r1['enabled'] = true;
+        $r1['sourceIds'] = [];
+        $r2 = $r1;
+        $r2['id'] = 'heise-article-2';
+        $r2['name'] = 'Zweite Regel';
+        $d['enrichment']['rules'] = [$r1, $r2];
+        $s1 = $d['sources'][0];
+        $s1['enabled'] = true;
+        $s2 = $s1;
+        $s2['id'] = 'heise-two';
+        $d['sources'] = [$s1, $s2];
+        $this->repo->save($d, 'oid');
+        $this->repo->setEnabled(self::CAT, true);
+        foreach (['heise-security' => 'Von Quelle 1', 'heise-two' => 'Von Quelle 2'] as $src => $title) {
+            $this->push->catalogs(1, ['op' => 'ingest', 'catalog' => self::CAT, 'source' => $src, 'records' => [['external_id' => 'CVE-2099-12345', 'title' => $title, 'summary' => 'x', 'canonical_url' => self::URL, 'published_at' => '2026-12-28T08:00:00Z']]]);
+        }
+    }
+
+    /** @param array<string,mixed> $o @return array<string,mixed> */
+    private function res(array $o = []): array
+    {
+        return $o + ['source' => 'heise-security', 'external_id' => 'CVE-2099-12345', 'rule' => 'heise-article', 'status' => 'ok', 'code' => 'ok', 'configHash' => 'abcdef0123456789',
+            'data' => ['url' => self::URL, 'title' => 'Titel'], 'identifiers' => ['cve' => ['CVE-2099-12345']], 'references' => ['https://vendor.example/a'], 'provenance' => [['field' => 'title', 'at' => $this->t->format('c')]]];
+    }
+
+    /** @param list<array<string,mixed>> $items @return array<string,mixed> */
+    private function send(array $items): array
+    {
+        return $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => self::CAT, 'results' => $items])['result'];
+    }
+
+    private function row(string $source, string $rule = 'heise-article'): array
+    {
+        $st = $this->pdo->prepare('SELECT e.*, r.enrichment_hash, r.enriched_at FROM catalog_enrichment_results e JOIN catalog_records r ON r.id = e.record_id JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND r.source_id = ? AND e.rule_id = ?');
+        $st->execute([self::CAT, $source, $rule]);
+        return (array) $st->fetch();
+    }
+
+    public function testRecordIdentityIsCatalogSourceExternalId(): void
+    {
+        $this->setup2();
+        $r = $this->send([$this->res(), $this->res(['source' => 'heise-two', 'data' => ['url' => self::URL, 'title' => 'Aus Quelle 2']])]);
+        $this->assertSame([2, 0], [$r['stored'], $r['rejected']]);
+        $this->assertSame('Titel', json_decode((string) $this->row('heise-security')['data'], true)['title']);
+        $this->assertSame('Aus Quelle 2', json_decode((string) $this->row('heise-two')['data'], true)['title'], 'kein Überschreiben zwischen Quellen');
+        $this->assertSame('stored', $r['acks'][0]['s']);
+    }
+
+    public function testLegacyAgentWithoutSourceIsAmbiguousWhenTwoRecordsShareTheId(): void
+    {
+        $this->setup2();
+        $old = $this->res();
+        unset($old['source']);
+        $r = $this->send([$old]);
+        $this->assertSame([0, 1], [$r['stored'], $r['rejected']]);
+        $this->assertSame(['ambiguous' => 1], $r['reasons']);
+        $this->assertSame('rejected', $r['acks'][0]['s']);
+        $this->assertSame('ambiguous', $r['acks'][0]['r']);
+        $this->assertStringContainsString('CVE-2099-12345', $r['acks'][0]['k']);
+    }
+
+    public function testRejectionReasonsAreCountedPerCode(): void
+    {
+        $this->setup2();
+        $r = $this->send([$this->res(['external_id' => 'nope']), $this->res(['status' => 'weird']), $this->res(['data' => ['url' => 'https://evil.example/x']]), $this->res(['rule' => 'unknown-rule'])]);
+        $this->assertSame(0, $r['stored']);
+        $this->assertSame(['record_not_found' => 1, 'status_invalid' => 1, 'host_not_allowed' => 1, 'rule_unknown' => 1], $r['reasons']);
+    }
+
+    public function testLastSuccessIsKeptWhenLaterAttemptsFail(): void
+    {
+        $this->setup2();
+        $this->send([$this->res()]);
+        $ok = $this->row('heise-security');
+        $this->assertSame('ok', $ok['status']);
+        $this->t = $this->t->modify('+1 hour');
+        $this->push = new AgentPush($this->pdo, fn() => $this->t);
+        foreach (['rate_limited', 'http_500', 'timeout'] as $code) {
+            $this->send([$this->res(['status' => 'failed', 'code' => $code, 'data' => null, 'identifiers' => [], 'references' => []])]);
+        }
+        $row = $this->row('heise-security');
+        $this->assertSame('ok', $row['status'], 'Erfolg bleibt der Status des Ergebnisses');
+        $this->assertSame($ok['data'], $row['data']);
+        $this->assertSame($ok['content_hash'], $row['content_hash']);
+        $this->assertSame($ok['last_ok_at'], $row['last_ok_at']);
+        $this->assertSame(['failed', 'timeout', 3], [$row['attempt_status'], $row['attempt_code'], (int) $row['attempts']]);
+        $this->assertSame(['CVE-2099-12345'], $this->pdo->query("SELECT id_value FROM catalog_item_identifiers i JOIN catalog_records r ON r.id = i.record_id WHERE r.source_id = 'heise-security'")->fetchAll(\PDO::FETCH_COLUMN), 'Kennungen bleiben');
+        $this->send([$this->res(['data' => ['url' => self::URL, 'title' => 'Neu']])]);
+        $this->assertSame(0, (int) $this->row('heise-security')['attempts'], 'neuer Erfolg setzt den Zähler zurück');
+    }
+
+    public function testNeverSuccessfulRowShowsTheAttempt(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(['status' => 'failed', 'code' => 'http_404', 'data' => null])]);
+        $row = $this->row('heise-security');
+        $this->assertSame(['failed', 'http_404', null], [$row['status'], $row['code'], $row['data']]);
+        $this->assertNull($row['last_ok_at']);
+    }
+
+    public function testUrlListsAreValidatedPerAddress(): void
+    {
+        $this->setup2();
+        $mixed = ['items' => [['url' => self::URL, 'title' => 'a'], ['url' => 'https://evil.example/x'], ['url' => 'http://www.heise.de/y'], ['url' => 'https://www.heise.de/news/b-1.html']]];
+        $r = $this->send([$this->res(['data' => $mixed])]);
+        $this->assertSame(1, $r['stored']);
+        $d = json_decode((string) $this->row('heise-security')['data'], true);
+        $this->assertSame([self::URL, 'https://www.heise.de/news/b-1.html'], array_column($d['items'], 'url'), 'ungültige Adressen fallen einzeln weg');
+        $list = [['url' => self::URL, 'title' => 'a']];
+        $this->assertSame(1, $this->send([$this->res(['source' => 'heise-two', 'data' => $list])])['stored'], 'alte Listenform bleibt gültig');
+        $this->assertSame(['host_not_allowed' => 1], $this->send([$this->res(['data' => ['items' => [['url' => 'https://evil.example/a']]]])])['reasons']);
+    }
+
+    public function testIdentifiersKeepEveryProvenanceRule(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(), $this->res(['rule' => 'heise-article-2', 'identifiers' => ['cve' => ['CVE-2099-12345']], 'references' => ['https://vendor.example/a']])]);
+        $n = fn() => (int) $this->pdo->query("SELECT COUNT(*) FROM catalog_item_identifiers i JOIN catalog_records r ON r.id = i.record_id WHERE r.source_id = 'heise-security' AND i.id_value = 'CVE-2099-12345'")->fetchColumn();
+        $this->assertSame(2, $n(), 'zwei Belege für dieselbe Kennung');
+        $this->send([$this->res(['identifiers' => [], 'references' => []])]); // Regel 1 liefert nichts mehr
+        $this->assertSame(1, $n(), 'Beleg der anderen Regel bleibt bestehen');
+        $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM catalog_item_references x JOIN catalog_records r ON r.id = x.record_id WHERE r.source_id = 'heise-security'")->fetchColumn());
+    }
+
+    public function testEnrichmentHashChangesOnlyWithContent(): void
+    {
+        $this->setup2();
+        $this->send([$this->res()]);
+        $a = $this->row('heise-security');
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $a['enrichment_hash']);
+        $this->assertNotNull($a['enriched_at']);
+        $this->t = $this->t->modify('+2 hours');
+        $this->push = new AgentPush($this->pdo, fn() => $this->t);
+        $same = $this->res(['provenance' => [['field' => 'title', 'at' => $this->t->format('c')]]]); // nur Zeitpunkte anders
+        $this->send([$same]);
+        $b = $this->row('heise-security');
+        $this->assertSame($a['enrichment_hash'], $b['enrichment_hash']);
+        $this->assertSame($a['enriched_at'], $b['enriched_at'], 'identischer Inhalt: kein neuer Änderungszeitpunkt');
+        $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM catalog_enrichment_history WHERE record_id = (SELECT id FROM catalog_records WHERE source_id = 'heise-security' AND external_id = 'CVE-2099-12345' AND catalog_id = (SELECT id FROM catalogs WHERE catalog_key = 'tst-e2e'))")->fetchColumn());
+        $this->send([$this->res(['identifiers' => ['cve' => ['CVE-2099-12345', 'CVE-2099-99999']]])]); // fachliche Änderung
+        $c = $this->row('heise-security');
+        $this->assertNotSame($a['enrichment_hash'], $c['enrichment_hash']);
+        $this->assertSame($this->t->format('Y-m-d H:i:s'), $c['enriched_at']);
+        $this->assertSame(2, (int) $this->pdo->query("SELECT COUNT(*) FROM catalog_enrichment_history h JOIN catalogs k ON k.id = h.catalog_id WHERE k.catalog_key = 'tst-e2e'")->fetchColumn());
+        $this->assertSame($a['content_hash'] !== $c['content_hash'], true);
+    }
+
+    public function testWithdrawnResultIsMarkedAndLeavesTheHash(): void
+    {
+        $this->setup2();
+        $this->send([$this->res()]);
+        $this->send([$this->res(['withdrawn' => true])]);
+        $row = $this->row('heise-security');
+        $this->assertSame('withdrawn', $row['validity']);
+        $this->assertNull($row['enrichment_hash'], 'zurückgezogene Ergebnisse zählen nicht');
+        $this->assertNotNull($row['data'], 'Daten bleiben nachvollziehbar');
+    }
+}

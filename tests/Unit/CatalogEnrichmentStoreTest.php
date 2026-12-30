@@ -38,6 +38,12 @@ final class CatalogEnrichmentStoreTest extends TestCase
         }
     }
 
+    /** @param array<string,mixed> $r @return array<string,int> */
+    private function counts(array $r): array
+    {
+        return array_intersect_key($r, ['stored' => 1, 'rejected' => 1, 'runs' => 1]);
+    }
+
     private function clean(): void
     {
         $this->pdo->exec("DELETE a FROM catalog_activity a JOIN catalogs c ON c.id = a.catalog_id WHERE c.catalog_key LIKE 'tst-%'");
@@ -75,7 +81,7 @@ final class CatalogEnrichmentStoreTest extends TestCase
     {
         $this->setup2('tst-enr');
         $r = $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => [$this->res()], 'runs' => [['rule' => 'heise-article', 'requests' => 1, 'cacheHits' => 0, 'ok' => 1, 'bytes' => 1234, 'ms' => 80, 'codes' => ['ok' => 1, 'Bad Code!' => 5]]]])['result'];
-        $this->assertSame(['stored' => 1, 'rejected' => 0, 'runs' => 1], $r);
+        $this->assertSame(['stored' => 1, 'rejected' => 0, 'runs' => 1], $this->counts($r));
         $this->assertSame(['CVE-2026-1111'], $this->pdo->query('SELECT id_value FROM catalog_item_identifiers')->fetchAll(\PDO::FETCH_COLUMN));
         $this->assertSame(['https://vendor.example/a'], $this->pdo->query('SELECT r.url FROM catalog_item_references r JOIN catalog_records c ON c.id = r.record_id JOIN catalogs k ON k.id = c.catalog_id WHERE k.catalog_key = \'tst-enr\'')->fetchAll(\PDO::FETCH_COLUMN));
         $this->assertSame('{"ok":1}', $this->pdo->query("SELECT codes FROM catalog_enrichment_runs e JOIN catalogs k ON k.id = e.catalog_id WHERE k.catalog_key = 'tst-enr'")->fetchColumn());
@@ -90,7 +96,7 @@ final class CatalogEnrichmentStoreTest extends TestCase
         $this->setup2('tst-enr');
         $bad = [$this->res('https://evil.example/x'), $this->res('http://www.heise.de/x'), $this->res('https://u:p@www.heise.de/x'), ['rule' => 'nope'] + $this->res(), ['external_id' => 'unknown'] + $this->res(), ['status' => 'weird'] + $this->res(), ['data' => ['url' => 'https://www.heise.de/a', 'x' => str_repeat('a', 70000)]] + $this->res()];
         $r = $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => $bad])['result'];
-        $this->assertSame(['stored' => 0, 'rejected' => 7, 'runs' => 0], $r);
+        $this->assertSame(['stored' => 0, 'rejected' => 7, 'runs' => 0], $this->counts($r));
     }
 
     public function testRefusesPrivateDisabledV1AndInactiveRules(): void
@@ -109,7 +115,7 @@ final class CatalogEnrichmentStoreTest extends TestCase
             }
         }
         $this->setup2('tst-ruleoff', ['public', false]); // Regel aus: nichts wird abgelegt
-        $this->assertSame(['stored' => 0, 'rejected' => 1, 'runs' => 0], $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-ruleoff', 'results' => [$this->res()]])['result']);
+        $this->assertSame(['stored' => 0, 'rejected' => 1, 'runs' => 0], $this->counts($this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-ruleoff', 'results' => [$this->res()]])['result']));
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM catalog_enrichment_results')->fetchColumn());
     }
 
