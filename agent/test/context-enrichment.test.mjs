@@ -56,9 +56,9 @@ test('unvollständige Anreicherung wird im Kontextkopf vermerkt', () => {
 });
 
 test('V2-Kernwerte (Kennzahlen je Quelle) erscheinen im Kontext, legacy und compact', () => {
-  const k = { ...know, results: [{ rule: 'cve-intel', lastOkAt: '2026-12-30 10:00:00', validity: 'valid', lastAttempt: { status: 'ok' }, values: [{ source: 'nvd-detail', status: 'ok', attributes: { cvss: '6.5', cwe: 'CWE-639' }, references: 4 }, { source: 'epss-lookup', status: 'ok', attributes: { epss: '0.00566' } }] }] };
+  const k = { ...know, results: [{ rule: 'cve-intel', lastOkAt: '2026-12-30 10:00:00', validity: 'valid', lastAttempt: { status: 'ok' }, values: [{ source: 'nvd-detail', status: 'ok', attributes: { cvss: '6.5', cwe: 'CWE-639' }, references: 4 }, { source: 'epss-lookup', status: 'ok', publishedAt: '2026-12-30', attributes: { epss: '0.00566' } }] }] };
   for (const format of ['legacy', 'compact']) {
     const t = buildContext([item({ knowledge: k })], { format }).text;
-    for (const x of ['nvd-detail ok: cvss=6.5', 'cwe=CWE-639', '4 Referenzen', 'epss-lookup ok: epss=0.00566']) assert.ok(t.includes(x), format + ' ' + x);
+    for (const x of ['nvd-detail ok: cvss=6.5', 'cwe=CWE-639', '4 Referenzen', 'epss-lookup ok: epss=0.00566', 'Stand 2026-12-30']) assert.ok(t.includes(x), format + ' ' + x);
   }
 });

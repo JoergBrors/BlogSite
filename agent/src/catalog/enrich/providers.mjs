@@ -71,7 +71,7 @@ registerProvider('legacy_lookup', {
       Object.assign(shared, done); // neue Ergebnisse gelten auch für den Catalog-Lookup
       for (const key of values) {
         const recs = res.records.filter((r) => r.external_id === key || r.title === key || Object.values(r.attributes ?? {}).includes(key));
-        if (recs.length) for (const r of recs.slice(0, 2)) entries.push({ key, source: id, status: 'ok', title: r.title, summary: r.summary.slice(0, 500), ...(r.attributes ? { attributes: r.attributes } : {}), ...(r.evidence ? { references: r.evidence } : {}) });
+        if (recs.length) for (const r of recs.slice(0, 2)) entries.push({ key, source: id, status: 'ok', title: r.title, summary: r.summary.slice(0, 500), ...(typeof r.published_at === 'string' && r.published_at ? { publishedAt: r.published_at.slice(0, 40) } : {}), ...(r.attributes ? { attributes: r.attributes } : {}), ...(r.evidence ? { references: r.evidence } : {}) });
         else entries.push({ key, source: id, status: done[key]?.ok ? 'known' : (done[key] ? 'not_found' : 'pending') }); // „known“: bereits im Catalog-Lookup abgerufen, Daten stehen im Catalog-Ergebnis
       }
       if (['rate_limited', 'http_403'].some((c) => res.codes?.[c])) return { code: 'rate_limited', entries, requests };

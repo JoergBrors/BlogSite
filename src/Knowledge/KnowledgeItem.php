@@ -132,6 +132,9 @@ final class KnowledgeItem
                 if (!empty($x['key'])) {
                     $row['key'] = $cut($x['key']);
                 }
+                if (!empty($x['publishedAt'])) {
+                    $row['publishedAt'] = $cut($x['publishedAt']);
+                }
                 if (!empty($x['attributes']) && is_array($x['attributes'])) {
                     $row['attributes'] = array_map($cut, array_slice($x['attributes'], 0, 8, true));
                 }
