@@ -3,6 +3,9 @@
 import { fetchReference } from './deeplink.mjs';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+import { LocalStore, sourceHash } from './local-store.mjs';
+import { createHash } from 'node:crypto';
+import { DAY, MAX_DUE_RECORDS, BACKLOG_EVERY_MS, isDue, rankOf, nextRow, uploadable } from './enrich/queue.mjs';
 import { runSource } from './engine.mjs';
 import { extractKeys, runLookup, dueKeys } from './lookup.mjs';
 import { runEnrichment } from './enrich/engine.mjs';
@@ -11,6 +14,8 @@ import { configHash } from './enrich/cache.mjs';
 export class CatalogWorker {
   constructor({ api, dir, now = Date.now, log = () => {}, logger = null, fetchOpts = {}, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
     Object.assign(this, { api, now, log, logger, fetchOpts, listEveryMs, sourceEveryMs }); this.file = join(dir, 'catalogs-state.json'); this.lastList = 0; this.catalogs = []; this.cache = new Map();
+    try { this.store = new LocalStore(join(dir, 'catalogs-local.db')); } catch { this.store = new LocalStore(':memory:'); }
+    try { this.store.queueResumeRunning(); } catch { /* ältere Datei ohne Warteschlange: wird beim Öffnen migriert */ } // dauerhafte Datenbasis (ADR-CATALOG-029); ohne Datei nur im Arbeitsspeicher
   }
   #load() { try { return JSON.parse(readFileSync(this.file, 'utf8')); } catch { return { shapes: {}, last: {} }; } }
   #save(s) { const t = this.file + '.tmp'; writeFileSync(t, JSON.stringify(s), { mode: 0o600 }); renameSync(t, this.file); }
@@ -22,6 +27,12 @@ export class CatalogWorker {
     try { const r = await this.api('/api/connect/agent/catalogs', { op: 'get', catalog: key }); return r.status === 200 ? (r.body?.catalog ?? null) : null; } catch { return null; }
   }
   shapes() { return this.#load().shapes ?? {}; }
+
+  /** Zuletzt erfolgreich gelesene Datensätze aus der dauerhaften Datenbasis (nach Neustart); null, wenn nie erfolgreich gelesen. */
+  #fromStore(c, o) {
+    const sx = this.store.state(c.key, o.id); if (!sx || sx.okMs == null || sx.defHash !== sourceHash(o)) return null;
+    const hit = { at: this.now(), records: this.store.records(c.key, o.id), code: sx.state === 'empty' ? 'ok' : 'ok' }; this.cache.set(`${c.key}/${o.id}`, hit); return hit;
+  }
 
   async #refreshList() {
     this.lastList = this.now();
@@ -103,7 +114,7 @@ export class CatalogWorker {
     const base = [];
     for (const o of c.definition.sources) {
       if (!o.enabled || o.lookup) continue;
-      const k = `${c.key}/${o.id}`; let hit = this.cache.get(k);
+      const k = `${c.key}/${o.id}`; let hit = this.cache.get(k) ?? this.#fromStore(c, o);
       if (!hit) { const r = await runSource(o, { fetchOpts: this.fetchOpts, memo }); hit = { at: this.now(), records: r.records, code: r.code }; this.cache.set(k, hit); } // nach Neustart: Quelle einmal lesen
       base.push(...hit.records);
     }
@@ -154,30 +165,90 @@ export class CatalogWorker {
   async #enrich(c, st, forced, out) {
     const en = c.definition?.enrichment;
     if (c.definition?.schemaVersion !== 2 || !en?.enabled) return;
+    const pub = c.visibility === 'public'; const now = this.now();
+    if (pub) await this.#flushOutbox(c, out, []); // früher nicht quittierte Ergebnisse zuerst (auch ohne neuen Lauf)
     const k = `${c.key}/@enrich`;
-    if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) return;
     const records = [];
-    for (const o of c.definition.sources ?? []) { if (!o.enabled || o.lookup) continue; for (const r of this.cache.get(`${c.key}/${o.id}`)?.records ?? []) records.push({ ...r, _src: o.id }); }
+    for (const o of c.definition.sources ?? []) { if (!o.enabled || o.lookup) continue; for (const r of (this.cache.get(`${c.key}/${o.id}`) ?? this.#fromStore(c, o))?.records ?? []) records.push({ ...r, _src: o.id }); }
     if (!records.length) return;
-    st.last[k] = this.now(); out.ran++;
+    // Fällige Paare (Datensatz, Regel) aus der dauerhaften Warteschlange: nie Versuchtes zuerst, dann Rückstand/Wiederholung, zuletzt Abgelaufenes
+    const rules = (en.rules ?? []).filter((r) => r.enabled); const byRule = new Map(rules.map((r) => [r.id, r])); const ch = new Map(rules.map((r) => [r.id, configHash(r)]));
+    const rows = this.store.queueRows(c.key); const due = [];
+    for (const rec of records) {
+      let best = null;
+      for (const r of rules) { if (r.sourceIds?.length && !r.sourceIds.includes(rec._src)) continue; const row = rows.get(`${rec._src}|${rec.external_id}|${r.id}`); if (isDue(row, r, ch.get(r.id), now)) { const rk = rankOf(row); if (best === null || rk < best) best = rk; } }
+      if (best !== null) due.push({ rec, rank: best });
+    }
+    const stats0 = this.store.queueStats(c.key);
+    if (!due.length) { this.logger?.debug('catalog.enrich.queue', { catalog: c.key, due: 0, records: records.length, ...stats0 }); return; }
+    const backlog = due.some((x) => x.rank <= 1);
+    if (!forced.has('*') && !forced.has(c.key) && now - (st.last[k] ?? 0) < (backlog ? Math.min(this.sourceEveryMs, BACKLOG_EVERY_MS) : this.sourceEveryMs)) return;
+    st.last[k] = now; out.ran++;
+    const bfl = this.backfill?.get(c.key); this.backfill?.delete(c.key); due.sort((x, y) => x.rank - y.rank); const batch = due.slice(0, bfl ?? MAX_DUE_RECORDS).map((x) => x.rec);
+    this.store.queuePut(c.key, batch.flatMap((rec) => rules.filter((r) => !r.sourceIds?.length || r.sourceIds.includes(rec._src)).map((r) => ({ ...(rows.get(`${rec._src}|${rec.external_id}|${r.id}`) ?? { attempts: 0, nextMs: 0 }), source: rec._src, extId: rec.external_id, rule: r.id, state: 'running', configHash: ch.get(r.id) }))), now);
     const findSource = (cid, sid) => { const t = this.catalogs.find((x) => x.key === cid); const s = t?.definition?.sources?.find((x) => x.id === sid); return s ? { source: s, catalogEnabled: t.enabled !== false } : null; };
     const live = this.#liveStatus(c); // Live-Status für den Monitor: nur Zähler, nie Inhalte; Fehler dabei stören den Lauf nicht
     let res;
-    try { res = await runEnrichment(c, records, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, onProgress: live.update }); } finally { await live.end(); }
+    (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(c, batch, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
     this.lastEnrich = res;
-    let sent = 0;
-    if (c.visibility === 'public' && res.results.length) { // nur öffentliche Catalogs: Ergebnisse (ohne Rohinhalte) und Messwerte an den Server; privat bleibt am Agent
-      const byRule = new Map(en.rules.map((r) => [r.id, r]));
-      const items = res.results.map((x) => ({ external_id: x.recordKey, rule: x.ruleId, status: x.status, code: x.code, configHash: configHash(byRule.get(x.ruleId)), data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance }));
-      const runs = Object.entries(res.metrics.byRule).map(([rule, m]) => ({ rule, requests: m.requests, cacheHits: m.cacheHits, ok: m.ok, failed: m.failed, skipped: m.skipped, bytes: m.bytes, ms: m.ms, codes: m.codes }));
-      for (let i = 0; i < items.length; i += 50) {
-        try { const r = await this.api('/api/connect/agent/catalogs', { op: 'enrich', catalog: c.key, results: items.slice(i, i + 50), runs: i === 0 ? runs : [] }); if (r.status === 200) sent += Math.min(50, items.length - i); else break; } catch { break; }
-      }
+    const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = [];
+    for (const x of res.results) {
+      const rule = byRule.get(x.ruleId); if (!rule) continue;
+      next.push({ source: x.source, extId: x.externalId, rule: x.ruleId, ...nextRow(rows.get(`${x.source}|${x.externalId}|${x.ruleId}`), x, ch.get(x.ruleId), this.now(), { negativeHours: neg }) });
+      if (pub && uploadable(x.status)) items.push({ key: createHash('sha256').update(`${c.key}|${x.source}|${x.externalId}|${x.ruleId}`).digest('hex').slice(0, 32), source: x.source, external_id: x.externalId, rule: x.ruleId, status: x.status, code: x.code, configHash: ch.get(x.ruleId), schema: 2, data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance });
     }
-    this.log(`Catalog ${c.key} (Anreicherung): ${res.results.length} Ergebnisse, ${res.metrics.requests} Abrufe, ${res.metrics.cacheHits} Cache-Treffer${c.visibility === 'public' ? `, ${sent} übertragen` : ', privat (nicht übertragen)'}${res.errors.length ? ', Fehler: ' + res.errors[0] : ''}`);
+    this.store.queuePut(c.key, next, this.now());
+    this.store.queuePrune(this.now() - 90 * DAY);
+    this.logger?.info('catalog.enrich.queue', { catalog: c.key, records: records.length, due: due.length, run: batch.length, results: res.results.length, ...this.store.queueStats(c.key), outbox: this.store.outboxCount(c.key) });
+    let sent = 0;
+    if (pub) { // nur öffentliche Catalogs: Ergebnisse (ohne Rohinhalte) und Messwerte an den Server; privat bleibt am Agent
+      this.store.outboxPut(c.key, items, this.now());
+      const runs = Object.entries(res.metrics.byRule).map(([rule, m]) => ({ rule, requests: m.requests, cacheHits: m.cacheHits, ok: m.ok, failed: m.failed, skipped: m.skipped, bytes: m.bytes, ms: m.ms, codes: m.codes }));
+      sent = (await this.#flushOutbox(c, out, runs)).stored;
+    }
+    this.log(`Catalog ${c.key} (Anreicherung): ${res.results.length} Ergebnisse, ${res.metrics.requests} Abrufe, ${res.metrics.cacheHits} Cache-Treffer${pub ? `, ${sent} gespeichert bestätigt` : ', privat (nicht übertragen)'}${res.errors.length ? ', Fehler: ' + res.errors[0] : ''}`);
+  }
+
+  /**
+   * Ausgang eines öffentlichen Catalogs übertragen. HTTP 200 allein gilt nicht als Erfolg: nur vom Server quittierte Ergebnisse (`acks`/`stored`) verlassen den Ausgang;
+   * dauerhaft abgelehnte werden mit Grund gezählt und verworfen, vorübergehende (`storage_error`, Netz, Serverfehler) mit Wartezeit wiederholt.
+   * @returns {Promise<{stored:number, rejected:number, retried:number}>}
+   */
+  async #flushOutbox(c, out, runs) {
+    const tot = { stored: 0, rejected: 0, retried: 0 }; const reasons = {}; let first = true;
+    for (let guard = 0; guard < 100; guard++) {
+      const now = this.now(); const batch = this.store.outboxDue(c.key, now, 50); if (!batch.length) break;
+      const expired = batch.filter((b) => now - b.createdMs > 7 * DAY).map((b) => b.key); this.store.outboxDone(expired); // nach 7 Tagen verwerfen
+      const live = batch.filter((b) => !expired.includes(b.key)); if (!live.length) continue;
+      let r = null; try { r = await this.api('/api/connect/agent/catalogs', { op: 'enrich', catalog: c.key, results: live.map((b) => b.item), runs: first ? runs : [] }); } catch { r = null; }
+      first = false;
+      const wait = (b) => this.now() + Math.min(6 * 3_600_000, 60_000 * 2 ** Math.min(b.tries, 10));
+      if (!r || r.status !== 200) { for (const b of live) this.store.outboxRetry([b.key], wait(b)); tot.retried += live.length; break; } // Server nicht erreichbar/Fehler: später erneut
+      const res = r.body?.result ?? {}; const acks = Array.isArray(res.acks) ? new Map(res.acks.map((a) => [a.k, a])) : null;
+      const done = []; const retry = [];
+      for (const b of live) {
+        if (acks) {
+          const a = acks.get(b.item.key);
+          if (a?.s === 'stored') { done.push(b.key); tot.stored++; }
+          else if (a?.s === 'rejected' && a.r !== 'storage_error') { done.push(b.key); tot.rejected++; reasons[a.r] = (reasons[a.r] ?? 0) + 1; } // dauerhaft abgelehnt
+          else retry.push(b);
+        } else if (Number.isFinite(res.stored) && Number.isFinite(res.rejected)) { // ältere Server: nur Zähler
+          if (res.rejected === 0 && res.stored >= live.length) { done.push(b.key); tot.stored++; } else if (b.tries >= 2) { done.push(b.key); tot.rejected++; reasons.unconfirmed = (reasons.unconfirmed ?? 0) + 1; } else retry.push(b);
+        } else { done.push(b.key); tot.stored++; } // Antwort ohne Zähler (sehr alter Server): 200 ist alles, was bekannt ist
+      }
+      this.store.outboxDone(done); for (const b of retry) this.store.outboxRetry([b.key], wait(b)); tot.retried += retry.length;
+      if (retry.length === live.length) break; // nichts vorangekommen
+    }
+    if (tot.stored || tot.rejected || tot.retried) this.logger?.info('catalog.enrich.upload', { catalog: c.key, ...tot, reasons, outbox: this.store.outboxCount(c.key) });
+    out.enrichStored = (out.enrichStored ?? 0) + tot.stored;
+    return tot;
   }
 
   /** Sofortabruf angefordert (Befehl catalog.fetch): betroffene Catalogs beim nächsten tick() unabhängig vom Takt abrufen. */
+  /** Kontrollierter Nachlauf (Befehl catalog.backfill, ADR-CATALOG-029): ein sofortiger Anreicherungslauf mit Obergrenze; nie automatisch. */
+  requestBackfill(key, limit = 100) { (this.backfill ??= new Map()).set(key, Math.max(1, Math.min(MAX_DUE_RECORDS, Number(limit) || 100))); this.requestFetch(key); }
+  /** Offene Anreicherungsarbeit der Catalogs (für die kurze Wartezeit vor einem Recherchelauf, ADR-AI-012): nur Zahlen. */
+  enrichPending(keys) { let n = this.enriching?.size ?? 0; for (const k of keys ?? []) { const s = this.store.queueStats(k); n += (s.pending ?? 0) + (s.running ?? 0) + (s.retry_pending ?? 0); } return n; }
   requestFetch(key = null) { (this.forced ??= new Set()).add(key ?? '*'); }
 
   async tick() {
@@ -192,15 +263,19 @@ export class CatalogWorker {
         if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
         st.last[k] = this.now(); out.ran++;
         await this.#mark(c, s, true);
-        let res; const t0 = this.now();
-        try { res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond: st.http?.[k] ?? null }); } catch (e) { this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: typeof e?.code === 'string' ? e.code : 'error' }); await this.#mark(c, s, false); throw e; }
+        let res; const t0 = this.now(); const dh = sourceHash(s); const base = this.store.state(c.key, s.id);
+        if (base && base.defHash !== dh) { this.store.wipe(c.key, s.id); this.cache.delete(k); } // Definition geändert (URL/Typ/Regeln): alte Datenbasis und Bedingungen verwerfen
+        const haveBase = !!this.store.state(c.key, s.id)?.okMs; const cond = haveBase && st.http?.[k]?.dh === dh ? st.http[k] : null; // bedingte Abrufe nur mit vorhandener Datenbasis
+        try { res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond }); } catch (e) { this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: typeof e?.code === 'string' ? e.code : 'error' }); await this.#mark(c, s, false); throw e; }
         this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: res.code, records: res.records?.length ?? 0 });
         if (res.shape) st.shapes[k] = res.shape;
-        this.cache.set(k, { at: this.now(), records: res.records, code: res.code });
+        if (res.code === 'ok') { this.store.replace(c.key, s.id, res.records, { now: this.now(), defHash: dh }); this.cache.set(k, { at: this.now(), records: res.records, code: 'ok' }); } // erfolgreich (auch leer)
+        else if (res.code === 'not_modified') { this.store.touch(c.key, s.id, 'not_modified', { now: this.now(), defHash: dh }); this.cache.set(k, { at: this.now(), records: this.store.records(c.key, s.id), code: 'not_modified' }); } // 304: Datensätze bleiben
+        else { this.store.touch(c.key, s.id, 'error', { now: this.now() }); if (!this.cache.get(k)) { const old = this.#fromStore(c, s); if (!old) this.cache.set(k, { at: this.now(), records: [], code: res.code }); } } // Fehler verdrängen nie einen Bestand
         const { up, sent } = await this.#upload(c, s, res, out);
         await this.#mark(c, s, false);
         if (c.visibility === 'public' && c.definition?.linkPolicy?.enabled && res.records.length) await this.#deepLinks(c, s, res.records, st, out);
-        if (sent && ['ok', 'not_modified'].includes(res.code) && (res.etag || res.lm)) (st.http ??= {})[k] = { etag: res.etag, lm: res.lm }; // Bedingte Abrufe erst nach erfolgreicher Übertragung
+        if (sent && ['ok', 'not_modified'].includes(res.code) && (res.etag || res.lm)) (st.http ??= {})[k] = { etag: res.etag, lm: res.lm, dh }; // Bedingte Abrufe erst nach erfolgreicher Übertragung
         this.log(`Catalog ${k}: ${res.code}, ${res.records.length} Datensätze${res.drift ? ', Schemaänderung' : ''}${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
       }
       await this.#lookups(c, st, forced, memo, out);

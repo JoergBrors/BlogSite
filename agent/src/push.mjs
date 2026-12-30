@@ -99,6 +99,7 @@ export class PushClient {
       case 'pause': case 'resume': { const bad = need(); if (bad) return bad; this.repo.setPaused(key, c.kind === 'pause'); return { code: 'ok' }; }
       case 'cancel_run': { const bad = need(); if (bad) return bad; return { code: 'ok', data: { cancelled: this.sched.cancel(key) } }; }
       case 'refresh_status': return { code: 'ok' };
+      case 'catalog.backfill': { let pp = {}; try { pp = typeof c.params === 'string' ? JSON.parse(c.params) : (c.params ?? {}); } catch { /* leer */ } const cat = typeof pp.catalog === 'string' && /^[a-z0-9][a-z0-9.-]{2,59}$/.test(pp.catalog) ? pp.catalog : null; const w = this.probeCtx().catalogs; if (!w || !cat) return { code: w ? 'invalid' : 'unsupported' }; w.requestBackfill(cat, pp.limit); return { code: 'ok' }; }
       case 'catalog.fetch': { let pp = {}; try { pp = typeof c.params === 'string' ? JSON.parse(c.params) : (c.params ?? {}); } catch { /* leer */ } const cat = typeof pp.catalog === 'string' && /^[a-z0-9][a-z0-9.-]{2,59}$/.test(pp.catalog) ? pp.catalog : null; const w = this.probeCtx().catalogs; if (!w) return { code: 'unsupported' }; w.requestFetch(cat); return { code: 'ok' }; }
       case 'publish_definition': { const bad = need(); if (bad) return bad; this.publishQueue.push(key); return { code: 'ok' }; } // Senden folgt nach dem Befehlsdurchlauf
       case 'request_diagnostics': return { code: 'ok', data: this.#diag() };

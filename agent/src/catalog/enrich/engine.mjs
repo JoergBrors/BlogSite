@@ -7,6 +7,8 @@ import { findIdentifiers } from './extractors.mjs';
 const IDENT_TYPES = ['cve', 'ghsa', 'cwe', 'mitre_attack'];
 const NEGATIVE = new Set(['http_404', 'http_410', 'type_not_allowed', 'format', 'schema', 'host_not_allowed', 'invalid_key']); // dauerhaft: kurz negativ zwischenspeichern
 const MAX_VALUES = 10; // Werte je Regel und Eintrag (z. B. Referenzen)
+/** Identität eines Quelldatensatzes (ADR-CATALOG-029): Quelle + Kennung; ohne Quelle (Testlabor) nur die Kennung. Gleiche Kennungen aus verschiedenen Quellen kollidieren nie. */
+export const recordKey = (rec) => (rec._src ? `${rec._src}|${rec.external_id}` : String(rec.external_id));
 
 /** Reihenfolge nach Abhängigkeiten (stabil in Listenreihenfolge); Zyklen → Fehler. */
 export function orderRules(rules) {
@@ -57,8 +59,8 @@ export async function runEnrichment(catalog, records, env = {}) {
   const ctxs = new Map();
   for (const rec of records) { // Ausgangskennungen: nur aus dem Datensatz selbst (Herkunft „record“)
     const text = [rec.external_id, rec.title, rec.summary, ...Object.values(rec.attributes ?? {})].join('\n');
-    ctxs.set(rec.external_id, { identifiers: Object.fromEntries(Object.entries(findIdentifiers(text, IDENT_TYPES)).map(([k, v]) => [k, v])), references: [...(rec.evidence ?? [])], status: {}, prov: [] });
-    out.enriched[rec.external_id] = { enrichment: { status: 'pending', identifiers: {}, references: [] } };
+    ctxs.set(recordKey(rec), { identifiers: Object.fromEntries(Object.entries(findIdentifiers(text, IDENT_TYPES)).map(([k, v]) => [k, v])), references: [...(rec.evidence ?? [])], status: {}, prov: [] });
+    out.enriched[recordKey(rec)] = { enrichment: { status: 'pending', identifiers: {}, references: [] } };
   }
   const M = (id) => (out.metrics.byRule[id] ??= { requests: 0, cacheHits: 0, ok: 0, failed: 0, skipped: 0, bytes: 0, ms: 0, codes: {} });
   const halted = new Set(); const lastReq = new Map();
@@ -77,8 +79,8 @@ export async function runEnrichment(catalog, records, env = {}) {
     progress(rule, 0, eligible);
     for (const rec of records) {
       if (rule.sourceIds?.length && !rule.sourceIds.includes(rec._src)) continue;
-      const ctx = ctxs.get(rec.external_id); const rk = rec.external_id;
-      const res = { recordKey: rk, ruleId: rule.id, type: rule.type, status: 'ok', code: 'ok', data: null, identifiers: {}, references: [], provenance: [], requests: 0, cacheHits: 0, bytes: 0, ms: 0 };
+      const ctx = ctxs.get(recordKey(rec)); const rk = recordKey(rec);
+      const res = { recordKey: rk, source: rec._src ?? null, externalId: String(rec.external_id), ruleId: rule.id, type: rule.type, status: 'ok', code: 'ok', data: null, identifiers: {}, references: [], provenance: [], requests: 0, cacheHits: 0, bytes: 0, ms: 0 };
       const done = () => { handled++; progress(rule, handled, eligible); ctx.status[rule.id] = res.status; out.results.push(res); m.codes[res.code] = (m.codes[res.code] ?? 0) + 1; res.status === 'ok' ? m.ok++ : res.status === 'skipped' ? m.skipped++ : m.failed++; };
       const dep = (rule.dependsOn ?? []).find((d) => ctx.status[d] !== 'ok');
       if (dep) { Object.assign(res, { status: 'skipped', code: `dependency:${dep}` }); done(); continue; }
@@ -112,10 +114,10 @@ export async function runEnrichment(catalog, records, env = {}) {
     }
   }
   for (const rec of records) { // Zielstruktur je Eintrag (nur Daten aus erfolgreichen Regeln)
-    const ctx = ctxs.get(rec.external_id); const e = out.enriched[rec.external_id].enrichment;
+    const rk = recordKey(rec); const ctx = ctxs.get(rk); const e = out.enriched[rk].enrichment;
     e.identifiers = Object.fromEntries(Object.entries(ctx.identifiers).filter(([, v]) => v.length)); e.references = ctx.references.slice(0, 50);
-    for (const r of out.results.filter((x) => x.recordKey === rec.external_id && x.status === 'ok' && x.data != null)) setPath(out.enriched[rec.external_id], byId.get(r.ruleId).output.target, r.data);
-    e.status = out.results.some((x) => x.recordKey === rec.external_id && x.status === 'ok') ? 'enriched' : 'unchanged';
+    for (const r of out.results.filter((x) => x.recordKey === rk && x.status === 'ok' && x.data != null)) setPath(out.enriched[rk], byId.get(r.ruleId).output.target, r.data);
+    e.status = out.results.some((x) => x.recordKey === rk && x.status === 'ok') ? 'enriched' : 'unchanged';
   }
   out.metrics.ms = Math.max(out.metrics.ms, now() - t0);
   return out;

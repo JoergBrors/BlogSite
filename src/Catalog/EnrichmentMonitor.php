@@ -75,6 +75,29 @@ final class EnrichmentMonitor
     }
 
     /**
+     * Bestand je V2-Catalog und Regel (ADR-UX-014): Datensätze, ohne Ergebnis (Backfill-Kandidaten), je Regel Erfolge/nie/letzter Fehlversuch/veraltet.
+     * Nur Zähler; keine Inhalte. @return array<string,array<string,mixed>>
+     */
+    public function coverage(): array
+    {
+        $out = [];
+        try {
+            $tot = $this->pdo->query("SELECT c.catalog_key AS k, COUNT(*) AS n FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE r.classification <> 'lookup' GROUP BY c.catalog_key")->fetchAll();
+            $got = $this->pdo->query("SELECT c.catalog_key AS k, COUNT(DISTINCT e.record_id) AS n FROM catalog_enrichment_results e JOIN catalogs c ON c.id = e.catalog_id WHERE e.last_ok_at IS NOT NULL GROUP BY c.catalog_key")->fetchAll(PDO::FETCH_KEY_PAIR);
+            $per = $this->pdo->query("SELECT c.catalog_key AS k, e.rule_id, SUM(e.last_ok_at IS NOT NULL) AS ok, SUM(e.last_ok_at IS NULL) AS never, SUM(e.attempt_status IS NOT NULL AND e.attempt_status <> 'ok') AS lastfail, SUM(e.validity <> 'valid') AS stale, MAX(e.last_ok_at) AS last_ok, MAX(e.attempt_at) AS last_try FROM catalog_enrichment_results e JOIN catalogs c ON c.id = e.catalog_id GROUP BY c.catalog_key, e.rule_id ORDER BY c.catalog_key, e.rule_id")->fetchAll();
+        } catch (\Throwable) {
+            return [];
+        }
+        foreach ($tot as $t) {
+            $out[(string) $t['k']] = ['records' => (int) $t['n'], 'missing' => max(0, (int) $t['n'] - (int) ($got[$t['k']] ?? 0)), 'rules' => []];
+        }
+        foreach ($per as $p) {
+            $out[(string) $p['k']]['rules'][] = ['rule' => (string) $p['rule_id'], 'ok' => (int) $p['ok'], 'never' => (int) $p['never'], 'lastfail' => (int) $p['lastfail'], 'stale' => (int) $p['stale'], 'last_ok' => $p['last_ok'], 'last_try' => $p['last_try']];
+        }
+        return $out;
+    }
+
+    /**
      * Aktivität je V2-Catalog: aktueller Zustand (läuft gerade / angefordert / überfällig / Agent offline …), laufende Quellen,
      * nächster geplanter Abruf, offene Lookup-Kennungen und je Regel das Ergebnis des letzten gemeldeten Laufs.
      * Hinweis: Regeln werden erst nach Abschluss gemeldet; „läuft gerade“ stammt aus der Abrufmeldung des Agents.
