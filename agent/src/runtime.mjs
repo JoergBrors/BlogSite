@@ -44,6 +44,7 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
   const central = new Central({ db, repo, registry: () => gateway?.registry ?? null, connectionId: () => conn.store.state().connectionId ?? null, adapters: Object.keys(adapters), now, log });
 
   const lg = logger ?? new Logger({ level: 'off' }); // Betriebsprotokoll (ADR-AGENT-009), Standard aus
+  lg.info('agent.start', { version: String(version ?? 'unbekannt').slice(0, 20) });
   const chapterStore = new ChapterStore(now); // Kapitel-Zwischenstände nur im Arbeitsspeicher (ADR-AI-008)
   const catalogs = new CatalogWorker({ api: async (p, b) => makeApi()(p, b), dir, now, log, logger: lg });
   const runAdapter = async (def, run, signal) => {
@@ -63,7 +64,7 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
       while (wait && waited < wait && catalogs.enrichPending(def.catalogs) > 0) { await new Promise((r) => setTimeout(r, 1000)); waited++; }
       const pendingAfter = wait ? catalogs.enrichPending(def.catalogs) : 0; if (wait) lg.info('research.enrich.wait', { waitedSeconds: waited, pending: pendingAfter });
       const tp = now(); plan = await planResearch({ def, api: async (p, b) => makeApi()(p, b), state: st, now: now() });
-      lg.info('research.plan', { agent: def.name.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 40), ms: now() - tp, mode: plan.mode, items: plan.items?.length ?? 0 });
+      lg.info('research.plan', { agent: def.name.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 40), ms: now() - tp, mode: plan.mode, items: plan.items?.length ?? 0, ...(plan.reason ? { reason: plan.reason } : {}), ...(plan.mode === 'reuse' ? { contextFormat: def.research.contextFormat ?? 'legacy', contextDelta: def.research.contextDelta ?? 'off' } : {}) });
       plan.st = st; plan.enrichPending = pendingAfter;
       if (plan.mode !== 'ai') { markDone({ state: st, def, hash: plan.hash, text: plan.text, now: now() }); return { text: plan.text, costCents: 0, aiMode: plan.mode, contextItems: plan.items.length }; }
       let exec = decideExecution(def.research.mode, def.provider);

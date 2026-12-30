@@ -16,12 +16,12 @@ test('unveränderte Daten: Wiederverwendung statt KI', async () => {
   api.calls = []; const st = mkState(); const def = { name: 'r2', catalogs: ['sec.cat'], research: { mode: 'live' } };
   const a = await planResearch({ def, api: api(items), state: st, now: 1 }); assert.equal(a.mode, 'ai');
   markDone({ state: st, def, hash: a.hash, text: 'bericht', now: 2 });
-  const b = await planResearch({ def, api: api(items), state: st, now: 3 }); assert.equal(b.mode, 'reuse'); assert.equal(b.text, 'bericht');
+  const b = await planResearch({ def, api: api(items), state: st, now: 3 }); assert.equal(b.mode, 'reuse'); assert.equal(b.reason, 'gleicher_hash'); assert.equal(b.text, 'bericht');
   const c = await planResearch({ def, api: api([{ ...items[0], title: 'Neu' }]), state: st, now: 4 }); assert.equal(c.mode, 'ai');
 });
 test('keine Einträge: keine KI', async () => {
   const p = await planResearch({ def: { name: 'r3', catalogs: ['a.bc'], research: { mode: 'live' } }, api: api([]), state: mkState(), now: 1 });
-  assert.equal(p.mode, 'reuse');
+  assert.equal(p.mode, 'reuse'); assert.equal(p.reason, 'keine_neuen_eintraege');
 });
 test('Normalisierung verwirft Unbekanntes; Definition validiert research', () => {
   assert.equal(normalizeResearch({ depth: 'x', mode: 'y' }).depth, 'standard');
