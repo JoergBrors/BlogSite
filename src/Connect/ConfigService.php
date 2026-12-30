@@ -561,6 +561,36 @@ final class ConfigService
     }
 
     /**
+     * Token-Größe einer Komponente (nur erfolgreiche, gemeldete Läufe; Werte vom Anbieter gemessen, NULL = nicht gemeldet).
+     * Wachstum = Mittel der zweiten gegen Mittel der ersten Hälfte der letzten 30 Läufe (ab 4 Werten), sonst null.
+     * @return array{runs:int,in_last:?int,in_max:?int,in_growth_pct:?float,out_last:?int,out_max:?int,out_growth_pct:?float,limit:?int,limit_used_pct:?int,est_last:?int}
+     */
+    public function tokenStats(string $key): array
+    {
+        $st = $this->pdo->prepare('SELECT u.tokens_in, u.tokens_out, u.out_limit, u.tokens_estimated FROM ai_usage u JOIN agents a ON a.id = u.agent_id WHERE a.local_key = ? AND u.tokens_in IS NOT NULL ORDER BY u.id DESC LIMIT 30');
+        $st->execute([$key]);
+        $rows = array_reverse($st->fetchAll());
+        $growth = static function (array $v): ?float {
+            $n = count($v);
+            if ($n < 4) {
+                return null;
+            }
+            $h = intdiv($n, 2);
+            $first = array_sum(array_slice($v, 0, $h)) / $h;
+            $second = array_sum(array_slice($v, $n - $h)) / $h;
+            return $first > 0 ? round((($second - $first) / $first) * 100, 1) : null;
+        };
+        $in = array_map(static fn($r) => (int) $r['tokens_in'], $rows);
+        $out = array_values(array_map(static fn($r) => (int) $r['tokens_out'], array_filter($rows, static fn($r) => $r['tokens_out'] !== null)));
+        $last = $rows ? end($rows) : null;
+        $limit = $last && $last['out_limit'] !== null ? (int) $last['out_limit'] : null;
+        return ['runs' => count($rows), 'in_last' => $in ? end($in) : null, 'in_max' => $in ? max($in) : null, 'in_growth_pct' => $growth($in),
+            'out_last' => $out ? end($out) : null, 'out_max' => $out ? max($out) : null, 'out_growth_pct' => $growth($out),
+            'limit' => $limit, 'limit_used_pct' => $limit && $out ? (int) round(max($out) / $limit * 100) : null,
+            'est_last' => $last && $last['tokens_estimated'] !== null ? (int) $last['tokens_estimated'] : null];
+    }
+
+    /**
      * Kosten in Cent: gemessen (gemeldete Werte), unbekannt (erfolgreiche Läufe ohne Angabe) und geschätzt
      * (unbekannte Läufe × Durchschnitt der gemessenen Läufe derselben Auswahl; null, wenn nichts gemessen wurde). Schätzungen sind nie Teil der gemessenen Summe.
      * @return array{known:int,unknown:int,estimated:?int,runs:int}

@@ -7,7 +7,7 @@ import { anthropic } from '../src/adapters/anthropic.mjs';
 import { openai } from '../src/adapters/openai.mjs';
 import { google } from '../src/adapters/google.mjs';
 import { azure } from '../src/adapters/azure.mjs';
-import { loadInstructions, normalizeOutput, buildMessages, mapHttpError, truncationReason } from '../src/adapters/llm.mjs';
+import { loadInstructions, normalizeOutput, buildMessages, mapHttpError, truncationReason, usageDetail } from '../src/adapters/llm.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'agents-'));
 writeFileSync(join(dir, 'a.md'), '@source https://example.org/q1\nSchreibe einen Entwurf.\n');
@@ -263,10 +263,37 @@ test('trace-Haken: je Versuch nur Zahlen/Kennungen (Limit, Dauer, Status, Tokens
   const events = []; let n = 0;
   const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : (++n === 1 ? antCut(GOOD.slice(0, -4)) : antOK())));
   await anthropic({ env, fetchImpl: f, dir }).run({ definition: def({ max_output_tokens: 8192 }), signal: new AbortController().signal, trace: (ev, fields) => events.push([ev, fields]) });
-  assert.deepEqual(events.map((e) => e[0]), ['llm.attempt', 'llm.attempt']);
-  assert.equal(events[0][1].cut, 'max_tokens'); assert.equal(events[1][1].cut, 'no'); assert.equal(events[0][1].maxTokens, 8192); assert.equal(events[1][1].maxTokens, 12288);
+  assert.deepEqual(events.map((e) => e[0]), ['llm.input', 'llm.attempt', 'llm.attempt']);
+  const inp = events[0][1]; assert.ok(inp.systemChars > 0 && inp.userChars > 0 && inp.estTokens > 0 && inp.baseOutput === 8192 && /^8192-12288/.test(inp.ladder), JSON.stringify(inp));
+  events.shift();
+  assert.equal(events[0][1].cut, 'max_tokens'); assert.equal(events[1][1].cut, 'no'); assert.equal(events[0][1].maxTokens, 8192); assert.equal(events[1][1].maxTokens, 12288); assert.equal(events[0][1].stop, 'max_tokens');
   assert.ok(events.every(([, x]) => Object.values(x).every((v) => ['number', 'boolean', 'string'].includes(typeof v) && String(v).length < 40)));
   const f2 = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : antOK()));
   await anthropic({ env, fetchImpl: f2, dir }).run({ definition: def({ max_output_tokens: 8192 }), signal: new AbortController().signal });
   await anthropic({ env, fetchImpl: f2, dir }).run({ definition: def({ max_output_tokens: 8192 }), signal: new AbortController().signal, trace: () => { throw new Error('Haken darf nie stören'); } });
+});
+
+test('Nutzungsdetails: Denk- und Cache-Token je Anbieterformat; Ergebnis meldet Nutzung (Versuche, Limit)', async () => {
+  assert.deepEqual(usageDetail({ usage: { output_tokens_details: { reasoning_tokens: 300 }, input_tokens_details: { cached_tokens: 50 } } }), { reasoning: 300, cached: 50, cacheWrite: 0 });
+  assert.deepEqual(usageDetail({ usage: { completion_tokens_details: { reasoning_tokens: 7 }, prompt_tokens_details: { cached_tokens: 3 } } }), { reasoning: 7, cached: 3, cacheWrite: 0 });
+  assert.deepEqual(usageDetail({ usageMetadata: { thoughtsTokenCount: 9, cachedContentTokenCount: 4 } }), { reasoning: 9, cached: 4, cacheWrite: 0 });
+  assert.deepEqual(usageDetail({ usage: { cache_read_input_tokens: 11, cache_creation_input_tokens: 12 } }), { reasoning: 0, cached: 11, cacheWrite: 12 });
+  assert.deepEqual(usageDetail({}), { reasoning: 0, cached: 0, cacheWrite: 0 });
+  let n = 0;
+  const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : (++n === 1 ? antCut(GOOD.slice(0, -4)) : antOK())));
+  const out = await anthropic({ env, fetchImpl: f, dir }).run({ definition: def({ max_output_tokens: 8192 }), signal: new AbortController().signal });
+  assert.equal(out.usage.attempts, 2); assert.equal(out.usage.maxTokens, 12288); assert.ok(out.usage.inTokens > 0 && out.usage.outTokens > 0);
+});
+
+test('Batch: abgeschnittene Antwort wird einmal als neue Anfrage mit höherem Limit wiederholt (Versuchsnummer an den Austausch); ohne resubmit endgültig', async () => {
+  const body = (cut) => ({ id: 'resp_b', status: cut ? 'incomplete' : 'completed', ...(cut ? { incomplete_details: { reason: 'max_output_tokens' } } : {}), output: [{ type: 'message', content: [{ type: 'output_text', text: cut ? GOOD.slice(0, -4) : GOOD, annotations: [] }] }], usage: { input_tokens: 6000, output_tokens: cut ? 4096 : 3000, output_tokens_details: { reasoning_tokens: 0 } } });
+  const seen = [];
+  const mk = (resubmit) => ({ discount: 0.5, ...(resubmit ? { resubmit: true } : {}), exchange: async (reqBody, o) => { seen.push([o.attempt, reqBody.max_output_tokens]); return body(o.attempt === 0); } });
+  const f = fakeFetch((u) => (u.startsWith('https://example.org') ? quelle() : J({})));
+  const out = await openai({ env, fetchImpl: f, dir }).run({ definition: def({ max_output_tokens: 4096 }), signal: new AbortController().signal, batch: mk(true) });
+  assert.deepEqual(seen, [[0, 4096], [1, 6144]]); assert.match(out.text, /Inhalt\./); assert.equal(out.usage.attempts, 2);
+  seen.length = 0;
+  await assert.rejects(openai({ env, fetchImpl: f, dir }).run({ definition: def({ max_output_tokens: 4096 }), signal: new AbortController().signal, batch: mk(false) }),
+    (e) => e.code === 'invalid_output' && /^antwort_abgeschnitten/.test(e.hint) && e.usage.inTokens === 6000 && e.usage.outTokens === 4096);
+  assert.deepEqual(seen, [[0, 4096]], 'ohne resubmit nur ein Versuch');
 });

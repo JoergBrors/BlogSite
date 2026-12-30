@@ -847,7 +847,7 @@ final class ProtectedRoutes
                 $this->plain(404, 'Komponente nicht gefunden.');
                 return;
             }
-            $this->render('komponente-detail', 'Komponente: ' . $w['w']['name'], $common + $w + ['hist' => $cfg->history($key)]);
+            $this->render('komponente-detail', 'Komponente: ' . $w['w']['name'], $common + $w + ['hist' => $cfg->history($key), 'tokens' => $cfg->tokenStats($key)]);
             return;
         }
         $arch = ($_GET['archiv'] ?? '') === '1';

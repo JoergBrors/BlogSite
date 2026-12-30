@@ -91,6 +91,18 @@ export function normalizeOutput(raw) {
   return `---\n${lines.join('\n')}\n---\n${m[2].trim()}\n`;
 }
 
+/** Zusatzwerte der Nutzung (Denk- und Cache-Token), soweit der Anbieter sie ausweist; sonst 0. Nur Zahlen. */
+export function usageDetail(body) {
+  const u = body?.usage ?? {}, g = body?.usageMetadata ?? {};
+  const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  return {
+    reasoning: n(u.output_tokens_details?.reasoning_tokens ?? u.completion_tokens_details?.reasoning_tokens ?? g.thoughtsTokenCount),
+    cached: n(u.input_tokens_details?.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? g.cachedContentTokenCount),
+    cacheWrite: n(u.cache_creation_input_tokens),
+  };
+}
+const kindOf = (url) => { const u = String(url ?? ''); return /^wissensbasis:/.test(u) ? 'wissensbasis' : /^artikel:/.test(u) ? 'bisheriger_artikel' : /^mcp:/.test(u) ? 'mcp' : 'catalog'; };
+
 /** Teilausgabe (Gliederung, Kapitel; ADR-AI-008): kein Frontmatter, aber dieselben Sicherheitsprüfungen wie beim Artikel. */
 export function normalizeFragment(raw) {
   let t = String(raw ?? '').replace(/\r\n?/g, '\n').trim();
@@ -143,7 +155,13 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       // Budget (ADR-AI-008): Leiter statt fester Verdopplung, Vorabprüfung gegen ein angegebenes Kontextfenster (Schätzung, nie Messwert).
       const plan = planBudget({ baseOutput: baseTokens, cap: MAX_OUTPUT_TOKENS, inputTokensEst: estimateTokens(msg.system.length + msg.user.length), contextWindow: Number.isInteger(definition.context_window) ? definition.context_window : null, reasoning: definition.reasoning_reserve === true || (definition.reasoning_reserve !== false && reasoningLikely(definition.model)) });
       if (!plan.fits) throw new ProviderError('invalid_output', false, undefined, 'kontext_zu_gross');
-      let parsed, body, extraIn = 0, extraOut = 0;
+      // Zusammensetzung der Eingabe (nur Größen, nie Inhalte): zeigt, woher die Eingabe-Token kommen (Anweisungen, Sicherheitsregeln, Datenblöcke, bisheriger Artikel).
+      try {
+        const sizes = docs.map((d) => ({ kind: kindOf(d.url), chars: d.text.length }));
+        const by = (k) => sizes.filter((x) => x.kind === k).reduce((a, x) => a + x.chars, 0);
+        trace?.('llm.input', { provider: spec.name, model: String(definition.model ?? '').slice(0, 40).replace(/[^A-Za-z0-9_:.-]/g, '_'), webSearch, batch: !!batch, systemChars: msg.system.length, instructionsChars: system.length, guardChars: msg.system.length - system.length, userChars: msg.user.length, docs: docs.length, kbChars: by('wissensbasis'), previousArticleChars: by('bisheriger_artikel'), mcpChars: by('mcp'), catalogChars: by('catalog'), biggestDocChars: Math.max(0, ...sizes.map((x) => x.chars)), estTokens: estimateTokens(msg.system.length + msg.user.length), baseOutput: baseTokens, ladder: plan.ladder.join('/').replace(/\//g, '-'), reasoningReserve: plan.reasons.includes('reasoning_reserve'), contextWindow: Number.isInteger(definition.context_window) ? definition.context_window : 0 });
+      } catch { /* Messhaken darf nie stören */ }
+      let parsed, body, extraIn = 0, extraOut = 0, extraAttempts = 0, lastMax = baseTokens;
       const withUsage = (e, b) => { // Verbrauch fehlgeschlagener Versuche nicht verlieren (ADR-AI-004): gemessene Werte, Kosten nur bei bekannten Preisen
         const i = extraIn + (Number(b?.usage?.input_tokens ?? b?.usage?.prompt_tokens ?? b?.usageMetadata?.promptTokenCount) || 0), o = extraOut + (Number(b?.usage?.output_tokens ?? b?.usage?.completion_tokens ?? b?.usageMetadata?.candidatesTokenCount) || 0);
         if (i || o) e.usage = { inTokens: i, outTokens: o, costCents: costOf(i, o) };
@@ -151,13 +169,14 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       };
       for (let attempt = 0; ; attempt++) {
         // Abgeschnittene Antworten (Token-Limit) nie als fertigen Text liefern: nach der Leiter erneut versuchen (nicht im Batch), danach als Fehler abbrechen.
-        const maxTokens = plan.ladder[attempt];
-        const canRetry = !batch && attempt < plan.ladder.length - 1;
+        const ladder = batch ? plan.ladder.slice(0, batch.resubmit === true ? 2 : 1) : plan.ladder; // Batch: höchstens eine Wiederholung als neue Anfrage (24-h-Fenster je Stufe)
+        const maxTokens = ladder[attempt]; lastMax = maxTokens; extraAttempts = attempt;
+        const canRetry = attempt < ladder.length - 1;
         const reqBody = spec.body({ model: definition.model, ...msg, url, webSearch, maxToolCalls, maxTokens });
         const t0 = Date.now(); let httpStatus = 0;
         if (batch) { // Batch (ADR-AI-006): derselbe Anfragekörper, aber über die Batch-Schnittstelle; wirft batch_pending, solange das Ergebnis aussteht
           if (spec.batchable?.(url) !== true || webSearch) throw new ProviderError('runner_error', false, undefined, 'batch_nicht_moeglich');
-          body = await batch.exchange(reqBody, { signal });
+          body = await batch.exchange(reqBody, { signal, attempt });
         } else {
           let res;
           try {
@@ -171,7 +190,7 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
           try { body = await res.json(); } catch { throw new ProviderError('invalid_output', false, undefined, 'antwort_kein_json'); }
         }
         const cut = truncationReason(body);
-        try { trace?.('llm.attempt', { attempt, maxTokens, ms: Date.now() - t0, status: httpStatus, ok: true, inTokens: Number(body?.usage?.input_tokens ?? body?.usage?.prompt_tokens ?? body?.usageMetadata?.promptTokenCount) || 0, outTokens: Number(body?.usage?.output_tokens ?? body?.usage?.completion_tokens ?? body?.usageMetadata?.candidatesTokenCount) || 0, cut: cut ?? 'no', batch: !!batch }); } catch { /* Messhaken darf nie stören */ }
+        try { const ud = usageDetail(body); trace?.('llm.attempt', { attempt, maxTokens, ms: Date.now() - t0, status: httpStatus, ok: true, inTokens: Number(body?.usage?.input_tokens ?? body?.usage?.prompt_tokens ?? body?.usageMetadata?.promptTokenCount) || 0, outTokens: Number(body?.usage?.output_tokens ?? body?.usage?.completion_tokens ?? body?.usageMetadata?.candidatesTokenCount) || 0, reasoningTokens: ud.reasoning, cachedTokens: ud.cached, cacheWriteTokens: ud.cacheWrite, cut: cut ?? 'no', stop: enumv(body?.stop_reason) ?? enumv(body?.candidates?.[0]?.finishReason) ?? enumv(body?.choices?.[0]?.finish_reason) ?? enumv(body?.status) ?? 'none', batch: !!batch }); } catch { /* Messhaken darf nie stören */ }
         try { parsed = spec.parse(body); } catch {
           // Ursache nur als feste Kürzel: Abschlussgrund/Sperrgrund der Anbieter (Aufzählungswerte wie MAX_TOKENS, SAFETY), nie Inhalte
           if (cut && canRetry) { extraIn += Number(body?.usage?.input_tokens ?? body?.usage?.prompt_tokens ?? 0) || 0; extraOut += Number(body?.usage?.output_tokens ?? body?.usage?.completion_tokens ?? 0) || 0; continue; }
@@ -189,7 +208,9 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       const known = Number.isFinite(price.in) && Number.isFinite(price.out) && Number.isFinite(parsed.inTokens) && Number.isFinite(parsed.outTokens);
       // Unbekannte Kosten bleiben unbekannt (undefined) und werden serverseitig nie als 0 gewertet.
       const costCents = known ? Math.ceil(((parsed.inTokens * price.in + parsed.outTokens * price.out) / 1e6) * (batch ? (batch.discount ?? 1) : 1)) : undefined;
-      return { text, costCents, providerRunId: parsed.id && /^[A-Za-z0-9._:-]{1,80}$/.test(parsed.id) ? parsed.id : undefined };
+      const ud = usageDetail(body);
+      const usage = { inTokens: Number.isFinite(parsed.inTokens) ? parsed.inTokens : undefined, outTokens: Number.isFinite(parsed.outTokens) ? parsed.outTokens : undefined, reasoningTokens: ud.reasoning, cachedTokens: ud.cached, attempts: plan.ladder.length ? 1 + extraAttempts : 1, maxTokens: lastMax };
+      return { text, costCents, usage, providerRunId: parsed.id && /^[A-Za-z0-9._:-]{1,80}$/.test(parsed.id) ? parsed.id : undefined };
     },
   };
 }

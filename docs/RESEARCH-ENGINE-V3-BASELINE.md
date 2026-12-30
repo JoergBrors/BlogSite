@@ -18,3 +18,6 @@ Stand 2026-12-29. **Alle Token-Zahlen sind Schätzungen** (≈ 4 Zeichen je Toke
 
 ## Grenzen
 Nicht gegen echte Anbieter getestet (kein kostenpflichtiger Lauf); Reasoning-Erkennung ist eine Namensheuristik; Kapitel-Zwischenstände liegen nur im Arbeitsspeicher (Neustart = Neubeginn).
+
+## Befund aus einem echten Protokoll (2026-12-29)
+Commvault, Tiefe standard, Batch: Eingabe gemessen 6340 Token (Schätzung 1357), Ausgabe 4096 = Limit, `max_output_tokens`, kein zweiter Versuch. Folge: Limits angehoben und Batch-Wiederholung eingeführt (ADR-AI-010). Offen: Ursache der ≈5000 Token Eingabe-Overhead; die Debug-Ereignisse `llm.input` und `research.items` liefern die Aufteilung.

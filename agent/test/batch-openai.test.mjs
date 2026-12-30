@@ -81,3 +81,16 @@ test('Fehler: Anbieter lehnt ab, abgelaufen, fehlgeschlagen; kurzzeitiger Fehler
   g.st.status = 'failed';
   await assert.rejects(() => e4.exchange(body), (e) => e.hint === 'batch_failed');
 });
+
+test('Wiederholung nach Abschneiden: neue Stufe = eigener Schlüssel und eigene Einreichung; dieselbe Stufe wird nie doppelt eingereicht', async () => {
+  const f = fakeOpenAi(); const db = new Db(':memory:'); let t = 1_000_000; const now = () => t;
+  const events = []; const mgr = new BatchManager({ db, now });
+  const mk = () => createExchange({ manager: mgr, provider: new OpenAiBatchProvider({ key: 'sk-test', fetchImpl: f }), name: 'openai', idemKey: 'a:run2', agentKey: 'a', now, trace: (e, x) => events.push([e, x]) });
+  const ex = mk(); assert.equal(ex.resubmit, true);
+  await assert.rejects(() => ex.exchange(body, { attempt: 0 }), (e) => e.code === 'batch_pending');
+  await assert.rejects(() => mk().exchange(body, { attempt: 1 }), (e) => e.code === 'batch_pending');
+  await assert.rejects(() => mk().exchange(body, { attempt: 1 }), (e) => e.code === 'batch_pending'); // erneute Abfrage derselben Stufe
+  assert.equal(f.st.calls.filter((c) => c.path === '/v1/batches' && c.method === 'POST').length, 2, 'eine Einreichung je Stufe');
+  assert.ok(db.get('SELECT 1 AS x FROM batches WHERE idem_key = ?', 'a:run2:a1'), 'Stufe 1 hat eigenen Schlüssel');
+  assert.ok(events.some(([e, x]) => e === 'batch.state' && x.attempt === 1 && x.known === true) && events.some(([e]) => e === 'batch.after'));
+});
