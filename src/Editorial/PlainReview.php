@@ -39,6 +39,15 @@ final class PlainReview
     {
     }
 
+    /** Artikel mit dieser Adresse und Sprache, in jedem Status (für Anzeige und bewusstes Überschreiben). @return ?array{id:int,status:string,title:string,kind:string,published_at:?string} */
+    public function clash(string $slug, string $lang): ?array
+    {
+        $st = $this->pdo->prepare('SELECT id, status, title, kind, published_at FROM articles WHERE slug = ? AND lang = ? ORDER BY (status = \'published\') DESC, id LIMIT 1');
+        $st->execute([$slug, $lang]);
+        $r = $st->fetch();
+        return $r ? ['id' => (int) $r['id'], 'status' => (string) $r['status'], 'title' => (string) $r['title'], 'kind' => (string) $r['kind'], 'published_at' => $r['published_at'] !== null ? (string) $r['published_at'] : null] : null;
+    }
+
     public static function slugify(string $s): string
     {
         $s = strtolower(strtr(trim($s), ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss', 'Ä' => 'ae', 'Ö' => 'oe', 'Ü' => 'ue']));
@@ -48,7 +57,7 @@ final class PlainReview
     /**
      * Vorschlagswerte für die Angaben zum Artikel aus Ergebnistext und Auftrag.
      * @param array<string,mixed> $task Aufgabe mit plain_text, job_op, job_payload
-     * @return array{title:string,slug:string,lang:string,summary:string,topics:list<string>,sources:list<string>,body:string,existing:?int,existing_slug:?string,revise:bool,mock:bool}
+     * @return array{title:string,slug:string,lang:string,summary:string,topics:list<string>,sources:list<string>,body:string,existing:?int,existing_slug:?string,revise:bool,reactivate:bool,clash:?array,mock:bool}
      */
     public function defaults(array $task): array
     {
@@ -83,6 +92,7 @@ final class PlainReview
         $lang = in_array($lang, \BlogSite\I18n::ALL, true) ? $lang : 'de';
         $slug = (string) ($p['slug'] ?? '');
         $existing = null;
+        $reactivate = false;
         if ($revise && $slug !== '') {
             $e = $this->pdo->prepare("SELECT id FROM articles WHERE slug = ? AND lang = ? AND status = 'published'");
             $e->execute([$slug, $lang]);
@@ -102,14 +112,14 @@ final class PlainReview
                 $slug = $tplSlug;
             }
             if ($mode === 'update' || $mode === 'replace') { // gleicher Artikel: aktualisieren oder ersetzen (Text selbst entsteht am Agent)
-                $e = $this->pdo->prepare("SELECT id FROM articles WHERE slug = ? AND lang = ? AND status = 'published'");
-                $e->execute([$slug, $lang]);
-                $existing = ($id = $e->fetchColumn()) === false ? null : (int) $id;
+                $c = $this->clash($slug, $lang); // jeder Status: ein archivierter Artikel unter dieser Adresse wird wieder aufgenommen und aktualisiert
+                $existing = $c === null ? null : $c['id'];
                 $revise = $existing !== null;
+                $reactivate = $c !== null && $c['status'] !== 'published';
             }
         }
         return ['area' => $area, 'title' => (string) $meta['title'], 'slug' => $slug, 'lang' => $lang, 'summary' => (string) $meta['summary'], 'topics' => array_values((array) $meta['topics']),
-            'sources' => array_values((array) $meta['sources']), 'body' => $body, 'existing' => $existing, 'existing_slug' => $existing !== null ? $slug : null, 'revise' => $revise, 'mock' => self::isMockText($text)];
+            'sources' => array_values((array) $meta['sources']), 'body' => $body, 'existing' => $existing, 'existing_slug' => $existing !== null ? $slug : null, 'revise' => $revise, 'reactivate' => $reactivate, 'clash' => $revise && $existing !== null ? null : $this->clash($slug, $lang), 'mock' => self::isMockText($text)];
     }
 
     /** Komponentenschlüssel zu einem Agent-Schlüssel („c3994-security-check“ → „security-check“). */
@@ -216,7 +226,24 @@ final class PlainReview
         $markdown = self::compose($meta, $body);
         $this->tasks->claimForPublishing($actor, $taskId);
         try {
-            $r = $this->publishing->publishPlain($actor, $markdown, $d['revise'] ? $d['existing'] : null, $media);
+            $target = $d['revise'] ? $d['existing'] : null;
+            $takeover = $d['revise'] && !empty($d['reactivate']);
+            $overwrote = false;
+            if ($target === null) { // neue Adresse: Kollision nur nach ausdrücklicher Bestätigung ersetzen (neue Version desselben Artikels, Historie bleibt)
+                $c = $this->clash($meta['slug'], $meta['lang']);
+                if ($c !== null) {
+                    if (($in['overwrite'] ?? '') !== '1') {
+                        throw new DraftRejected('Unter dieser Adresse gibt es bereits den Artikel „' . $c['title'] . '“ (' . $c['status'] . '). Wähle eine andere Adresse oder bestätige, dass du ihn ersetzen willst.');
+                    }
+                    if ($c['kind'] !== Areas::kind((string) $meta['area']) && ($in['overwrite_kind'] ?? '') !== '1') {
+                        throw new DraftRejected('Der vorhandene Artikel liegt in einem anderen Bereich. Bestätige zusätzlich den Bereichswechsel.');
+                    }
+                    $target = $c['id'];
+                    $takeover = true;
+                    $overwrote = true;
+                }
+            }
+            $r = $this->publishing->publishPlain($actor, $markdown, $target, $media, $takeover) + ['overwrote' => $overwrote];
             if ($picked !== [] && $this->mcpMedia !== null) {
                 $this->mcpMedia->consume($picked);
             }

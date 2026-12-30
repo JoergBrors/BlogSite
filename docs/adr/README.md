@@ -92,6 +92,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-CONNECT-014 – Review und Freigabe von KI-Texten aus öffentlichen MCP-Aufträgen](ADR-CONNECT-014-plain-review-publish.md)
 - [ADR-CONNECT-015 – Globale Verschlüsselungsrichtlinie (Schalter, je Methode, Klartext-Entwürfe)](ADR-CONNECT-015-encryption-policy.md)
 - [ADR-CONNECT-016 – Bilder über MCP](ADR-CONNECT-016-mcp-media.md)
+- [ADR-CONNECT-017 – Slug-Kollision bei der Freigabe und bewusstes Überschreiben](ADR-CONNECT-017-slug-kollision-ueberschreiben.md)
 - [ADR-INFRA-008 – Azure Queue Storage](ADR-INFRA-008-azure-queue-storage.md)
 - [ADR-INFRA-009 – Verarbeitungsgruppen](ADR-INFRA-009-processing-groups.md)
 - [ADR-PLATFORM-011 – Typabhängige Komponenten und Discovery](ADR-PLATFORM-011-component-types.md)

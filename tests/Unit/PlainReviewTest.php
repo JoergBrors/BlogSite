@@ -56,7 +56,7 @@ final class PlainReviewTest extends TestCase
 
     private function clean(): void
     {
-        $this->pdo->exec("DELETE FROM articles WHERE slug LIKE 'test-pr-%'");
+        $this->pdo->exec("DELETE FROM articles WHERE slug LIKE 'test-pr-%' OR slug LIKE 'tst-pr-%'");
         $this->pdo->exec("DELETE FROM agents WHERE agent_key LIKE 'test-pr-%'");
         $this->pdo->exec("DELETE FROM workloads WHERE workload_key LIKE 'tst-pr-%'");
         $this->pdo->exec("DELETE FROM processing_groups WHERE name LIKE 'tst-pr-%'");
@@ -183,6 +183,68 @@ final class PlainReviewTest extends TestCase
         self::assertSame(['test-pr-b', 2], [$r['slug'], $r['version']], 'Slug und Sprache bleiben, neue Version');
         self::assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM article_versions v JOIN articles a ON a.id = v.article_id WHERE a.slug = 'test-pr-b' AND v.is_current = 1 AND v.version_no = 2")->fetchColumn());
         self::assertSame('Erster (neu)', $this->pdo->query("SELECT title FROM articles WHERE slug = 'test-pr-b'")->fetchColumn());
+    }
+
+    public function testSlugClashCanBeOverwrittenOnlyWithConfirmationAndKeepsHistory(): void
+    {
+        $first = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+        $this->review->publish($this->publisher, $first, ['title' => 'Alt', 'slug' => 'test-pr-ow', 'lang' => 'de', 'summary' => 's']);
+        $dup = $this->task('article.draft.request', ['topic' => 'Y'], self::TEXT);
+        $in = ['title' => 'Neu', 'slug' => 'test-pr-ow', 'lang' => 'de', 'summary' => 's2'];
+        self::assertSame('published', $this->review->clash('test-pr-ow', 'de')['status']);
+        try {
+            $this->review->publish($this->publisher, $dup, $in);
+            self::fail('ohne Bestätigung abgelehnt');
+        } catch (DraftRejected $e) {
+            self::assertStringContainsString('Alt', $e->getMessage());
+            self::assertSame('open', $this->pdo->query("SELECT state FROM review_tasks WHERE id = $dup")->fetchColumn());
+        }
+        $r = $this->review->publish($this->publisher, $dup, $in + ['overwrite' => '1']);
+        self::assertSame(['test-pr-ow', 2, true], [$r['slug'], $r['version'], $r['overwrote']]);
+        self::assertSame('Neu', $this->pdo->query("SELECT title FROM articles WHERE slug = 'test-pr-ow'")->fetchColumn());
+        self::assertSame(2, (int) $this->pdo->query("SELECT COUNT(*) FROM article_versions v JOIN articles a ON a.id = v.article_id WHERE a.slug = 'test-pr-ow'")->fetchColumn(), 'frühere Version bleibt');
+        self::assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM articles WHERE slug = 'test-pr-ow'")->fetchColumn());
+    }
+
+    public function testOverwriteAcrossAreasNeedsSecondConfirmation(): void
+    {
+        $first = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+        $this->review->publish($this->publisher, $first, ['title' => 'Alt', 'slug' => 'test-pr-ak', 'lang' => 'de', 'summary' => 's', 'area' => 'blog']);
+        $dup = $this->task('article.draft.request', ['topic' => 'Y'], self::TEXT);
+        $in = ['title' => 'Neu', 'slug' => 'test-pr-ak', 'lang' => 'de', 'summary' => 's2', 'area' => 'outside', 'overwrite' => '1'];
+        try {
+            $this->review->publish($this->publisher, $dup, $in);
+            self::fail('Bereichswechsel braucht zweite Bestätigung');
+        } catch (DraftRejected $e) {
+            self::assertStringContainsString('Bereich', $e->getMessage());
+        }
+        $r = $this->review->publish($this->publisher, $dup, $in + ['overwrite_kind' => '1']);
+        self::assertSame(2, $r['version']);
+        self::assertSame('outside', $this->pdo->query("SELECT kind FROM articles WHERE slug = 'test-pr-ak'")->fetchColumn());
+    }
+
+    public function testUpdateComponentReactivatesArchivedArticleWithSameSlug(): void
+    {
+        $cfg = new \BlogSite\Connect\ConfigService($this->pdo, $this->now);
+        $def = ['name' => 'R', 'task' => 'Aufgabe', 'instructions' => 'Anweisung', 'provider' => 'mock', 'review' => true, 'component' => 'research', 'catalogs' => ['blogsite.security-radar'], 'schedule' => ['kind' => 'manual'], 'research' => ['articleMode' => 'update', 'slugTemplate' => '{komponente}']];
+        try {
+            $cfg->saveWorkload('tst-pr-upd', 'custom', 'R', $def, 'admin');
+        } catch (\Throwable $e) {
+            self::markTestSkipped('Komponentenprofil nicht speicherbar: ' . $e->getMessage());
+        }
+        $first = $this->task('article.draft.request', ['topic' => 'X'], self::TEXT);
+        $this->review->publish($this->publisher, $first, ['title' => 'Alt', 'slug' => 'tst-pr-upd', 'lang' => 'de', 'summary' => 's']);
+        $this->pdo->exec("UPDATE articles SET status = 'archived' WHERE slug = 'tst-pr-upd'");
+        $seed = AgentSeed::result($this->pdo, 'test-pr-agent', "# Radar\n\nEin ausreichend langer Absatz für die Zusammenfassung des Berichts im Update.\n");
+        $this->pdo->prepare('UPDATE agent_results SET is_plain = 1 WHERE id = ?')->execute([$seed['result']]);
+        $this->pdo->exec("UPDATE agents SET local_key = 'tst-pr-upd' WHERE agent_key = 'test-pr-agent'");
+        $job = $seed['task'];
+        $t = $this->tasks->find($this->editor, $job);
+        $d = $this->review->defaults($t);
+        self::assertTrue($d['revise'] && $d['reactivate'], 'archivierter Artikel wird zur Aktualisierung vorgeschlagen');
+        $r = $this->review->publish($this->publisher, $job, ['title' => 'Radar', 'summary' => 's', 'lang' => 'de']);
+        self::assertSame(2, $r['version']);
+        self::assertSame('published', $this->pdo->query("SELECT status FROM articles WHERE slug = 'tst-pr-upd'")->fetchColumn());
     }
 
     public function testReviewTaskIsNotPublishableAndPagesRender(): void

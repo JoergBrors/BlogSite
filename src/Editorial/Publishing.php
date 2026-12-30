@@ -178,7 +178,7 @@ final class Publishing
      * @return array{slug:string,article_id:int,version:int}
      */
     /** @param list<array<string,mixed>> $media geprüfte Bilder im Paketformat (Bundle::parse), z. B. aus MCP-Uploads */
-    public function publishPlain(Identity $actor, string $markdown, ?int $existingArticleId, array $media = []): array
+    public function publishPlain(Identity $actor, string $markdown, ?int $existingArticleId, array $media = [], bool $takeover = false): array
     {
         if (!$actor->can('publish') || in_array(\BlogSite\Auth\Authorization::AGENT, $actor->roles, true)) {
             throw new WorkflowDenied('Veröffentlichen darf nur die Rolle Publisher.');
@@ -195,7 +195,8 @@ final class Publishing
             if ($existingArticleId !== null) {
                 $a = $this->pdo->prepare('SELECT status FROM articles WHERE id = ? FOR UPDATE');
                 $a->execute([$existingArticleId]);
-                if ($a->fetchColumn() !== 'published') {
+                $st = $a->fetchColumn();
+                if ($st === false || ($st !== 'published' && !$takeover)) { // $takeover: bewusste Übernahme/Überschreiben (archivierter oder vorhandener Artikel), Historie bleibt in article_versions
                     throw new DraftRejected('Der zu überarbeitende Artikel ist nicht (mehr) veröffentlicht.');
                 }
             }
