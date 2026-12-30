@@ -59,9 +59,15 @@ $text = (string) ($task['plain_text'] ?? '');
     <p><label for="rv-title">Titel</label><input class="field" id="rv-title" name="title" maxlength="200" required value="<?= V::e($d['title']) ?>"></p>
     <?php if ($d['revise'] && $d['existing'] !== null): ?>
     <p class="meta">Ersetzt den veröffentlichten Artikel <code><?= V::e((string) $d['existing_slug']) ?></code> (<?= V::e(strtoupper($d['lang'])) ?>) durch eine neue Version.</p>
+    <?php if (!empty($d['reactivate'])): ?><p class="notice" role="status">Dieser Artikel ist archiviert. Beim Veröffentlichen wird er mit dieser neuen Version wieder aufgenommen; die bisherigen Versionen bleiben erhalten.</p><?php endif; ?>
     <?php else: ?>
     <p><label for="rv-slug">Adresse (Slug)</label><input class="field" id="rv-slug" name="slug" maxlength="120" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value="<?= V::e($d['slug']) ?>"></p>
     <p><label for="rv-lang">Sprache</label><select class="field" id="rv-lang" name="lang"><?php foreach (I18n::ALL as $l): ?><option value="<?= V::e($l) ?>"<?= $l === $d['lang'] ? ' selected' : '' ?>><?= V::e(strtoupper($l)) ?></option><?php endforeach; ?></select></p>
+    <?php if (!empty($d['clash'])): $cl = $d['clash']; ?>
+    <div class="notice" role="alert"><p>Unter dieser Adresse gibt es bereits den Artikel <strong><?= V::e($cl['title']) ?></strong> (<?= V::e($cl['status']) ?>, Bereich <?= V::e($cl['kind']) ?>). Ändere die Adresse oder ersetze ihn bewusst durch diesen Text.</p>
+    <label class="mc-check"><input type="checkbox" name="overwrite" value="1"> Ich ersetze den vorhandenen Artikel unter dieser Adresse. Es entsteht eine neue Version, die früheren bleiben in der Versionshistorie.</label>
+    <label class="mc-check"><input type="checkbox" name="overwrite_kind" value="1"> Auch wenn der Bereich wechselt.</label></div>
+    <?php endif; ?>
     <?php endif; ?>
     <p><label for="rv-area">Bereich (wo erscheint der Artikel?)</label><select class="field" id="rv-area" name="area"><?php foreach (['blog' => 'Technischer Blog', 'recherche' => 'KI-Recherche', 'outside' => 'Persönlicher Blog (Outside)'] as $av => $al): ?><option value="<?= V::e($av) ?>"<?= $av === $d['area'] ? ' selected' : '' ?>><?= V::e($al) ?></option><?php endforeach; ?></select></p>
     <p><label for="rv-sum">Zusammenfassung</label><textarea class="field" id="rv-sum" name="summary" rows="3" maxlength="500"><?= V::e($d['summary']) ?></textarea></p>

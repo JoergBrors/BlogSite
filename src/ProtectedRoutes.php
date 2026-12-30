@@ -1768,7 +1768,7 @@ final class ProtectedRoutes
                 }
                 $r = (new \BlogSite\Editorial\PlainReview($pdo, $this->publishing(), $tasks, new \BlogSite\Mcp\McpMedia($pdo)))->publish($id, $taskId, $_POST);
                 $this->notifySubscribers($r['slug'], (string) ($_POST['lang'] ?? ''), $pdo);
-                $this->audit()->log('freigabe.publish', 'success', $id->oid, (string) $taskId, $r['slug'] . ' v' . $r['version']);
+                $this->audit()->log('freigabe.publish', 'success', $id->oid, (string) $taskId, $r['slug'] . ' v' . $r['version'] . (!empty($r['overwrote']) ? ' overwrite' : ''));
                 $_SESSION['flash'] = ['message' => 'Veröffentlicht: „' . $r['slug'] . '“ (Version ' . $r['version'] . ', als KI-gestützt gekennzeichnet).', 'ok' => true];
                 $to = '/workspace/freigabe';
             } elseif ($verb === 'entwurf') {
