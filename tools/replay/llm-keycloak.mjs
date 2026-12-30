@@ -48,6 +48,9 @@ for (const depth of ['standard', 'detail', 'deep']) {
       chk(`${depth}/${format}: ${cve} CVSS ${cvss} im gesendeten Anfragekörper`, body.includes(`cvss=${cvss}`) || body.includes(`cvss=${cvss.replace(/\.0$/, '')}`));
       chk(`${depth}/${format}: ${cve} EPSS ${e.epss.value} im Anfragekörper`, body.includes(`epss=${Number(e.epss.value)}`) || body.includes(`epss=${e.epss.value}`));
       chk(`${depth}/${format}: ${cve} Red-Hat-Schweregrad ${e.redhatSeverity}`, body.includes(`severity=${e.redhatSeverity}`));
+      const nvd = JSON.parse(readFileSync(A + `fixtures/nvd-detail.${cve}.json`, 'utf8')).vulnerabilities[0].cve; const cwe = nvd.weaknesses?.[0]?.description?.[0]?.value; const ref0 = nvd.references?.find((r) => r.url.startsWith('https://'))?.url;
+      chk(`${depth}/${format}: ${cve} strukturierte Kennungen (CVE, ${cwe}) im Anfragekörper`, body.includes(`cve:${cve}`) && (!cwe || body.includes(`cwe:${cwe}`)));
+      chk(`${depth}/${format}: ${cve} Referenz aus der Originalquelle im Anfragekörper`, !ref0 || body.includes(ref0), String(ref0));
       chk(`${depth}/${format}: ${cve} Provenance (nvd-detail, redhat-cve, epss-lookup)`, ['nvd-detail', 'redhat-cve', 'epss-lookup'].every((s) => body.includes(s)));
     }
   }

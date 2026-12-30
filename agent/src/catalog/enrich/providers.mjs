@@ -76,8 +76,14 @@ registerProvider('legacy_lookup', {
       }
       if (['rate_limited', 'http_403'].some((c) => res.codes?.[c])) return { code: 'rate_limited', entries, requests };
     }
+    // Strukturierte Kennungen/Referenzen aus den belegten Ergebnissen (ADR-CATALOG-029): nur Treffer mit Daten; nie erfunden
+    const okE = entries.filter((e) => e.status === 'ok'); const identifiers = {}; const references = [];
+    if (okE.length && IDENT[want]) identifiers[want] = [...new Set(okE.map((e) => e.key).filter((k) => typeof k === 'string' && isIdentifier(want, k)))].slice(0, 50);
+    const cwes = [...new Set(okE.flatMap((e) => String(e.attributes?.cwe ?? '').match(/CWE-\d{1,5}/gi) ?? []).map((x) => x.toUpperCase()))].slice(0, 20); if (cwes.length) identifiers.cwe = cwes;
+    for (const e of okE) for (const u of e.references ?? []) if (typeof u === 'string' && /^https:\/\//i.test(u) && !references.includes(u) && references.length < 50) references.push(u);
+    for (const k of Object.keys(identifiers)) if (!identifiers[k].length) delete identifiers[k];
     const okAny = entries.some((e) => e.status === 'ok' || e.status === 'known');
-    return { code: okAny ? 'ok' : (entries[0]?.status === 'target_missing' || entries[0]?.status === 'target_disabled' ? entries[0].status : 'empty'), entries, requests };
+    return { identifiers, references, code: okAny ? 'ok' : (entries[0]?.status === 'target_missing' || entries[0]?.status === 'target_disabled' ? entries[0].status : 'empty'), entries, requests };
   },
 });
 export { IDENT, KEY_TYPES };

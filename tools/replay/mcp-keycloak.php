@@ -76,6 +76,9 @@ foreach ($exp as $cve => $e) {
         $chk("$cve/$detail: CVSS $cvss aus NVD", str_contains($blob, '"cvss":"' . $cvss . '"') || str_contains($blob, '"cvss":"' . rtrim($cvss, '.0') . '"'), '');
         $chk("$cve/$detail: EPSS " . $e['epss']['value'], str_contains($blob, '"epss":"' . $e['epss']['value'] . '"'));
         $chk("$cve/$detail: Red-Hat-Schweregrad " . $e['redhatSeverity'], str_contains($blob, '"severity":"' . $e['redhatSeverity'] . '"'));
+        $idv = array_map(fn($x) => $x['type'] . ':' . $x['value'], $it['item']['knowledge']['identifiers'] ?? []);
+        $chk("$cve/$detail: strukturierte Kennungen (CVE und CWE) mit Herkunftsregel", in_array("cve:$cve", $idv, true) && count(array_filter($idv, fn($x) => str_starts_with($x, 'cwe:'))) === 1 && ($it['item']['knowledge']['identifiers'][0]['rules'][0] ?? '') === 'security-cve-intelligence', implode(',', $idv));
+        $chk("$cve/$detail: Referenzen strukturiert vorhanden", count($it['item']['knowledge']['references'] ?? []) > 0, (string) count($it['item']['knowledge']['references'] ?? []));
         $chk("$cve/$detail: Provenance (Quellennamen)", str_contains($blob, 'nvd-detail') && str_contains($blob, 'redhat-cve') && str_contains($blob, 'epss-lookup'));
         $chk("$cve/$detail: fehlgeschlagene Regel sichtbar statt verschwiegen", ($res['security-authority-detail']['status'] ?? '') === 'failed' && !empty($res['security-authority-detail']['lastAttempt']['code']));
     }
