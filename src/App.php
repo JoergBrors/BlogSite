@@ -214,6 +214,9 @@ final class App
                 $path === '/api/public/index.json' => $this->apiIndex(),
                 $path === '/api/public/ping' => $this->apiPing(),
                 $path === '/api/public/posts' => $this->apiPosts(),
+                (bool) preg_match('#^/api/public/posts/(blog|recherche|outside)/([a-z0-9][a-z0-9-]{0,118})$#', $path, $m) => $this->apiPost($m[1], $m[2]),
+                $path === '/api/public/catalogs' || (bool) preg_match('#^/api/public/catalogs/([a-z0-9][a-z0-9._-]{0,59})/items(?:/([0-9]{1,12}))?$#', $path, $m) => $this->apiCatalogs($path, $m[1] ?? '', $m[2] ?? ''),
+                $path === '/api/public/openapi.json' => $this->apiOpenApi(),
                 $path === '/api/shortlinks' || (bool) preg_match('#^/api/shortlinks/[a-z0-9]{4,16}$#', $path) => $this->apiShortLinks($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 $path === '/api/teilen/kurzlink' => $this->apiShareLink((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
                 (bool) preg_match('#^/([a-z0-9]{8})$#', $path, $m) && ShortLinks\LocalShortLinks::routable($m[1]) => $this->shortRedirect($m[1]),
@@ -583,12 +586,65 @@ final class App
         }
         Usage::record('api');
         $g = static fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
-        $r = (new PublicApi(Db::pdo()))->posts($g('area'), $g('lang'), $g('q'), (int) ($g('limit') ?: 20), (int) $g('offset'));
+        $r = (new PublicApi(Db::pdo()))->posts($g('area'), $g('lang'), $g('q'), (int) ($g('limit') ?: 20), (int) $g('offset'), $g('updated_since'), $g('cursor'));
+        $this->apiJson($r + ['site' => Discovery::base()]);
+    }
+
+    /** Einheitliche JSON-Antwort der öffentlichen Lese-API: öffentlich cachebar, CORS offen, nie Cookies. */
+    private function apiJson(array $data, int $status = 200): void
+    {
+        http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: public, max-age=60');
+        header('Cache-Control: ' . ($status === 200 ? 'public, max-age=60' : 'no-store'));
         header('Access-Control-Allow-Origin: *');
         header('X-Content-Type-Options: nosniff');
-        echo json_encode($r + ['site' => Discovery::base()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    }
+
+    /** Ein Artikel der öffentlichen API mit Quellen, Themen, Autor, Version und Volltext (ADR-PUBLIC-007). */
+    private function apiPost(string $area, string $slug): void
+    {
+        if (!$this->publicLimit('pubapi', 60)) {
+            return;
+        }
+        Usage::record('api');
+        $g = static fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+        $p = (new PublicApi(Db::pdo()))->post($area, $slug, $g('lang'), true);
+        $p === null ? $this->apiJson(['error' => 'not_found'], 404) : $this->apiJson($p);
+    }
+
+    /** Öffentliche Catalog-Ergebnisse (ADR-PUBLIC-007): nur mit PUBLIC_CATALOGS=1, nur Ergebnisse, keine Quellen oder Verfahren. */
+    private function apiCatalogs(string $path, string $key, string $id): void
+    {
+        if (Env::get('PUBLIC_CATALOGS', '') !== '1') {
+            $this->apiJson(['error' => 'not_found'], 404);
+            return;
+        }
+        if (!$this->publicLimit('pubapi', 60)) {
+            return;
+        }
+        Usage::record('api');
+        $c = new PublicCatalog(Db::pdo());
+        $g = static fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+        if ($key === '') {
+            $this->apiJson(['catalogs' => $c->catalogs()]);
+            return;
+        }
+        $r = $id !== '' ? $c->get($key, (int) $id) : $c->items($key, $g('q'), $g('classification'), $g('updated_since'), $g('cursor'), (int) ($g('limit') ?: 20));
+        $r === null ? $this->apiJson(['error' => 'not_found'], 404) : $this->apiJson($r);
+    }
+
+    /** OpenAPI-Beschreibung der öffentlichen Lese-API (handgepflegt, ohne Abhängigkeiten). */
+    private function apiOpenApi(): void
+    {
+        $f = dirname(__DIR__) . '/docs/schemas/public-api.openapi.json';
+        $doc = is_file($f) ? json_decode((string) file_get_contents($f), true) : null;
+        if (!is_array($doc)) {
+            $this->apiJson(['error' => 'not_found'], 404);
+            return;
+        }
+        $doc['servers'] = [['url' => Discovery::base()]];
+        $this->apiJson($doc);
     }
 
     /**
@@ -777,7 +833,7 @@ final class App
         header('Content-Type: text/plain; charset=utf-8');
         header('Cache-Control: public, max-age=300');
         $b = Discovery::base();
-        echo "# " . (Env::get('SITE_TITLE', '') ?: 'BlogSite') . "\n\n> Öffentliche Artikel (Blog, Recherche, Outside). Nur veröffentlichte Inhalte.\n\n- Feed: $b/feed.atom\n- Sitemap: $b/sitemap.xml\n- API: $b/api/public/posts\n- Hinweise: $b/entdecken\n";
+        echo "# " . (Env::get('SITE_TITLE', '') ?: 'BlogSite') . "\n\n> Öffentliche Artikel (Blog, Recherche, Outside). Nur veröffentlichte Inhalte.\n\n- Feed: $b/feed.atom\n- Sitemap: $b/sitemap.xml\n- API: $b/api/public/posts\n- Einzelartikel: $b/api/public/posts/{area}/{slug}\n- OpenAPI: $b/api/public/openapi.json\n- MCP (read-only, POST, JSON-RPC): $b/mcp/public\n- Limit: 60 Aufrufe pro Minute\n- Hinweise: $b/entdecken\n";
     }
 
     /** Öffentlicher read-only MCP (ADR-PUBLIC-003): standardmäßig aus, stateless, kein Login, nur POST. */
@@ -802,7 +858,7 @@ final class App
             return;
         }
         Usage::record('mcp');
-        [$status, $out] = (new PublicMcp(new PublicApi(Db::pdo())))->handle((string) file_get_contents('php://input', false, null, 0, PublicMcp::MAX_BODY + 1));
+        [$status, $out] = (new PublicMcp(new PublicApi(Db::pdo()), Env::get('PUBLIC_CATALOGS', '') === '1' ? new PublicCatalog(Db::pdo()) : null))->handle((string) file_get_contents('php://input', false, null, 0, PublicMcp::MAX_BODY + 1));
         http_response_code($status);
         if ($out !== null) {
             header('Content-Type: application/json; charset=utf-8');

@@ -13,3 +13,5 @@ Gleiche Sichtbarkeitsregeln wie die Website; private Inhalte, Entwürfe, Archiv 
 
 ## Tests
 `tests/Unit/PublicApiTest.php` (Sichtbarkeit, Allowlist, Limits, Protokoll, unbekanntes Werkzeug, Batch, Größe), `DbPolicyTest`, `SettingsTest`. Nicht im Browser gesehen; echte MCP-Clients nicht getestet.
+
+Erweiterung: siehe ADR-PUBLIC-011 (Einzelartikel, Inkrement, Catalogs, strikte Validierung).
