@@ -13,33 +13,56 @@ foreach (Settings::FIELDS as $k => $f) {
 <?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
 <?php if (!$writable): ?><p class="notice" role="alert">config/.env ist für den Webserver nicht beschreibbar – Änderungen sind hier nicht möglich.</p><?php endif; ?>
 <?php if ($shadowed): ?><p class="notice" role="status">Diese Werte stehen auch in <code>config/.env.local</code> und überschreiben die hier gespeicherten: <?= V::e(implode(', ', $shadowed)) ?>.</p><?php endif; ?>
-<form method="post" action="/admin/einstellungen" class="stack" autocomplete="off">
+<nav class="set-jump" aria-label="Bereiche der Einstellungen">
+  <?php foreach (Settings::GROUPS as $g => $title): if (empty($byGroup[$g])) { continue; } ?><a class="chip" href="#grp-<?= V::e($g) ?>"><?= V::e($title) ?></a><?php endforeach; ?>
+</nav>
+<form method="post" action="/admin/einstellungen" class="set-form" autocomplete="off">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <?php foreach (Settings::GROUPS as $g => $title): ?>
-    <fieldset>
-      <legend><h2 style="margin:0"><?= V::e($title) ?></h2></legend>
-      <?php foreach ($byGroup[$g] ?? [] as $k => [, $label, $type, $help]): $id = 'f-' . strtolower($k); $base = explode(':', $type)[0]; ?>
+  <div class="set-grid">
+  <?php foreach (Settings::GROUPS as $g => $title): if (empty($byGroup[$g])) { continue; } ?>
+    <section class="set-card" id="grp-<?= V::e($g) ?>" aria-labelledby="h-<?= V::e($g) ?>">
+      <h2 id="h-<?= V::e($g) ?>"><?= V::e($title) ?></h2>
+      <?php if (!empty(Settings::GROUP_HELP[$g])): ?><p class="meta set-intro"><?= V::e(Settings::GROUP_HELP[$g]) ?></p><?php endif; ?>
+      <?php foreach ($byGroup[$g] as $k => [, $label, $type, $help]): $id = 'f-' . strtolower($k); $base = explode(':', $type)[0]; $hid = $id . '-h'; ?>
         <?php if ($base === 'bool'): ?>
-          <p><label><input type="checkbox" name="<?= V::e($k) ?>" value="1"<?= ($values[$k] ?? '') === '1' ? ' checked' : '' ?>> <?= V::e($label) ?></label>
-            <?php if ($help): ?><br><span class="meta"><?= V::e($help) ?></span><?php endif; ?></p>
-        <?php elseif ($base === 'enum'): ?>
-          <p><label for="<?= $id ?>"><?= V::e($label) ?></label><br><select class="field" id="<?= $id ?>" name="<?= V::e($k) ?>">
-            <?php foreach (explode(',', explode(':', $type)[1]) as $o): ?><option value="<?= V::e($o) ?>"<?= ($values[$k] ?? '') === $o ? ' selected' : '' ?>><?= V::e($o) ?></option><?php endforeach; ?></select>
-            <?php if ($help): ?><br><span class="meta"><?= V::e($help) ?></span><?php endif; ?></p>
-        <?php elseif ($base === 'secret'): ?>
-          <p><label for="<?= $id ?>"><?= V::e($label) ?></label> <span class="meta">(<?= !empty($secretSet[$k]) ? 'gesetzt' : 'nicht gesetzt' ?>)</span><br>
-            <input class="field" id="<?= $id ?>" name="<?= V::e($k) ?>" type="password" autocomplete="new-password" size="30" placeholder="unverändert">
-            <?php if ($help): ?><br><span class="meta"><?= V::e($help) ?></span><?php endif; ?></p>
+          <div class="set-row set-row-toggle">
+            <label class="set-switch" for="<?= $id ?>"><input type="checkbox" id="<?= $id ?>" name="<?= V::e($k) ?>" value="1"<?= ($values[$k] ?? '') === '1' ? ' checked' : '' ?><?= $help ? ' aria-describedby="' . $hid . '"' : '' ?>><span class="set-switch-text"><?= V::e($label) ?></span></label>
+            <?php if ($help): ?><p class="meta" id="<?= $hid ?>"><?= V::e($help) ?></p><?php endif; ?>
+          </div>
+        <?php elseif ($base === 'multi'): $opts = explode(',', explode(':', $type)[1]); $cur = (string) ($values[$k] ?? ''); $sel = $cur === '' ? $opts : ($cur === 'none' ? [] : explode(',', $cur)); ?>
+          <fieldset class="set-row set-multi"<?= $help ? ' aria-describedby="' . $hid . '"' : '' ?>>
+            <legend><?= V::e($label) ?></legend>
+            <input type="hidden" name="<?= V::e($k) ?>__sent" value="1">
+            <div class="set-checks">
+              <?php foreach ($opts as $o): ?><label class="set-check"><input type="checkbox" name="<?= V::e($k) ?>[]" value="<?= V::e($o) ?>"<?= in_array($o, $sel, true) ? ' checked' : '' ?>><span><?= V::e(Settings::OPTION_LABELS[$k][$o] ?? $o) ?></span></label><?php endforeach; ?>
+            </div>
+            <?php if ($help): ?><p class="meta" id="<?= $hid ?>"><?= V::e($help) ?></p><?php endif; ?>
+          </fieldset>
         <?php else: ?>
-          <p><label for="<?= $id ?>"><?= V::e($label) ?></label><br>
-            <input class="field" id="<?= $id ?>" name="<?= V::e($k) ?>" value="<?= V::e($values[$k] ?? '') ?>" size="44"<?= $base === 'int' || $base === 'int-opt' ? ' inputmode="numeric"' : '' ?>>
-            <?php if ($help): ?><br><span class="meta"><?= V::e($help) ?></span><?php endif; ?></p>
+          <div class="set-row">
+            <label for="<?= $id ?>"><?= V::e($label) ?><?php if ($base === 'secret'): ?> <span class="set-state"><?= !empty($secretSet[$k]) ? 'gesetzt' : 'nicht gesetzt' ?></span><?php endif; ?></label>
+            <?php if ($base === 'enum'): ?>
+              <select class="field" id="<?= $id ?>" name="<?= V::e($k) ?>"<?= $help ? ' aria-describedby="' . $hid . '"' : '' ?>>
+                <?php foreach (explode(',', explode(':', $type)[1]) as $o): ?><option value="<?= V::e($o) ?>"<?= ($values[$k] ?? '') === $o ? ' selected' : '' ?>><?= V::e($o) ?></option><?php endforeach; ?></select>
+            <?php elseif ($base === 'secret'): ?>
+              <input class="field" id="<?= $id ?>" name="<?= V::e($k) ?>" type="password" autocomplete="new-password" placeholder="unverändert"<?= $help ? ' aria-describedby="' . $hid . '"' : '' ?>>
+            <?php elseif (($base === 'int' || $base === 'int-opt') && isset(Settings::RANGES[$k])): [$lo, $hi] = Settings::RANGES[$k]; ?>
+              <input class="field set-num" id="<?= $id ?>" name="<?= V::e($k) ?>" type="number" inputmode="numeric" min="<?= $lo ?>" max="<?= $hi ?>" step="1" value="<?= V::e($values[$k] ?? '') ?>"<?= $help ? ' aria-describedby="' . $hid . '"' : '' ?>>
+              <span class="meta">Erlaubt: <?= $lo ?>–<?= $hi ?></span>
+            <?php else: ?>
+              <input class="field" id="<?= $id ?>" name="<?= V::e($k) ?>" value="<?= V::e($values[$k] ?? '') ?>"<?= $base === 'int' || $base === 'int-opt' ? ' inputmode="numeric"' : '' ?><?= $help ? ' aria-describedby="' . $hid . '"' : '' ?>>
+            <?php endif; ?>
+            <?php if ($help): ?><p class="meta" id="<?= $hid ?>"><?= V::e($help) ?></p><?php endif; ?>
+          </div>
         <?php endif; ?>
       <?php endforeach; ?>
-    </fieldset>
+    </section>
   <?php endforeach; ?>
-  <p><label><input type="checkbox" name="confirm_risky" value="1"> Ich bestätige: Änderungen an Basis-URL oder Entra-Werten können die Anmeldung sperren; ich kann sie notfalls per SFTP in <code>config/.env</code> zurücksetzen.</label></p>
-  <button class="btn btn-primary" type="submit"<?= $writable ? '' : ' disabled' ?>>Speichern</button>
+  </div>
+  <div class="set-bar">
+    <label class="set-check"><input type="checkbox" name="confirm_risky" value="1"><span>Ich bestätige: Änderungen an Basis-URL oder Entra-Werten können die Anmeldung sperren; ich kann sie notfalls per SFTP in <code>config/.env</code> zurücksetzen.</span></label>
+    <button class="btn btn-primary" type="submit"<?= $writable ? '' : ' disabled' ?>>Speichern</button>
+  </div>
 </form>
 <h2>Zertifikate</h2>
 <details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Zertifikate erzeugst und erneuerst du hier (RSA 3072, 12 Monate, wie im Setup). Der private Schlüssel bleibt auf dem Server; nur das öffentliche Zertifikat (.cer) ist herunterladbar – zum Hochladen in Entra. Erneuern ohne Aussperren: neues erzeugen → .cer in Entra hochladen → aktivieren → altes entfernen.</p></div></details>
@@ -56,7 +79,7 @@ foreach (Settings::FIELDS as $k => $f) {
       <td><a class="btn" href="/admin/zertifikate/<?= $k ?>-neu.cer" download>Neues .cer herunterladen</a></td></tr>
     <?php endif; ?>
   </tbody></table>
-  <div class="actions" style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-2) 0 var(--space-4)">
+  <div class="actions set-actions">
     <form method="post" action="/admin/zertifikate/<?= $k ?>/erzeugen"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit"><?= $c['info'] ? ($c['next'] ? 'Noch ein neues erzeugen' : 'Erneuern (neues Zertifikat erzeugen)') : 'Zertifikat erzeugen' ?></button></form>
     <?php if ($c['next']): ?>
     <form method="post" action="/admin/zertifikate/<?= $k ?>/aktivieren"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
@@ -71,7 +94,7 @@ foreach (Settings::FIELDS as $k => $f) {
 <details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Alternative zum Zertifikats-Versand: Du meldest dich einmal mit Microsoft an, BlogSite speichert ein <strong>Refresh-Token</strong> in <code>config/.env</code> (wie die Datenbankzugangsdaten, nie angezeigt) und holt sich daraus bei jedem Versand ein kurzlebiges Access-Token. Versand als angemeldeter Benutzer (Versandweg <code>graph_oauth</code>). Das Refresh-Token verfällt nach etwa 90 Tagen ohne Nutzung bzw. bei Kennwortänderung/Widerruf – dann erneut anmelden.</p></div></details>
 <p>Status: <?= $oauth['connected'] ? '<strong>verbunden</strong>' . ($oauth['account'] !== '' ? ' als ' . V::e($oauth['account']) : '') . ' (Token gespeichert)' : 'nicht verbunden' ?></p>
 <p class="meta">In der Entra-App (Versand-App) als <em>Web</em>-Umleitungs-URI eintragen: <code><?= V::e($oauth['redirect']) ?></code> · delegierte Berechtigung <code>Mail.Send</code> (und <code>offline_access</code>).</p>
-<div class="actions" style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-4)">
+<div class="actions set-actions">
   <?php if ($oauth['ready']): ?><a class="btn btn-primary" href="/admin/oauth/mail/start"><?= $oauth['connected'] ? 'Erneut mit Microsoft anmelden' : 'Mit Microsoft anmelden' ?></a>
   <?php else: ?><span class="notice" role="status">Voraussetzungen fehlen: https-Basis-URL, Mandanten-ID, Anwendungs-ID und Zertifikat der Versand-App speichern.</span><?php endif; ?>
   <?php if ($oauth['connected']): ?><form method="post" action="/admin/oauth/mail/trennen"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><button class="btn" type="submit">Verbindung trennen</button></form><?php endif; ?>
