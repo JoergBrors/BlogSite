@@ -41,3 +41,10 @@ Echter Netzwerkpfad (`pinnedFetch` über TCP) gegen einen lokalen Testserver auf
 - Echte Antwortstrukturen (NVD, FIRST EPSS, CVE Program, Red Hat, GitHub Advisories) mit den Zuordnungen der produktiven Lookup-Quellen, Erwartungswerte unabhängig aus der Rohantwort; ohne lokale Fixtures SKIP. Es wird kein produktiver Catalog verändert, kein Live-Abruf ausgeführt.
 - Synthetisch (gekennzeichnet): verschachtelt, Array-Index, `a|b`-Alternativen, Zahl/Boolean/Datum, null/fehlend, 429/500/404, kaputtes JSON, falscher Inhaltstyp, Parametersicherheit, Host-Erlaubnisliste, Weiterleitung.
 - Befund F-21 (dokumentiert, offen): keine Pagination, nur die erste Antwortseite; höchstens 5 Ergebnisse je Abruf; ein Datensatz ohne Titel wird verworfen. Die serverseitige Persistenz/MCP/LLM-Übergabe von json_api-Ergebnissen ist noch nicht getestet.
+
+## legacy_lookup und reference_url (Tests: `agent/test/legacy-lookup-matrix.test.mjs`, `tests/Unit/EnrichmentE2ETest.php`)
+
+- legacy_lookup CVE und GHSA (synthetisch, gekennzeichnet): Einzel- und Batch-Abruf, ungültige Kennungen nie in der Adresse, `maxPerRun`, Fehlschlag-Zwischenspeicher, `keytype_mismatch`, 429 → `rate_limited`, kaputtes JSON.
+- **F-22 (offen):** MS-ADV ist als Schlüssel der Catalog-Lookups gültig, aber kein Kennungstyp der Anreicherung V2 (Agent `IDENT_TYPES`, Server `EnrichmentStore::IDENT`). Eine V2-Regel `identifiers.adv` ruft daher nichts ab. Ein Test hält diesen Ist-Zustand fest.
+- **F-23 (offen):** „Stop-if-found“ über mehrere Lookup-Quellen existiert nicht; jede Quelle wird befragt.
+- reference_url-Format: Der Server akzeptiert Einzelobjekt (alte Agents), Liste je Wert (aktueller Agent) und `items`; leere Liste, Eintrag ohne `url`, Nicht-https und Zugangsdaten in der Adresse werden abgelehnt. Die vermutete Inkompatibilität (Liste vs. Einzelobjekt) besteht in diesem Stand nicht.
