@@ -223,13 +223,21 @@ final class McpPlatformTest extends TestCase
         $jobId = $r['structuredContent']['jobId'];
         $this->assertSame('enqueued', $r['structuredContent']['state']);
         $this->assertStringNotContainsString('Geheimwort', base64_decode((string) preg_replace('/.*<MessageText>(.*)<\/MessageText>.*/', '$1', $sent[0])), 'Queue ohne Nutzdaten');
-        $dup = $call(['id' => 6, 'method' => 'tools/call', 'params' => ['name' => 'article_create_draft', 'arguments' => ['topic' => 'Geheimwort-Thema', 'idempotencyKey' => 'abc12345-key']]], $writer)[1]['result']['structuredContent'];
+        $dup = $call(['id' => 6, 'method' => 'tools/call', 'params' => ['name' => 'article_create_draft', 'arguments' => ['topic' => 'Geheimwort-Thema', 'notes' => 'Notiz', 'idempotencyKey' => 'abc12345-key']]], $writer)[1]['result']['structuredContent'];
         $this->assertSame([$jobId, true, 1], [$dup['jobId'], $dup['duplicate'], count($sent)], 'Idempotenz: kein zweiter Auftrag, keine zweite Nachricht');
         $st = $call(['id' => 7, 'method' => 'tools/call', 'params' => ['name' => 'job_get_result', 'arguments' => ['jobId' => $jobId]]], $writer)[1]['result'];
         $this->assertSame('enqueued', $st['structuredContent']['state']);
         $this->assertStringNotContainsString('Geheimwort', json_encode($st), 'Ergebnisabfrage liefert nie Inhalte');
         $other = $call(['id' => 8, 'method' => 'tools/call', 'params' => ['name' => 'job_get_status', 'arguments' => ['jobId' => $jobId]]], ['oid' => 'tst-x', 'scopes' => ['articles:read'], 'id' => 3])[1]['result'];
         $this->assertTrue($other['isError'], 'fremde Aufträge sind nicht sichtbar');
+        $this->assertSame('not_found', $other['structuredContent']['error']['code'], 'maschinenlesbarer Fehlercode');
+        foreach (['processingStatus' => 'queued', 'reviewStatus' => 'none', 'publicationStatus' => 'not_published', 'publicAvailability' => 'pending'] as $k => $v) {
+            $this->assertSame($v, $st['structuredContent'][$k], $k);
+        }
+        $this->assertNull($st['structuredContent']['article']);
+        $conf = $call(['id' => 81, 'method' => 'tools/call', 'params' => ['name' => 'article_create_draft', 'arguments' => ['topic' => 'Ganz anderes Thema', 'idempotencyKey' => 'abc12345-key']]], $writer)[1]['result'];
+        $this->assertTrue($conf['isError']);
+        $this->assertSame('idempotency_conflict', $conf['structuredContent']['error']['code'], 'gleiche Kennung, anderer Inhalt');
         $this->assertSame('failed', $call(['id' => 9, 'method' => 'tools/call', 'params' => ['name' => 'job_cancel', 'arguments' => ['jobId' => $jobId]]], $writer)[1]['result']['structuredContent']['state']);
         $s = $call(['id' => 10, 'method' => 'tools/call', 'params' => ['name' => 'article_search', 'arguments' => ['query' => 'blog', 'limit' => 3]]], $reader)[1]['result'];
         // Direkt übernehmen: der KI-Client liefert den fertigen Text mit; er geht in die Auftragsdaten, nie in die Queue-Nachricht

@@ -247,6 +247,13 @@ final class PlainReview
             if ($picked !== [] && $this->mcpMedia !== null) {
                 $this->mcpMedia->consume($picked);
             }
+            if (!empty($task['mcp_job_id'])) { // Auftrag dauerhaft mit dem veröffentlichten Artikel verknüpfen (nur Metadaten)
+                try {
+                    (new \BlogSite\Mcp\Jobs($this->pdo, static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))))->recordPublication((string) $task['mcp_job_id'], (int) $r['article_id'], isset($r['version']) ? (int) $r['version'] : null);
+                } catch (\Throwable) {
+                    // die Veröffentlichung selbst gilt; die Verknüpfung ist ein Zusatz
+                }
+            }
             return $r;
         } catch (\Throwable $e) {
             $this->tasks->reopen($taskId);

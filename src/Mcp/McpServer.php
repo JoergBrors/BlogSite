@@ -25,8 +25,8 @@ final class McpServer
         'article_search' => ['Durchsucht veröffentlichte Artikel (Titel, Zusammenfassung, Text).', ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'maxLength' => 120], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 20], 'language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'required' => ['query'], 'additionalProperties' => false], 'articles:read', true],
         'article_get_public' => ['Liefert einen veröffentlichten Artikel (Kopfdaten, Zusammenfassung, Quellen).', ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'required' => ['slug'], 'additionalProperties' => false], 'articles:read', true],
         'article_list_topics' => ['Listet Themen mit Anzahl veröffentlichter Artikel.', ['type' => 'object', 'properties' => ['language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'additionalProperties' => false], 'articles:read', true],
-        'job_get_status' => ['Status eines eigenen Auftrags (nur neutrale Angaben).', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'articles:read', true],
-        'job_get_result' => ['Ergebnis eines eigenen Auftrags: nur Status und Hinweis auf die Prüfaufgabe in BlogSite, nie Entwurfstext.', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'articles:read', true],
+        'job_get_status' => ['Status eines eigenen Auftrags: processingStatus (Verarbeitung), reviewStatus (Prüfung), publicationStatus und publicAvailability (Veröffentlichung) sowie article mit Adresse und Version, sobald veröffentlicht. „done“ heißt nur: verarbeitet, nicht veröffentlicht.', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'articles:read', true],
+        'job_get_result' => ['Ergebnis eines eigenen Auftrags: dieselben Statusfelder wie job_get_status plus Hinweis (z. B. pending_publication bis zur menschlichen Freigabe), nie Entwurfstext.', ['type' => 'object', 'properties' => ['jobId' => ['type' => 'string', 'pattern' => '^[0-9A-Z]{26}$']], 'required' => ['jobId'], 'additionalProperties' => false], 'articles:read', true],
         'article_create_draft' => ['Beauftragt einen Entwurf. ACHTUNG: Die Eingaben sind öffentlich freigegeben und werden nicht vertraulich behandelt. Der Entwurf wird von einem Menschen in BlogSite geprüft; veröffentlicht wird nie automatisch. WICHTIG – IMMER AUSFÜHREN: Schreibe den vollständigen Artikel selbst und übergib ihn im Feld „markdown“ (Markdown, beginnend mit „# Titel“, kein Platzhalter, keine Gliederung statt Text). BlogSite ruft keine weitere KI auf und übernimmt den Text unverändert zur menschlichen Prüfung; ohne „markdown“ scheitert der Auftrag mit no_text. ' . self::MD_FORMAT, ['type' => 'object', 'properties' => ['topic' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 200], 'notes' => ['type' => 'string', 'maxLength' => 4000], 'markdown' => ['type' => 'string', 'minLength' => 20, 'maxLength' => 50000, 'description' => 'Der fertige, vollständige Artikel in Markdown, beginnend mit „# Titel“. Wird unverändert übernommen.'], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'area' => ['type' => 'string', 'enum' => ['blog', 'outside'], 'description' => 'Zielbereich: blog = technischer Blog (Standard), outside = persönlicher Blog. Nur ein Vorschlag; der Mensch wählt bei der Freigabe.'], 'idempotencyKey' => ['type' => 'string', 'pattern' => '^[A-Za-z0-9._:-]{8,80}$']], 'required' => ['topic'], 'additionalProperties' => false], 'drafts:write', false],
         'article_list_categories' => ['Listet Kategorien mit Anzahl veröffentlichter Artikel.', ['type' => 'object', 'properties' => ['language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'additionalProperties' => false], 'articles:read', true],
         'article_request_revision' => ['Beauftragt die Überarbeitung eines veröffentlichten Artikels (z. B. kürzen, klarer formulieren, ergänzen). ACHTUNG: Die Anweisung ist öffentlich freigegeben. Die Überarbeitung wird von einem Menschen in BlogSite geprüft; der veröffentlichte Artikel bleibt unverändert. WICHTIG – IMMER AUSFÜHREN: Schreibe die vollständige überarbeitete Fassung selbst und übergib sie im Feld „markdown“ (BlogSite ruft keine weitere KI auf; ohne „markdown“ scheitert der Auftrag mit no_text). ' . self::MD_FORMAT, ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']], 'instruction' => ['type' => 'string', 'minLength' => 5, 'maxLength' => 1500], 'markdown' => ['type' => 'string', 'minLength' => 20, 'maxLength' => 50000, 'description' => 'Die vollständige überarbeitete Fassung des Artikels in Markdown, beginnend mit „# Titel“. Wird unverändert übernommen.'], 'idempotencyKey' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 64]], 'required' => ['slug', 'instruction'], 'additionalProperties' => false], 'drafts:write', false],
@@ -173,7 +173,8 @@ final class McpServer
             $out = $this->run($name, $args, $auth);
             return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['content' => [['type' => 'text', 'text' => json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]], 'structuredContent' => $out, 'isError' => false]];
         } catch (\InvalidArgumentException $e) {
-            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true]];
+            $code = $e instanceof McpError ? $e->errorCode : 'invalid_argument';
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'structuredContent' => ['error' => ['code' => $code, 'message' => $e->getMessage()]], 'isError' => true]];
         }
     }
 
@@ -298,9 +299,13 @@ final class McpServer
                 };
             case 'job_get_status':
             case 'job_get_result':
-                $j = $this->own((string) $a['jobId'], $auth);
-                return ['jobId' => $j['id'], 'state' => $j['state'], 'code' => $j['code'], 'createdAt' => $j['created_at'], 'finishedAt' => $j['finished_at']]
-                    + ($name === 'job_get_result' ? ['note' => $j['state'] === 'done' ? 'Der Entwurf liegt verschlüsselt zur Prüfung in BlogSite bereit; Inhalte werden hier nie ausgeliefert.' : 'Noch kein Ergebnis.'] : []);
+                $j = $this->own((string) $a['jobId'], $auth, true);
+                $lc = $this->jobs->lifecycle($j['row'], $j['id']);
+                $note = $lc['publicationStatus'] === 'published' ? 'Der Artikel ist veröffentlicht (siehe article.publicUrl).'
+                    : ($lc['reviewStatus'] === 'rejected' ? 'Das Ergebnis wurde bei der Prüfung abgelehnt und ist nicht öffentlich.'
+                    : ($lc['processingStatus'] === 'done' ? 'Verarbeitung abgeschlossen. Der Entwurf liegt verschlüsselt zur Prüfung in BlogSite bereit; veröffentlicht wird erst nach menschlicher Freigabe (pending_publication). Inhalte werden hier nie ausgeliefert.' : 'Noch kein Ergebnis.'));
+                return ['jobId' => $j['id'], 'state' => $j['state'], 'code' => $j['code'], 'createdAt' => $j['created_at'], 'finishedAt' => $j['finished_at']] + $lc
+                    + ($name === 'job_get_result' ? ['note' => $note] : []);
             case 'job_cancel':
                 $j = $this->own((string) $a['jobId'], $auth);
                 $this->jobs->cancel($j['id']);
@@ -345,12 +350,19 @@ final class McpServer
     }
 
     /** @param array<string,mixed> $auth @return array<string,mixed> */
-    private function own(string $id, array $auth): array
+    private function own(string $id, array $auth, bool $allowArchived = false): array
     {
+        $owner = 'mcp:' . substr(hash('sha256', (string) $auth['oid']), 0, 12);
         $j = $this->jobs->get($id);
-        if (!$j || $j['created_by'] !== 'mcp:' . substr(hash('sha256', (string) $auth['oid']), 0, 12)) {
-            throw new \InvalidArgumentException('Auftrag nicht gefunden.'); // fremde und unbekannte Aufträge sind nicht unterscheidbar
+        if ($j && $j['created_by'] === $owner) {
+            return $allowArchived ? $j + ['row' => $j] : $j;
         }
-        return $j;
+        if ($allowArchived && !$j) { // Auftrag bereinigt, aber die Veröffentlichung bleibt auffindbar
+            $p = $this->jobs->publicationOwner($id);
+            if ($p === $owner) {
+                return ['id' => $id, 'state' => 'done', 'code' => null, 'created_at' => null, 'finished_at' => null, 'row' => null];
+            }
+        }
+        throw new McpError('Auftrag nicht gefunden.', 'not_found'); // fremde und unbekannte Aufträge sind nicht unterscheidbar
     }
 }
