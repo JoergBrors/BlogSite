@@ -41,10 +41,13 @@ body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) +
   .shell { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); height: 100dvh; }
   .nav { display: flex; grid-column: 1; grid-row: 1; }
   .list, .reader { grid-column: 2; grid-row: 1; height: 100dvh; overflow: auto; overscroll-behavior: contain; }
+  .list, .reader { position: relative; } /* UI-001: absolut positionierte Hilfselemente (sr-only, Honeypot) dürfen den äußeren Dokument-Scroll nicht verlängern */
   .doc { padding-bottom: var(--space-7); }
   .theme-mobile { display: none; }
   .nav .nav-label, .nav .count-pill, .nav-heading, .nav-topics { display: none; } /* nur Symbole */
 }
+
+@media (min-width: 768px) and (max-width: 1023px) { .nav .lang-switch { flex-direction: column; border-radius: var(--radius-m); } } /* Schiene: Sprachumschalter untereinander, kein Überlauf */
 
 /* ---------- Zwei Spalten (1024–1279): Liste + Reader, Sidebar einblendbar ---------- */
 @media (min-width: 1024px) {
