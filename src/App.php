@@ -637,7 +637,7 @@ final class App
     /** OpenAPI-Beschreibung der öffentlichen Lese-API (handgepflegt, ohne Abhängigkeiten). */
     private function apiOpenApi(): void
     {
-        $f = dirname(__DIR__) . '/docs/schemas/public-api.openapi.json';
+        $f = dirname(__DIR__) . '/src/schemas/public-api.openapi.json';
         $doc = is_file($f) ? json_decode((string) file_get_contents($f), true) : null;
         if (!is_array($doc)) {
             $this->apiJson(['error' => 'not_found'], 404);
