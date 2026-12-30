@@ -30,6 +30,10 @@ const MATRIX = [
   ['Zeitüberschreitung (AbortError)', () => { throw Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }); }, 'network', true],
   ['falscher Inhaltstyp (PDF)', () => resp('%PDF-1.7', { type: 'application/pdf' }), 'type_not_allowed', false],
   ['Antwort über Größenlimit', () => resp('x'.repeat(30_000)), 'too_large', false],
+  ['HTTP 200 mit leerer JavaScript-Hülle', () => resp('<html><head><title>App</title><script src="/a.js"></script></head><body><div id="root"></div></body></html>'), 'js_required', false],
+  ['HTTP 200 mit Anmeldeseite', () => resp('<html><head><title>Sign in</title></head><body><form><input type="password" name="p"></form></body></html>'), 'login_required', false],
+  ['HTTP 200 mit Challenge-Seite', () => resp('<html><head><title>Just a moment...</title></head><body>Checking your browser before accessing</body></html>'), 'challenge', false],
+  ['HTTP 200 mit Einwilligungsseite', () => resp('<html><head><title>Before you continue</title></head><body><p>We use cookies. Accept all cookies and consent.</p></body></html>'), 'consent_wall', false],
   ['Weiterleitung auf fremden Host', () => resp('', { status: 302, headers: { location: 'https://evil.example/x' } }), 'blocked', false],
   ['Weiterleitung auf private Adresse', () => resp('', { status: 302, headers: { location: 'https://127.0.0.1/x' } }), 'blocked', false],
 ];

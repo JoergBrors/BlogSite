@@ -75,14 +75,32 @@ export function extractLinks(html, baseUrl, limit = 30) {
  * Artikel/Referenzseite: Metadaten, JSON-LD, Textauszug, Kennungen, Links – mit Herkunft je Feld.
  * @param {string} html @param {string} url @param {{title?:boolean,description?:boolean,articleBody?:boolean,author?:boolean,publishedAt?:boolean,updatedAt?:boolean,references?:boolean,identifiers?:string[]}} ex
  */
+/**
+ * Seitenklassifikation (kein Fachartikel): leere JavaScript-Hülle, Anmeldeseite, Challenge/Bot-Schutz, Einwilligungsseite. Reine Erkennung – keine Umgehung.
+ * Nur bei wenig sichtbarem Text (echte Artikel mit Cookie-Hinweis bleiben Artikel). Liefert einen Fehlercode oder null.
+ * Codes: challenge · login_required · consent_wall · js_required (alle dauerhaft: der Inhalt ist ohne Browser/Anmeldung nicht verfügbar).
+ */
+export function classifyPage(html, text, title = '', hasArticleLd = false) {
+  const h = String(html).slice(0, MAX_INPUT); const len = String(text ?? '').trim().length; const t = String(title).toLowerCase();
+  const head = `${t} ${String(text ?? '').slice(0, 600).toLowerCase()}`;
+  if (len < 2000 && (/just a moment|attention required|checking your browser|verify you are (a )?human|enable javascript and cookies to continue|performing security verification|ddos protection by/.test(head) || /cf-chl|chl_page|orchestrate\/(chl|jsch)|px-captcha|captcha-delivery/i.test(h) && len < 600)) return 'challenge';
+  if (len < 1500 && (/<input\b[^>]*\btype\s*=\s*["']?password/i.test(h) || /^(sign in|log ?in|anmelden|einloggen|connexion)\b/.test(t))) return 'login_required';
+  if (len < 1500 && (/before you continue|consent|cookie (settings|preferences|policy)|datenschutz.?einstellungen|accept (all )?cookies/.test(head) && /cookie|consent|einwilligung|datenschutz/.test(head))) return 'consent_wall';
+  const noscript = [...h.matchAll(/<noscript\b[^>]*>([\s\S]{0,2000}?)<\/noscript>/gi)].map((x) => x[1]).join(' ');
+  const scripts = [...h.matchAll(/<script\b([^>]*)>/gi)].filter((x) => !/application\/(ld\+json|json)/i.test(x[1])).length; // Datenblöcke zählen nicht als Programm
+  const root = /<(div|main|section)\b[^>]*\bid\s*=\s*["'](root|app|__next|__nuxt|app-root)["']|<(app-root|ng-app)\b|\bng-app\b/i.test(h);
+  if (((len < 60 || (len < 150 && root)) && scripts >= 1 && !hasArticleLd) || (len < 400 && /enable javascript|javascript (is|must be) (required|enabled)|requires javascript|you need to enable javascript/i.test(`${noscript} ${head}`))) return 'js_required';
+  return null;
+}
+
 export function extractArticle(html, url, ex, rule = '') {
   const prov = []; const data = {}; const meta = htmlMeta(html); const ld = jsonLd(html); const m = meta.meta;
   const put = (field, cands) => { for (const [v, method] of cands) if (v) { data[field] = v; prov.push({ field, method, source: url, rule, value: String(v).slice(0, 80) }); return; } };
   if (ex.title !== false) put('title', [[ld?.title, 'json-ld'], [m['og:title'], 'meta:og:title'], [m['twitter:title'], 'meta:twitter:title'], [meta.title, 'html:title']]);
   if (ex.description !== false) put('description', [[ld?.description, 'json-ld'], [m['og:description'], 'meta:og:description'], [m.description, 'meta:description']]);
   if (ex.author !== false) put('author', [[ld?.author, 'json-ld'], [m.author, 'meta:author']]);
-  if (ex.publishedAt !== false) put('publishedAt', [[ld?.publishedAt, 'json-ld'], [iso(m['article:published_time']), 'meta:article:published_time'], [iso(m['date']), 'meta:date']]);
-  if (ex.updatedAt !== false) put('updatedAt', [[ld?.updatedAt, 'json-ld'], [iso(m['article:modified_time']), 'meta:article:modified_time'], [iso(m['og:updated_time']), 'meta:og:updated_time']]);
+  if (ex.publishedAt !== false) put('publishedAt', [[ld?.publishedAt, 'json-ld'], [iso(m['article:published_time']), 'meta:article:published_time'], [iso(m['og:article:published_time']), 'meta:og:article:published_time'], [iso(m['date']), 'meta:date'], [iso(m['dcterms.created'] ?? m['dc.date'] ?? m['dcterms.date']), 'meta:dcterms'], [iso(m['ms.date']), 'meta:ms.date'], [iso(m.publish_date ?? m.pubdate), 'meta:publish_date']]);
+  if (ex.updatedAt !== false) put('updatedAt', [[ld?.updatedAt, 'json-ld'], [iso(m['article:modified_time']), 'meta:article:modified_time'], [iso(m['og:updated_time']), 'meta:og:updated_time'], [iso(m.updated_at), 'meta:updated_at'], [iso(m['dcterms.modified']), 'meta:dcterms.modified']]);
   if (meta.canonical) { try { const c = new URL(meta.canonical, url); if (c.protocol === 'https:') { data.canonicalUrl = c.href.slice(0, 500); prov.push({ field: 'canonicalUrl', method: 'link:canonical', source: url, rule }); } } catch { /* ungültig: ignorieren */ } }
   const doc = htmlToDoc(html);
   const text = doc.sections.map((s) => `${s.h}\n${s.t}`).join('\n');
@@ -91,5 +109,5 @@ export function extractArticle(html, url, ex, rule = '') {
   for (const [t, vs] of Object.entries(idents)) for (const v of vs) prov.push({ field: `identifiers.${t}`, method: 'regex:fixed', source: url, rule, value: v });
   let references = [];
   if (ex.references !== false) { references = extractLinks(html, url).filter((l) => l !== url); for (const r of references) prov.push({ field: 'references', method: 'link', source: url, rule, value: r.slice(0, 80) }); }
-  return { data, identifiers: idents, references, provenance: prov, text };
+  return { data, identifiers: idents, references, provenance: prov, text, pageClass: classifyPage(html, text, meta.title, !!ld) };
 }

@@ -5,7 +5,7 @@ import { EnrichCache, cacheKey } from './cache.mjs';
 import { findIdentifiers } from './extractors.mjs';
 
 const IDENT_TYPES = ['cve', 'ghsa', 'cwe', 'mitre_attack'];
-const NEGATIVE = new Set(['http_404', 'http_410', 'type_not_allowed', 'format', 'schema', 'host_not_allowed', 'invalid_key']); // dauerhaft: kurz negativ zwischenspeichern
+const NEGATIVE = new Set(['http_404', 'http_410', 'type_not_allowed', 'format', 'schema', 'host_not_allowed', 'invalid_key', 'challenge', 'login_required', 'consent_wall', 'js_required']); // dauerhaft: kurz negativ zwischenspeichern
 const MAX_VALUES = 10; // Werte je Regel und Eintrag (z. B. Referenzen)
 /** Identität eines Quelldatensatzes (ADR-CATALOG-029): Quelle + Kennung; ohne Quelle (Testlabor) nur die Kennung. Gleiche Kennungen aus verschiedenen Quellen kollidieren nie. */
 export const recordKey = (rec) => (rec._src ? `${rec._src}|${rec.external_id}` : String(rec.external_id));

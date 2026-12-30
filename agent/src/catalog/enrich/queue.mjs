@@ -3,7 +3,7 @@
 export const DAY = 86_400_000;
 export const MAX_DUE_RECORDS = 500; // Datensätze je Lauf und Catalog (Rest im Folgelauf, faire Reihenfolge)
 export const BACKLOG_EVERY_MS = 120_000; // solange Rückstand besteht, höchstens alle 2 Minuten ein Lauf
-const PERMANENT = new Set(['http_404', 'http_410', 'type_not_allowed', 'format', 'schema', 'host_not_allowed', 'invalid_key', 'blocked', 'too_large']);
+const PERMANENT = new Set(['http_404', 'http_410', 'type_not_allowed', 'format', 'schema', 'host_not_allowed', 'invalid_key', 'blocked', 'too_large', 'challenge', 'login_required', 'consent_wall', 'js_required']);
 /** Fehler, bei denen ein späterer Versuch sinnvoll ist (Netz, Zeitlimit, Rate-Limit, 5xx, Limits). */
 export const isTransient = (code) => !!code && code !== 'ok' && !PERMANENT.has(code);
 export const backoffMs = (attempts) => Math.min(6 * 3_600_000, 300_000 * 2 ** Math.max(0, attempts - 1));
