@@ -37,6 +37,35 @@ $libIcons = ['article' => '▤', 'shield' => '◈', 'laptop' => '▭', 'cloud' =
 <?php endif; ?>
 
 <?php if (!empty($act)): ?>
+<section class="mc-card" aria-labelledby="h-bf">
+  <h2 id="h-bf">Bestand und Nachlauf</h2>
+  <p class="meta">Zählt nur, was zentral gespeichert ist. „Ohne Ergebnis“ sind Datensätze, für die noch keine Regel erfolgreich war. Ein Nachlauf stößt den Agent einmalig an und ist nach oben begrenzt; er läuft nie automatisch, und private Catalogs bleiben am Agent.</p>
+  <?php $cov = $cov ?? []; if (!$ov['v2']): ?><p class="meta">Noch kein Catalog mit Anreicherung.</p><?php else: ?>
+  <?php foreach ($ov['v2'] as $r): $c = $cov[$r['key']] ?? ['records' => 0, 'missing' => 0, 'rules' => []]; ?>
+  <div class="enr-cov">
+    <h3><?= V::e($r['name']) ?> <span class="meta">· <?= V::e($r['key']) ?></span></h3>
+    <p><?= (int) $c['records'] ?> Datensätze, davon <strong><?= (int) $c['missing'] ?> ohne Ergebnis</strong>.</p>
+    <?php if ($c['rules']): ?>
+    <div class="table-wrap"><table class="table">
+      <caption class="sr-only">Anreicherung je Regel für <?= V::e($r['name']) ?></caption>
+      <thead><tr><th scope="col">Regel</th><th scope="col">Erfolgreich</th><th scope="col">Nie erfolgreich</th><th scope="col">Letzter Versuch fehlgeschlagen</th><th scope="col">Veraltet/zurückgezogen</th><th scope="col">Letzter Erfolg</th></tr></thead>
+      <tbody>
+      <?php foreach ($c['rules'] as $x): ?>
+        <tr><th scope="row"><?= V::e($x['rule']) ?></th><td><?= (int) $x['ok'] ?></td><td><?= (int) $x['never'] ?></td><td><?= (int) $x['lastfail'] ?></td><td><?= (int) $x['stale'] ?></td><td><?= $x['last_ok'] ? V::e(substr((string) $x['last_ok'], 0, 16)) . ' UTC' : '<span class="meta">unbekannt</span>' ?></td></tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+    <?php endif; ?>
+    <?php if (!empty($canManage) && $r['on'] && $r['visibility'] === 'public' && $r['enabled']): ?>
+    <form method="post" action="/admin/catalogs/backfill" class="inline"><?= $hidden ?><input type="hidden" name="key" value="<?= V::e($r['key']) ?>">
+      <label>Höchstens <input class="field mc-short" name="limit" type="number" min="1" max="500" value="100" required> Datensätze</label>
+      <button class="btn" type="submit">Nachlauf anfordern</button>
+    </form>
+    <?php endif; ?>
+  </div>
+  <?php endforeach; endif; ?>
+</section>
+
 <section class="mc-card" aria-labelledby="h-act">
   <h2 id="h-act">Aktivität</h2>
   <p class="meta">Was die Agenten gerade tun und wann sie zuletzt Regeln angewendet haben. Stand <?= V::e(gmdate('H:i:s')) ?> UTC – Seite neu laden zum Aktualisieren. Seit Agent 0.2.1 meldet der Agent die laufende Regel und den Fortschritt; ältere Agents melden nur den Abruf, und ihre Regeln erscheinen erst nach Abschluss des Laufs.</p>

@@ -75,7 +75,7 @@ final class ResearchProfile
     /** @return array{type:string,depth:string,period:string,mode:string,output:string,budgetEur:float,deepLinks:bool} */
     public static function defaults(): array
     {
-        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false, 'articleMode' => 'new', 'slugTemplate' => '', 'webSearch' => false, 'contextFormat' => 'legacy', 'chapterMode' => 'off', 'contextDelta' => 'off'];
+        return ['type' => 'custom', 'depth' => 'standard', 'period' => 'since_last', 'mode' => 'adaptive', 'output' => 'report', 'budgetEur' => 1.0, 'deepLinks' => false, 'asResearch' => false, 'update' => false, 'articleMode' => 'new', 'slugTemplate' => '', 'webSearch' => false, 'contextFormat' => 'legacy', 'chapterMode' => 'off', 'contextDelta' => 'off', 'enrichWaitSeconds' => 0, 'rankProfile' => ''];
     }
 
     /**
@@ -119,6 +119,16 @@ final class ResearchProfile
             }
             $d[$f] = $v;
         }
+        $w = $r['enrichWaitSeconds'] ?? 0; // ADR-AI-012: höchstens so lange auf laufende Anreicherung warten (0 = nicht warten)
+        if (!is_int($w) || $w < 0 || $w > 120) {
+            throw new \InvalidArgumentException('research.enrichWaitSeconds: ganze Zahl 0–120');
+        }
+        $d['enrichWaitSeconds'] = $w;
+        $rk = $r['rankProfile'] ?? '';
+        if (!is_string($rk) || !in_array($rk, ['', 'neutral', 'security'], true)) {
+            throw new \InvalidArgumentException('research.rankProfile ungültig');
+        }
+        $d['rankProfile'] = $rk;
         $tpl = trim((string) ($r['slugTemplate'] ?? ''));
         if ($tpl !== '') {
             if (strlen($tpl) > 80 || preg_match('/^(?:[a-z0-9-]|\{[a-z]+\})+$/', $tpl) !== 1) {
@@ -169,6 +179,6 @@ final class ResearchProfile
     public static function fromForm(array $p): array
     {
         return ['type' => (string) ($p['rs_type'] ?? 'custom'), 'depth' => (string) ($p['rs_depth'] ?? 'standard'), 'period' => (string) ($p['rs_period'] ?? 'since_last'), 'mode' => (string) ($p['rs_mode'] ?? 'adaptive'),
-            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'webSearch' => !empty($p['rs_web']), 'articleMode' => (string) ($p['rs_article_mode'] ?? 'new'), 'slugTemplate' => (string) ($p['rs_slug'] ?? ''), 'contextFormat' => (string) ($p['rs_ctx'] ?? 'legacy'), 'chapterMode' => (string) ($p['rs_chapters'] ?? 'off'), 'contextDelta' => (string) ($p['rs_delta'] ?? 'off')];
+            'output' => (string) ($p['rs_output'] ?? 'report'), 'budgetEur' => str_replace(',', '.', (string) ($p['rs_budget'] ?? '1')), 'deepLinks' => !empty($p['rs_deeplinks']), 'asResearch' => !empty($p['rs_article']), 'webSearch' => !empty($p['rs_web']), 'articleMode' => (string) ($p['rs_article_mode'] ?? 'new'), 'slugTemplate' => (string) ($p['rs_slug'] ?? ''), 'contextFormat' => (string) ($p['rs_ctx'] ?? 'legacy'), 'chapterMode' => (string) ($p['rs_chapters'] ?? 'off'), 'contextDelta' => (string) ($p['rs_delta'] ?? 'off'), 'enrichWaitSeconds' => (int) ($p['rs_enrich_wait'] ?? 0), 'rankProfile' => (string) ($p['rs_rank'] ?? '')];
     }
 }
