@@ -58,6 +58,7 @@ final class Settings
         'LEGAL_VAT' => ['legal', 'Umsatzsteuer-ID (optional)', 'text-opt', ''],
         'LEGAL_RESPONSIBLE' => ['legal', 'Verantwortlich für Inhalte / Datenschutz (optional)', 'text-opt', ''],
         'LEGAL_REVIEWED' => ['legal', 'Angaben und Seiten wurden vom Betreiber rechtlich geprüft', 'bool', 'Erst dann werden Impressum, Datenschutz und Disclaimer angezeigt. Diese Software bietet keine Rechtsberatung.'],
+        'AGENT_LOGIN_OFF' => ['security', 'Eigene Anmeldung für Agent-Benutzer (/auth/agent) abschalten', 'bool', 'Nur einschalten, wenn niemand sich über das lokale Agent-Konto (Passwort/E-Mail-Code) anmeldet; die Seiten antworten dann mit 404. Standard: aus (Anmeldung bleibt erreichbar, ohne Konto nutzlos, mit Ratenbegrenzung).'],
         'PUBLIC_MCP' => ['security', 'Öffentlichen Lese-MCP (/mcp/public) einschalten', 'bool', 'Nur lesend, ohne Anmeldung, nur veröffentlichte Artikel, begrenzt auf 60 Aufrufe/Minute je Aufrufer (ADR-PUBLIC-003). Standard: aus.'],
         'USAGE_STATS' => ['security', 'Nutzungszähler einschalten (anonyme Tageszähler)', 'bool', 'Zählt Artikel-, Feed-, API- und MCP-Aufrufe je Tag, ohne IP, Referer, User-Agent oder Suchtexte; 90 Tage Aufbewahrung (ADR-PUBLIC-004). Standard: aus.'],
         'SESSION_REVALIDATE_SECONDS' => ['security', 'Rollen-Neubestätigung (Sekunden)', 'int-opt', '300–1800, Standard 600'],

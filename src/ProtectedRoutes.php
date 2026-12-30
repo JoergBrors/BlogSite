@@ -251,6 +251,10 @@ final class ProtectedRoutes
     /** Anmeldeseiten der Agent-Benutzer (ADR-IAM-012/013): Passwort, E-Mail-Code, Einladung, Passwort zurücksetzen. Öffentlich erreichbar, aber ohne Konto nutzlos. */
     private function agentAuth(string $path, string $method): void
     {
+        if (Env::get('AGENT_LOGIN_OFF', '') === '1') { // abschaltbar, wenn kein Agent-Konto genutzt wird
+            $this->notFound();
+            return;
+        }
         $this->session();
         header('Referrer-Policy: no-referrer');
         $svc = $this->agentUsers();
@@ -2125,7 +2129,7 @@ final class ProtectedRoutes
             $form = \BlogSite\Editorial\ArticleForm::fromPost($_POST);
             try {
                 $md = \BlogSite\Editorial\ArticleForm::compose($form);
-                $md = (new \BlogSite\Editorial\DraftMedia($pdo))->compose($md, $d ? \BlogSite\Editorial\DraftMedia::split((string) $d['body_plain'])['media'] : []);
+                $md = (new \BlogSite\Editorial\DraftMedia($pdo))->compose($md, $d ? \BlogSite\Editorial\DraftMedia::split((string) $d['body_plain'])['media'] : [], $id->oid);
                 if ($draftId !== null && !$isOwner) {
                     $r = $repo->editPlainAs($draftId, $id->oid, $md) + ['created' => false];
                 } else {
@@ -2246,7 +2250,7 @@ final class ProtectedRoutes
                 $body = (string) $d['body_plain'];
             }
         }
-        $img = (new \BlogSite\Editorial\DraftMedia($pdo))->serve($sha, $body);
+        $img = (new \BlogSite\Editorial\DraftMedia($pdo))->serve($sha, $body, $id->oid);
         if (!$img) {
             $this->notFound();
             return;
@@ -2254,7 +2258,7 @@ final class ProtectedRoutes
         header('Content-Type: ' . $img['mime']);
         header('X-Content-Type-Options: nosniff');
         header("Content-Security-Policy: default-src 'none'; sandbox");
-        header('Cache-Control: private, max-age=3600');
+        header(!empty($img['private']) ? 'Cache-Control: private, no-store' : 'Cache-Control: private, max-age=3600');
         echo $img['bytes'];
     }
 
@@ -2492,7 +2496,7 @@ final class ProtectedRoutes
             $open->execute([$id->oid, $articleId]);
             $draft = $open->fetchColumn();
             if ($draft === false) {
-                $r = (new DraftRepository($pdo))->savePlain($id->oid, null, (new \BlogSite\Editorial\DraftMedia($pdo))->compose(\BlogSite\Editorial\ArticleForm::compose($f)));
+                $r = (new DraftRepository($pdo))->savePlain($id->oid, null, (new \BlogSite\Editorial\DraftMedia($pdo))->compose(\BlogSite\Editorial\ArticleForm::compose($f), [], $id->oid));
                 $v = $pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM article_versions WHERE article_id = ?');
                 $v->execute([$articleId]);
                 $pdo->prepare('UPDATE drafts SET published_article_id = ?, version_no = ? WHERE id = ? AND author_oid = ?')->execute([$articleId, (int) $v->fetchColumn(), $r['id'], $id->oid]);
