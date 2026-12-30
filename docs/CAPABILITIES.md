@@ -78,3 +78,13 @@ Lokal, Replay-Modus A, isolierte Datenbank `test_replay`, keine Netzwerkzugriffe
 
 - Die Zuordnung der Ketten zu Szenarien ist eine Festlegung dieser Etappe (Katalog-Vorlagen und aufgezeichnete Quellen), keine Aussage über Produktivdefinitionen.
 - **F-28 (behoben):** Das Szenario multi schlug nach der Datumskorrektur F-27 fehl, weil sich die Reihenfolge der Kennungen und damit die Sammelabrufe (50 Kennungen je Adresse) änderten; die Adressen fehlten in den Fixtures. Die zwei fehlenden Sammelabrufe (NVD, EPSS) wurden einmalig aus öffentlichen Quellen nachaufgezeichnet (nur GET, generischer User-Agent, nur unter `artifacts/`, nicht im Git). Der Läufer setzt für multi 40 Ticks. Lehre: Das Replay ist an die Reihenfolge der Kennungen gebunden; Änderungen an Sortierung oder Datumsnormalisierung erfordern Nachaufzeichnung der Sammelabrufe.
+
+## Master-Profil-Workflows per MCP (Test: `tests/Unit/MasterProfileWorkflowTest.php`)
+
+Über den echten `McpServer` (tools/call), lokal in der Testdatenbank, `tst-`-Daten:
+- Auflisten/Lesen mit Lese-Scope; Vorschlag nur mit `drafts:write`; Admin-Werkzeug ohne Admin-Scope verweigert; Lesewege schreiben nie.
+- Vorschlag ändert nichts (Liste/Lesen unverändert, Profil unbekannt), erst die Entscheidung eines Menschen (`EnrichmentMaster::decide`, Admin-Oberfläche) erzeugt Version 1, 2, …; Ablehnung lässt Version und Inhalt unverändert und hält Entscheider und Status fest; jede Entscheidung ist einmalig.
+- Abgelehnt beim Vorschlag: leerer Titel, Tags, interner/IP-Host, Rohtext-Speicherung, ungültige ID, Tag im Hinweis, kein JSON, eingebautes Profil, zu großer Vorschlag, mehr als 20 offene Vorschläge je Antragsteller.
+- Alle acht eingebauten Profile sind gelistet (auch die geplanten `legal-research`, `research-papers`); eingebaute Profile bleiben unveränderlich; `usedBy` nennt nur öffentliche Catalogs.
+- **F-29 (behoben):** Freigabe, Ablehnung und Master-Migration schrieben keinen Audit-Eintrag (nur die Vorschlagstabelle hielt Entscheider und Zeit). Neu: `enrichment.proposal_apply`, `enrichment.proposal_reject`, `enrichment.master_migrate` im Audit. Der Test dafür ist statisch (Quelltextprüfung), kein HTTP-Test der Admin-Route.
+- Nicht abgedeckt: HTTP-Transport/OAuth, Admin-Oberfläche im Browser, `enrichment_update_profile`-Schreibpfad über echten Admin-Token (dazu `CatalogAdminToolsTest`).
