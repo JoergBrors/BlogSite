@@ -138,6 +138,26 @@ final class EngineeringToolsTest extends TestCase
         self::assertTrue($this->failed($this->call('draft_save', ['runId' => $run['id'], 'kind' => 'catalog', 'target' => 'anderes-ziel', 'json' => json_encode($this->cat())])), 'ID ≠ Ziel');
     }
 
+    public function testPauseResumeCancelAndReportsNeverMarkMissingAsPassed(): void
+    {
+        $run = $this->ok('engineering_start', ['goal' => 'Azure Updates', 'idempotencyKey' => 'k5']);
+        $this->pdo->prepare("UPDATE eng_runs SET state = 'paused' WHERE id = ?")->execute([$run['id']]);
+        self::assertSame('running', $this->ok('engineering_resume', ['runId' => $run['id']])['state']);
+        self::assertTrue($this->failed($this->call('engineering_resume', ['runId' => $run['id']], self::B)), 'fremder Lauf');
+        $d = $this->ok('draft_save', ['runId' => $run['id'], 'kind' => 'catalog', 'target' => 'tst-eng-cat', 'json' => json_encode($this->cat())]);
+        $rep = $this->ok('quality_report_get', ['runId' => $run['id']]);
+        self::assertSame(['config', 'dryrun', 'quality'], $rep['missing'], 'ohne Berichte: nichts nachgewiesen');
+        $this->ok('draft_validate', ['runId' => $run['id']]);
+        $rep = $this->ok('quality_report_get', ['runId' => $run['id'], 'detail' => 'standard']);
+        self::assertSame(['dryrun', 'quality'], $rep['missing']);
+        self::assertTrue($rep['reports'][0]['currentConfig']);
+        $this->ok('draft_save', ['runId' => $run['id'], 'kind' => 'catalog', 'target' => 'tst-eng-cat', 'json' => json_encode($this->cat('Neu'))]);
+        self::assertSame(['config', 'dryrun', 'quality'], $this->ok('quality_report_get', ['runId' => $run['id']])['missing'], 'neue Version: alte Berichte gelten nicht');
+        self::assertSame('cancelled', $this->ok('engineering_cancel', ['runId' => $run['id']])['state']);
+        self::assertTrue($this->failed($this->call('engineering_resume', ['runId' => $run['id']])), 'abgebrochen bleibt abgebrochen');
+        unset($d);
+    }
+
     public function testBudgetIsCappedAndSourceProbeValidatesUrlAndOwner(): void
     {
         $r = $this->ok('engineering_start', ['goal' => 'Security Radar', 'idempotencyKey' => 'k4', 'budget' => ['maxRequests' => 500]]);

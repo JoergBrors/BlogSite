@@ -14,8 +14,8 @@ use PDO;
  */
 final class EngineeringTools
 {
-    public const TOOLS = ['engineering_start', 'engineering_status', 'source_probe', 'source_probe_result', 'draft_save', 'draft_get', 'draft_list', 'draft_validate', 'draft_diff', 'draft_submit'];
-    public const WRITE = ['engineering_start', 'source_probe', 'draft_save', 'draft_validate', 'draft_submit'];
+    public const TOOLS = ['engineering_start', 'engineering_status', 'source_probe', 'source_probe_result', 'draft_save', 'draft_get', 'draft_list', 'draft_validate', 'draft_diff', 'draft_submit', 'engineering_resume', 'engineering_cancel', 'quality_report_get'];
+    public const WRITE = ['engineering_resume', 'engineering_cancel', 'engineering_start', 'source_probe', 'draft_save', 'draft_validate', 'draft_submit'];
 
     private EngineeringStore $store;
     private CatalogRepository $repo;
@@ -44,6 +44,9 @@ final class EngineeringTools
             'draft_list' => $this->list((string) $a['runId'], $oid, (int) ($a['limit'] ?? 20)),
             'draft_validate' => $this->validate((string) $a['runId'], $oid, (int) ($a['version'] ?? 0)),
             'draft_diff' => $this->diff((string) $a['runId'], $oid, (int) ($a['fromVersion'] ?? 0), (int) ($a['toVersion'] ?? 0)),
+            'engineering_resume' => $this->store->setState((string) $a['runId'], $oid, 'running') + ['note' => 'Fortgesetzt: unveränderte Schritte werden nicht wiederholt.'],
+            'engineering_cancel' => $this->store->setState((string) $a['runId'], $oid, 'cancelled', 'Vom Besitzer abgebrochen.'),
+            'quality_report_get' => $this->reports((string) $a['runId'], $oid, (int) ($a['version'] ?? 0), (string) ($a['detail'] ?? 'summary')),
             'draft_submit' => $this->submit((string) $a['runId'], $oid, (int) ($a['version'] ?? 0)),
             default => throw new \InvalidArgumentException('Werkzeug unbekannt.'),
         };
@@ -186,6 +189,25 @@ final class EngineeringTools
             $base = 'aktive Version ' . $g['version_no'];
         }
         return ['base' => $base, 'to' => 'Entwurf v' . $b['version'], 'changes' => CatalogImport::diff((array) $a['config'], (array) $b['config'])];
+    }
+
+    /** Berichte zu einer Entwurfsversion (unveränderlich). Berichtsart config = serverseitige Konfigurationsprüfung; Qualitäts-/Dry-Run-Berichte stammen nur vom BlogSite-Agent. @return array<string,mixed> */
+    private function reports(string $runId, string $oid, int $version, string $detail): array
+    {
+        $this->store->run($runId, $oid);
+        $d = $this->store->draftBy($runId, $version > 0 ? $version : $this->latest($runId));
+        $st = $this->pdo->prepare('SELECT kind, verdict, config_hash, report_hash, created_at, metrics, findings FROM eng_reports WHERE draft_id = ? ORDER BY id DESC LIMIT 20');
+        $st->execute([(int) $d['id']]);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $row = ['kind' => $r['kind'], 'verdict' => $r['verdict'], 'currentConfig' => hash_equals((string) $d['config_hash'], (string) $r['config_hash']), 'reportHash' => $r['report_hash'], 'createdAt' => $r['created_at']];
+            if ($detail !== 'summary') {
+                $row['findings'] = array_slice((array) json_decode((string) $r['findings'], true), 0, $detail === 'full' ? 100 : 20);
+            }
+            $out[] = $row;
+        }
+        $kinds = array_column($out, 'kind');
+        return ['draftId' => (int) $d['id'], 'version' => (int) $d['version'], 'reports' => $out, 'missing' => array_values(array_diff(['config', 'dryrun', 'quality'], $kinds)), 'note' => 'Fehlende Berichte gelten als nicht nachgewiesen, nicht als bestanden.'];
     }
 
     /** @return array<string,mixed> */

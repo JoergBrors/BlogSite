@@ -15,6 +15,9 @@ export const LIMITS = Object.freeze({ maxRequests: 50, maxRecords: 200 });
 const PUB = async () => [{ address: '93.184.216.34', family: 4 }];
 const reply = (f) => ({ status: f.status ?? 200, headers: new Headers(f.headers ?? {}), arrayBuffer: async () => new TextEncoder().encode(String(f.body ?? '')).buffer, text: async () => String(f.body ?? '') });
 
+/** Fetch-Ersatz aus Fixtures (kein Netz). Unbekannte Adressen schlagen mit `fixture_missing` fehl. */
+export const fixtureFetch = (fixtures) => async (u) => { const f = fixtures?.[u] ?? fixtures?.[String(u).replace(/#.*$/, '')]; if (!f) throw Object.assign(new Error('fixture_missing'), { fixture: true }); return reply(f); };
+
 /** In-Memory-Senke: prüft nur die Annahmeregeln, schreibt nichts (Stufe bleibt `simulated`). */
 export function memorySink() {
   return { kind: 'memory', simulated: true, store(records, enriched) {

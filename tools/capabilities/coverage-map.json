@@ -688,6 +688,24 @@
     "tests/Unit/EngineeringToolsTest.php",
     "tests/Unit/McpFullCoverageTest.php"
    ]
+  },
+  "mcp.tool.engineering_resume": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_cancel": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.quality_report_get": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
   }
  }
 }
