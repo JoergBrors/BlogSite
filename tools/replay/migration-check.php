@@ -20,7 +20,7 @@ $all = glob($root . '/migrations/*.sql'); sort($all);
 $old = sys_get_temp_dir() . '/mig-old-' . getmypid(); mkdir($old);
 foreach ($all as $f) { if (basename($f) < '063') { copy($f, $old . '/' . basename($f)); } }
 $n0 = count(BlogSite\Setup\Migrator::run($pdo, $old));
-$chk('B: Stand vor 063 angelegt', $n0 === count($all) - 1, "$n0 Dateien");
+$chk('B: Stand vor 063 angelegt', $n0 === count(array_filter($all, static fn($f) => basename($f) < '063')), "$n0 Dateien");
 $pdo->exec("INSERT INTO catalogs (catalog_key, name, category, visibility, is_template, enabled, created_at, updated_at) VALUES ('zz-mig', 'Mig', 'other', 'public', 0, 1, NOW(), NOW())");
 $cid = (int) $pdo->lastInsertId();
 $ins = $pdo->prepare("INSERT INTO catalog_records (catalog_id, source_id, external_id, catalog_version, title, published_at, retrieved_at, first_seen_at, content_hash) VALUES (?, 's1', ?, 1, ?, NOW(), NOW(), NOW(), ?)");
@@ -33,7 +33,7 @@ $ii->execute([$ids[0]]);
 $before = $pdo->query('SELECT COUNT(*) FROM catalog_enrichment_results')->fetchColumn();
 $pdo->exec("INSERT INTO schema_migrations (name) VALUES ('zz-marker')"); $pdo->exec("DELETE FROM schema_migrations WHERE name = 'zz-marker'");
 $new = BlogSite\Setup\Migrator::runIfPending($pdo, $root . '/migrations');
-$chk('B: genau 063 wird nachgezogen', $new === ['063_enrichment_v2.sql'], implode(',', $new));
+$chk('B: genau 063 wird nachgezogen', $new === array_values(array_map('basename', array_filter($all, static fn($f) => basename($f) >= '063'))), implode(',', $new));
 $chk('B: Ergebniszeilen bleiben erhalten', (int) $pdo->query('SELECT COUNT(*) FROM catalog_enrichment_results')->fetchColumn() === (int) $before);
 $rows = $pdo->query('SELECT status, data, last_ok_at, attempt_status, attempt_code, attempts, validity, result_schema FROM catalog_enrichment_results ORDER BY id')->fetchAll();
 $chk('B: ok-Zeile: last_ok_at = fetched_at, Versuch übernommen, Daten unverändert', $rows[0]['last_ok_at'] === '2026-12-01 10:00:00' && $rows[0]['attempt_status'] === 'ok' && $rows[0]['data'] === '{"title":"Alt ok"}', json_encode($rows[0]));
