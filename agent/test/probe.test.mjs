@@ -130,7 +130,15 @@ test('Agent-Befehl catalog.probe: kompakter Bericht ohne Rohdaten, ungültige UR
   const exp = new Date(T0 + 7200_000).toISOString();
   cmds = [{ id: id(1), agent_key: null, kind: 'catalog.probe', params: JSON.stringify({ url: 'https://example.org/f' }), expires_at: exp }, { id: id(2), agent_key: null, kind: 'catalog.probe', params: JSON.stringify({ url: 'http://example.org/f' }), expires_at: exp }];
   await push.sync(); await new Promise((r) => setTimeout(r, 50)); await push.ackPending();
-  const ok = acked.get(id(1)); assert.equal(ok.code, 'ok'); assert.equal(ok.data.runtimeType, 'rss'); assert.equal(ok.data.items, 2);
-  assert.ok(!JSON.stringify(ok.data).includes('<rss')); assert.ok(JSON.stringify(ok.data).length < 6000);
+  const ok = acked.get(id(1)); assert.equal(ok.code, 'ok'); assert.equal(ok.data.rt, 'rss'); assert.equal(ok.data.n, 2);
+  assert.ok(!JSON.stringify(ok.data).includes('<rss')); assert.ok(JSON.stringify(ok.data).length <= 2048); // Server-Grenze für Befehlsergebnisse
   assert.equal(acked.get(id(2)).code, 'invalid');
+});
+
+test('compactProbe hält die Server-Grenze von 2048 Byte auch bei großen Berichten ein', async () => {
+  const { compactProbe } = await import('../src/catalog/probe.mjs');
+  const big = JSON.stringify({ items: Array.from({ length: 50 }, (_, i) => Object.fromEntries(Array.from({ length: 60 }, (_, k) => ['field' + k + '_' + 'x'.repeat(20), 'v' + i + 'y'.repeat(100)])).constructor === Object ? { id: 'CVE-2026-' + (1000 + i), title: 'T'.repeat(300), url: 'https://example.org/' + 'p'.repeat(200) + i, published: '2026-12-01T00:00:00Z', ...Object.fromEntries(Array.from({ length: 40 }, (_, k) => ['field' + k + '_' + 'x'.repeat(20), 1])) } : {}) });
+  const c = compactProbe({ ...analyzeBody({ url: 'u', body: big, now: NOW }), code: 'ok', status: 200, ms: 5 });
+  assert.ok(JSON.stringify(c).length <= 2048, String(JSON.stringify(c).length));
+  assert.ok(c.verdict);
 });

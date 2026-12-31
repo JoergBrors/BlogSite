@@ -11,7 +11,7 @@ use PDO;
  */
 final class Tokens
 {
-    public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)', 'catalog:admin' => 'Catalogs und Anreicherung verwalten (nur Administratoren, nur persönliche Tokens)'];
+    public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)', 'catalog:admin' => 'Catalogs und Anreicherung verwalten (nur Administratoren, nur persönliche Tokens)', 'engineering:propose' => 'Catalog-Entwürfe erstellen, prüfen und zur Freigabe einreichen (nur Administratoren, nur persönliche Tokens; aktiviert nie)'];
     public const ACCESS_TTL = 3600;
     public const REFRESH_TTL = 2592000;
     public const PERSONAL_MAX_DAYS = 30;
@@ -35,7 +35,7 @@ final class Tokens
     /** Scopes, die OAuth-Clients erhalten können; catalog:admin gibt es nur als persönliches Token (ADR-CATALOG-027). @return list<string> */
     public static function oauthScopes(): array
     {
-        return array_values(array_diff(array_keys(self::SCOPES), ['catalog:admin']));
+        return array_values(array_diff(array_keys(self::SCOPES), ['catalog:admin', 'engineering:propose']));
     }
 
     /** @param list<string> $scopes @throws \InvalidArgumentException */
@@ -66,7 +66,7 @@ final class Tokens
         if ($label === '' || mb_strlen($label) > 60) {
             throw new \InvalidArgumentException('Bezeichnung 1–60 Zeichen.');
         }
-        $max = in_array('catalog:admin', $scopes, true) ? self::ADMIN_MAX_DAYS : self::PERSONAL_MAX_DAYS;
+        $max = (in_array('catalog:admin', $scopes, true) || in_array('engineering:propose', $scopes, true)) ? self::ADMIN_MAX_DAYS : self::PERSONAL_MAX_DAYS;
         return $this->create('personal', $oid, $scopes, null, $label, max(1, min($max, $days)) * 86400);
     }
 
@@ -123,7 +123,7 @@ final class Tokens
     /** Welche Rolle ein Scope voraussetzt (Berechtigung der Anwendung). */
     private static function permissionFor(string $scope): string
     {
-        return $scope === 'articles:read' ? 'personal.area' : ($scope === 'catalog:admin' ? 'workload.manage' : 'draft.create');
+        return $scope === 'articles:read' ? 'personal.area' : (in_array($scope, ['catalog:admin', 'engineering:propose'], true) ? 'workload.manage' : 'draft.create');
     }
 
     /**

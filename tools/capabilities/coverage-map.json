@@ -628,6 +628,66 @@
     "tests/Unit/CatalogCapabilitiesTest.php",
     "tests/Unit/McpFullCoverageTest.php"
    ]
+  },
+  "mcp.tool.engineering_start": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_status": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.source_probe": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.source_probe_result": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_save": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_get": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_list": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_validate": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_diff": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_submit": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
   }
  }
 }

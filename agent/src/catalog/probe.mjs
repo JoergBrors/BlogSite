@@ -125,8 +125,15 @@ export async function probeSource(url, { fetchImpl, resolve, now = Date.now(), p
   return { ...base, verdict: 'unreachable', findings: f2(f.code, 'critical', `Nicht erreichbar (${f.code})`) };
 }
 
-/** Kompakte Form für die Übermittlung (Befehlsergebnis): nur Kennzahlen, Felder, Mapping, höchstens 5 Beispiele – keine Rohdaten. */
-export function compactProbe(r) {
-  const { url, code, status, ms, format, declaredFormat, contentTypeMismatch, runtimeType, supported, items, itemsPath, fields, mapping, gaps, samples, quality, hints, findings, verdict } = r;
-  return { schema: 1, url, code, status, ms, format, declaredFormat, contentTypeMismatch, runtimeType, supported, items, itemsPath, fields: (fields ?? []).slice(0, 60), mapping, gaps, samples: (samples ?? []).slice(0, 5), quality, hints, findings: (findings ?? []).slice(0, 20), verdict };
+/** Kompakte Form für die Übermittlung (Befehlsergebnis, Server-Grenze 2048 Byte): Kennzahlen, Felder, Mapping, wenige Beispiele – keine Rohdaten; wird schrittweise gekürzt, `truncated` nennt das. */
+export function compactProbe(r, max = 1900) {
+  const q = r.quality ?? {};
+  const o = { v: 1, code: r.code, st: r.status ?? null, ms: r.ms ?? null, fmt: r.format ?? null, mis: !!r.contentTypeMismatch, rt: r.runtimeType ?? null, n: r.items ?? null, path: r.itemsPath ?? null, verdict: r.verdict,
+    map: r.mapping ?? null, gaps: r.gaps ?? [], q: { norm: q.normalized, unusable: q.unusable, url: q.withUrl, date: q.withDate, dup: q.duplicates, newest: q.newest, age: q.ageDaysNewest, ids: q.identifiers?.count, trunc: q.truncated, drift: q.drift },
+    pg: r.hints?.pagination ? { next: r.hints.pagination.linkNext, keys: r.hints.pagination.jsonKeys, rel: r.hints.pagination.htmlRelNext } : null, rl: r.hints?.rateLimit, lic: r.hints?.licenseMention ?? null,
+    f: (r.findings ?? []).slice(0, 8).map((f) => `${f.level[0]}:${f.id}`), fields: (r.fields ?? []).slice(0, 30), s: (r.samples ?? []).slice(0, 3).map((x) => ({ id: x.external_id?.slice(0, 40), t: x.title?.slice(0, 60), u: x.canonical_url?.slice(0, 80), p: x.published_at })) };
+  const size = () => JSON.stringify(o).length;
+  const cut = [() => { o.s = o.s.slice(0, 1); }, () => { o.fields = o.fields.slice(0, 12); }, () => { o.s = []; }, () => { o.rl = undefined; o.pg = o.pg ? { next: o.pg.next ? 'ja' : null, keys: o.pg.keys } : null; }, () => { o.fields = []; }, () => { o.q.drift = undefined; }];
+  let n = 0; while (size() > max && n < cut.length) { cut[n++](); if (n) o.truncated = true; }
+  return o;
 }

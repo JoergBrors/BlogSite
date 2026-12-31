@@ -77,3 +77,7 @@ Geplanter Agent-Lauf (Scheduler) vergleicht Metriken aktiver Catalogs mit dem Qu
 - Neuer Scope `engineering:propose` und Rollenzuordnung.
 - Ob die „Freigaben“-Seite die bestehende Vorschlagsliste unter `/admin/anreicherung` ablöst oder ergänzt (empfohlen: ergänzt, gleiche Tabelle als Quelle wird später migriert).
 - Ob echte GET-Live-Probes je Auftrag einzeln freigegeben werden müssen (empfohlen: ja, Standard = Fixtures/Replay).
+
+## 12. Umsetzungsstand
+
+- AP1 `catalog_capabilities`, ADR-CATALOG-030 (Entwurf) · AP2 Migration 064 + `EngineeringStore` · AP3 `catalog.probe` am Agent · **AP4** MCP-Werkzeuge `engineering_start/status`, `source_probe`/`source_probe_result`, `draft_save/get/list/validate/diff/submit` (Scope `engineering:propose`: nur persönliche Tokens von Administratoren, nie über OAuth, Tokenlaufzeit wie `catalog:admin`, standardmäßig aus; Läufe gehören ihrem Besitzer; schreiben nur in `eng_*`; Audit je Schreibaktion). Offen: AP5–AP10.
