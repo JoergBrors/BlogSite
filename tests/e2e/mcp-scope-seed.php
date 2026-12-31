@@ -8,6 +8,12 @@ $bak = sys_get_temp_dir() . '/bs-e2e-scope-backup.json';
 $now = static fn() => new DateTimeImmutable('now', new DateTimeZone('UTC'));
 function wipe(PDO $pdo): void
 {
+    foreach ($pdo->query("SELECT id FROM eng_runs WHERE owner LIKE 'tst-e2e-scope%'")->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $pdo->exec("DELETE r FROM eng_reports r JOIN eng_drafts d ON d.id = r.draft_id WHERE d.run_id = '$id'");
+        $pdo->exec("DELETE FROM eng_drafts WHERE run_id = '$id'");
+        $pdo->exec("DELETE FROM eng_steps WHERE run_id = '$id'");
+    }
+    $pdo->exec("DELETE FROM eng_runs WHERE owner LIKE 'tst-e2e-scope%'");
     $pdo->exec("DELETE FROM mcp_tokens WHERE owner_oid LIKE 'tst-e2e-scope%'");
     $pdo->exec("DELETE FROM mcp_oauth_codes WHERE owner_oid LIKE 'tst-e2e-scope%'");
     $pdo->exec("DELETE FROM mcp_clients WHERE name LIKE 'Tst E2E%'");

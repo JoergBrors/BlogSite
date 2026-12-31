@@ -40,6 +40,30 @@ switch ($argv[1] ?? '') {
         }
         echo 'ok';
         break;
+    case 'grants-save': // Ausgangszustand der Engineering-Freigaben sichern und auf „Standard (aus)“ stellen; der echte Dev-Zustand (z. B. manuell eingeschaltet) wird am Ende wiederhergestellt
+        $f = sys_get_temp_dir() . '/bs-e2e-eng-grants.json';
+        if (!is_file($f)) {
+            $in = implode(',', array_fill(0, count($tools), '?'));
+            $st = $pdo->prepare("SELECT tool, enabled FROM mcp_tool_grants WHERE tool IN ($in)");
+            $st->execute($tools);
+            file_put_contents($f, json_encode($st->fetchAll()));
+        }
+        foreach ($tools as $t) {
+            $pdo->prepare('DELETE FROM mcp_tool_grants WHERE tool = ?')->execute([$t]);
+        }
+        echo 'ok';
+        break;
+    case 'grants-restore':
+        $f = sys_get_temp_dir() . '/bs-e2e-eng-grants.json';
+        foreach ($tools as $t) {
+            $pdo->prepare('DELETE FROM mcp_tool_grants WHERE tool = ?')->execute([$t]);
+        }
+        foreach (is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : [] as $r) {
+            $pdo->prepare('INSERT INTO mcp_tool_grants (tool, enabled) VALUES (?,?)')->execute([$r['tool'], $r['enabled']]);
+        }
+        @unlink($f);
+        echo 'ok';
+        break;
     case 'grants-existing': // gibt die Werkzeuge aus, die bereits eine Freigabezeile haben (werden nie angefasst)
         $have = $pdo->query('SELECT tool FROM mcp_tool_grants')->fetchAll(PDO::FETCH_COLUMN);
         echo implode(',', array_values(array_diff($tools, $have)));

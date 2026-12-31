@@ -21,7 +21,7 @@ const CAT = { schemaVersion: 1, id: 'tst-e2e-eng-cat', name: 'E2E', visibility: 
 let created = '';
 try {
   for (let i = 0; i < 40; i++) { try { await send('/', 'GET', {}); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
-  created = helper('grants-existing'); // Werkzeuge ohne vorhandene Freigabezeile (nur diese werden am Ende wieder entfernt)
+  helper('grants-save'); created = ''; // Werkzeuge ohne vorhandene Freigabezeile (nur diese werden am Ende wieder entfernt)
   helper('user', 'tst-e2e-eng', 'BlogSite.Admin'); helper('user', 'tst-e2e-eng2', 'BlogSite.Admin'); helper('user', 'tst-e2e-eng-author', 'BlogSite.Author');
   const scoped = helper('token', 'tst-e2e-eng', 'engineering:propose,articles:read'), readOnly = helper('token', 'tst-e2e-eng', 'articles:read'), other = helper('token', 'tst-e2e-eng2', 'engineering:propose'), notAdmin = helper('token', 'tst-e2e-eng-author', 'engineering:propose');
   for (const t of [scoped, readOnly, other, notAdmin]) assert.match(t, /^bsm_/);
@@ -52,5 +52,5 @@ try {
   const out = { generated: new Date().toISOString(), synthetic: true, live: false, port: PORT, checks }; mkdirSync(`${ROOT}artifacts/capability-coverage`, { recursive: true }); writeFileSync(`${ROOT}artifacts/capability-coverage/mcp-engineering-e2e.json`, JSON.stringify(out, null, 2));
   console.log(`mcp-engineering: ${checks.filter((c) => c.status === 'PASS').length} PASS, ${checks.filter((c) => c.status !== 'PASS').length} FAIL`);
 } finally {
-  helper('cleanup'); helper('grants-cleanup', created); spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F']);
+  helper('cleanup'); helper('grants-restore'); spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F']);
 }
