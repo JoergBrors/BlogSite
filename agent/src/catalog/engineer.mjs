@@ -40,7 +40,7 @@ export async function runEngineering(o) {
   const fx = o.mode === 'live' ? { fetchImpl: o.fetchImpl, resolve: o.resolve } : { fetchImpl: fixtureFetch(o.fixtures), resolve: async () => [{ address: '93.184.216.34', family: 4 }] };
   const validate = o.validate ?? lightValidate;
   const end = (status, finding, recommendation) => { st.status = status; st.finding = finding ?? st.finding; st.recommendation = recommendation ?? st.recommendation; persist(); return result(); };
-  const result = () => ({ status: st.status, iteration: st.iteration, used: st.used, budget: b, draft: st.draft, quality: st.last?.quality ?? null, verdict: st.last?.quality?.verdict ?? null, history: st.history, fixes: st.fixes, steps: st.steps.length, finding: st.finding, recommendation: st.recommendation, compare: st.compare ?? null, activation: 'nur durch einen Administrator (Vorschlag, keine Aktivierung)' });
+  const result = () => ({ status: st.status, iteration: st.iteration, used: st.used, budget: b, draft: st.draft, lastDry: st.last?.dry ?? null, mode: o.mode ?? 'fixture', quality: st.last?.quality ?? null, verdict: st.last?.quality?.verdict ?? null, history: st.history, fixes: st.fixes, steps: st.steps.length, finding: st.finding, recommendation: st.recommendation, compare: st.compare ?? null, activation: 'nur durch einen Administrator (Vorschlag, keine Aktivierung)' });
   /** Schritt mit Zwischenspeicher: gleiche Eingabe ⇒ keine Wiederholung (Fortsetzen, gezieltes Wiederholen). */
   const step = async (name, input, fn) => {
     const key = `${name}:${sha(input)}`; if (key in st.cache) { st.steps.push({ step: name, iteration: st.iteration, state: 'cached' }); return st.cache[key]; }

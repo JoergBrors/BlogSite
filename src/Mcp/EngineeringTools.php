@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Mcp;
 
-use BlogSite\Catalog\{CatalogCapabilities, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringStore};
+use BlogSite\Catalog\{CatalogCapabilities, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringJobs, EngineeringStore};
 use BlogSite\Connect\{AgentPush, ConfigService};
 use PDO;
 
@@ -35,7 +35,7 @@ final class EngineeringTools
             throw new \InvalidArgumentException('not_authorized: Engineering-Werkzeuge gehen nur mit einem persönlichen Token eines Administrators.'); // nie über OAuth-Clients
         }
         $r = match ($tool) {
-            'engineering_start' => $this->store->startRun($oid, (string) $a['goal'], (array) ($a['budget'] ?? []), (string) ($a['idempotencyKey'] ?? '')),
+            'engineering_start' => $this->start($a, $oid),
             'engineering_status' => $this->status((string) $a['runId'], $oid, (string) ($a['detail'] ?? 'summary')),
             'source_probe' => $this->probe((string) $a['url'], $oid),
             'source_probe_result' => $this->probeResult((string) $a['probeId'], $oid),
@@ -45,7 +45,7 @@ final class EngineeringTools
             'draft_validate' => $this->validate((string) $a['runId'], $oid, (int) ($a['version'] ?? 0)),
             'draft_diff' => $this->diff((string) $a['runId'], $oid, (int) ($a['fromVersion'] ?? 0), (int) ($a['toVersion'] ?? 0)),
             'engineering_resume' => $this->store->setState((string) $a['runId'], $oid, 'running') + ['note' => 'Fortgesetzt: unveränderte Schritte werden nicht wiederholt.'],
-            'engineering_cancel' => $this->store->setState((string) $a['runId'], $oid, 'cancelled', 'Vom Besitzer abgebrochen.'),
+            'engineering_cancel' => $this->cancel((string) $a['runId'], $oid),
             'quality_report_get' => $this->reports((string) $a['runId'], $oid, (int) ($a['version'] ?? 0), (string) ($a['detail'] ?? 'summary')),
             'draft_submit' => $this->submit((string) $a['runId'], $oid, (int) ($a['version'] ?? 0)),
             default => throw new \InvalidArgumentException('Werkzeug unbekannt.'),
@@ -54,6 +54,49 @@ final class EngineeringTools
             ($this->audit)('engineering.' . $tool, 'success', 'mcp:' . substr($oid, 0, 30), $tool, null);
         }
         return $r;
+    }
+
+    /**
+     * Start in einem Aufruf: Lauf anlegen und (bei Quellen-URLs) einer aktiven Runtime zuweisen. Standard sind Fixtures (kein Abruf);
+     * echte GET-Abrufe nur mit ausdrücklichem allowLive je Auftrag (wird im Audit vermerkt).
+     * @param array<string,mixed> $a @return array<string,mixed>
+     */
+    private function start(array $a, string $oid): array
+    {
+        $run = $this->store->startRun($oid, (string) $a['goal'], (array) ($a['budget'] ?? []), (string) ($a['idempotencyKey'] ?? ''));
+        $urls = array_values(array_filter((array) ($a['urls'] ?? []), static fn($u) => is_string($u) && preg_match('#^https://[^\s/@?\#]+(/[^\s<>"]{0,300})?$#', $u) === 1 && strlen($u) <= 400));
+        if ($urls === [] || ($run['reused'] ?? false)) {
+            return $run + ['dispatched' => false];
+        }
+        $live = ($a['allowLive'] ?? false) === true;
+        $catalogId = (string) ($a['catalogId'] ?? '');
+        if (preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $catalogId) !== 1) {
+            throw new \InvalidArgumentException('catalogId: Kleinbuchstaben, Ziffern, Punkt, Bindestrich (3 bis 60 Zeichen).');
+        }
+        $rt = null;
+        foreach ((new ConfigService($this->pdo, $this->now))->runtimes() as $r) {
+            if ($r['status'] === 'active') {
+                $rt = (int) $r['id'];
+                break;
+            }
+        }
+        if ($rt === null) {
+            throw new \InvalidArgumentException('no_runtime: Keine aktive Runtime für den Auftrag.');
+        }
+        $input = ['catalogId' => $catalogId, 'urls' => array_slice($urls, 0, 10), 'alternatives' => (array) ($a['alternatives'] ?? []), 'mode' => $live ? 'live' : 'fixture', 'allowLive' => $live,
+            'fixtures' => (array) ($a['fixtures'] ?? []), 'enrichmentRules' => (array) ($a['enrichmentRules'] ?? []), 'seedCatalog' => is_string($a['seedCatalog'] ?? null) ? $a['seedCatalog'] : null];
+        if ($live) {
+            ($this->audit)('engineering.live_approved', 'success', 'mcp:' . substr($oid, 0, 30), (string) $run['id'], null);
+        }
+        $d = (new EngineeringJobs($this->pdo, $this->now))->dispatch((string) $run['id'], $oid, $rt, $input);
+        return $run + ['dispatched' => $d['dispatched'], 'mode' => $input['mode'], 'next' => 'engineering_status (Fortschritt), danach draft_get/quality_report_get und draft_submit.'];
+    }
+
+    /** @return array<string,mixed> */
+    private function cancel(string $runId, string $oid): array
+    {
+        (new EngineeringJobs($this->pdo, $this->now))->requestCancel($runId, $oid); // der Agent bricht beim nächsten Heartbeat ab
+        return $this->store->setState($runId, $oid, 'cancelled', 'Vom Besitzer abgebrochen.');
     }
 
     /** @return array<string,mixed> */

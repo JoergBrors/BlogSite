@@ -1,0 +1,57 @@
+// Engineering-Auftrag am Agent (ADR-CATALOG-030, AP11): übernimmt einen zugewiesenen Auftrag per Lease, führt den Optimierungszyklus aus
+// (runEngineering), meldet Fortschritt als Heartbeat und lädt Entwurf und Berichte hash-gebunden und idempotent hoch. Veröffentlicht/aktiviert nie.
+// Nutzt die bestehende Agent-Authentifizierung (api = PushClient.api, mTLS/Token wie alle Pushes). Wiederaufnahme: lokaler Zustand je Lauf.
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { runEngineering, fileState } from './engineer.mjs';
+import { toFindings } from './quality.mjs';
+
+const EP = '/api/connect/agent/engineering';
+const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
+const SAFE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/** Zusammenfassung der Stufen eines Dry-Runs; simulierte Stufen werden als solche gemeldet (zählen nicht als bestanden). */
+export function dryMetrics(dry) {
+  const stages = (dry.stages ?? []).map((s) => ({ stage: s.stage, status: s.status }));
+  return { mode: dry.mode, verdict: dry.verdict, stages, simulatedStages: stages.filter((s) => s.status === 'simulated').map((s) => s.stage), usage: dry.usage ?? null, isolation: dry.isolation ?? null };
+}
+
+/**
+ * @param {{api:Function, runId:string, version?:string, dataDir?:string, fetchImpl?:Function, resolve?:Function, log?:Function, now?:()=>number, heartbeatMs?:number, validate?:Function}} o
+ * @returns {Promise<{status:string, state?:string}>}
+ */
+export async function runEngineeringJob(o) {
+  const log = o.log ?? (() => {}); const now = o.now ?? Date.now;
+  if (!SAFE.test(o.runId ?? '')) return { status: 'invalid' };
+  const call = async (body) => { let r; try { r = await o.api(EP, { runId: o.runId, ...body }); } catch { return { ok: false, status: 0 }; } return { ok: r.status === 200, status: r.status, body: r.body }; };
+  const c = await call({ op: 'claim', agent_version: o.version ?? '' });
+  if (!c.ok) return { status: c.status === 0 ? 'unreachable' : 'rejected' };
+  if (c.body.status !== 'claimed') return { status: c.body.status }; // held (läuft anderswo), closed, cancelled
+  const { token, input, budget, used } = c.body; const inp = input ?? {};
+  let stop = null; let hbChain = Promise.resolve(); let lastHb = 0;
+  const hb = (st) => { hbChain = hbChain.then(async () => { const r = await call({ op: 'heartbeat', token, used: { requests: st.used.requests, seconds: st.used.seconds, iterations: st.used.iterations }, progress: { iteration: st.iteration, steps: st.steps.length, status: st.status, fixes: st.fixes.length, verdict: st.last?.quality?.verdict ?? null } }); if (r.ok && r.body.stop) stop = r.body.stop; else if (!r.ok && r.status !== 0) stop = 'lease_lost'; }); return hbChain; };
+  const state = o.dataDir ? fileState(join(o.dataDir, `eng-${o.runId}.json`)) : null;
+  const prior = state?.load() ?? null;
+  const r = await runEngineering({
+    goal: c.body.goal, catalogId: inp.catalogId, urls: inp.urls ?? [], alternatives: inp.alternatives, enrichmentRules: inp.enrichmentRules, fixtures: inp.fixtures,
+    mode: inp.mode === 'live' && inp.allowLive === true ? 'live' : 'fixture', allowLive: inp.allowLive === true, fetchImpl: o.fetchImpl, resolve: o.resolve, validate: o.validate,
+    budget: { maxIterations: budget.maxIterations, maxRequests: budget.maxRequests, maxSeconds: budget.maxSeconds }, state: prior, now,
+    persist: (st) => { state?.save(st); if (now() - lastHb >= (o.heartbeatMs ?? 15000)) { lastHb = now(); hb(st); } },
+    shouldStop: () => (stop === 'cancel' || stop === 'lease_lost' ? 'cancel' : stop === 'pause' ? 'pause' : null),
+  });
+  await hbChain;
+  if (stop === 'lease_lost') return { status: 'lease_lost' }; // ein anderer Prozess hat übernommen; nichts mehr hochladen
+  if (r.draft && inp.catalogId) {
+    const d = await call({ op: 'draft', token, target: inp.catalogId, config: r.draft });
+    if (d.ok) {
+      const base = { version: d.body.version, configHash: d.body.configHash };
+      const q = r.quality; const dry = r.lastDry ?? null;
+      const idem = (k) => sha([o.runId, d.body.configHash, k]).slice(0, 40);
+      if (dry) await call({ op: 'report', token, ...base, kind: 'dryrun', metrics: dryMetrics(dry), findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : 'unknown' })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated') || dry.mode !== 'live', idempotencyKey: idem('dryrun') });
+      if (q) await call({ op: 'report', token, ...base, kind: 'quality', metrics: { verdict: q.verdict, summary: q.summary, blocking: q.blocking, unknown: q.unknown?.length ?? 0 }, findings: toFindings(q), simulated: (r.mode ?? 'fixture') !== 'live', idempotencyKey: idem('quality') });
+    }
+  }
+  const fin = await call({ op: 'finish', token, state: ['done', 'failed', 'exhausted', 'paused', 'cancelled'].includes(r.status) ? r.status : 'failed', finding: r.finding ?? null });
+  log(`engineering ${o.runId}: ${r.status}`);
+  return { status: 'finished', state: fin.body?.state ?? r.status };
+}

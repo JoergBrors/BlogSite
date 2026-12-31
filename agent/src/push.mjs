@@ -62,6 +62,7 @@ export class PushClient {
       if (exp === null || exp <= t) { this.db.run('INSERT INTO commands (id, agent_key, kind, expires_ms, status, result_code, received_ms) VALUES (?,?,?,?,\'expired\',\'expired\',?)', c.id, c.agent_key ?? null, String(c.kind).slice(0, 24), exp ?? 0, t); continue; }
       if (c.kind === 'probe') { this.#probe(c, exp, t); continue; }
       if (c.kind === 'catalog.probe') { this.#catalogProbe(c, exp, t); continue; } // asynchron (ADR-CATALOG-030)
+      if (c.kind === 'engineering.run') { this.#engineeringRun(c, exp, t); continue; } // Auftrag übernehmen (Lease), Ausführung im Hintergrund (AP11)
       if (c.kind === 'azure.cert') { this.#azureCert(c, exp, t); continue; }
       if (c.kind === 'provider.models') { this.#discover(c, exp, t); continue; } // asynchron; Quittung folgt nach dem Abruf
       const { code, data } = this.#run(c);
@@ -84,6 +85,17 @@ export class PushClient {
     const done = (code, data) => { this.inflight.delete(c.id); this.db.run('INSERT OR IGNORE INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES (?,?,?,?,?,?,?,?,?)', c.id, null, 'probe', JSON.stringify({ type: p.type, ...(data ?? {}) }).slice(0, 2048), exp, code === 'ok' ? 'applied' : 'rejected', code, t, this.now()); this.forceSync = true; };
     if (typeof p.url !== 'string' || !/^https:\/\/[^\s<>"]{4,490}$/.test(p.url)) { done('invalid'); return; }
     probeSource(p.url, { fetchImpl: this.probeCtx().fetchImpl, resolve: this.probeCtx().resolve }).then((r) => done('ok', compactProbe(r))).catch(() => done('error'));
+  }
+  /** Engineering-Auftrag (ADR-CATALOG-030, AP11): sofort quittieren (angenommen); der Lauf selbst meldet per Heartbeat und schließt über den Auftragskanal ab. Doppelte Befehle starten nie zwei Läufe (inflight + Lease). */
+  #engineeringRun(c, exp, t) {
+    let p = {}; try { p = typeof c.params === 'string' ? JSON.parse(c.params) : (c.params ?? {}); } catch { /* leer */ }
+    this.inflight ??= new Set(); const k = 'eng:' + p.runId; if (this.inflight.has(k)) return;
+    const code = typeof p.runId === 'string' && /^[0-9A-HJKMNP-TV-Z]{26}$/.test(p.runId) ? 'ok' : 'invalid';
+    this.db.run('INSERT OR IGNORE INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES (?,?,?,?,?,?,?,?,?)', c.id, c.agent_key ?? null, 'engineering.run', '{}', exp, code === 'ok' ? 'applied' : 'rejected', code, t, t);
+    if (code !== 'ok') return;
+    this.inflight.add(k);
+    import('./catalog/engineering-job.mjs').then((m) => m.runEngineeringJob({ api: (u, b) => this.api(u, b), runId: p.runId, version: this.version, dataDir: this.dataDir, fetchImpl: this.probeCtx().fetchImpl, resolve: this.probeCtx().resolve, log: this.log }))
+      .then((r) => this.log(`engineering ${p.runId}: ${r.status}`)).catch(() => this.log('engineering: Fehler')).finally(() => this.inflight.delete(k));
   }
   /** Azure-Zertifikat lokal erzeugen (nur wenn noch keins existiert); gemeldet werden nur Fingerabdruck und Ablauf. Der Schlüssel bleibt im Datenordner. */
   #azureCert(c, exp, t) {
