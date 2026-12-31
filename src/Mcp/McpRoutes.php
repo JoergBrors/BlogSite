@@ -274,6 +274,13 @@ trait McpRoutes
             try {
                 if ($verb === 'token') {
                     $sc = array_values(array_filter((array) ($_POST['scope'] ?? []), 'is_string'));
+                    if ($p('profile') !== '') {
+                        $prof = Profiles::get($p('profile'));
+                        if ($prof === null || $prof['scopes'] === [] || !in_array('personal', $prof['auth'], true)) {
+                            throw new \InvalidArgumentException('Dieses Profil ist für persönliche Tokens nicht verfügbar.');
+                        }
+                        $sc = $prof['scopes']; // dieselbe Registry wie Setup und OAuth-Zustimmung
+                    }
                     foreach ($sc as $s) {
                         if (!Profiles::identityMay($id, $s)) {
                             throw new \InvalidArgumentException('Für diesen Scope fehlt dir die Rolle.');
@@ -301,6 +308,45 @@ trait McpRoutes
                     $pdo->prepare('INSERT INTO mcp_tool_grants (tool, enabled) VALUES (?,?) ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)')->execute([$p('tool'), $p('on') === '1' ? 1 : 0]);
                     $this->audit()->log('mcp.tool.grant', 'success', $id->oid, $p('tool'), $p('on'));
                     $_SESSION['flash'] = ['message' => 'Werkzeugfreigabe geändert.', 'ok' => true];
+                } elseif ($manage && $verb === 'werkzeuggruppe' && in_array($p('group'), Profiles::groups(), true)) {
+                    $on = $p('on') === '1';
+                    $names = Profiles::toolsInGroup($p('group'));
+                    $priv = array_filter($names, static fn(string $n) => in_array(McpServer::catalog()[$n][2], Profiles::PRIVILEGED, true));
+                    if ($on && $priv && $p('confirm') !== '1') {
+                        throw new \InvalidArgumentException('Diese Gruppe enthält Werkzeuge mit erhöhten Rechten. Bitte ausdrücklich bestätigen. Es wurde nichts geändert.');
+                    }
+                    foreach ($names as $n) {
+                        $pdo->prepare('INSERT INTO mcp_tool_grants (tool, enabled) VALUES (?,?) ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)')->execute([$n, $on ? 1 : 0]);
+                    }
+                    $this->audit()->log('mcp.tool.group', 'success', $id->oid, substr($p('group'), 0, 30), ($on ? 'on ' : 'off ') . count($names));
+                    $_SESSION['flash'] = ['message' => 'Gruppe „' . $p('group') . '“ ' . ($on ? 'eingeschaltet' : 'ausgeschaltet') . ' (' . count($names) . ' Werkzeuge).', 'ok' => true];
+                } elseif ($manage && $verb === 'client-engineering') {
+                    if (!$id->can('workload.manage')) {
+                        throw new \InvalidArgumentException('Die Engineering-Freigabe eines Clients braucht die Berechtigung workload.manage (Administrator oder Workload Administrator).');
+                    }
+                    $on = $p('on') === '1';
+                    $ok = $this->mcpOAuth()->setEngineeringApproval($p('client'), $on, $id->oid);
+                    $this->audit()->log('mcp.client.engineering', $ok ? 'success' : 'denied', $id->oid, substr($p('client'), 0, 20), $on ? 'approved' : 'revoked');
+                    $_SESSION['flash'] = ['message' => $ok ? ($on ? 'Engineering für den Client freigegeben. Er muss die Verbindung neu autorisieren.' : 'Engineering-Freigabe entzogen; betroffene Tokens sind widerrufen.') : 'Client nicht gefunden.', 'ok' => $ok];
+                } elseif ($manage && $verb === 'client-neu') {
+                    $tokens->revokeClient($p('client')); // erzwingt Neuautorisierung; Client bleibt aktiv
+                    $this->audit()->log('mcp.client.reauth', 'success', $id->oid, substr($p('client'), 0, 20));
+                    $_SESSION['flash'] = ['message' => 'Alle Zugriffe des Clients widerrufen. Er muss sich neu verbinden und die Zustimmung erneut erteilen.', 'ok' => true];
+                } elseif ($manage && $verb === 'einrichtung') {
+                    $ps = new ProfileSetup($pdo, $this->clock());
+                    $audit = fn(string $t, string $o, ?string $a, ?string $obj, ?string $d) => $this->audit()->log($t, $o, $a, $obj, $d);
+                    if ($p('act') === 'rollback') {
+                        $n = $ps->rollback($id->oid, $audit);
+                        $_SESSION['flash'] = ['message' => $n > 0 ? $n . ' Werkzeugfreigabe(n) der letzten Einrichtung zurückgesetzt.' : 'Es gibt nichts zurückzusetzen.', 'ok' => true];
+                    } elseif ($p('act') === 'dismiss') {
+                        $ps->dismiss($id->oid);
+                        $_SESSION['flash'] = ['message' => 'Hinweis ausgeblendet. Es wurde nichts geändert; die Einrichtung bleibt jederzeit unter MCP-Plattform → Einrichtung erreichbar.', 'ok' => true];
+                    } else {
+                        $r = $ps->apply($p('profile'), $p('confirm') === '1', $id->oid, $audit);
+                        $_SESSION['flash'] = ['message' => 'Profil angewendet (' . $r['changed'] . ' Werkzeugfreigaben geändert). Tokens und Clients wurden nicht verändert.', 'ok' => true];
+                    }
+                    $this->redirect('/admin/mcp-plattform/einrichtung');
+                    return;
                 } elseif ($manage && $verb === 'gruppe') {
                     $comp = $p('component');
                     if ($comp !== '' && preg_match('/^[a-z0-9][a-z0-9-]{1,27}$/', $comp) !== 1) {
@@ -338,10 +384,24 @@ trait McpRoutes
         }
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
+        if ($verb === 'einrichtung') {
+            if (!$manage) {
+                $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+                return;
+            }
+            $ps = new ProfileSetup($pdo, $this->clock());
+            $sel = is_string($_GET['profile'] ?? null) && Profiles::get($_GET['profile']) !== null ? $_GET['profile'] : ($ps->current()['profile'] ?? 'research_reader');
+            $diag = new Diagnostics($pdo, $this->clock(), $this->mcpBase());
+            $this->render('mcp-einrichtung', 'MCP einrichten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true,
+                'profiles' => array_filter(Profiles::all(), static fn($x) => !empty($x['setup'])), 'selected' => $sel, 'plan' => $ps->plan($sel, $this->mcpBase()), 'checks' => $diag->system($sel, $ps->granted()), 'current' => $ps->current(), 'base' => $this->mcpBase(), 'canEngineering' => $id->can('workload.manage')]);
+            return;
+        }
         $grants = $this->mcpGranted();
         $this->render('mcp-plattform', 'MCP-Plattform', ['components' => Db::pdo()->query('SELECT workload_key, name FROM workloads WHERE archived_at IS NULL ORDER BY name')->fetchAll(), 'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'newToken' => $flash['token'] ?? null,
             'manage' => $manage, 'tokens' => $tokens->list($manage ? null : $id->oid), 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
-            'clients' => $manage ? $pdo->query('SELECT client_id, name, redirect_uris, source, enabled, created_at FROM mcp_clients ORDER BY created_at DESC LIMIT 50')->fetchAll() : [],
+            'clients' => $manage ? (new Diagnostics($pdo, $this->clock(), $this->mcpBase()))->clients($grants) : [],
+            'profiles' => Profiles::all(), 'personalScopes' => Profiles::personalScopes($id), 'setupDue' => $manage ? (new ProfileSetup($pdo, $this->clock()))->needsReview() : false, 'canEngineering' => $id->can('workload.manage'),
+            'effective' => array_reduce($tokens->list($manage ? null : $id->oid), static function (array $c, array $t) use ($tokens) { if ($t['revoked_at'] === null && strtotime((string) $t['expires_at'] . ' UTC') > time()) { $sc = explode(' ', (string) $t['scopes']); $c[(int) $t['id']] = array_values($tokens->ownerScopes(['oid' => (string) $t['owner_oid'], 'scopes' => $sc])); } return $c; }, []),
             'groups' => $manage ? $pdo->query('SELECT g.id, g.name, g.mcp_enabled, g.mcp_component, g.mcp_plain, q.queue_name FROM processing_groups g LEFT JOIN queues q ON q.group_id = g.id ORDER BY g.name')->fetchAll() : [],
             'jobs' => $manage ? $jobs->recent(30) : [], 'counts' => $manage ? $jobs->counts() : [], 'canWrite' => $id->can('draft.create'), 'base' => $this->mcpBase()]);
     }

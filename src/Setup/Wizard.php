@@ -25,11 +25,12 @@ final class Wizard
         '10' => ['KI-Agenten', true],
         '11' => ['Sicherheitsprüfung und Migrationen', false],
         '12' => ['Connect, Release, Support und Rechtliches', true],
-        '13' => ['Abschluss', false],
+        '13' => ['MCP und KI-Integrationen', true],
+        '14' => ['Abschluss', false],
     ];
 
     /** Voraussetzungen je Schritt */
-    private const NEEDS = ['03' => ['02'], '04' => ['03'], '05' => ['03'], '06' => ['04', '05'], '07' => ['04', '05', '06'], '09' => ['03'], '10' => ['03'], '11' => ['02', '03', '04', '05', '08'], '12' => ['03'], '13' => ['07', '11']];
+    private const NEEDS = ['03' => ['02'], '04' => ['03'], '05' => ['03'], '06' => ['04', '05'], '07' => ['04', '05', '06'], '09' => ['03'], '10' => ['03'], '11' => ['02', '03', '04', '05', '08'], '12' => ['03'], '13' => ['11'], '14' => ['07', '11']];
     private const REQUIRED = ['02', '03', '04', '05', '07', '08', '11'];
 
     private ConfigWriter $writer;
@@ -89,7 +90,7 @@ final class Wizard
     /* ---------------- Ansichten ---------------- */
 
     /** @return array<string,mixed> */
-    public function view(string $step): array
+    public function view(string $step, ?PDO $pdo = null): array
     {
         $c = $this->cfg();
         $base = rtrim($c['APP_URL'] ?? '', '/');
@@ -106,7 +107,8 @@ final class Wizard
             '10' => ['agents' => $this->readJson('agents.json')['agents'] ?? [], 'tz' => $c['APP_TIMEZONE'] ?? 'Europe/Berlin'],
             '11' => ['result' => $s['security'] ?? null],
             '12' => $this->connectInfo($c),
-            '13' => ['blockers' => $this->finishBlockers(), 'steps' => $this->overview()],
+            '13' => $this->mcpProfileView($c, $pdo),
+            '14' => ['blockers' => $this->finishBlockers(), 'steps' => $this->overview()],
             default => [],
         };
     }
@@ -133,6 +135,7 @@ final class Wizard
             '10' => $this->saveAgent($in),
             '11' => $this->securityAndMigrate($pdo),
             '12' => $this->saveConnectInfo($in),
+            '13' => $this->saveMcpProfile($in, $pdo),
             default => $this->fail('Dieser Schritt hat keine Eingabe.'),
         };
     }
@@ -328,6 +331,53 @@ final class Wizard
         $data['servers'][] = ['name' => $name, 'url' => $url, 'transport' => $tr, 'auth' => $auth, 'secretRef' => $ref, 'allowedTools' => $tools, 'enabled' => false];
         $this->writeJson('mcp.json', $data);
         return $this->ok('Server gespeichert (deaktiviert, bis er ausdrücklich freigegeben wird).');
+    }
+
+    /** @param array<string,string> $c @return array<string,mixed> */
+    private function mcpProfileView(array $c, ?PDO $pdo): array
+    {
+        $profiles = array_filter(\BlogSite\Mcp\Profiles::all(), static fn($p) => !empty($p['setup']));
+        if ($pdo === null) {
+            return ['available' => false, 'profiles' => $profiles];
+        }
+        $now = static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        try {
+            $ps = new \BlogSite\Mcp\ProfileSetup($pdo, $now);
+            $cur = $ps->current();
+            $sel = (string) ($_GET['profile'] ?? '');
+            $sel = \BlogSite\Mcp\Profiles::get($sel) !== null ? $sel : ($cur['profile'] ?? 'research_reader');
+            $diag = new \BlogSite\Mcp\Diagnostics($pdo, $now, (string) ($c['APP_URL'] ?? ''));
+            return ['available' => true, 'profiles' => $profiles, 'selected' => $sel, 'plan' => $ps->plan($sel, (string) ($c['APP_URL'] ?? '')), 'checks' => $diag->system($sel, $ps->granted()), 'current' => $cur];
+        } catch (\Throwable) {
+            return ['available' => false, 'profiles' => $profiles]; // Tabellen fehlen: erst Schritt „Migrationen“ ausführen
+        }
+    }
+
+    /** @param array<string,mixed> $in */
+    private function saveMcpProfile(array $in, ?PDO $pdo): array
+    {
+        $action = (string) ($in['action'] ?? 'apply');
+        if ($action === 'skip') {
+            $this->state->done('13', 'skipped');
+            return $this->ok('Übersprungen. MCP und KI-Integrationen lassen sich später unter Administration → MCP-Plattform → Einrichtung einrichten; die Einrichtung von BlogSite ist davon unabhängig.');
+        }
+        if ($pdo === null) {
+            return $this->fail('Keine Datenbankverbindung. Erst Schritt 11 (Migrationen) abschließen.');
+        }
+        try {
+            $ps = new \BlogSite\Mcp\ProfileSetup($pdo, static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+            if ($action === 'finish') {
+                $this->state->done('13');
+                return $this->ok('MCP-Einrichtung übernommen.');
+            }
+            $r = $ps->apply((string) ($in['profile'] ?? ''), ($in['confirm'] ?? '') === '1', $this->state->all()['admin']['oid'] ?? null);
+            $this->state->done('13');
+            return $this->ok('Profil angewendet (' . $r['changed'] . ' Werkzeugfreigaben geändert). Es wurden keine Tokens, Clients oder Rollen verändert.');
+        } catch (\InvalidArgumentException $e) {
+            return $this->fail($e->getMessage());
+        } catch (\Throwable) {
+            return $this->fail('Das Profil konnte nicht angewendet werden (Datenbank). Es wurde nichts geändert.');
+        }
     }
 
     /** @param array<string,mixed> $in */

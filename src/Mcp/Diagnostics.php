@@ -232,4 +232,47 @@ final class Diagnostics
         }
         return $out;
     }
+
+    /**
+     * Übersicht je OAuth-Client für die Verwaltung: Status, gewährte/fehlende Scopes, Werkzeuge, letzte Nutzung, Ablauf, Engineering-Freigabe, Neuautorisierung.
+     * Enthält keine Token-Werte. @param \Closure(string):bool $granted @return list<array<string,mixed>>
+     */
+    public function clients(\Closure $granted): array
+    {
+        $now = $this->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $out = [];
+        $rows = $this->pdo->query('SELECT client_id, name, redirect_uris, source, enabled, created_at, engineering_approved FROM mcp_clients ORDER BY created_at DESC LIMIT 50')->fetchAll();
+        $tk = $this->pdo->prepare("SELECT kind, scopes, expires_at, last_used_at FROM mcp_tokens WHERE client_id = ? AND revoked_at IS NULL AND expires_at > ? AND kind IN ('access','refresh')");
+        foreach ($rows as $c) {
+            $tk->execute([$c['client_id'], $now]);
+            $granted_ = [];
+            $connected = false;
+            $last = null;
+            $expires = null;
+            foreach ($tk->fetchAll() as $t) {
+                $granted_ = array_merge($granted_, explode(' ', (string) $t['scopes']));
+                $connected = $connected || $t['kind'] === 'refresh';
+                $last = $t['last_used_at'] !== null && ($last === null || $t['last_used_at'] > $last) ? $t['last_used_at'] : $last;
+                $expires = $expires === null || $t['expires_at'] > $expires ? $t['expires_at'] : $expires;
+            }
+            $granted_ = array_values(array_unique($granted_));
+            sort($granted_);
+            $approved = (int) $c['engineering_approved'] === 1;
+            $wanted = array_values(array_unique(array_merge(Tokens::oauthScopes(), $approved ? Profiles::CLIENT_APPROVED : [])));
+            $missing = $connected ? array_values(array_diff($wanted, $granted_)) : [];
+            $tools = array_values(array_filter(array_keys(McpServer::catalog()), static fn(string $t) => in_array(McpServer::catalog()[$t][2], $granted_, true) || (McpServer::catalog()[$t][2] === '*' && $granted_ !== [])));
+            $enabled = array_values(array_filter($tools, $granted));
+            $c['connected'] = $connected;
+            $c['grantedScopes'] = $granted_;
+            $c['missingScopes'] = $missing;
+            $c['toolsGranted'] = count($enabled);
+            $c['toolsPossible'] = count($tools);
+            $c['toolsEffective'] = (int) $c['enabled'] === 1 ? count($enabled) : 0;
+            $c['lastUsed'] = $last;
+            $c['expires'] = $expires;
+            $c['reauth'] = $connected && (int) $c['enabled'] === 1 && in_array('engineering:propose', $missing, true);
+            $out[] = $c;
+        }
+        return $out;
+    }
 }

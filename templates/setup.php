@@ -233,6 +233,29 @@ $form = static function (string $step, string $csrf) {
 </form>
 
 <?php elseif ($step === '13'): ?>
+<p class="meta">Optional. Wähle, wofür KI-Clients BlogSite nutzen sollen. Das Profil schaltet nur Werkzeugfreigaben ein; Tokens, OAuth-Clients und Rollen vergibt niemand automatisch. Fehlende Voraussetzungen verhindern die Einrichtung von BlogSite nicht.</p>
+<?php if (!$d['available']): ?>
+<p class="notice" role="status">Die Datenbank ist noch nicht bereit (Schritt 11, Migrationen). Du kannst diesen Schritt überspringen und später unter Administration → MCP-Plattform → Einrichtung nachholen.</p>
+<?php $form($step, $csrf); ?>
+  <button class="btn" type="submit" name="action" value="skip">Überspringen</button>
+</form>
+<?php else: ?>
+<?php
+$applyAction = '/setup/step/13';
+$viewAction = '/setup/step/13';
+$applyHidden = ['action' => 'apply'];
+$applyExtra = ' <button class="btn" type="submit" name="action" value="finish" formnovalidate>Ohne Änderung weiter</button> <button class="btn" type="submit" name="action" value="skip" formnovalidate>Überspringen</button>';
+$profiles = $d['profiles'];
+$selected = $d['selected'];
+$plan = $d['plan'];
+$checks = $d['checks'];
+$current = $d['current'];
+$base = '';
+echo V::render('_mcp-profile', compact('profiles', 'selected', 'plan', 'checks', 'current', 'csrf', 'applyAction', 'viewAction', 'applyHidden', 'applyExtra', 'base'));
+?>
+<?php endif; ?>
+
+<?php elseif ($step === '14'): ?>
 <?php if ($d['blockers']): ?>
 <p class="notice" role="alert">Der Abschluss ist blockiert:</p>
 <ul><?php foreach ($d['blockers'] as $b): ?><li><?= V::e($b) ?></li><?php endforeach; ?></ul>

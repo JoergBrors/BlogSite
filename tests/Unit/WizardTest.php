@@ -41,7 +41,7 @@ final class WizardTest extends TestCase
     {
         $this->assertFalse($this->w->unlocked('03'));
         $this->assertFalse($this->w->submit('03', [])['ok']);
-        $this->assertFalse($this->w->unlocked('13'));
+        $this->assertFalse($this->w->unlocked('14'));
     }
 
     public function testGeneralWritesSecretAndConfig(): void
@@ -138,7 +138,7 @@ final class WizardTest extends TestCase
     public function testOverviewIdsAreStringsIncludingTwoDigitNumericKeys(): void
     {
         $ids = array_column($this->w->overview(), 'id');
-        $this->assertCount(13, $ids);
+        $this->assertCount(14, $ids);
         foreach ($ids as $id) {
             $this->assertIsString($id);
         }
