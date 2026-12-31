@@ -134,6 +134,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-CATALOG-022 – API-Schlüssel per Variablenname im Catalog](ADR-CATALOG-022-schluessel-per-variable.md)
 - [ADR-CATALOG-023 – Lookup-Quellen laufen parallel](ADR-CATALOG-023-lookups-parallel.md)
 - [ADR-CATALOG-029 – Enrichment Ende-zu-Ende](ADR-CATALOG-029-enrichment-e2e.md)
+- [ADR-CATALOG-030 – Autonomous Catalog Engineering (Entwurf)](ADR-CATALOG-030-autonomous-catalog-engineering.md)
 - [ADR-PUBLIC-001 – Outside: dritter Veröffentlichungsbereich](ADR-PUBLIC-001-outside-bereich.md)
 - [ADR-PUBLIC-002 – Öffentliche Auffindbarkeit: Sitemap, Feeds, Metadaten](ADR-PUBLIC-002-discoverability.md)
 - [ADR-PUBLIC-003 – Öffentliche Lese-API und read-only MCP](ADR-PUBLIC-003-public-api-mcp.md)

@@ -1,0 +1,266 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BlogSite\Catalog;
+
+/**
+ * Persistenz des Engineering-Workflows (ADR-CATALOG-030): Läufe, Schritte, Entwürfe, Berichte, Freigaben.
+ * Schreibt ausschließlich in eng_*; aktive Konfigurationen werden hier nie angefasst (Aktivierung: eigener, administrativer Pfad).
+ */
+final class EngineeringStore
+{
+    public const STATES = ['queued', 'running', 'paused', 'done', 'failed', 'cancelled', 'exhausted'];
+    public const STEPS = ['analyze', 'discover', 'probe', 'draft', 'validate', 'dryrun', 'score', 'diagnose', 'revise', 'compare', 'propose'];
+    public const LIMITS = ['maxIterations' => 10, 'maxRequests' => 500, 'maxSeconds' => 1800];
+    private const VERDICTS = ['pass', 'fail', 'unknown'];
+
+    /** @param callable():\DateTimeImmutable $now */
+    public function __construct(private \PDO $pdo, private $now)
+    {
+    }
+
+    /** Idempotent: gleicher Besitzer + gleicher Schlüssel liefert denselben Lauf. @param array<string,int> $budget @return array<string,mixed> */
+    public function startRun(string $owner, string $goal, array $budget, string $idemKey): array
+    {
+        $goal = trim($goal);
+        if ($goal === '' || mb_strlen($goal) > 1000 || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $goal) === 1) {
+            throw new \InvalidArgumentException('Rechercheauftrag: 1 bis 1000 Zeichen ohne Steuerzeichen.');
+        }
+        $b = [];
+        foreach (self::LIMITS as $k => $max) {
+            $v = (int) ($budget[$k] ?? $max);
+            $b[$k] = max(1, min($max, $v)); // serverseitig verbindlich gedeckelt
+        }
+        $key = hash('sha256', $idemKey !== '' ? $idemKey : $goal);
+        $st = $this->pdo->prepare('SELECT * FROM eng_runs WHERE owner = ? AND idem_key = ?');
+        $st->execute([$owner, $key]);
+        if ($row = $st->fetch(\PDO::FETCH_ASSOC)) {
+            return $this->shape($row) + ['reused' => true];
+        }
+        $id = self::ulid();
+        $t = ($this->now)()->format('Y-m-d H:i:s');
+        $this->pdo->prepare('INSERT INTO eng_runs (id, owner, idem_key, goal, budget, used, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$id, mb_substr($owner, 0, 64), $key, $goal, json_encode($b), json_encode(['iterations' => 0, 'requests' => 0, 'seconds' => 0]), $t, $t]);
+        return $this->run($id, $owner) + ['reused' => false];
+    }
+
+    /** @return array<string,mixed> */
+    public function run(string $id, string $owner): array
+    {
+        $st = $this->pdo->prepare('SELECT * FROM eng_runs WHERE id = ? AND owner = ?'); // nur eigene Läufe
+        $st->execute([$id, $owner]);
+        $row = $st->fetch(\PDO::FETCH_ASSOC);
+        if (!$row) {
+            throw new \InvalidArgumentException('Lauf nicht gefunden.');
+        }
+        return $this->shape($row);
+    }
+
+    /** @return array<string,mixed> */
+    public function setState(string $id, string $owner, string $state, ?string $finding = null): array
+    {
+        $r = $this->run($id, $owner);
+        $legal = ['queued' => ['running', 'cancelled'], 'running' => ['paused', 'done', 'failed', 'cancelled', 'exhausted'], 'paused' => ['running', 'cancelled'], 'failed' => ['running'], 'exhausted' => [], 'done' => [], 'cancelled' => []];
+        if (!in_array($state, $legal[$r['state']] ?? [], true)) {
+            throw new \InvalidArgumentException("Übergang {$r['state']} → {$state} nicht erlaubt.");
+        }
+        $this->pdo->prepare('UPDATE eng_runs SET state = ?, finding = ?, updated_at = ? WHERE id = ?')
+            ->execute([$state, $finding !== null ? mb_substr($finding, 0, 500) : null, ($this->now)()->format('Y-m-d H:i:s'), $id]);
+        return $this->run($id, $owner);
+    }
+
+    /** Verbraucht Budget; bei Überschreitung endet der Lauf als exhausted mit Befund. @return array<string,mixed> */
+    public function consume(string $id, string $owner, int $requests, int $seconds, bool $iteration = false): array
+    {
+        $r = $this->run($id, $owner);
+        $u = $r['used'];
+        $u['requests'] += max(0, $requests);
+        $u['seconds'] += max(0, $seconds);
+        $u['iterations'] += $iteration ? 1 : 0;
+        $over = null;
+        foreach (['requests' => 'maxRequests', 'seconds' => 'maxSeconds', 'iterations' => 'maxIterations'] as $uk => $bk) {
+            if ($u[$uk] > $r['budget'][$bk]) {
+                $over = "{$bk} überschritten ({$u[$uk]} > {$r['budget'][$bk]})";
+            }
+        }
+        $this->pdo->prepare('UPDATE eng_runs SET used = ?, iteration = ?, updated_at = ? WHERE id = ?')
+            ->execute([json_encode($u), $u['iterations'], ($this->now)()->format('Y-m-d H:i:s'), $id]);
+        if ($over !== null) {
+            $this->pdo->prepare("UPDATE eng_runs SET state = 'exhausted', finding = ? WHERE id = ?")->execute(['budget_exhausted: ' . $over . '. Empfehlung: Quellen/Mapping manuell prüfen oder Budget bewusst erhöhen.', $id]);
+        }
+        return $this->run($id, $owner);
+    }
+
+    /** @param array<string,mixed> $in */
+    public function addStep(string $runId, string $step, int $iteration, string $state, array $in, ?string $error = null, int $ms = 0, int $requests = 0): void
+    {
+        if (!in_array($step, self::STEPS, true)) {
+            throw new \InvalidArgumentException('Schritt unbekannt.');
+        }
+        $this->pdo->prepare('INSERT INTO eng_steps (run_id, step, iteration, state, input_hash, error_code, ms, requests, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+            ->execute([$runId, $step, $iteration, $state, self::hash($in), $error, $ms, $requests, ($this->now)()->format('Y-m-d H:i:s')]);
+    }
+
+    /** Schritt mit gleichem Eingabe-Hash und Erfolg: nicht erneut ausführen (nur Betroffenes wiederholen, Fortsetzen). */
+    public function stepDone(string $runId, string $step, array $in): bool
+    {
+        $st = $this->pdo->prepare("SELECT 1 FROM eng_steps WHERE run_id = ? AND step = ? AND input_hash = ? AND state = 'ok' LIMIT 1");
+        $st->execute([$runId, $step, self::hash($in)]);
+        return (bool) $st->fetchColumn();
+    }
+
+    /** Neue Entwurfsversion; Kanon-Hash über die validierte Konfiguration. @param array<string,mixed> $config @return array<string,mixed> */
+    public function saveDraft(string $runId, string $owner, string $kind, string $target, array $config): array
+    {
+        $this->run($runId, $owner);
+        if ($kind === 'catalog') {
+            $config = CatalogSchema::validate($config); // ungültig/ nicht unterstützt ⇒ Ausnahme, nichts gespeichert
+            if (($config['id'] ?? '') !== $target) {
+                throw new \InvalidArgumentException('Die ID der Definition muss dem Ziel entsprechen.');
+            }
+        } elseif ($kind === 'profile') {
+            $config = ProfileRepository::normalize(['id' => $target] + $config);
+        } else {
+            throw new \InvalidArgumentException('Art unbekannt.');
+        }
+        $json = (string) json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (strlen($json) > 500000) {
+            throw new \InvalidArgumentException('Entwurf zu groß.');
+        }
+        $hash = self::hash($config);
+        $st = $this->pdo->prepare('SELECT config_hash, version FROM eng_drafts WHERE run_id = ? ORDER BY version DESC LIMIT 1');
+        $st->execute([$runId]);
+        $last = $st->fetch(\PDO::FETCH_ASSOC);
+        if ($last && $last['config_hash'] === $hash) {
+            return $this->draftBy($runId, (int) $last['version']); // unverändert: keine neue Version
+        }
+        $v = $last ? (int) $last['version'] + 1 : 1;
+        $this->pdo->prepare("UPDATE eng_drafts SET status = 'superseded' WHERE run_id = ? AND target_kind = ? AND target_key = ? AND status IN ('draft','tested','submitted')")->execute([$runId, $kind, mb_substr($target, 0, 60)]); // eine neue Version ersetzt frühere, auch bereits eingereichte
+        $this->pdo->prepare('INSERT INTO eng_drafts (run_id, version, target_kind, target_key, config, config_hash, parent_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$runId, $v, $kind, mb_substr($target, 0, 60), $json, $hash, $last['config_hash'] ?? null, ($this->now)()->format('Y-m-d H:i:s')]);
+        return $this->draftBy($runId, $v);
+    }
+
+    /** @return array<string,mixed> */
+    public function draftBy(string $runId, int $version): array
+    {
+        $st = $this->pdo->prepare('SELECT * FROM eng_drafts WHERE run_id = ? AND version = ?');
+        $st->execute([$runId, $version]);
+        $d = $st->fetch(\PDO::FETCH_ASSOC);
+        if (!$d) {
+            throw new \InvalidArgumentException('Entwurf nicht gefunden.');
+        }
+        $d['config'] = json_decode((string) $d['config'], true);
+        return $d;
+    }
+
+    /** Unveränderlicher Bericht; Gesamturteil = schlechtester Befund (kein Durchschnitt). @param array<string,mixed> $metrics @param list<array{id:string,verdict:string,critical?:bool}> $findings */
+    public function saveReport(int $draftId, string $kind, array $metrics, array $findings): array
+    {
+        $st = $this->pdo->prepare('SELECT config_hash FROM eng_drafts WHERE id = ?');
+        $st->execute([$draftId]);
+        $ch = $st->fetchColumn();
+        if (!is_string($ch)) {
+            throw new \InvalidArgumentException('Entwurf nicht gefunden.');
+        }
+        $verdict = 'pass';
+        foreach ($findings as $f) {
+            if (!in_array($f['verdict'] ?? '', self::VERDICTS, true)) {
+                throw new \InvalidArgumentException('Urteil unbekannt.');
+            }
+            if ($f['verdict'] === 'fail' || !empty($f['critical'])) {
+                $verdict = 'fail';
+            } elseif ($f['verdict'] === 'unknown' && $verdict === 'pass') {
+                $verdict = 'unknown';
+            }
+        }
+        $m = (string) json_encode($metrics);
+        $f = (string) json_encode($findings);
+        $rh = hash('sha256', $ch . $kind . $verdict . $m . $f);
+        $this->pdo->prepare('INSERT INTO eng_reports (draft_id, config_hash, kind, verdict, metrics, findings, report_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$draftId, $ch, $kind, $verdict, $m, $f, $rh, ($this->now)()->format('Y-m-d H:i:s')]);
+        return ['verdict' => $verdict, 'reportHash' => $rh, 'configHash' => $ch];
+    }
+
+    /** Einreichen nur mit Bericht zur aktuellen Konfiguration und ohne fail. @return array<string,mixed> */
+    public function submit(int $draftId): array
+    {
+        $d = $this->draftById($draftId);
+        $st = $this->pdo->prepare('SELECT verdict FROM eng_reports WHERE draft_id = ? AND config_hash = ? ORDER BY id DESC LIMIT 1');
+        $st->execute([$draftId, $d['config_hash']]);
+        $v = $st->fetchColumn();
+        if ($v === false) {
+            throw new \InvalidArgumentException('missing_report: Ohne Qualitätsbericht zur aktuellen Konfiguration kein Freigabeantrag.');
+        }
+        if ($v === 'fail') {
+            throw new \InvalidArgumentException('quality_gate_failed: Kritische Befunde blockieren den Freigabeantrag.');
+        }
+        $this->pdo->prepare("UPDATE eng_drafts SET status = 'submitted' WHERE id = ?")->execute([$draftId]);
+        return ['draftId' => $draftId, 'status' => 'submitted', 'verdict' => $v, 'configHash' => $d['config_hash']];
+    }
+
+    /** Entscheidung des Administrators, gebunden an den geprüften Hash. */
+    public function decide(int $draftId, string $decision, string $admin, string $configHash, string $note = ''): array
+    {
+        if (!in_array($decision, ['approved', 'rejected', 'rework'], true)) {
+            throw new \InvalidArgumentException('Entscheidung unbekannt.');
+        }
+        $d = $this->draftById($draftId);
+        if ($d['status'] !== 'submitted') {
+            throw new \InvalidArgumentException('Nur eingereichte Entwürfe können entschieden werden.');
+        }
+        if (!hash_equals($d['config_hash'], $configHash)) {
+            throw new \InvalidArgumentException('hash_mismatch: Die Konfiguration hat sich seit der Prüfung geändert; erneute Prüfung nötig.');
+        }
+        $this->pdo->prepare('INSERT INTO eng_approvals (draft_id, config_hash, decision, decided_by, note, decided_at) VALUES (?,?,?,?,?,?)')
+            ->execute([$draftId, $configHash, $decision, mb_substr($admin, 0, 64), mb_substr($note, 0, 300), ($this->now)()->format('Y-m-d H:i:s')]);
+        $this->pdo->prepare('UPDATE eng_drafts SET status = ? WHERE id = ?')->execute([$decision, $draftId]);
+        return ['draftId' => $draftId, 'status' => $decision];
+    }
+
+    /** @return array<string,mixed> */
+    public function draftById(int $id): array
+    {
+        $st = $this->pdo->prepare('SELECT * FROM eng_drafts WHERE id = ?');
+        $st->execute([$id]);
+        $d = $st->fetch(\PDO::FETCH_ASSOC);
+        if (!$d) {
+            throw new \InvalidArgumentException('Entwurf nicht gefunden.');
+        }
+        return $d;
+    }
+
+    public static function hash(mixed $v): string
+    {
+        return hash('sha256', (string) json_encode(self::canon($v), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    private static function canon(mixed $v): mixed
+    {
+        if (!is_array($v)) {
+            return $v;
+        }
+        $v = array_map(self::canon(...), $v);
+        if (!array_is_list($v)) {
+            ksort($v);
+        }
+        return $v;
+    }
+
+    /** @param array<string,mixed> $row @return array<string,mixed> */
+    private function shape(array $row): array
+    {
+        return ['id' => $row['id'], 'goal' => $row['goal'], 'state' => $row['state'], 'iteration' => (int) $row['iteration'], 'budget' => json_decode((string) $row['budget'], true), 'used' => json_decode((string) $row['used'], true), 'finding' => $row['finding'], 'updatedAt' => $row['updated_at']];
+    }
+
+    private static function ulid(): string
+    {
+        $c = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+        $s = '';
+        for ($i = 0; $i < 26; $i++) {
+            $s .= $c[random_int(0, 31)];
+        }
+        return $s;
+    }
+}

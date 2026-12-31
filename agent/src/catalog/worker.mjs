@@ -122,6 +122,7 @@ export class CatalogWorker {
     const runOne = async (s) => {
       const k = `${c.key}/${s.id}`;
       if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) return;
+      if (!forced.has('*') && !forced.has(c.key) && this.now() < (st.retryUntil?.[k] ?? 0)) return; // Retry-After des Servers (F-19)
       st.last[k] = this.now(); out.ran++;
       const done = (st.lookups[k] ??= {});
       const stoppers = allLookups.slice(0, allLookups.indexOf(s)).filter((e) => e.lookup.stopIfFound && e.lookup.keyType === s.lookup.keyType); // höher priorisierte Quellen mit „stopIfFound“
@@ -129,6 +130,7 @@ export class CatalogWorker {
       await this.#mark(c, s, true);
       let res;
       try { res = await runLookup(s, keys, { done, now: this.now, fetchOpts: this.fetchOpts, ...(this.sleep ? { sleep: this.sleep } : {}) }); } catch (e) { await this.#mark(c, s, false); throw e; }
+      if (res.retryAfterMs != null) (st.retryUntil ??= {})[k] = this.now() + Math.round(Math.min(24 * 3_600_000, res.retryAfterMs) * (1 + 0.1 * Math.random())); else if (st.retryUntil?.[k]) delete st.retryUntil[k];
       for (const d of Object.keys(done)) if (this.now() - done[d].at > 30 * 86_400_000) delete done[d]; // Zwischenspeicher begrenzen
       const worst = res.records.length || !res.failed ? 'ok' : (Object.keys(res.codes).find((x) => x !== 'ok') ?? 'network');
       const info = { k: keys.length, t: res.tried, ok: res.ok, f: res.failed, p: dueKeys(s, keys, done, this.now).length, c: res.codes }; // Warteschlange: offene Kennungen nach diesem Lauf
@@ -261,6 +263,7 @@ export class CatalogWorker {
         if (!s.enabled || s.lookup) continue;
         const k = `${c.key}/${s.id}`;
         if (!forced.has('*') && !forced.has(c.key) && this.now() - (st.last[k] ?? 0) < this.sourceEveryMs) continue;
+        if (!forced.has('*') && !forced.has(c.key) && this.now() < (st.retryUntil?.[k] ?? 0)) continue; // Retry-After des Servers: bis dahin nicht erneut abrufen (F-19, gespeichert über Neustarts)
         st.last[k] = this.now(); out.ran++;
         await this.#mark(c, s, true);
         let res; const t0 = this.now(); const dh = sourceHash(s); const base = this.store.state(c.key, s.id);
@@ -269,6 +272,7 @@ export class CatalogWorker {
         try { res = await runSource(s, { fetchOpts: this.fetchOpts, prevShape: st.shapes[k] ?? null, memo, cond }); } catch (e) { this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: typeof e?.code === 'string' ? e.code : 'error' }); await this.#mark(c, s, false); throw e; }
         this.logger?.debug('catalog.source', { catalog: c.key, source: s.id, ms: this.now() - t0, code: res.code, records: res.records?.length ?? 0 });
         if (res.shape) st.shapes[k] = res.shape;
+        if (res.retryAfterMs != null) (st.retryUntil ??= {})[k] = this.now() + Math.round(Math.min(24 * 3_600_000, res.retryAfterMs) * (1 + 0.1 * Math.random())); else if (st.retryUntil?.[k]) delete st.retryUntil[k];
         if (res.code === 'ok') { this.store.replace(c.key, s.id, res.records, { now: this.now(), defHash: dh }); this.cache.set(k, { at: this.now(), records: res.records, code: 'ok' }); } // erfolgreich (auch leer)
         else if (res.code === 'not_modified') { this.store.touch(c.key, s.id, 'not_modified', { now: this.now(), defHash: dh }); this.cache.set(k, { at: this.now(), records: this.store.records(c.key, s.id), code: 'not_modified' }); } // 304: Datensätze bleiben
         else { this.store.touch(c.key, s.id, 'error', { now: this.now() }); if (!this.cache.get(k)) { const old = this.#fromStore(c, s); if (!old) this.cache.set(k, { at: this.now(), records: [], code: res.code }); } } // Fehler verdrängen nie einen Bestand

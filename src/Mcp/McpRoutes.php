@@ -220,7 +220,7 @@ trait McpRoutes
             $this->redirect('/auth/login');
             return;
         }
-        $allowed = array_values(array_filter($v['scopes'], static fn($s) => $s === 'catalog:admin' ? false : ($s === 'articles:read' ? $id->can('personal.area') : $id->can('draft.create'))));
+        $allowed = array_values(array_filter($v['scopes'], static fn($s) => in_array($s, ['catalog:admin', 'engineering:propose'], true) ? false : ($s === 'articles:read' ? $id->can('personal.area') : $id->can('draft.create'))));
         if ($method === 'POST') {
             if (!Session::csrfValid($_POST['csrf'] ?? null) || !$this->limiter()->allow('oauth-consent', $id->oid, 20, 60)) {
                 $this->plain(403, 'Ungültige Anfrage.');
@@ -273,7 +273,7 @@ trait McpRoutes
                 if ($verb === 'token') {
                     $sc = array_values(array_filter((array) ($_POST['scope'] ?? []), 'is_string'));
                     foreach ($sc as $s) {
-                        if (!($s === 'articles:read' ? $id->can('personal.area') : ($s === 'catalog:admin' ? $id->can('workload.manage') : $id->can('draft.create')))) {
+                        if (!($s === 'articles:read' ? $id->can('personal.area') : (in_array($s, ['catalog:admin', 'engineering:propose'], true) ? $id->can('workload.manage') : $id->can('draft.create')))) {
                             throw new \InvalidArgumentException('Für diesen Scope fehlt dir die Rolle.');
                         }
                     }

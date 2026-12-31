@@ -15,7 +15,7 @@ export const normalizeResearch = (r) => {
   };
 };
 
-export const itemsHash = (items) => createHash('sha256').update(JSON.stringify(items.map((i) => [i.id, i.title, i.updated_at ?? i.published_at ?? '', (i.facts ?? []).map((f) => f.hash ?? f.value ?? f), i.enrichmentHash ?? i.knowledge?.enrichmentHash ?? null]))).digest('hex');
+export const itemsHash = (items) => createHash('sha256').update(JSON.stringify(items.map((i) => [i.id, i.title, i.updated_at ?? i.published_at ?? '', (i.facts ?? []).map((f) => f.hash ?? f.value ?? f), i.enrichmentHash ?? i.knowledge?.enrichmentHash ?? null, ...((i.knowledge?.documents ?? []).length ? [i.knowledge.documents.map((d) => d.contentHash ?? d.url)] : [])]))).digest('hex');
 
 /** Regelbasierter Bericht ohne KI: Markdown mit Front matter, ai_generated: false. */
 /** Quellen- und Lizenzhinweise aus den Catalog-Metadaten (deterministisch, nie KI-formuliert); bereits vorhandene Hinweise werden nicht doppelt angehängt. */

@@ -7,6 +7,7 @@ export const MAX_INPUT = 600_000;
 export const IDENT = Object.freeze({
   cve: KEY_TYPES.cve,
   ghsa: KEY_TYPES.ghsa,
+  adv: KEY_TYPES.adv, // Microsoft-Advisory-Kennung (F-22)
   cwe: { re: /\bCWE-\d{1,5}\b/gi, norm: (v) => v.toUpperCase() },
   mitre_attack: { re: /\bT\d{4}(?:\.\d{3})?\b/g, norm: (v) => v },
 });
@@ -14,17 +15,22 @@ const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const dec = (s) => String(s ?? '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => { if (e[0] === '#') { const c = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return c > 0 && c < 0x10ffff ? String.fromCodePoint(c) : ' '; } return ENT[e] ?? m; });
 const iso = (v) => { if (!v) return null; const t = Date.parse(String(v)); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
 
-/** Kennungen aus Text (nach Typ, normalisiert, ohne Duplikate, höchstens `limit` je Typ). */
-export function findIdentifiers(text, types = ['cve', 'ghsa'], limit = 50) {
-  const out = {}; const s = String(text ?? '').slice(0, MAX_INPUT);
+/** Kennungen aus Text (nach Typ, normalisiert, ohne Duplikate, höchstens `limit` je Typ) samt Gesamtzahl: kürzen ist erlaubt, stilles Kürzen nicht (F-18). */
+export function findIdentifiersDetailed(text, types = ['cve', 'ghsa'], limit = 50) {
+  const ids = {}, truncated = {}; const s = String(text ?? '').slice(0, MAX_INPUT);
   for (const t of types) {
     const def = IDENT[t]; if (!def) continue;
     const seen = new Set();
-    for (const m of s.match(def.re) ?? []) { seen.add(def.norm(m)); if (seen.size >= limit) break; }
-    out[t] = [...seen];
+    for (const m of s.match(def.re) ?? []) { seen.add(def.norm(m)); if (seen.size >= 5000) break; } // Zählgrenze: Schutz gegen Texte voller Kennungen
+    ids[t] = [...seen].slice(0, limit);
+    if (seen.size > limit) truncated[t] = { found: seen.size, kept: limit };
   }
-  return out;
+  return { ids, truncated };
 }
+/** Wie findIdentifiersDetailed, liefert nur die Listen (bestehende Aufrufer). */
+export const findIdentifiers = (text, types = ['cve', 'ghsa'], limit = 50) => findIdentifiersDetailed(text, types, limit).ids;
+/** Kurzform für MCP/LLM: „cve 50 von 83; ghsa 50 von 60“; leer wenn nichts gekürzt wurde. */
+export const truncationNote = (truncated) => Object.entries(truncated ?? {}).map(([t, v]) => `${t} ${v.kept} von ${v.found}`).join('; ');
 export const isIdentifier = (type, v) => { const d = IDENT[type]; if (!d) return false; const m = String(v).match(d.re); return !!m && m.length === 1 && m[0] === String(v); };
 
 /** meta-Tags, Open Graph, canonical, <title> (nur Werte, keine Tags). */
@@ -105,7 +111,8 @@ export function extractArticle(html, url, ex, rule = '') {
   const doc = htmlToDoc(html);
   const text = doc.sections.map((s) => `${s.h}\n${s.t}`).join('\n');
   if (ex.articleBody === true && text.trim()) { data.articleBody = text.slice(0, 2000); prov.push({ field: 'articleBody', method: 'article:text(excerpt 2000)', source: url, rule }); } // nur Auszug, kein Volltext
-  const idents = findIdentifiers(`${data.title ?? ''}\n${data.description ?? ''}\n${text}`, ex.identifiers ?? ['cve', 'ghsa']);
+  const { ids: idents, truncated } = findIdentifiersDetailed(`${data.title ?? ''}\n${data.description ?? ''}\n${text}`, ex.identifiers ?? ['cve', 'ghsa']);
+  const cut = truncationNote(truncated); if (cut) { data.identifiersIncomplete = cut; data.identifiersTotal = Object.fromEntries(Object.entries(truncated).map(([t, v]) => [t, v.found])); prov.push({ field: 'identifiersIncomplete', method: 'regex:fixed (gekürzt)', source: url, rule, value: cut }); } // F-18: Kürzung ausdrücklich kennzeichnen
   for (const [t, vs] of Object.entries(idents)) for (const v of vs) prov.push({ field: `identifiers.${t}`, method: 'regex:fixed', source: url, rule, value: v });
   let references = [];
   if (ex.references !== false) { references = extractLinks(html, url).filter((l) => l !== url); for (const r of references) prov.push({ field: 'references', method: 'link', source: url, rule, value: r.slice(0, 80) }); }

@@ -224,6 +224,86 @@ final class KnowledgeQuery
         return $d;
     }
 
+    /**
+     * Öffentliche Dokumentabschnitte durchsuchen (F-25, MCP knowledge_search_documents): nur aktivierte, öffentliche Catalogs und Dokumente mit Status ok.
+     * Relevanz = Volltext-Score; Ausgabe mit Seitenführung (offset), Gesamtzahl und Zeichenbudget (maxChars, grobes Tokenbudget: etwa 4 Zeichen je Token).
+     * @return array{total:int, items:list<array<string,mixed>>, truncated:bool, nextOffset:?int, charsUsed:int}
+     */
+    public function searchPublicSections(string $q, string $catalog = '', int $limit = 8, int $offset = 0, int $maxChars = 6000): array
+    {
+        $q = trim(mb_substr($q, 0, 200));
+        $limit = max(1, min(20, $limit));
+        $offset = max(0, min(500, $offset));
+        $maxChars = max(500, min(20000, $maxChars));
+        if (mb_strlen($q) < 3) {
+            throw new \InvalidArgumentException('Suchbegriff: mindestens 3 Zeichen.');
+        }
+        $cnt = $this->pdo->prepare("SELECT COUNT(*) FROM technical_document_sections s JOIN technical_documents d ON d.id = s.doc_id JOIN catalogs c ON c.id = d.catalog_id WHERE c.enabled = 1 AND c.visibility = 'public' AND d.status = 'ok' AND (? = '' OR c.catalog_key = ?) AND MATCH(s.heading, s.body) AGAINST (? IN NATURAL LANGUAGE MODE)");
+        $cnt->execute([$catalog, $catalog, $q]);
+        $total = (int) $cnt->fetchColumn();
+        $st = $this->pdo->prepare("SELECT d.id AS doc_id, c.catalog_key AS catalog, d.source_id, d.url, d.title, d.content_type, d.fetched_at, d.content_hash, d.parent_record_id, s.position, s.heading, s.body, MATCH(s.heading, s.body) AGAINST (? IN NATURAL LANGUAGE MODE) AS score
+            FROM technical_document_sections s JOIN technical_documents d ON d.id = s.doc_id JOIN catalogs c ON c.id = d.catalog_id WHERE c.enabled = 1 AND c.visibility = 'public' AND d.status = 'ok' AND (? = '' OR c.catalog_key = ?) AND MATCH(s.heading, s.body) AGAINST (? IN NATURAL LANGUAGE MODE) ORDER BY score DESC, d.id, s.position LIMIT 521");
+        $st->execute([$q, $catalog, $catalog, $q]);
+        $rows = array_slice($st->fetchAll(), $offset, $limit + 1); // höchstens 500 + 20 + 1 Zeilen; Seitenführung über offset
+        $items = [];
+        $used = 0;
+        $more = count($rows) > $limit;
+        foreach (array_slice($rows, 0, $limit) as $r) {
+            $room = $maxChars - $used;
+            if ($room < 120 && $items !== []) {
+                $more = true;
+                break;
+            }
+            $body = trim((string) $r['body']);
+            $ex = mb_substr($body, 0, min(600, max(100, $room - mb_strlen((string) $r['heading']))));
+            $used += mb_strlen($ex) + mb_strlen((string) $r['heading']);
+            $items[] = ['documentId' => (int) $r['doc_id'], 'catalog' => (string) $r['catalog'], 'url' => (string) $r['url'], 'host' => (string) (parse_url((string) $r['url'], PHP_URL_HOST) ?: ''), 'title' => (string) $r['title'], 'type' => (string) $r['content_type'],
+                'section' => (int) $r['position'], 'heading' => (string) $r['heading'], 'excerpt' => $ex, 'excerptTruncated' => mb_strlen($body) > mb_strlen($ex), 'relevance' => round((float) $r['score'], 4),
+                'provenance' => ['catalog' => (string) $r['catalog'], 'sourceId' => (string) $r['source_id'], 'url' => (string) $r['url'], 'fetchedAt' => (string) $r['fetched_at'], 'contentHash' => (string) $r['content_hash'], 'recordId' => $r['parent_record_id'] !== null ? (int) $r['parent_record_id'] : null]];
+        }
+        return ['total' => $total, 'items' => $items, 'truncated' => $more || $total > $offset + count($items), 'nextOffset' => ($offset + count($items) < $total && $items !== []) ? $offset + count($items) : null, 'charsUsed' => $used];
+    }
+
+    /**
+     * Ein öffentliches Dokument mit Abschnitten, seitenweise und mit Zeichenbudget (F-25, MCP knowledge_get_document). Nur aktivierte, öffentliche Catalogs.
+     * @return ?array<string,mixed>
+     */
+    public function getPublicDocument(string $url, int $id, int $from = 0, int $count = 5, int $maxChars = 8000): ?array
+    {
+        $from = max(0, min(500, $from));
+        $count = max(1, min(10, $count));
+        $maxChars = max(500, min(20000, $maxChars));
+        $st = $this->pdo->prepare($id > 0
+            ? "SELECT d.id, c.catalog_key AS catalog, d.source_id, d.url, d.title, d.content_type, d.content_hash, d.status, d.fetched_at, d.parent_record_id FROM technical_documents d JOIN catalogs c ON c.id = d.catalog_id WHERE c.enabled = 1 AND c.visibility = 'public' AND d.id = ? LIMIT 1"
+            : "SELECT d.id, c.catalog_key AS catalog, d.source_id, d.url, d.title, d.content_type, d.content_hash, d.status, d.fetched_at, d.parent_record_id FROM technical_documents d JOIN catalogs c ON c.id = d.catalog_id WHERE c.enabled = 1 AND c.visibility = 'public' AND d.url_hash = ? ORDER BY d.fetched_at DESC LIMIT 1");
+        $st->execute([$id > 0 ? $id : hash('sha256', $url)]);
+        $d = $st->fetch();
+        if (!$d) {
+            return null;
+        }
+        $tot = $this->pdo->prepare('SELECT COUNT(*) FROM technical_document_sections WHERE doc_id = ?');
+        $tot->execute([$d['id']]);
+        $total = (int) $tot->fetchColumn();
+        $s = $this->pdo->prepare('SELECT position, heading, body FROM technical_document_sections WHERE doc_id = ? AND position >= ? ORDER BY position LIMIT 10');
+        $s->execute([$d['id'], $from]);
+        $sections = [];
+        $used = 0;
+        foreach (array_slice($s->fetchAll(), 0, $count) as $r) {
+            $room = $maxChars - $used;
+            if ($room < 120 && $sections !== []) {
+                break;
+            }
+            $body = trim((string) $r['body']);
+            $text = mb_substr($body, 0, max(120, $room));
+            $used += mb_strlen($text);
+            $sections[] = ['position' => (int) $r['position'], 'heading' => (string) $r['heading'], 'text' => $text, 'truncated' => mb_strlen($body) > mb_strlen($text)];
+        }
+        $next = $sections === [] ? null : (int) end($sections)['position'] + 1;
+        return ['documentId' => (int) $d['id'], 'catalog' => (string) $d['catalog'], 'url' => (string) $d['url'], 'host' => (string) (parse_url((string) $d['url'], PHP_URL_HOST) ?: ''), 'title' => (string) $d['title'], 'type' => (string) $d['content_type'], 'status' => (string) $d['status'],
+            'provenance' => ['catalog' => (string) $d['catalog'], 'sourceId' => (string) $d['source_id'], 'url' => (string) $d['url'], 'fetchedAt' => (string) $d['fetched_at'], 'contentHash' => (string) $d['content_hash'], 'recordId' => $d['parent_record_id'] !== null ? (int) $d['parent_record_id'] : null],
+            'totalSections' => $total, 'returnedSections' => count($sections), 'sections' => $sections, 'truncated' => $next !== null && $next < $total, 'nextSection' => $next !== null && $next < $total ? $next : null, 'charsUsed' => $used];
+    }
+
     /** Geänderte Einträge (neue Revisionen) seit einem Zeitpunkt. @return list<array<string,mixed>> */
     public function getChanges(string $catalog, string $since, int $limit = 20): array
     {

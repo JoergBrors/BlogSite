@@ -7,6 +7,8 @@ const PERMANENT = new Set(['http_404', 'http_410', 'type_not_allowed', 'format',
 /** Fehler, bei denen ein späterer Versuch sinnvoll ist (Netz, Zeitlimit, Rate-Limit, 5xx, Limits). */
 export const isTransient = (code) => !!code && code !== 'ok' && !PERMANENT.has(code);
 export const backoffMs = (attempts) => Math.min(6 * 3_600_000, 300_000 * 2 ** Math.max(0, attempts - 1));
+/** Wartezeit bis zur nächsten Wiederholung: ein Retry-After des Servers (F-19, begrenzt auf 24 h, mit Zufallsaufschlag) hat Vorrang vor dem Standard-Backoff. */
+export const retryDelayMs = (attempts, retryAfterMs, rnd = Math.random) => (retryAfterMs != null && Number.isFinite(retryAfterMs) ? Math.round(Math.min(24 * 3_600_000, Math.max(0, retryAfterMs)) * (1 + 0.1 * rnd())) : backoffMs(attempts));
 
 /** @param {{state:string, configHash?:string|null, nextMs?:number, lastOkMs?:number|null}|undefined} row */
 export function isDue(row, rule, cfgHash, now) {
@@ -31,7 +33,7 @@ export function nextRow(prev, res, cfgHash, now, { negativeHours = 6 } = {}) {
     case 'deferred': return { ...base, state: 'deferred', attempts: prev?.attempts ?? 0, nextMs: now };
     case 'skipped': case 'unavailable': return { ...base, state: 'not_applicable', attempts: 0, nextMs: now + DAY };
     default: { // failed
-      if (isTransient(res.code)) { const attempts = (prev?.attempts ?? 0) + 1; return { ...base, state: 'retry_pending', attempts, nextMs: now + backoffMs(attempts) }; }
+      if (isTransient(res.code)) { const attempts = (prev?.attempts ?? 0) + 1; return { ...base, state: 'retry_pending', attempts, nextMs: now + retryDelayMs(attempts, res.retryAfterMs) }; }
       return { ...base, state: 'failed', attempts: (prev?.attempts ?? 0) + 1, nextMs: now + negativeHours * 3_600_000 };
     }
   }

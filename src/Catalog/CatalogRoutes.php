@@ -531,6 +531,10 @@ trait CatalogRoutes
         if (trim((string) ($_POST['items'] ?? '')) !== '') {
             $r['items'] = trim((string) $_POST['items']);
         }
+        $dl = (string) ($_POST['delimiter'] ?? '');
+        if ($dl !== '' && $dl !== ',') { // Komma ist der Standard und wird nicht gespeichert
+            $r['delimiter'] = $dl;
+        }
         return $r;
     }
 

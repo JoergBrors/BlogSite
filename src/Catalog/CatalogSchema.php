@@ -11,6 +11,8 @@ final class CatalogSchema
 {
     public const SOURCE_TYPES = ['rss', 'atom', 'json', 'csv', 'html', 'opml'];
     /** Quelltypen, die der Agent tatsächlich verarbeitet. html und opml sind (noch) keine Laufzeit-Quelltypen: OPML dient nur dem Import/Export von Feed-Sammlungen, HTML-Discovery ist nicht umgesetzt. */
+    /** CSV-Trennzeichen (Quelltyp csv): Komma, Semikolon, Tabulator oder automatische Erkennung (mehrdeutig = Fehler). */
+    public const CSV_DELIMITERS = [',', ';', 'tab', 'auto'];
     public const RUNTIME_SOURCE_TYPES = ['rss', 'atom', 'json', 'csv'];
     public const STEPS = ['fetch', 'parse', 'validate', 'map', 'filter', 'normalize', 'deduplicate', 'enrich', 'score', 'ai', 'output', 'classify'];
     public const FILTER_OPS = ['contains', 'not_contains', 'equals', 'word'];
@@ -167,6 +169,9 @@ final class CatalogSchema
             throw new \InvalidArgumentException('Aufbewahrung der Quelle darf die des Catalogs nicht überschreiten: ' . $id);
         }
         $r = self::rules((array) ($s['rules'] ?? []), $id);
+        if (isset($r['delimiter']) && $type !== 'csv') {
+            throw new \InvalidArgumentException('CSV-Trennzeichen nur bei Quellentyp csv: ' . $id);
+        }
         $out = ['id' => $id, 'name' => mb_substr(trim((string) ($s['name'] ?? $id)), 0, 80), 'type' => $type, 'url' => $url, 'trust' => $trust,
             'enabled' => ($s['enabled'] ?? false) === true, 'rules' => $r];
         if ($days !== null) {
@@ -277,7 +282,7 @@ final class CatalogSchema
     }
 
     /** Feldpfad oder bis zu vier Ersatzpfade mit „|“ (erster nichtleerer Wert gilt, z. B. CVSS 3.1 | 4.0 | 3.0 | 2.0). */
-    private static function pathOk(string $path): bool
+    public static function pathOk(string $path): bool
     {
         $alts = explode('|', $path);
         if (count($alts) > 4) {
@@ -297,6 +302,10 @@ final class CatalogSchema
         if ($items !== '' && preg_match('/^[A-Za-z0-9_:.\[\]-]{1,100}$/', $items) !== 1) {
             throw new \InvalidArgumentException('Pfad zur Eintragsliste ungültig: ' . $id);
         }
+        $delimiter = (string) ($rules['delimiter'] ?? '');
+        if ($delimiter !== '' && !in_array($delimiter, self::CSV_DELIMITERS, true)) {
+            throw new \InvalidArgumentException('CSV-Trennzeichen ungültig (erlaubt: ' . implode(', ', self::CSV_DELIMITERS) . '): ' . $id);
+        }
         $map = [];
         foreach ((array) ($rules['map'] ?? []) as $target => $path) {
             if ((!in_array($target, self::MAP_TARGETS, true) && $target !== 'references' && preg_match('/^attr:[a-z][a-z0-9_]{0,19}$/', (string) $target) !== 1) || !is_string($path) || !self::pathOk($path)) {
@@ -315,7 +324,7 @@ final class CatalogSchema
         if (count($filters) > 20 || count($map) > 24) {
             throw new \InvalidArgumentException('Zu viele Regeln: ' . $id);
         }
-        return ['map' => $map, 'filter' => $filters] + ($items !== '' ? ['items' => $items] : []) + (($rules['detectLinks'] ?? false) === true ? ['detectLinks' => true] : []);
+        return ['map' => $map, 'filter' => $filters] + ($items !== '' ? ['items' => $items] : []) + ($delimiter !== '' ? ['delimiter' => $delimiter] : []) + (($rules['detectLinks'] ?? false) === true ? ['detectLinks' => true] : []);
     }
 
     private static function days(mixed $v, string $label): int

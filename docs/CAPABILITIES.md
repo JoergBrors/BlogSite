@@ -137,3 +137,15 @@ Alle Gruppen laufen über `tools/capabilities/run-groups.mjs` (Definition: `tool
 - Status: PASS, PASS (mit SKIP), FAIL, BLOCKED, MANUAL. BLOCKED (Cloud/Staging) und MANUAL (`e2e`, Playwright gegen den Entwicklungsserver) zählen nicht als bestanden.
 - Voraussetzung für PHP-Gruppen: Umgebungsvariable `PHP_INI` (ini mit PDO), PHP im Pfad, lokale Test-Datenbank (`tools/replay`).
 - Die Gruppe `full` führt die expliziten Testlisten aus `agent/package.json` und `runner/package.json` sowie PHPUnit, Token-Lint und Release-Parität aus.
+
+## Korrekturstand (F-18, F-19, F-21, F-22, F-23, F-25, F-26 behoben)
+
+- **F-18** Gekürzte Kennungslisten werden als unvollständig gekennzeichnet (Gesamtzahl, übernommene Anzahl, Provenienz).
+- **F-19** `Retry-After` (429/503) wird begrenzt (inline ≤ 30 s, persistent ≤ 24 h) mit Jitter beachtet, persistent für Quellen, Lookups und Queue.
+- **F-21** json_api-Pagination (`page|offset|cursor`) mit Limits für Seiten (≤ 10), Ergebnisse (≤ 200), Bytes (≤ 2 MB); Ergebnis nennt Vollständigkeit und Abbruchgrund bis MCP und LLM-Kontext.
+- **F-22** `adv` ist Kennungstyp der Anreicherung V2.
+- **F-23** `lookupStrategy` je Regel: `all` (Standard, komplementäre Quellen wie NVD+EPSS zusammen), `first_found`, `source_flags`.
+- **F-25** MCP-Tools `knowledge_search_documents` und `knowledge_get_document` (Scope `articles:read`); nur Dokumente öffentlicher, aktiver Catalogs; Pagination, Zeichenbudget, Provenienz; Dokumentzeile im LLM-Kontext.
+- **F-26** CSV-Trennzeichen `,` `;` Tab oder `auto`; Mehrdeutiges und Ungültiges wird gemeldet.
+
+Testinfrastruktur (F-33..F-40): `tools/capabilities/` – getrennte Status PASS/FAIL/SKIP/BLOCKED/MANUAL/READY/STALE, Provenance (voller Commit, Arbeitsbaum, Lauf-ID, Fixture-Version), kuratierte `coverage-map.json`, maschinenlesbares `findings.json`; Bericht über `build-report.mjs` (JSON + Markdown).

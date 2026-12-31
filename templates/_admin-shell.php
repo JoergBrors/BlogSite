@@ -14,6 +14,7 @@ $groups = [
         ['komponenten', '/admin/komponenten', 'Komponenten', '▦', 'control.view'],
         ['catalogs', '/admin/catalogs', 'Catalogs', '❖', 'control.view'],
         ['anreicherung', '/admin/anreicherung', 'Anreicherung', '◈', 'control.view'],
+        ['freigaben', '/admin/freigaben', 'Freigaben', '✓', 'control.view'],
         ['empfaenger', '/admin/empfaenger', 'Empfängerschlüssel', '⚿', 'control.view'],
         ['provider', '/admin/provider', 'KI-Provider', '✦', 'control.view'],
         ['kostenmatrix', '/admin/kostenmatrix', 'Kostenmatrix', '€', 'control.view'],

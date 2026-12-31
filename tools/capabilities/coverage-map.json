@@ -1,0 +1,735 @@
+{
+ "note": "Capability-ID → Testdateien. Pflege von Hand; jede ID braucht Dateien oder einen untested-Grund. Geprüft durch agent/test/capability-registry.test.mjs.",
+ "map": {
+  "source.type.rss": {
+   "files": [
+    "agent/test/catalog.test.mjs",
+    "agent/test/enrich-e2e.test.mjs",
+    "agent/test/enrich.test.mjs",
+    "agent/test/http-fetch-matrix.test.mjs"
+   ]
+  },
+  "source.type.atom": {
+   "files": [
+    "agent/test/mapping-formats.test.mjs",
+    "agent/test/catalog.test.mjs",
+    "agent/test/capability-coverage.test.mjs"
+   ]
+  },
+  "source.type.json": {
+   "files": [
+    "agent/test/catalog.test.mjs",
+    "agent/test/enrich.test.mjs",
+    "agent/test/http-fetch-matrix.test.mjs",
+    "agent/test/legacy-lookup-matrix.test.mjs",
+    "agent/test/lookup.test.mjs"
+   ]
+  },
+  "source.type.csv": {
+   "files": [
+    "agent/test/mapping-formats.test.mjs",
+    "agent/test/catalog.test.mjs",
+    "agent/test/capability-coverage.test.mjs"
+   ]
+  },
+  "source.type.html": {
+   "files": [
+    "agent/test/capability-coverage.test.mjs",
+    "tests/Unit/SourceTypeAvailabilityTest.php",
+    "agent/test/html-extraction.test.mjs"
+   ]
+  },
+  "source.type.opml": {
+   "files": [
+    "agent/test/mapping-formats.test.mjs",
+    "agent/test/catalog.test.mjs",
+    "agent/test/capability-coverage.test.mjs",
+    "tests/Unit/CatalogImportTest.php",
+    "tests/Unit/SourceTypeAvailabilityTest.php"
+   ]
+  },
+  "enrichment.provider.article_url": {
+   "files": [
+    "agent/test/enrich-e2e.test.mjs",
+    "agent/test/enrich-faults.test.mjs",
+    "agent/test/enrich-load.test.mjs",
+    "agent/test/enrich.test.mjs",
+    "agent/test/rule-chains.test.mjs",
+    "agent/test/security-regression.test.mjs",
+    "tests/e2e/catalog-enrich-seed.php",
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/EnrichmentEditorTest.php",
+    "tests/Unit/EnrichmentMasterTest.php",
+    "tests/Unit/EnrichmentProgressTest.php",
+    "tests/Unit/MasterProfileWorkflowTest.php",
+    "tests/Unit/ProfileRepositoryTest.php",
+    "tools/replay/mcp-apple.php",
+    "tools/replay/mcp-community.php",
+    "tools/replay/mcp-commvault.php",
+    "tools/replay/migration-check.php",
+    "tools/replay/verify-community.php"
+   ]
+  },
+  "enrichment.provider.reference_url": {
+   "files": [
+    "agent/test/enrich.test.mjs"
+   ]
+  },
+  "enrichment.provider.json_api": {
+   "files": [
+    "agent/test/enrich.test.mjs",
+    "agent/test/json-api-provider.test.mjs",
+    "tests/Unit/CatalogV2Test.php",
+    "tests/Unit/EnrichmentEditorTest.php"
+   ]
+  },
+  "enrichment.provider.legacy_lookup": {
+   "files": [
+    "agent/test/enrich.test.mjs",
+    "agent/test/legacy-lookup-matrix.test.mjs",
+    "tests/Unit/EnrichmentEditorTest.php",
+    "tests/Unit/EnrichmentMasterTest.php",
+    "tools/replay/llm-apple.mjs",
+    "tools/replay/llm-community.mjs",
+    "tools/replay/llm-commvault.mjs"
+   ]
+  },
+  "enrichment.profile.apple-updates": {
+   "files": [
+    "tests/Unit/MasterProfileWorkflowTest.php",
+    "tools/replay/mcp-apple.php"
+   ]
+  },
+  "enrichment.profile.article-reader": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/EnrichmentEditorTest.php",
+    "tests/Unit/EnrichmentMasterTest.php",
+    "tests/Unit/MasterProfileWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ProfileRepositoryTest.php"
+   ]
+  },
+  "enrichment.profile.cve-intelligence": {
+   "files": [
+    "tests/Unit/MasterProfileWorkflowTest.php"
+   ]
+  },
+  "enrichment.profile.generic-json-api": {
+   "files": [
+    "tests/Unit/MasterProfileWorkflowTest.php"
+   ]
+  },
+  "enrichment.profile.legal-research": {
+   "files": [
+    "tests/Unit/EnrichmentEditorTest.php",
+    "tests/Unit/MasterProfileWorkflowTest.php"
+   ]
+  },
+  "enrichment.profile.microsoft-cloud": {
+   "files": [
+    "tests/Unit/MasterProfileWorkflowTest.php"
+   ]
+  },
+  "enrichment.profile.research-papers": {
+   "files": [
+    "tests/Unit/EnrichmentEditorTest.php",
+    "tests/Unit/MasterProfileWorkflowTest.php"
+   ]
+  },
+  "enrichment.profile.threat-research": {
+   "files": [
+    "tests/Unit/EnrichmentEditorTest.php",
+    "tests/Unit/MasterProfileWorkflowTest.php"
+   ]
+  },
+  "lookup.keytype.cve": {
+   "files": [
+    "agent/test/catalog.test.mjs",
+    "agent/test/chapters.test.mjs",
+    "agent/test/context-enrichment.test.mjs",
+    "agent/test/deeplink-fetch.test.mjs",
+    "agent/test/enrich-e2e.test.mjs",
+    "agent/test/enrich-faults.test.mjs",
+    "agent/test/enrich-load.test.mjs",
+    "agent/test/enrich.test.mjs",
+    "agent/test/html-extraction.test.mjs",
+    "agent/test/json-api-provider.test.mjs",
+    "agent/test/knowledge.test.mjs",
+    "agent/test/legacy-lookup-matrix.test.mjs",
+    "agent/test/lookup.test.mjs",
+    "agent/test/probe-mcp-url.test.mjs",
+    "agent/test/research.test.mjs",
+    "agent/test/rule-chains.test.mjs",
+    "agent/test/sandbox-parity.test.mjs",
+    "agent/test/security-regression.test.mjs",
+    "runner/test/adapters.test.mjs",
+    "tests/Unit/AzureConnectionsTest.php",
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/CatalogEnrichmentStoreTest.php",
+    "tests/Unit/CatalogTest.php",
+    "tests/Unit/CatalogV2Test.php",
+    "tests/Unit/EnrichmentE2ETest.php",
+    "tests/Unit/EnrichmentEditorTest.php",
+    "tests/Unit/EnrichmentMasterTest.php",
+    "tests/Unit/KnowledgeSelectMixTest.php",
+    "tests/Unit/MasterProfileWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ProfileRepositoryTest.php",
+    "tools/replay/llm-keycloak.mjs",
+    "tools/replay/load-test.php",
+    "tools/replay/mcp-keycloak.php",
+    "tools/replay/mcp-multi.php",
+    "tools/replay/migration-check.php",
+    "tools/replay/replay-driver.mjs"
+   ]
+  },
+  "lookup.keytype.ghsa": {
+   "files": [
+    "agent/test/enrich.test.mjs",
+    "agent/test/html-extraction.test.mjs",
+    "agent/test/legacy-lookup-matrix.test.mjs",
+    "agent/test/lookup.test.mjs",
+    "agent/test/rule-chains.test.mjs",
+    "tests/Unit/CatalogTest.php",
+    "tests/Unit/EnrichmentE2ETest.php",
+    "tests/Unit/KnowledgeSelectMixTest.php"
+   ]
+  },
+  "lookup.keytype.adv": {
+   "files": [
+    "agent/test/legacy-lookup-matrix.test.mjs",
+    "agent/test/lookup.test.mjs"
+   ]
+  },
+  "filter.op.contains": {
+   "files": [
+    "agent/test/catalog.test.mjs",
+    "agent/test/mapping-formats.test.mjs",
+    "agent/test/sandbox-parity.test.mjs"
+   ]
+  },
+  "filter.op.not_contains": {
+   "files": [
+    "agent/test/sandbox-parity.test.mjs"
+   ]
+  },
+  "filter.op.equals": {
+   "files": [
+    "agent/test/sandbox-parity.test.mjs"
+   ]
+  },
+  "filter.op.word": {
+   "files": [
+    "agent/test/catalog.test.mjs",
+    "agent/test/mapping-formats.test.mjs",
+    "agent/test/sandbox-parity.test.mjs"
+   ]
+  },
+  "deeplink.type.html": {
+   "files": [
+    "agent/test/catalog.test.mjs",
+    "agent/test/deeplink-fetch.test.mjs",
+    "agent/test/lookup.test.mjs",
+    "agent/test/rule-chains.test.mjs",
+    "tests/Unit/DeepLinkKnowledgeTest.php"
+   ]
+  },
+  "deeplink.type.json": {
+   "files": [
+    "agent/test/catalog.test.mjs",
+    "agent/test/deeplink-fetch.test.mjs",
+    "agent/test/lookup.test.mjs",
+    "agent/test/rule-chains.test.mjs",
+    "tests/Unit/DeepLinkKnowledgeTest.php"
+   ]
+  },
+  "deeplink.type.text": {
+   "files": [
+    "agent/test/catalog.test.mjs",
+    "agent/test/deeplink-fetch.test.mjs",
+    "agent/test/lookup.test.mjs",
+    "agent/test/rule-chains.test.mjs",
+    "tests/Unit/DeepLinkKnowledgeTest.php"
+   ]
+  },
+  "deeplink.type.markdown": {
+   "files": [
+    "agent/test/catalog.test.mjs",
+    "agent/test/deeplink-fetch.test.mjs",
+    "agent/test/lookup.test.mjs",
+    "agent/test/rule-chains.test.mjs",
+    "tests/Unit/DeepLinkKnowledgeTest.php"
+   ]
+  },
+  "mcp.tool.article_search": {
+   "files": [
+    "agent/test/probe-mcp-inventory.test.mjs",
+    "tests/Unit/ComponentWizardTest.php",
+    "tests/Unit/ConfigServiceTest.php",
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpPlatformTest.php"
+   ]
+  },
+  "mcp.tool.article_get_public": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.article_list_topics": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.job_get_status": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpPlatformTest.php"
+   ]
+  },
+  "mcp.tool.job_get_result": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpPlatformTest.php"
+   ]
+  },
+  "mcp.tool.article_create_draft": {
+   "files": [
+    "agent/test/gateway.test.mjs",
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpPlatformTest.php",
+    "tests/Unit/PlainReviewTest.php"
+   ]
+  },
+  "mcp.tool.article_list_categories": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpPageRenderTest.php",
+    "tests/Unit/McpPlatformTest.php"
+   ]
+  },
+  "mcp.tool.article_request_revision": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpPlatformTest.php",
+    "tests/Unit/PlainReviewTest.php"
+   ]
+  },
+  "mcp.tool.article_request_review": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpPageRenderTest.php",
+    "tests/Unit/McpPlatformTest.php"
+   ]
+  },
+  "mcp.tool.media_upload": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpMediaTest.php"
+   ]
+  },
+  "mcp.tool.media_upload_file": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpMediaTest.php"
+   ]
+  },
+  "mcp.tool.media_probe_file": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.media_select": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpMediaTest.php"
+   ]
+  },
+  "mcp.tool.media_probe_widget": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpMediaTest.php"
+   ]
+  },
+  "mcp.tool.media_upload_widget": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpMediaTest.php"
+   ]
+  },
+  "mcp.tool.media_list": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpMediaTest.php"
+   ]
+  },
+  "mcp.tool.article_set_cover_image": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.article_attach_media": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.research_list_components": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tools/replay/mcp-keycloak.php"
+   ]
+  },
+  "mcp.tool.research_get_knowledge": {
+   "files": [
+    "tests/Unit/EnrichmentE2ETest.php",
+    "tests/Unit/McpFullCoverageTest.php",
+    "tools/replay/mcp-keycloak.php"
+   ]
+  },
+  "mcp.tool.knowledge_get_item": {
+   "files": [
+    "tests/Unit/EnrichmentE2ETest.php",
+    "tests/Unit/McpFullCoverageTest.php",
+    "tools/replay/mcp-apple.php",
+    "tools/replay/mcp-community.php",
+    "tools/replay/mcp-commvault.php",
+    "tools/replay/mcp-keycloak.php",
+    "tools/replay/mcp-multi.php"
+   ]
+  },
+  "mcp.tool.research_request_run": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_list_profiles": {
+   "files": [
+    "tests/Unit/MasterProfileWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php",
+    "tools/replay/mcp-apple.php",
+    "tools/replay/mcp-keycloak.php"
+   ]
+  },
+  "mcp.tool.enrichment_get_profile": {
+   "files": [
+    "tests/Unit/MasterProfileWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php",
+    "tools/replay/mcp-apple.php",
+    "tools/replay/mcp-keycloak.php"
+   ]
+  },
+  "mcp.tool.catalog_list": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tools/replay/import-snapshot.php",
+    "tools/replay/mcp-apple.php",
+    "tools/replay/mcp-community.php",
+    "tools/replay/mcp-commvault.php",
+    "tools/replay/mcp-keycloak.php"
+   ]
+  },
+  "mcp.tool.catalog_get": {
+   "files": [
+    "tests/Unit/EnrichmentMasterTest.php",
+    "tests/Unit/McpFullCoverageTest.php",
+    "tools/replay/mcp-apple.php",
+    "tools/replay/mcp-community.php",
+    "tools/replay/mcp-commvault.php",
+    "tools/replay/mcp-keycloak.php"
+   ]
+  },
+  "mcp.tool.enrichment_propose_profile": {
+   "files": [
+    "tests/Unit/MasterProfileWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_propose_change": {
+   "files": [
+    "tests/Unit/EnrichmentMasterTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_validate": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_diff": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_update": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_rollback": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_lookup": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_search": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_validate": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_update_profile": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/MasterProfileWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_test": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_status": {
+   "files": [
+    "tests/Unit/CatalogAdminToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.research_admin_list_articles": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ResearchAdminToolsTest.php"
+   ]
+  },
+  "mcp.tool.research_admin_get_article": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ResearchAdminToolsTest.php"
+   ]
+  },
+  "mcp.tool.research_admin_get_component": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ResearchAdminToolsTest.php"
+   ]
+  },
+  "mcp.tool.research_admin_update_component": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ResearchAdminToolsTest.php"
+   ]
+  },
+  "mcp.tool.job_cancel": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpPlatformTest.php"
+   ]
+  },
+  "llm.adapter.anthropic": {
+   "files": [
+    "runner/test/adapters.test.mjs",
+    "runner/test/mcp-client.test.mjs",
+    "runner/test/provider-matrix.test.mjs",
+    "tools/replay/llm-apple.mjs",
+    "tools/replay/llm-community.mjs",
+    "tools/replay/llm-commvault.mjs",
+    "tools/replay/llm-keycloak.mjs",
+    "tools/replay/llm-multi.mjs"
+   ]
+  },
+  "llm.adapter.azure": {
+   "files": [
+    "runner/test/adapters.test.mjs",
+    "runner/test/provider-matrix.test.mjs"
+   ]
+  },
+  "llm.adapter.direct": {
+   "files": [
+    "agent/test/probe-mcp-inventory.test.mjs",
+    "runner/test/provider-matrix.test.mjs",
+    "tests/Unit/AgentUsersTest.php",
+    "tests/Unit/OidcClientTest.php"
+   ]
+  },
+  "llm.adapter.google": {
+   "files": [
+    "runner/test/adapters.test.mjs",
+    "runner/test/provider-matrix.test.mjs"
+   ]
+  },
+  "llm.adapter.mock": {
+   "files": [
+    "runner/test/provider-matrix.test.mjs"
+   ]
+  },
+  "llm.adapter.openai": {
+   "files": [
+    "agent/test/batch-openai.test.mjs",
+    "runner/test/adapters.test.mjs",
+    "runner/test/provider-matrix.test.mjs",
+    "tools/replay/llm-apple.mjs",
+    "tools/replay/llm-community.mjs",
+    "tools/replay/llm-commvault.mjs",
+    "tools/replay/llm-keycloak.mjs",
+    "tools/replay/llm-multi.mjs"
+   ]
+  },
+  "platform.migrations": {
+   "files": [
+    "tests/Unit/DbPolicyTest.php",
+    "tests/Unit/MigratorTest.php",
+    "tools/replay/migrate-isolated.php",
+    "tools/replay/migration-check.php",
+    "tests/Unit/EngineeringStoreTest.php"
+   ]
+  },
+  "platform.admin.templates": {
+   "files": [
+    "tests/Unit/AgentResultViewRenderTest.php",
+    "tests/Unit/AzurePageRenderTest.php",
+    "tests/Unit/CatalogRouteCoverageTest.php",
+    "tests/Unit/CatalogV2Test.php",
+    "tests/Unit/McpPageRenderTest.php",
+    "tests/Unit/McpPlatformThemesTest.php",
+    "tests/Unit/McpSourcesPageTest.php",
+    "tests/Unit/SupportLegalTest.php"
+   ]
+  },
+  "mcp.tool.knowledge_search_documents": {
+   "files": [
+    "tests/Unit/DeepLinkKnowledgeTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.knowledge_get_document": {
+   "files": [
+    "tests/Unit/DeepLinkKnowledgeTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_capabilities": {
+   "files": [
+    "tests/Unit/CatalogCapabilitiesTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_start": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_status": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.source_probe": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.source_probe_result": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_save": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_get": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_list": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_validate": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_diff": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.draft_submit": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_resume": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_cancel": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.quality_report_get": {
+   "files": [
+    "tests/Unit/EngineeringToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_list": {
+   "files": [
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_adopt": {
+   "files": [
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_dispatch": {
+   "files": [
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_overview": {
+   "files": [
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  }
+ }
+}

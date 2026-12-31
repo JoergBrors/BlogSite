@@ -50,7 +50,7 @@ final class EnrichmentE2ETest extends TestCase
     }
 
     /** Catalog mit zwei Quellen (gleiche Kennung in beiden) und zwei Regeln. */
-    private function setup2(): void
+    private function setup2(array $extraRules = []): void
     {
         $d = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/catalogs/examples/heise-security-article.v2.catalog.json'), true);
         $d['id'] = self::CAT;
@@ -62,7 +62,7 @@ final class EnrichmentE2ETest extends TestCase
         $r2 = $r1;
         $r2['id'] = 'heise-article-2';
         $r2['name'] = 'Zweite Regel';
-        $d['enrichment']['rules'] = [$r1, $r2];
+        $d['enrichment']['rules'] = array_merge([$r1, $r2], $extraRules);
         $s1 = $d['sources'][0];
         $s1['enabled'] = true;
         $s2 = $s1;
@@ -363,5 +363,46 @@ final class EnrichmentE2ETest extends TestCase
         $this->assertContains('https://vendor.example/advisory/1', $urls);
         $this->assertNotContains('http://insecure.example/x', $urls, 'nur https');
         $this->assertCount(1, array_keys($urls, 'https://vendor.example/advisory/1', true), 'keine Duplikate');
+    }
+
+    /** F-18: Kürzung der Kennungsliste (Gesamtzahl/übernommen) bleibt im Ergebnis und erreicht die Standardstufe (MCP/LLM). */
+    public function testTruncatedIdentifierListIsMarkedIncompleteUpToMcpAndLlmLevel(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(['data' => ['url' => self::URL, 'title' => 'USN', 'identifiersIncomplete' => 'cve 50 von 83', 'identifiersTotal' => ['cve' => 83]]])]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $ki = new \BlogSite\Knowledge\KnowledgeItem($this->pdo);
+        $this->assertSame('cve 50 von 83', $ki->forRecords([$id], 'standard')[$id]['results'][0]['values'][0]['identifiersIncomplete']);
+        $full = $ki->forRecords([$id], 'full')[$id]['results'][0]['data'];
+        $this->assertSame(83, $full['identifiersTotal']['cve']);
+    }
+
+    /** F-22: ADV ist ein Kennungstyp der Anreicherung (Speicherung, Herkunft, Wissensstufe); ungültige Formen werden verworfen. */
+    public function testAdvIdentifierIsStoredWithRuleProvenanceAndInvalidFormsAreDropped(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(['identifiers' => ['adv' => ['ADV260003', 'ADV12', 'adv260004', 'ADV2600031']], 'references' => []])]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $k = (new \BlogSite\Knowledge\KnowledgeItem($this->pdo))->forRecords([$id], 'standard')[$id];
+        $ids = array_map(fn($x) => $x['type'] . ':' . $x['value'] . '@' . implode('+', $x['rules']), $k['identifiers']);
+        $this->assertSame(['adv:ADV260003@heise-article'], $ids, 'nur das gültige Muster ADV + 6 Ziffern');
+    }
+
+    /** F-21: Ergebnis einer paginierten json_api-Regel – Persistenz, MCP-Stufen und Vollständigkeitsangabe bis zum LLM-Kontext. */
+    public function testPaginatedJsonApiResultIsStoredAndMarkedCompleteOrIncomplete(): void
+    {
+        $this->setup2([['id' => 'api-refs', 'name' => 'API', 'type' => 'json_api', 'enabled' => true, 'url' => 'https://api.example.org/v1/{key}', 'input' => ['field' => 'identifiers.cve'], 'http' => ['allowedHosts' => ['api.example.org'], 'allowedContentTypes' => ['application/json']],
+            'rules' => ['items' => 'data', 'map' => ['external_id' => 'id', 'title' => 'title']], 'pagination' => ['mode' => 'page', 'maxPages' => 4, 'maxResults' => 50]]]);
+        $items = array_map(fn($i) => ['id' => 'i' . $i, 'title' => 'Eintrag ' . $i, 'summary' => 'Info ' . $i], range(1, 40));
+        $this->send([$this->res(['rule' => 'api-refs', 'data' => [['key' => 'CVE-2099-12345', 'items' => $items, 'pages' => 4, 'total' => 40, 'complete' => 'unvollständig (maxPages)', 'stoppedBy' => 'maxPages']]])]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $ki = new \BlogSite\Knowledge\KnowledgeItem($this->pdo);
+        $full = $ki->forRecords([$id], 'full')[$id]['results'][0]['data'];
+        $this->assertCount(40, $full[0]['items'], 'alle Seiten sind gespeichert (MCP full)');
+        $this->assertSame('unvollständig (maxPages)', $full[0]['complete']);
+        $std = $ki->forRecords([$id], 'standard')[$id]['results'][0]['values'];
+        $this->assertSame([40, 4, 40, 'unvollständig (maxPages)', 'maxPages'], [$std[0]['items'], (int) $std[0]['pages'], (int) $std[0]['total'], $std[0]['complete'], $std[0]['stoppedBy']], 'Anzahl, Seiten und Vollständigkeit erreichen MCP und LLM');
+        $this->assertStringContainsString('Eintrag 1', $std[0]['titles']);
+        $this->assertArrayNotHasKey('data', $ki->forRecords([$id], 'standard')[$id]['results'][0], 'Standardstufe ohne Rohdaten');
     }
 }

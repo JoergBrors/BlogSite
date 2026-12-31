@@ -17,7 +17,7 @@ final class McpFullCoverageTest extends TestCase
 {
     private \PDO $pdo;
     private \DateTimeImmutable $t;
-    private const ALL_SCOPES = ['articles:read', 'drafts:write', 'catalog:admin'];
+    private const ALL_SCOPES = ['articles:read', 'drafts:write', 'catalog:admin', 'engineering:propose'];
 
     /** Schreibende Werkzeuge: gültige Ausführung in eigenen, benannten Tests (Testdatenbank) bzw. nicht lokal ausführbar. */
     private const EXECUTED_ELSEWHERE = [
@@ -25,7 +25,7 @@ final class McpFullCoverageTest extends TestCase
         'media_upload' => 'McpMediaTest', 'media_upload_file' => 'McpMediaTest', 'media_select' => 'McpMediaTest', 'media_probe_widget' => 'McpMediaTest', 'media_upload_widget' => 'McpMediaTest',
         'media_list' => 'McpMediaTest', 
         'enrichment_propose_profile' => 'MasterProfileWorkflowTest', 'catalog_propose_change' => 'EnrichmentMasterTest', 'catalog_update' => 'CatalogAdminToolsTest', 'catalog_rollback' => 'CatalogAdminToolsTest',
-        'enrichment_update_profile' => 'CatalogAdminToolsTest', 'enrichment_test' => 'CatalogAdminToolsTest (löst Agent-Lauf aus)', 'research_admin_update_component' => 'ResearchAdminToolsTest',
+        'enrichment_update_profile' => 'CatalogAdminToolsTest', 'engineering_start' => 'EngineeringToolsTest', 'engineering_status' => 'EngineeringToolsTest', 'engineering_list' => 'EngineeringWorkflowTest', 'engineering_adopt' => 'EngineeringWorkflowTest', 'engineering_dispatch' => 'EngineeringWorkflowTest', 'engineering_overview' => 'EngineeringWorkflowTest', 'source_probe' => 'EngineeringToolsTest', 'source_probe_result' => 'EngineeringToolsTest', 'draft_save' => 'EngineeringToolsTest', 'draft_get' => 'EngineeringToolsTest', 'draft_list' => 'EngineeringToolsTest', 'draft_validate' => 'EngineeringToolsTest', 'draft_diff' => 'EngineeringToolsTest', 'draft_submit' => 'EngineeringToolsTest', 'engineering_resume' => 'EngineeringToolsTest', 'engineering_cancel' => 'EngineeringToolsTest', 'quality_report_get' => 'EngineeringToolsTest', 'enrichment_test' => 'CatalogAdminToolsTest (löst Agent-Lauf aus)', 'research_admin_update_component' => 'ResearchAdminToolsTest',
     ];
 
     protected function setUp(): void
@@ -202,7 +202,7 @@ final class McpFullCoverageTest extends TestCase
         $valid = [
             'article_search' => ['query' => 'Sicherheit'], 'article_get_public' => ['slug' => 'gibt-es-nicht-xyz'], 'article_list_topics' => [], 'article_list_categories' => [],
             'job_get_status' => ['jobId' => '01ARZ3NDEKTSV4RRFFQ69G5FAV'], 'job_get_result' => ['jobId' => '01ARZ3NDEKTSV4RRFFQ69G5FAV'],
-            'research_list_components' => [], 'research_get_knowledge' => ['component' => 'gibt-es-nicht'], 'knowledge_get_item' => ['recordId' => 999999999],
+            'research_list_components' => [], 'research_get_knowledge' => ['component' => 'gibt-es-nicht'], 'knowledge_get_item' => ['recordId' => 999999999], 'knowledge_search_documents' => ['query' => 'keycloak'], 'catalog_capabilities' => ['detail' => 'summary'], 'knowledge_get_document' => ['url' => 'https://example.invalid/gibt-es-nicht'],
             'enrichment_list_profiles' => [], 'enrichment_get_profile' => ['id' => 'article-reader'], 'catalog_list' => [], 'catalog_get' => ['key' => 'gibt-es-nicht-xyz'],
             'catalog_validate' => ['json' => '{"schemaVersion":2}'], 'catalog_diff' => ['key' => 'gibt-es-nicht-xyz'], 'catalog_lookup' => ['id' => 'CVE-2026-1234'], 'catalog_search' => ['query' => 'keycloak'],
             'enrichment_validate' => ['json' => '{"id":"x"}'], 'enrichment_status' => [], 'research_admin_list_articles' => [], 'research_admin_get_article' => ['slug' => 'gibt-es-nicht-xyz'], 'research_admin_get_component' => ['component' => 'gibt-es-nicht'],

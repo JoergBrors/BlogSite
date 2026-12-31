@@ -1,34 +1,55 @@
-// Schlussbericht: fasst Registry, Testergebnisse und Findings zusammen (nur lesend, kein Netz).
+// Abnahmebericht (JSON + Markdown): nur lesend, kein Netz. Quellen: capability-matrix.json (Verifikation je Capability),
+// test-results.json (Gruppen mit Provenance), findings.json (Register). Full Regression und Replay werden getrennt ausgewiesen (nie summiert).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { provenanceNow } from './provenance.mjs';
+import { freshness } from './evaluate.mjs';
 const D = 'artifacts/capability-coverage/';
 const rd = (f) => JSON.parse(readFileSync(D + f, 'utf8'));
 const m = rd('capability-matrix.json'), t = rd('test-results.json');
-const doc = readFileSync('docs/CAPABILITIES.md', 'utf8');
-const findings = [...doc.matchAll(/^- \*\*(F-\d+) \(([^)]*)\)[:.]?\*\*:?\s*(.*)$/gm)]
-  .map((x) => ({ id: x[1], status: x[2].startsWith('behoben') ? 'behoben' : 'offen', note: x[2], text: x[3].slice(0, 200) }));
-const groups = Object.values(t.groups).map(({ id, name, status, pass, fail, skip }) => ({ id, name, status, pass, fail, skip }));
-const sum = (k) => groups.filter((g) => g.id !== 'full' && g.id !== 'replay').reduce((a, g) => a + (g[k] || 0), 0);
+const FIND = JSON.parse(readFileSync('tools/capabilities/findings.json', 'utf8')).findings;
+const now = provenanceNow();
+const groups = m.summary.groups.map((g) => ({ id: g.id, name: g.name, status: g.status, recorded: g.recordedStatus, pass: g.pass, fail: g.fail, skip: g.skip, blocked: g.blocked, reasons: g.reasons, runId: g.runId, commit: g.commit, workingTree: g.workingTree, fixtureVersion: g.fixtureVersion }));
+const partial = groups.filter((g) => !['full', 'replay', 'e2e', 'evaluation'].includes(g.id));
+const sep = (id) => groups.find((g) => g.id === id) ?? null;
+const bySt = (a) => a.reduce((r, g) => ((r[g.status] = (r[g.status] || 0) + 1), r), {});
 const out = {
-  generated: new Date().toISOString(),
-  commit: execSync('git rev-parse --short HEAD').toString().trim(),
-  capabilities: m.summary.capabilities, byStatus: m.summary.byStatus,
-  withTestHit: m.summary.withTestHit, withoutTestHit: m.summary.withoutTestHit, withReplay: m.summary.withReplay,
-  groups, groupTestsPass: sum('pass'), groupTestsFail: sum('fail'),
-  fullRegression: t.groups.full, replay: t.groups.replay,
-  notPassed: groups.filter((g) => !['PASS', 'PASS (mit SKIP)'].includes(g.status)).map((g) => g.id + ': ' + g.status),
-  findings,
-  limits: ['Keine Live-Integration getestet (keine echten Provider-, MCP-Client-, OAuth-Läufe)', 'Cloud/Staging BLOCKED', 'Local E2E (Playwright) MANUAL', 'Testabdeckung der Registry ist ein Textabgleich', 'Dynamisches Rendering nicht unterstützt', 'Keine Veröffentlichung, kein Deploy, keine Produktivschreibzugriffe'],
+  generated: new Date().toISOString(), runId: t.runId, current: now,
+  commit: execSync('git rev-parse HEAD').toString().trim(),
+  capabilities: m.summary.capabilities, implementation: m.summary.implementation, verification: m.summary.verification, evidence: m.summary.evidence,
+  groups, groupStatus: bySt(groups),
+  fullRegression: sep('full'), productionReplay: sep('replay'), localE2E: sep('e2e'),
+  note: 'Full Regression und Production Replay überlappen sich und werden nie summiert.',
+  findings: { total: FIND.length, open: FIND.filter((f) => f.status === 'open').length, fixed: FIND.filter((f) => f.status === 'fixed').length, byPriorityOpen: FIND.filter((f) => f.status === 'open').reduce((r, f) => ((r[f.priority] = (r[f.priority] || 0) + 1), r), {}), open: FIND.filter((f) => f.status === 'open').map(({ id, title, priority, decision }) => ({ id, title, priority, decision })) },
+  notPassed: groups.filter((g) => g.status !== 'PASS').map((g) => `${g.id}: ${g.status}`),
+  limits: ['Keine Live-Integration getestet (keine echten Provider-, MCP-Client-, OAuth-Läufe)', 'Cloud/Staging BLOCKED (Voraussetzungen fehlen)', 'Local E2E (Playwright) wird nie automatisch gestartet: MANUAL/BLOCKED zählt nicht als bestanden', 'Registry-Zuordnung kuratiert (coverage-map.json); Verifikation nur aus frischen Gruppenläufen'],
 };
+// Engineering (ADR-CATALOG-030): Statuswerte getrennt; SIMULATED zählt nie als bestanden (Stufen der Dry-Runs mit Speicher-Senke)
+const opt = (f) => { try { return rd(f); } catch { return null; } };
+const eAcc = opt('engineering-acceptance.json'), eMcp = opt('mcp-engineering-e2e.json'), eUi = opt('freigaben-e2e.json');
+const eg = ['engineering', 'engineering-e2e'].map((id) => sep(id)).filter(Boolean);
+const simStages = (eAcc?.results ?? []).reduce((n, r) => n + Object.values(r.stages ?? {}).filter((x) => x === 'simulated').length, 0);
+const stageTotals = (eAcc?.results ?? []).reduce((a, r) => { for (const v of Object.values(r.stages ?? {})) a[v] = (a[v] || 0) + 1; return a; }, {});
+out.engineering = {
+  groups: eg.map((g) => ({ id: g.id, status: g.status, pass: g.pass, fail: g.fail, skip: g.skip, blocked: g.blocked, commit: g.commit })),
+  states: { PASS: eg.reduce((n, g) => n + (g.pass ?? 0), 0), FAIL: eg.reduce((n, g) => n + (g.fail ?? 0), 0), BLOCKED: eg.reduce((n, g) => n + (g.blocked ?? 0), 0), SKIP: eg.reduce((n, g) => n + (g.skip ?? 0), 0), MANUAL: groups.filter((g) => g.id === 'e2e' && g.status === 'MANUAL').length, STALE: eg.filter((g) => g.status === 'STALE').length, SIMULATED: simStages },
+  acceptanceCases: (eAcc?.results ?? []).map((r) => ({ case: r.case, status: r.status, verdict: r.verdict, synthetic: true, simulatedStages: Object.entries(r.stages ?? {}).filter(([, v]) => v === 'simulated').map(([k]) => k) })),
+  dryRunStageTotals: stageTotals, mcpTransportE2E: eMcp ? { synthetic: eMcp.synthetic, live: eMcp.live, checks: eMcp.checks.length, failed: eMcp.checks.filter((c) => c.status !== 'PASS').length } : null,
+  cockpitBrowserE2E: eUi ? { synthetic: eUi.synthetic, live: eUi.live, browser: eUi.browser, checks: eUi.checks.length, failed: eUi.checks.filter((c) => c.status !== 'PASS').length } : null,
+  note: 'Alle Engineering-Daten sind synthetisch (keine Live-Abrufe). Stufen persistence/knowledge/mcp sind im Agent-Dry-Run mit Speicher-Senke SIMULATED; der reale Server-Replay (EngineeringReplayTest) belegt sie gegen den echten Server-Code mit Rollback.',
+};
+const acc = out.notPassed.length === 0 && !out.findings.open ? 'ABNAHME' : (groups.some((g) => g.status === 'FAIL') ? 'NICHT ABNAHMEFÄHIG (FAIL)' : 'BEDINGT: nicht ausgeführte/blockierte Nachweise und offene Findings bleiben');
+out.recommendation = acc;
 writeFileSync(D + 'final-report.json', JSON.stringify(out, null, 2));
-const md = ['# Schlussbericht Capability Coverage', '', `Stand: ${out.generated} · Commit ${out.commit}`, '',
-  `- Capabilities: **${out.capabilities}** (${Object.entries(out.byStatus).map(([k, v]) => `${v} ${k}`).join(', ')})`,
-  `- Mit Testtreffer: ${out.withTestHit}, ohne: ${out.withoutTestHit}, mit Replay: ${out.withReplay}`,
-  `- Full Regression: ${out.fullRegression.pass} bestanden, ${out.fullRegression.fail} fehlgeschlagen`,
-  `- Production Replay: ${out.replay.pass} bestanden, ${out.replay.fail} fehlgeschlagen`,
-  `- Nicht bestanden gezählt: ${out.notPassed.join('; ') || 'keine'}`, '', '## Gruppen', '', '| Gruppe | Status | PASS | FAIL | SKIP |', '|---|---|---|---|---|',
-  ...groups.map((g) => `| ${g.name} | ${g.status} | ${g.pass} | ${g.fail} | ${g.skip} |`), '', '## Findings (aus docs/CAPABILITIES.md)', '',
-  ...findings.map((f) => `- ${f.id} (${f.note})`), '', 'Weitere frühere Findings (u. a. F-01, F-02, F-13, F-14, F-16, F-18, F-21) stehen in den Abschnitten von docs/CAPABILITIES.md.', '',
-  '## Grenzen', '', ...out.limits.map((l) => '- ' + l), ''].join('\n');
+const row = (g) => `| ${g.name} | ${g.status} | ${g.pass ?? '–'} | ${g.fail ?? '–'} | ${g.skip ?? '–'} | ${g.blocked ?? '–'} | ${(g.commit ?? '–').slice(0, 9)} | ${g.workingTree ?? '–'} |`;
+const md = ['# Abnahmebericht Capability Coverage', '', `Stand ${out.generated} · Commit \`${out.commit}\` · Arbeitsbaum ${now.workingTree} · Lauf ${out.runId} · Fixtures ${now.fixtureVersion ?? 'unbekannt'}`, '',
+  `**Empfehlung:** ${acc}`, '', `- Capabilities: **${out.capabilities}** · Implementierung: ${Object.entries(out.implementation).map(([k, v]) => `${v} ${k}`).join(', ')}`,
+  `- Verifikation: ${Object.entries(out.verification).map(([k, v]) => `${v} ${k}`).join(', ')}`,
+  `- Evidenzklassen: Unit/Integration ${out.evidence.unit_integration}, Replay ${out.evidence.replay}, Browser ${out.evidence.browser}, Live ${out.evidence.live}`,
+  `- Gruppenstatus: ${Object.entries(out.groupStatus).map(([k, v]) => `${v} ${k}`).join(', ')}`, `- ${out.note}`, '',
+  '## Gruppen', '', '| Gruppe | Status | PASS | FAIL | SKIP | BLOCKED | Commit | Arbeitsbaum |', '|---|---|---|---|---|---|---|---|', ...groups.map(row), '',
+  '## Full Regression (getrennt)', '', out.fullRegression ? row(out.fullRegression) : 'nicht ausgeführt', '', '## Production Replay (getrennt)', '', out.productionReplay ? row(out.productionReplay) : 'nicht ausgeführt', '',
+  '## Autonomous Catalog Engineering', '', ...(out.engineering.groups.length ? [`Status: ${Object.entries(out.engineering.states).map(([k, v]) => `${k} ${v}`).join(' · ')}`, '', ...out.engineering.groups.map((g) => `- ${g.id}: ${g.status} (${g.pass} PASS, ${g.fail} FAIL, ${g.skip} SKIP, ${g.blocked} BLOCKED, Commit ${(g.commit ?? '–').slice(0, 9)})`), `- Abnahmefälle (synthetisch): ${out.engineering.acceptanceCases.map((c) => `${c.case}=${c.status}${c.simulatedStages.length ? ' [simuliert: ' + c.simulatedStages.join(',') + ']' : ''}`).join('; ') || 'keine'}`, `- Lokaler MCP-Transport (Auth/Scope): ${out.engineering.mcpTransportE2E ? out.engineering.mcpTransportE2E.checks + ' Prüfungen, ' + out.engineering.mcpTransportE2E.failed + ' fehlgeschlagen' : 'nicht ausgeführt'}`, `- Cockpit im Browser (Playwright/Edge): ${out.engineering.cockpitBrowserE2E ? out.engineering.cockpitBrowserE2E.checks + ' Prüfungen, ' + out.engineering.cockpitBrowserE2E.failed + ' fehlgeschlagen' : 'nicht ausgeführt'}`, `- ${out.engineering.note}`] : ['nicht ausgeführt']), '', '## Findings', '', `Gesamt ${out.findings.total} · behoben ${out.findings.fixed} · offen ${out.findings.open}`, '', ...out.findings.open.map((f) => `- ${f.id} (${f.priority}): ${f.title} – ${f.decision ?? 'Entscheidung offen'}`), '',
+  '## Nicht bestanden gezählt', '', ...(out.notPassed.length ? out.notPassed.map((x) => '- ' + x) : ['- keine']), '', '## Grenzen', '', ...out.limits.map((l) => '- ' + l), ''].join('\n');
 writeFileSync(D + 'final-report.md', md);
-console.log('Bericht:', out.capabilities, 'Capabilities,', findings.length, 'Findings');
+console.log('Bericht:', acc);

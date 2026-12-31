@@ -46,7 +46,7 @@ export async function runLookup(source, keys, { done = {}, now = Date.now, sleep
   const o = { ...LOOKUP_DEFAULTS, ...(source.lookup ?? {}) };
   const t = now();
   const todo = dueKeys(source, keys, done, now).slice(0, o.maxPerRun);
-  const out = { records: [], tried: todo.length, ok: 0, failed: 0, codes: {} };
+  const out = { records: [], tried: todo.length, ok: 0, failed: 0, codes: {} }; // retryAfterMs: Wartezeit des Servers (Retry-After), wenn vorhanden
   let lastNotFound = false;
   for (let i = 0; i < todo.length; i += o.batch) {
     const chunk = todo.slice(i, i + o.batch);
@@ -60,7 +60,7 @@ export async function runLookup(source, keys, { done = {}, now = Date.now, sleep
       for (const r of res.records) out.records.push({ ...r, classification: 'lookup' }); // Anreicherung wird in der Auswahl den Haupteinträgen zugeordnet
       for (const k of chunk) done[k] = { at: t, ok: got.has(k) || res.records.length > 0 }; out.ok += chunk.length;
     } else {
-      if (res.code === 'rate_limited' || res.code === 'http_403') { out.failed += chunk.length; break; } // Limit erreicht (HTTP 429/403): sofort anhalten, nichts erneut senden; Kennungen bleiben offen und kommen beim nächsten Lauf dran
+      if (res.code === 'rate_limited' || res.code === 'http_403') { out.failed += chunk.length; if (res.retryAfterMs != null) out.retryAfterMs = res.retryAfterMs; break; } // Limit erreicht (HTTP 429/403): sofort anhalten, nichts erneut senden; Kennungen bleiben offen und kommen beim nächsten Lauf dran
       for (const k of chunk) done[k] = { at: t, ok: false }; out.failed += chunk.length;
     }
   }

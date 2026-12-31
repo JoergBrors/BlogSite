@@ -655,4 +655,24 @@ final class CatalogTest extends TestCase
         $this->assertSame(2, (int) $ch[0]['revision_no']);
         $this->assertSame([], $push->catalogs(1, ['op' => 'search', 'q' => 'nichtvorhandenxyz', 'catalog' => 'tst-one'])['results']);
     }
+
+    public function testCsvDelimiterRuleIsValidatedAndOnlyAllowedForCsv(): void
+    {
+        foreach ([';', 'tab', 'auto', ','] as $d) {
+            $def = $this->def('tst-csv', ['sources' => [['id' => 'tab-a', 'name' => 'A', 'type' => 'csv', 'url' => 'https://example.org/data.csv', 'trust' => 'official', 'rules' => ['delimiter' => $d]]]]);
+            $out = \BlogSite\Catalog\CatalogSchema::validate($def);
+            $this->assertSame($d, $out['sources'][0]['rules']['delimiter'], 'Trennzeichen ' . $d . ' bleibt erhalten');
+        }
+        foreach (['|', "\t", 'x', ';;'] as $bad) {
+            try {
+                \BlogSite\Catalog\CatalogSchema::validate($this->def('tst-csv', ['sources' => [['id' => 'tab-a', 'name' => 'A', 'type' => 'csv', 'url' => 'https://example.org/data.csv', 'trust' => 'official', 'rules' => ['delimiter' => $bad]]]]));
+                $this->fail('Trennzeichen müsste abgelehnt werden: ' . json_encode($bad));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('Trennzeichen', $e->getMessage());
+            }
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('nur bei Quellentyp csv');
+        \BlogSite\Catalog\CatalogSchema::validate($this->def('tst-csv', ['sources' => [['id' => 'feed-a', 'name' => 'A', 'type' => 'json', 'url' => 'https://example.org/f.json', 'trust' => 'official', 'rules' => ['delimiter' => ';']]]]));
+    }
 }

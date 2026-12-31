@@ -15,7 +15,7 @@ final class AgentPush
 {
     public const GRANT_HOURS = 72;
     public const MAX_RESULT_BYTES = 8 * 1024 * 1024;
-    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'provider.models', 'azure.cert', 'probe', 'catalog.fetch', 'catalog.backfill'];
+    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'provider.models', 'azure.cert', 'probe', 'catalog.fetch', 'catalog.backfill', 'catalog.probe', 'engineering.run'];
     public const COMMAND_TTL = 86400;
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,27}$/';
     private const SCHEDULES = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
@@ -461,6 +461,31 @@ final class AgentPush
             }
         }
         return ['stored' => true, 'receipt' => 'ack-' . count($res), 'results' => $res];
+    }
+
+    /** Engineering-Auftragsprotokoll des Agents (ADR-CATALOG-030, AP11): claim, heartbeat, draft, report, finish; nur zugewiesene Aufträge der eigenen Verbindung. @param array<string,mixed> $in @return array<string,mixed> */
+    public function engineering(int $conn, array $in): array
+    {
+        $j = new \BlogSite\Catalog\EngineeringJobs($this->pdo, $this->now);
+        $run = self::str($in['runId'] ?? null, '/^[0-9A-HJKMNP-TV-Z]{26}$/');
+        $tok = fn() => self::str($in['token'] ?? null, '/^[0-9a-f]{16}$/');
+        switch ($in['op'] ?? '') {
+            case 'claim':
+                return $j->claim($conn, $run, (string) self::str($in['agent_version'] ?? '', '/^[A-Za-z0-9._+-]{0,40}$/', true));
+            case 'heartbeat':
+                return $j->heartbeat($conn, $run, $tok(), ['used' => is_array($in['used'] ?? null) ? $in['used'] : [], 'progress' => is_array($in['progress'] ?? null) ? $in['progress'] : null]);
+            case 'draft':
+                return $j->draft($conn, $run, $tok(), (string) self::str($in['target'] ?? null, '/^[a-z0-9][a-z0-9.-]{2,59}$/'), is_array($in['config'] ?? null) ? $in['config'] : throw new \InvalidArgumentException('config'));
+            case 'report':
+                return $j->report($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), (string) self::str($in['configHash'] ?? null, '/^[0-9a-f]{64}$/'), (string) ($in['kind'] ?? ''),
+                    is_array($in['metrics'] ?? null) ? $in['metrics'] : [], is_array($in['findings'] ?? null) && array_is_list($in['findings']) ? $in['findings'] : [], ($in['simulated'] ?? true) !== false, (string) ($in['idempotencyKey'] ?? ''));
+            case 'replay': // isolierter Server-Replay des Entwurfs (AP12): nichts wird gespeichert
+                return $j->replay($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), is_array($in['records'] ?? null) && array_is_list($in['records']) ? $in['records'] : [], is_array($in['enrichment'] ?? null) && array_is_list($in['enrichment']) ? $in['enrichment'] : []);
+            case 'finish':
+                return $j->finish($conn, $run, $tok(), (string) ($in['state'] ?? ''), is_string($in['finding'] ?? null) ? $in['finding'] : null);
+            default:
+                throw new \InvalidArgumentException('op');
+        }
     }
 
     private function commandExists(int $conn, string $id): bool

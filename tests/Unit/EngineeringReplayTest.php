@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BlogSite\Tests\Unit;
+
+use BlogSite\Catalog\{EngineeringJobs, EngineeringReplay, EngineeringStore};
+use BlogSite\{Db, Env};
+use PHPUnit\Framework\TestCase;
+
+/** ADR-CATALOG-030, AP12: isolierter Replay durch echten Server-Code (Ingest, Anreicherung, Knowledge, MCP) mit Rollback. Nur synthetische Daten. */
+final class EngineeringReplayTest extends TestCase
+{
+    private \PDO $pdo;
+    private \DateTimeImmutable $t;
+
+    protected function setUp(): void
+    {
+        Env::load(dirname(__DIR__, 2) . '/config');
+        try {
+            $this->pdo = Db::pdo();
+            $this->pdo->query('SELECT lease_until FROM eng_runs LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Datenbank mit Migration 065.');
+        }
+        $this->t = new \DateTimeImmutable('2026-12-31 10:00:00', new \DateTimeZone('UTC'));
+    }
+
+    /** @return array<string,mixed> */
+    private function def(bool $v2, string $vis = 'public'): array
+    {
+        $d = ['schemaVersion' => $v2 ? 2 : 1, 'id' => 'tst-eng-replay', 'name' => 'Replay', 'visibility' => $vis, 'sources' => [['id' => 's1', 'name' => 'S', 'type' => 'rss', 'url' => 'https://example.org/feed.xml', 'enabled' => false, 'trust' => 'official']]];
+        if ($v2) {
+            $d['enrichment'] = ['enabled' => true, 'execution' => ['mode' => 'deterministic', 'maxRequestsPerRun' => 60, 'maxDepth' => 2, 'maxConcurrency' => 2, 'maxRunSeconds' => 120], 'cache' => ['enabled' => true, 'scope' => 'public-global', 'negativeCacheHours' => 6, 'respectHttpCacheHeaders' => true],
+                'rules' => [['id' => 'art', 'name' => 'Artikel', 'type' => 'article_url', 'enabled' => true, 'sourceIds' => [], 'dependsOn' => [], 'input' => ['field' => 'canonical_url'],
+                    'http' => ['method' => 'GET', 'allowedHosts' => ['example.org'], 'allowedContentTypes' => ['text/html'], 'maxBytes' => 500000, 'timeoutSeconds' => 20, 'maxRedirects' => 2], 'limits' => ['maxPerRun' => 30, 'cacheDays' => 7, 'minIntervalMs' => 0],
+                    'extract' => ['title' => true, 'articleBody' => true, 'references' => true, 'identifiers' => ['cve']], 'output' => ['target' => 'enrichment.article', 'includeProvenance' => true, 'persistRawBody' => false]]]];
+        }
+        return $d;
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function records(): array
+    {
+        return [['_src' => 's1', 'external_id' => 'r1', 'title' => 'Release 1 CVE-2099-1001', 'summary' => 'Fix', 'canonical_url' => 'https://example.org/r1', 'published_at' => '2026-12-29T10:00:00Z', 'trust_level' => 'official'],
+            ['_src' => 's1', 'external_id' => 'r2', 'title' => 'Release 2', 'summary' => 'Other', 'canonical_url' => 'https://example.org/r2', 'published_at' => '2026-12-28T10:00:00Z', 'trust_level' => 'official']];
+    }
+
+    private function cnt(string $sql): int
+    {
+        return (int) $this->pdo->query($sql)->fetchColumn();
+    }
+
+    public function testFullChainRunsThroughRealServerCodeAndLeavesNothingBehind(): void
+    {
+        $before = [$this->cnt('SELECT COUNT(*) FROM catalogs'), $this->cnt('SELECT COUNT(*) FROM catalog_records'), $this->cnt('SELECT COUNT(*) FROM catalog_versions')];
+        $enrich = [['source' => 's1', 'external_id' => 'r1', 'rule' => 'art', 'status' => 'ok', 'code' => 'ok', 'schema' => 2, 'key' => str_repeat('a', 32), 'data' => ['url' => 'https://example.org/r1', 'title' => 'Release 1'],
+            'identifiers' => ['cve' => ['CVE-2099-1001']], 'references' => [], 'provenance' => [['url' => 'https://example.org/r1', 'at' => '2026-12-31T10:00:00Z']]]];
+        $r = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($this->def(true), $this->records(), $enrich);
+        self::assertSame('ok', $r['status'], json_encode($r));
+        self::assertTrue($r['isolated']);
+        self::assertFalse($r['committed']);
+        self::assertSame(2, $r['stages']['persistence']['records']['new'], json_encode($r['stages']));
+        self::assertSame('ok', $r['stages']['persistence']['status'], json_encode($r['stages']['persistence']));
+        self::assertSame(2, $r['stages']['knowledge']['items']);
+        self::assertSame('ok', $r['stages']['mcp']['status'], json_encode($r['stages']['mcp']));
+        self::assertSame('knowledge_get_item', $r['stages']['mcp']['tool']);
+        self::assertCount(2, $r['items']);
+        self::assertSame(0, $r['leftover'], 'Wegwerf-Catalog nach Rollback entfernt');
+        self::assertSame($before, [$this->cnt('SELECT COUNT(*) FROM catalogs'), $this->cnt('SELECT COUNT(*) FROM catalog_records'), $this->cnt('SELECT COUNT(*) FROM catalog_versions')], 'keine produktiven Schreibzugriffe');
+    }
+
+    public function testEnrichmentOfUnknownRecordIsRejectedAndReportedAsFailedPersistence(): void
+    {
+        $bad = [['source' => 's1', 'external_id' => 'gibt-es-nicht', 'rule' => 'art', 'status' => 'ok', 'code' => 'ok', 'schema' => 2, 'key' => str_repeat('b', 32), 'data' => ['url' => 'https://example.org/x'], 'identifiers' => [], 'references' => [], 'provenance' => []]];
+        $r = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($this->def(true), $this->records(), $bad);
+        self::assertSame('failed', $r['stages']['persistence']['status']);
+        self::assertGreaterThan(0, $r['stages']['persistence']['enrichment']['rejected']);
+        self::assertSame(0, $r['leftover']);
+    }
+
+    public function testPrivateCatalogIsNeverReplayedCentrally(): void
+    {
+        $n = $this->cnt('SELECT COUNT(*) FROM catalog_records');
+        $r = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($this->def(false, 'private'), $this->records(), []);
+        self::assertSame(['blocked', 'private_not_replayed'], [$r['status'], $r['code']]);
+        self::assertSame($n, $this->cnt('SELECT COUNT(*) FROM catalog_records'));
+    }
+
+    public function testReplayWorksInsideAnOuterTransactionViaSavepoint(): void
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $r = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($this->def(false), $this->records(), []);
+            self::assertSame('ok', $r['status']);
+            self::assertTrue($this->pdo->inTransaction(), 'äußere Transaktion bleibt bestehen');
+            self::assertSame(0, $r['leftover']);
+        } finally {
+            $this->pdo->rollBack();
+        }
+    }
+
+    public function testProtocolReplayNeedsLeaseAndUsesTheStoredDraft(): void
+    {
+        $this->pdo->exec("DELETE FROM eng_runs WHERE owner = 'tst-eng-replay'");
+        $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?, 'docker', 'active', 'agent.sync', 'x', NOW())")->execute(['test-engreplay-' . bin2hex(random_bytes(2))]);
+        $conn = (int) $this->pdo->lastInsertId();
+        $now = fn() => $this->t;
+        try {
+            $run = (new EngineeringStore($this->pdo, $now))->startRun('tst-eng-replay', 'Replay-Ziel', [], 'k-' . bin2hex(random_bytes(3)));
+            $j = new EngineeringJobs($this->pdo, $now);
+            $j->dispatch($run['id'], 'tst-eng-replay', $conn, ['catalogId' => 'tst-eng-replay']);
+            $c = $j->claim($conn, $run['id'], 'x');
+            $d = $j->draft($conn, $run['id'], $c['token'], 'tst-eng-replay', $this->def(false));
+            $r = $j->replay($conn, $run['id'], $c['token'], $d['version'], $this->records(), []);
+            self::assertSame('ok', $r['status']);
+            self::assertSame(0, $r['leftover']);
+            try {
+                $j->replay($conn, $run['id'], 'ffffffffffffffff', $d['version'], $this->records(), []);
+                self::fail('ohne Lease kein Replay');
+            } catch (\InvalidArgumentException) {
+            }
+        } finally {
+            foreach ($this->pdo->query("SELECT id FROM eng_runs WHERE owner = 'tst-eng-replay'")->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+                $this->pdo->exec("DELETE FROM eng_drafts WHERE run_id = '$id'");
+            }
+            $this->pdo->exec("DELETE FROM eng_runs WHERE owner = 'tst-eng-replay'");
+            $this->pdo->exec("DELETE FROM connect_commands WHERE created_by = 'tst-eng-replay'");
+            $this->pdo->exec("DELETE FROM connect_connections WHERE name LIKE 'test-engreplay-%'");
+        }
+    }
+}

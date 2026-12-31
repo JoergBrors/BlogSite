@@ -20,6 +20,7 @@ let srv, port, base;
 const handler = (req, res) => {
   const u = new URL(req.url, 'http://x'); seen.push({ path: u.pathname, headers: req.headers });
   const send = (st, body = '', h = {}) => { res.writeHead(st, h); res.end(body); };
+  const ra = /^\/ra\/(\d{3})\/(.*)$/.exec(u.pathname); if (ra) return send(Number(ra[1]), 'busy', { 'retry-after': decodeURIComponent(ra[2]) }); // Retry-After frei wählbar (F-19)
   const m = /^\/s\/(\d{3})$/.exec(u.pathname);
   if (m) { const st = Number(m[1]); if ([301, 302, 307, 308].includes(st)) return send(st, '', { location: '/ok' }); if (st === 429) return send(429, 'slow', { 'retry-after': '2' }); if (st === 204 || st === 304) return send(st); return send(st, st === 200 ? RSS : 'x', { 'content-type': st === 200 ? 'application/rss+xml' : 'text/plain' }); }
   switch (u.pathname) {
@@ -75,12 +76,24 @@ test('HTTP 304: kein Inhalt, Code not_modified; mit If-None-Match/If-Modified-Si
 test('ETag/Last-Modified/Cache-Control der Antwort werden gelesen; Zwischenspeicher-Header steuern den Agent nicht (Hinweis)', async () => {
   const r = await F('/ok'); assert.equal(r.headers.get('etag'), '"v1"'); assert.equal(r.headers.get('cache-control'), 'max-age=60');
 });
-test('Wiederholung bei 5xx/429: genau retries+1 Versuche, Wartezeit exponentiell mit Jitter; Retry-After wird derzeit nicht ausgewertet (Befund F-19)', async () => {
+test('Wiederholung bei 5xx/429: genau retries+1 Versuche, Wartezeit ohne Retry-After exponentiell mit Jitter', async () => {
   const before = seen.length; const waits = [];
   const q = await RS('/s/503', { sleep: async (ms) => { waits.push(ms); } });
-  assert.equal(q.code, 'http_503'); assert.equal(seen.length - before, 3, '1 Versuch + 2 Wiederholungen'); assert.equal(waits.length, 2); assert.ok(waits[1] > waits[0] * 0.9, JSON.stringify(waits));
-  const w2 = []; await RS('/s/429', { sleep: async (ms) => { w2.push(ms); } });
-  assert.ok(w2.length > 0 && w2.every((x) => x < 2000), JSON.stringify(w2)); // Retry-After: 2 s wird nicht gelesen – die Wartezeit stammt aus dem Backoff (dokumentierter Ist-Zustand)
+  assert.equal(q.code, 'http_503'); assert.equal(seen.length - before, 3, '1 Versuch + 2 Wiederholungen'); assert.equal(waits.length, 2); assert.ok(waits[0] >= 250 && waits[0] <= 750 && waits[1] >= 500 && waits[1] <= 1500, 'exponentiell mit Jitter (feste Grenzen, nicht vom Zufall abhängig): ' + JSON.stringify(waits));
+});
+test('F-19: Retry-After (Sekunden) wird eingehalten, mit kleinem Aufschlag; Ergebnis trägt die Wartezeit für die gespeicherte Wiederholung', async () => {
+  const w = []; const q = await RS('/s/429', { sleep: async (ms) => { w.push(ms); } }); // Server sendet retry-after: 2
+  assert.ok(w.length > 0 && w.every((x) => x >= 2000 && x <= 2200), JSON.stringify(w)); assert.equal(q.code, 'rate_limited'); assert.equal(q.retryAfterMs, 2000);
+});
+test('F-19: Retry-After über der Laufgrenze → kein Warten im Lauf, ein Versuch, Sperrzeit im Ergebnis (503 und 429)', async () => {
+  for (const st of [503, 429]) { const before = seen.length; const w = []; const q = await RS(`/ra/${st}/3600`, { sleep: async (ms) => { w.push(ms); } });
+    assert.equal(seen.length - before, 1, `${st}: kein erneuter Versuch`); assert.deepEqual(w, [], `${st}: nicht im Lauf gewartet`); assert.equal(q.retryAfterMs, 3_600_000); assert.equal(q.code, st === 429 ? 'rate_limited' : 'http_503'); }
+});
+test('F-19: Retry-After als HTTP-Datum (Zukunft/Vergangenheit) und ungültige Werte', async () => {
+  const w = []; await RS(`/ra/503/${encodeURIComponent(new Date(Date.now() - 60_000).toUTCString())}`, { sleep: async (ms) => { w.push(ms); } }); assert.ok(w.every((x) => x < 100), 'Datum in der Vergangenheit: sofort: ' + JSON.stringify(w));
+  const f = await RS(`/ra/503/${encodeURIComponent(new Date(Date.now() + 7_200_000).toUTCString())}`, { sleep: async () => {} }); assert.ok(f.retryAfterMs > 7_000_000 && f.retryAfterMs <= 7_200_000, 'Datum in der Zukunft'); 
+  const bad = []; const q = await RS('/ra/503/abc', { sleep: async (ms) => { bad.push(ms); } }); assert.equal(q.retryAfterMs, undefined); assert.ok(bad.length === 2 && bad[0] >= 250, 'ungültig: Standard-Backoff ' + JSON.stringify(bad));
+  const neg = await RS('/ra/503/-5', { sleep: async () => {} }); assert.equal(neg.retryAfterMs, undefined, 'negativer Wert ist ungültig');
 });
 test('4xx (außer 429) wird nicht wiederholt', async () => { const before = seen.length; await RS('/s/404'); assert.equal(seen.length - before, 1); });
 

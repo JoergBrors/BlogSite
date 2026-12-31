@@ -1,0 +1,77 @@
+// Engineering-Auftrag am Agent (ADR-CATALOG-030, AP11): übernimmt einen zugewiesenen Auftrag per Lease, führt den Optimierungszyklus aus
+// (runEngineering), meldet Fortschritt als Heartbeat und lädt Entwurf und Berichte hash-gebunden und idempotent hoch. Veröffentlicht/aktiviert nie.
+// Nutzt die bestehende Agent-Authentifizierung (api = PushClient.api, mTLS/Token wie alle Pushes). Wiederaufnahme: lokaler Zustand je Lauf.
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { runEngineering, fileState } from './engineer.mjs';
+import { toFindings } from './quality.mjs';
+
+const EP = '/api/connect/agent/engineering';
+const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
+const SAFE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/** Zusammenfassung der Stufen eines Dry-Runs; simulierte Stufen werden als solche gemeldet (zählen nicht als bestanden). */
+export function dryMetrics(dry) {
+  const stages = (dry.stages ?? []).map((s) => ({ stage: s.stage, status: s.status }));
+  return { mode: dry.mode, verdict: dry.verdict, stages, simulatedStages: stages.filter((s) => s.status === 'simulated').map((s) => s.stage), usage: dry.usage ?? null, isolation: dry.isolation ?? null };
+}
+
+/**
+ * Senke des Dry-Runs, die Datensätze und Anreicherungsergebnisse durch den echten Server-Code laufen lässt (isolierter Replay, Rollback; AP12).
+ * Ist der Server nicht erreichbar oder der Catalog privat, bleibt die Senke `simulated` (Stufen zählen dann nicht als bestanden).
+ */
+export function remoteSink({ call, token, draft }) {
+  const sink = { kind: 'server-replay', simulated: false, replay: null,
+    async store(records, _enriched, extra = {}) {
+      const fail = (code) => { sink.simulated = true; sink.replay = null; sink.reason = code; return { stored: 0, rejected: [] }; };
+      const d = await call({ op: 'draft', token, target: draft.id, config: draft }); if (!d.ok) return fail('draft_upload_failed');
+      const items = (extra.results ?? []).map((x) => ({ key: sha([x.source, x.externalId, x.ruleId]).slice(0, 32), source: x.source, external_id: x.externalId, rule: x.ruleId, status: x.status, code: x.code, schema: 2, data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance }));
+      const r = await call({ op: 'replay', token, version: d.body.version, records, enrichment: items }); if (!r.ok) return fail('replay_unreachable');
+      if (r.body.status === 'blocked') return fail(r.body.code ?? 'blocked');
+      sink.replay = r.body; const p = r.body.stages?.persistence ?? {}; const n = p.records ?? {};
+      const bad = (p.errors ?? []).map((e) => ({ id: '-', code: String(e).slice(0, 40) })).concat(Array.from({ length: p.enrichment?.rejected ?? 0 }, () => ({ id: '-', code: 'enrichment_rejected' })));
+      if (r.body.status === 'error') bad.push({ id: '-', code: 'replay_error' });
+      return { stored: (n.new ?? 0) + (n.changed ?? 0) + (n.same ?? 0), rejected: bad };
+    } };
+  return sink;
+}
+
+/**
+ * @param {{api:Function, runId:string, version?:string, dataDir?:string, fetchImpl?:Function, resolve?:Function, log?:Function, now?:()=>number, heartbeatMs?:number, validate?:Function}} o
+ * @returns {Promise<{status:string, state?:string}>}
+ */
+export async function runEngineeringJob(o) {
+  const log = o.log ?? (() => {}); const now = o.now ?? Date.now;
+  if (!SAFE.test(o.runId ?? '')) return { status: 'invalid' };
+  const call = async (body) => { let r; try { r = await o.api(EP, { runId: o.runId, ...body }); } catch { return { ok: false, status: 0 }; } return { ok: r.status === 200, status: r.status, body: r.body }; };
+  const c = await call({ op: 'claim', agent_version: o.version ?? '' });
+  if (!c.ok) return { status: c.status === 0 ? 'unreachable' : 'rejected' };
+  if (c.body.status !== 'claimed') return { status: c.body.status }; // held (läuft anderswo), closed, cancelled
+  const { token, input, budget, used } = c.body; const inp = input ?? {};
+  let stop = null; let hbChain = Promise.resolve(); let lastHb = 0;
+  const hb = (st) => { hbChain = hbChain.then(async () => { const r = await call({ op: 'heartbeat', token, used: { requests: st.used.requests, seconds: st.used.seconds, iterations: st.used.iterations }, progress: { iteration: st.iteration, steps: st.steps.length, status: st.status, fixes: st.fixes.length, verdict: st.last?.quality?.verdict ?? null } }); if (r.ok && r.body.stop) stop = r.body.stop; else if (!r.ok && r.status !== 0) stop = 'lease_lost'; }); return hbChain; };
+  const state = o.dataDir ? fileState(join(o.dataDir, `eng-${o.runId}-${sha(inp).slice(0, 8)}.json`)) : null;
+  const prior = state?.load() ?? null;
+  const r = await runEngineering({
+    goal: c.body.goal, catalogId: inp.catalogId, urls: inp.urls ?? [], alternatives: inp.alternatives, enrichmentRules: inp.enrichmentRules, fixtures: inp.fixtures,
+    makeSink: (draft) => remoteSink({ call, token, draft }), mode: inp.mode === 'live' && inp.allowLive === true ? 'live' : 'fixture', allowLive: inp.allowLive === true, fetchImpl: o.fetchImpl, resolve: o.resolve, validate: o.validate,
+    seed: c.body.seed ?? undefined, used0: used ?? {}, budget: { maxIterations: budget.maxIterations, maxRequests: budget.maxRequests, maxSeconds: budget.maxSeconds }, state: prior, now,
+    persist: (st) => { state?.save(st); if (now() - lastHb >= (o.heartbeatMs ?? 15000)) { lastHb = now(); hb(st); } },
+    shouldStop: () => (stop === 'cancel' || stop === 'lease_lost' ? 'cancel' : stop === 'pause' ? 'pause' : null),
+  });
+  await hbChain;
+  if (stop === 'lease_lost') return { status: 'lease_lost' }; // ein anderer Prozess hat übernommen; nichts mehr hochladen
+  if (r.draft && inp.catalogId) {
+    const d = await call({ op: 'draft', token, target: inp.catalogId, config: r.draft });
+    if (d.ok) {
+      const base = { version: d.body.version, configHash: d.body.configHash };
+      const q = r.quality; const dry = r.lastDry ?? null;
+      const idem = (k) => sha([o.runId, d.body.configHash, k]).slice(0, 40);
+      if (dry) await call({ op: 'report', token, ...base, kind: 'dryrun', metrics: { ...dryMetrics(dry), probes: Object.fromEntries(Object.entries(r.probes ?? {}).slice(0, 20).map(([k, p]) => [k, { code: p.code, verdict: p.verdict, runtimeType: p.runtimeType ?? null, itemsPath: p.itemsPath ?? null }])), terms: r.terms ?? [] }, findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : 'unknown' })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('dryrun') });
+      if (q) await call({ op: 'report', token, ...base, kind: 'quality', metrics: { verdict: q.verdict, summary: q.summary, blocking: q.blocking, unknown: q.unknown?.length ?? 0 }, findings: toFindings(q), simulated: !dry || (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('quality') });
+    }
+  }
+  const fin = await call({ op: 'finish', token, state: ['done', 'failed', 'exhausted', 'paused', 'cancelled'].includes(r.status) ? r.status : 'failed', finding: r.finding ?? null });
+  log(`engineering ${o.runId}: ${r.status}`);
+  return { status: 'finished', state: fin.body?.state ?? r.status };
+}

@@ -69,10 +69,26 @@ test('[synthetisch] CSV: Unicode, Zeilenobergrenze 5000, doppelte Spaltennamen (
   assert.equal(parseCsv('t\nÄÖÜ ß 日本').at(0).t, 'ÄÖÜ ß 日本');
   assert.equal(parseCsv('a\n' + Array.from({ length: 7000 }, (_, i) => i).join('\n')).length, 5000);
   assert.equal(parseCsv('a,a\n1,2')[0].a, '2');
-  assert.equal(parseCsv('a,b\nx"y,z')[0].b, '', 'Anführungszeichen mitten im Feld öffnet ein Zitat (Ist-Verhalten, dokumentiert)');
+  assert.throws(() => parseCsv('a,b\nx"y,z'), { code: 'format' }, 'Anführungszeichen mitten im Feld öffnet ein Zitat, das nie schließt: wird gemeldet (F-26)');
 });
-test('[synthetisch] CSV: nur Komma als Trennzeichen – Semikolon/Tab ergeben EINE Spalte (F-26, dokumentiert)', () => {
-  const r = parseCsv('id;title\n1;Hallo'); assert.deepEqual(Object.keys(r[0]), ['id;title']); assert.equal(parseCsv('id\ttitle\n1\tHallo')[0]['id\ttitle'], '1\tHallo');
+test('F-26: CSV-Trennzeichen Komma, Semikolon, Tab konfigurierbar', () => {
+  assert.deepEqual(parseCsv('id;title\n1;Hallo', 5000, ';'), [{ id: '1', title: 'Hallo' }]);
+  assert.deepEqual(parseCsv('id\ttitle\n1\tHallo', 5000, 'tab'), [{ id: '1', title: 'Hallo' }]);
+  assert.deepEqual(parseCsv('id,title\n1,Hallo', 5000, ','), [{ id: '1', title: 'Hallo' }]);
+  assert.equal(parseCsv('id;title\n1;"a;b"', 5000, ';')[0].title, 'a;b', 'Trennzeichen im Zitat bleibt Inhalt');
+  assert.equal(parseCsv('id,title\n1,"a;b"', 5000, ',')[0].title, 'a;b');
+  assert.equal(parseSource('csv', 'id;title\n1;Hallo', { delimiter: ';' }).items[0].title, 'Hallo', 'über die Quellenregel');
+});
+test('F-26: automatische Erkennung, mehrdeutig/unbekannt/ungültig wird gemeldet', () => {
+  assert.equal(parseCsv('id;title;x\n1;a;b', 5000, 'auto')[0].title, 'a'); assert.equal(parseCsv('id\ttitle\n1\ta', 5000, 'auto')[0].title, 'a'); assert.equal(parseCsv('"a;b",c,d\n1,2,3', 5000, 'auto')[0].c, '2', 'Semikolon im Zitat zählt nicht');
+  assert.throws(() => parseCsv('a,b;c\n1,2;3', 5000, 'auto'), { code: 'delimiter_ambiguous' });
+  assert.throws(() => parseCsv('nurspalte\n1', 5000, 'auto'), { code: 'delimiter_unknown' });
+  assert.throws(() => parseCsv('a,b\n1,2', 5000, '|'), { code: 'delimiter_invalid' });
+  assert.throws(() => parseCsv('a,b\n1,2', 5000, '\t'), { code: 'delimiter_invalid' }, 'rohes Tab-Zeichen ist kein Wert; „tab“ verwenden');
+  assert.throws(() => parseCsv('id;title\n1;Hallo'), { code: 'delimiter_mismatch' }, 'Standard Komma, Kopfzeile mit Semikolon: kein stilles Ergebnis mit einer Spalte');
+  assert.throws(() => parseCsv('id\ttitle\n1\tHallo'), { code: 'delimiter_mismatch' });
+  assert.throws(() => parseCsv('a,b\n"offen,2'), { code: 'format' });
+  assert.throws(() => parseSource('csv', 'a;b\n1;2', { delimiter: 'x' }), { code: 'delimiter_invalid' });
 });
 test('[synthetisch] CSV → Datensätze über die Zuordnung; Spalten fehlen → null statt Fehler', () => {
   const { items } = parseSource('csv', 'id,name,link,date\n1,Eins,https://example.org/1,2026-12-01\n2,,https://example.org/2,x', {});

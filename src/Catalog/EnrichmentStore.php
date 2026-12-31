@@ -14,7 +14,7 @@ final class EnrichmentStore
 {
     public const MAX_RESULTS = 200;
     public const MAX_DATA = 65536;
-    private const IDENT = ['cve' => '/^CVE-\d{4}-\d{4,7}$/', 'ghsa' => '/^GHSA(-[2-9cfghjmpqrvwx]{4}){3}$/', 'cwe' => '/^CWE-\d{1,5}$/', 'mitre_attack' => '/^T\d{4}(\.\d{3})?$/'];
+    private const IDENT = ['cve' => '/^CVE-\d{4}-\d{4,7}$/', 'ghsa' => '/^GHSA(-[2-9cfghjmpqrvwx]{4}){3}$/', 'adv' => '/^ADV\d{6}$/', 'cwe' => '/^CWE-\d{1,5}$/', 'mitre_attack' => '/^T\d{4}(\.\d{3})?$/'];
 
     public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
     {

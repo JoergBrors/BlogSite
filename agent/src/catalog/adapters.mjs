@@ -27,16 +27,35 @@ function feedEntries(xml) {
     published: text(child(e, 'pubDate')) || text(child(e, 'dc:date')), updated: text(child(e, 'atom:updated')), categories: childrenOf(e, 'category').map(text).filter(Boolean) }));
 }
 
-export function parseCsv(src, maxRows = 5000) {
+const DELIMS = { ',': ',', ';': ';', tab: '\t', auto: 'auto' };
+const fmtErr = (msg, code = 'format') => Object.assign(new Error(msg), { code });
+
+/** Trennzeichen aus der Kopfzeile (außerhalb von Anführungszeichen) bestimmen; mehrdeutig oder keines = Fehler. */
+export function detectDelimiter(src) {
+  const line = String(src).replace(/^\uFEFF/, '').split(/\r?\n/).find((l) => l.trim() !== '') ?? '';
+  const n = { ',': 0, ';': 0, '\t': 0 }; let q = false;
+  for (const c of line) { if (c === '"') q = !q; else if (!q && c in n) n[c]++; }
+  const found = Object.entries(n).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  if (!found.length) throw fmtErr('CSV: kein Trennzeichen (Komma, Semikolon, Tabulator) in der Kopfzeile erkennbar', 'delimiter_unknown');
+  if (found.length > 1 && found[0][1] === found[1][1]) throw fmtErr(`CSV: Trennzeichen mehrdeutig (${found.map(([k, v]) => `${k === '\t' ? 'Tab' : k} ×${v}`).join(', ')}); „delimiter“ der Quelle festlegen`, 'delimiter_ambiguous');
+  return found[0][0];
+}
+
+/** CSV lesen. delimiter: ',' (Standard), ';', 'tab' oder 'auto'. Ungültiges Trennzeichen, nicht geschlossene Anführungszeichen und – mit Komma als Standard – eine Kopfzeile, die offensichtlich anders getrennt ist, werden gemeldet. */
+export function parseCsv(src, maxRows = 5000, delimiter = ',') {
+  if (!(delimiter in DELIMS)) throw fmtErr('CSV: ungültiges Trennzeichen „' + String(delimiter).slice(0, 10) + '“ (erlaubt: , ; tab auto)', 'delimiter_invalid');
+  const d = delimiter === 'auto' ? detectDelimiter(src) : DELIMS[delimiter];
   const rows = []; let row = [], f = '', q = false;
   const s = String(src).replace(/^\uFEFF/, '');
   for (let i = 0; i < s.length && rows.length <= maxRows; i++) {
     const c = s[i];
     if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
-    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some((x) => x !== '')) rows.push(row); row = []; } else f += c;
+    else if (c === '"') q = true; else if (c === d) { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some((x) => x !== '')) rows.push(row); row = []; } else f += c;
   }
+  if (q) throw fmtErr('CSV: Anführungszeichen nicht geschlossen', 'format');
   if (f !== '' || row.length) { row.push(f); rows.push(row); }
   const [head, ...rest] = rows; if (!head) return [];
+  if (delimiter === ',' && head.length === 1 && /[;\t]/.test(head[0])) throw fmtErr('CSV: Kopfzeile enthält ' + (head[0].includes(';') ? 'Semikolon' : 'Tabulator') + ', aber das Trennzeichen der Quelle ist das Komma; „delimiter“ der Quelle setzen', 'delimiter_mismatch');
   return rest.slice(0, maxRows).map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? ''])));
 }
 
@@ -57,7 +76,7 @@ export function parseSource(type, body, rules = {}) {
     if (rules.single && !Array.isArray(list) && list && typeof list === 'object') return { items: [list], shape: Object.keys(list).sort() }; // Lookup-Quellen: eine Antwort = ein Eintrag
     if (!Array.isArray(list)) throw Object.assign(new Error('Keine Eintragsliste (Pfad zur Liste fehlt)'), { code: 'schema' });
     items = list.filter((x) => x && typeof x === 'object').slice(0, 5000);
-  } else if (type === 'csv') items = parseCsv(body);
+  } else if (type === 'csv') items = parseCsv(body, 5000, rules.delimiter ?? ',');
   else throw Object.assign(new Error('Format nicht unterstützt'), { code: 'unsupported' });
   const shape = items.length ? Object.keys(items[0]).sort() : [];
   return { items, shape };

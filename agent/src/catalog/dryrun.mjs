@@ -1,0 +1,96 @@
+// Isolierter Dry-Run einer vollständigen Catalog- und Anreicherungskette (ADR-CATALOG-030, AP5).
+// Stufen: discovery → parsing → mapping → filtering → normalization → deduplication → lookup → enrichment → persistence → knowledge → mcp → llm_context.
+// Isolation: nichts wird auf Platte, in Datenbanken oder zum Server geschrieben; Zwischenspeicher ist leer und verworfen; nur GET.
+// Datenquellen: `fixtures` (synthetisch oder aufgezeichnet, kein Netz) oder – nur mit allowLive:true und eigenem Request-Limit – echte GET-Abrufe.
+// Ehrlichkeit: Stufen, die serverseitig stattfinden (persistence/knowledge/mcp), werden hier nur `simulated` und zählen nie als bestanden (belegt durch PHP-Tests bzw. einen eigenen `sink`).
+import { runSource } from './engine.mjs';
+import { runEnrichment } from './enrich/engine.mjs';
+import { analyzeBody } from './probe.mjs';
+import { findIdentifiersDetailed } from './enrich/extractors.mjs';
+import { buildContext, knowledgeText } from '../research/context.mjs';
+
+export const STAGES = ['discovery', 'parsing', 'mapping', 'filtering', 'normalization', 'deduplication', 'lookup', 'enrichment', 'persistence', 'knowledge', 'mcp', 'llm_context'];
+export const STAGE_STATUS = ['ok', 'failed', 'skipped', 'simulated', 'blocked'];
+export const LIMITS = Object.freeze({ maxRequests: 50, maxRecords: 200 });
+const PUB = async () => [{ address: '93.184.216.34', family: 4 }];
+const reply = (f) => ({ status: f.status ?? 200, headers: new Headers(f.headers ?? {}), arrayBuffer: async () => new TextEncoder().encode(String(f.body ?? '')).buffer, text: async () => String(f.body ?? '') });
+
+/** Fetch-Ersatz aus Fixtures (kein Netz). Unbekannte Adressen schlagen mit `fixture_missing` fehl. */
+export const fixtureFetch = (fixtures) => async (u) => { const f = fixtures?.[u] ?? fixtures?.[String(u).replace(/#.*$/, '')]; if (!f) throw Object.assign(new Error('fixture_missing'), { fixture: true }); return reply(f); };
+
+/** In-Memory-Senke: prüft nur die Annahmeregeln, schreibt nichts (Stufe bleibt `simulated`). */
+export function memorySink() {
+  return { kind: 'memory', simulated: true, store(records, enriched) {
+    const rejected = []; for (const r of records) { if (!r.external_id || String(r.external_id).length > 190) rejected.push({ id: String(r.external_id ?? '').slice(0, 40), code: 'bad_external_id' }); else if (JSON.stringify(enriched[r._key] ?? {}).length > 200_000) rejected.push({ id: r.external_id, code: 'too_large' }); }
+    return { stored: records.length - rejected.length, rejected };
+  } };
+}
+
+/**
+ * @param {{key?:string, visibility?:string, definition:object}} cat
+ * @param {{mode?:'fixture'|'live', allowLive?:boolean, fixtures?:Record<string,{status?:number,headers?:object,body:string}>, fetchImpl?:Function, resolve?:Function, limits?:object, sink?:object, now?:()=>number, sources?:string[]}} o
+ */
+export async function runDryRun(cat, o = {}) {
+  const def = cat.definition ?? {}; const lim = { ...LIMITS, ...(o.limits ?? {}) }; const now = o.now ?? Date.now; const mode = o.mode ?? 'fixture';
+  if (mode === 'live' && o.allowLive !== true) return { code: 'live_not_approved', stages: [], note: 'Live-GET-Abrufe brauchen eine ausdrückliche Freigabe je Auftrag (allowLive).' };
+  const used = { requests: 0, bytes: 0, refused: 0, byUrl: {}, methods: new Set() }; const bodies = new Map();
+  const base = mode === 'live' ? o.fetchImpl : (async (u) => { const f = o.fixtures?.[u] ?? o.fixtures?.[String(u).replace(/#.*$/, '')]; if (!f) throw Object.assign(new Error('fixture_missing'), { fixture: true }); return reply(f); });
+  const fetchImpl = async (u, init) => {
+    if (used.requests >= lim.maxRequests) { used.refused++; throw new Error('Request-Limit des Dry-Runs erreicht'); }
+    used.requests++; used.methods.add(String(init?.method ?? 'GET').toUpperCase()); used.byUrl[u] = (used.byUrl[u] ?? 0) + 1;
+    const r = await base(u, init);
+    try { const c = typeof r.clone === 'function' ? r.clone() : r; const buf = Buffer.from(await c.arrayBuffer()); used.bytes += buf.length; if (!bodies.has(u)) bodies.set(u, { status: r.status, headers: Object.fromEntries([...(r.headers?.entries?.() ?? [])]), body: buf.toString('utf8') }); } catch { /* Aufzeichnung ist optional */ }
+    return r;
+  };
+  const fo = { fetchImpl, resolve: o.resolve ?? PUB, purpose: 'dryrun' };
+  const stages = Object.fromEntries(STAGES.map((s) => [s, { stage: s, status: 'skipped', ms: 0, in: null, out: null, errors: [], gaps: [], requests: 0, cacheHits: 0 }]));
+  const timed = async (name, fn) => { const t0 = now(); try { await fn(stages[name]); } catch (e) { stages[name].status = 'failed'; stages[name].errors.push(String(e?.code ?? e?.message ?? e).slice(0, 60)); } stages[name].ms = now() - t0; };
+  const srcs = (def.sources ?? []).filter((s) => !s.lookup && (!o.sources || o.sources.includes(s.id)));
+  const all = []; const perSource = [];
+  for (const s of srcs) {
+    const before = used.requests; const r = await runSource(s, { fetchOpts: fo, retries: 0 });
+    perSource.push({ id: s.id, type: s.type, code: r.code, total: r.total, invalid: r.invalid, filtered: r.filtered, dups: r.dups, kept: r.records.length, requests: used.requests - before });
+    for (const rec of r.records) all.push({ ...rec, _src: s.id });
+  }
+  const sum = (k) => perSource.reduce((a, x) => a + (x[k] ?? 0), 0); const failedSrc = perSource.filter((x) => x.code !== 'ok');
+  const recs = all.slice(0, lim.maxRecords);
+  await timed('discovery', (st) => { st.in = srcs.length; const out = []; for (const s of srcs) { const b = bodies.get(s.url); if (!b) { st.gaps.push(`no_body:${s.id}`); continue; } const a = analyzeBody({ url: s.url, status: b.status, contentType: b.headers?.['content-type'] ?? '', body: b.body, now: now() }); out.push({ id: s.id, format: a.format, verdict: a.verdict, gaps: a.gaps }); for (const g of a.gaps) st.gaps.push(`mapping:${s.id}:${g}`); if (a.verdict === 'unsuitable' || a.verdict === 'unreachable') st.errors.push(`${s.id}:${a.verdict}`); } st.out = out; st.status = st.errors.length ? 'failed' : srcs.length ? 'ok' : 'skipped'; });
+  await timed('parsing', (st) => { st.in = srcs.length; st.out = sum('total'); st.errors = failedSrc.map((x) => `${x.id}:${x.code}`); st.status = srcs.length ? (failedSrc.length ? 'failed' : 'ok') : 'skipped'; if (!st.errors.length && srcs.length && st.out === 0) st.gaps.push('no_items'); });
+  await timed('mapping', (st) => { st.in = sum('total'); st.out = sum('total') - sum('invalid'); st.status = srcs.length ? 'ok' : 'skipped'; if (sum('invalid')) st.gaps.push(`unmappable:${sum('invalid')}`); });
+  await timed('filtering', (st) => { st.in = sum('total') - sum('invalid'); st.out = st.in - sum('filtered'); st.status = srcs.length ? 'ok' : 'skipped'; });
+  await timed('normalization', (st) => { st.in = recs.length; st.out = recs.length; st.status = srcs.length ? 'ok' : 'skipped'; const nd = recs.filter((r) => !r.published_at && !r.updated_at).length, nu = recs.filter((r) => !r.canonical_url).length; if (nd) st.gaps.push(`no_date:${nd}`); if (nu) st.gaps.push(`no_url:${nu}`); st.out = { records: recs.length, noDate: nd, noUrl: nu }; });
+  await timed('deduplication', (st) => { st.in = sum('total'); st.out = { removed: sum('dups'), kept: sum('kept') }; st.status = srcs.length ? 'ok' : 'skipped'; if (sum('dups')) st.gaps.push(`duplicates:${sum('dups')}`); });
+  let en = { results: [], enriched: {}, metrics: { requests: 0, cacheHits: 0, byRule: {} }, errors: [] };
+  const enr = def.enrichment; const hasEnr = Number(def.schemaVersion) === 2 && enr?.enabled !== false && (enr?.rules ?? []).length;
+  if (hasEnr) {
+    const rules = enr.rules.map((r) => ({ ...r, enabled: true })); const catalog = { key: cat.key ?? def.id ?? 'dryrun', visibility: cat.visibility ?? def.visibility ?? 'public', definition: { ...def, enrichment: { ...enr, enabled: true, rules } } };
+    const own = (cid, sid) => { if (cid !== def.id) return null; const s = (def.sources ?? []).find((x) => x.id === sid); return s ? { source: s, catalogEnabled: true } : null; };
+    try { en = await runEnrichment(catalog, recs, { ...fo, now, cacheStore: {}, findSource: own, lookupDone: () => ({}), sleep: async () => {}, fetchOpts: fo }); } catch (e) { en.errors.push(String(e?.message ?? e).slice(0, 80)); }
+  }
+  const byType = (lookup) => en.results.filter((r) => (r.type === 'legacy_lookup') === lookup);
+  const summarize = (list) => { const o2 = { results: list.length, ok: 0, failed: 0, skipped: 0, other: 0, codes: {}, requests: 0, cacheHits: 0 }; for (const r of list) { o2[['ok', 'failed', 'skipped'].includes(r.status) ? r.status : 'other']++; o2.codes[r.code] = (o2.codes[r.code] ?? 0) + 1; o2.requests += r.requests ?? 0; o2.cacheHits += r.cacheHits ?? 0; } return o2; };
+  for (const [name, list] of [['lookup', byType(true)], ['enrichment', byType(false)]]) {
+    await timed(name, (st) => { st.in = recs.length; if (!hasEnr || !list.length) { st.status = 'skipped'; st.out = null; return; } const s = summarize(list); st.out = s; st.requests = s.requests; st.cacheHits = s.cacheHits; st.status = s.failed ? 'failed' : 'ok'; for (const [c, n] of Object.entries(s.codes)) if (c !== 'ok') st.gaps.push(`${c}:${n}`); if (s.failed) st.errors.push(...Object.keys(s.codes).filter((c) => !['ok', 'condition_false', 'no_input'].includes(c))); });
+  }
+  const keyed = recs.map((r) => ({ ...r, _key: r._src ? `${r._src}|${r.external_id}` : String(r.external_id) }));
+  const sink = o.sink ?? memorySink();
+  await timed('persistence', async (st) => { st.in = keyed.length; const r = await sink.store(keyed, en.enriched ?? {}, { results: en.results ?? [], configHash: cat.configHash }); st.out = { stored: r.stored, rejected: r.rejected.length }; st.errors.push(...r.rejected.slice(0, 5).map((x) => x.code)); st.status = sink.simulated ? 'simulated' : (r.rejected.length ? 'failed' : 'ok'); });
+  const items = keyed.map((r) => { const e = en.enriched?.[r._key]?.enrichment ?? {}; const own = findIdentifiersDetailed([r.external_id, r.title, r.summary].join('\n'), ['cve', 'ghsa', 'adv']).ids; const merged = {}; for (const src of [own, e.identifiers ?? {}]) for (const [t, vs] of Object.entries(src)) merged[t] = [...new Set([...(merged[t] ?? []), ...(vs ?? [])])]; // Kennungen aus dem Datensatz selbst und aus der Anreicherung
+  return { ...r, knowledge: { identifiers: Object.entries(merged).flatMap(([t, vs]) => vs.map((v) => ({ type: t, value: v }))), references: (e.references ?? []).map((u) => ({ url: typeof u === 'string' ? u : u.url })), enrichmentStatus: e.status } }; });
+  await timed('knowledge', (st) => { st.in = keyed.length; st.out = { items: items.length, withIdentifiers: items.filter((i) => i.knowledge.identifiers.length).length, withReferences: items.filter((i) => i.knowledge.references.length).length }; const rk = sink.replay?.stages?.knowledge; if (rk) { st.out = rk; st.status = rk.status === 'ok' ? 'ok' : 'failed'; if (rk.status !== 'ok') st.errors.push('knowledge_replay_failed'); } else st.status = sink.simulated ? 'simulated' : 'ok'; });
+  await timed('mcp', (st) => { st.in = items.length; const rm = sink.replay?.stages?.mcp; if (rm) { st.out = rm; st.status = rm.status === 'ok' ? 'ok' : rm.status === 'skipped' ? 'skipped' : 'failed'; if (st.status === 'failed') st.errors.push('mcp_replay_failed'); } else { st.out = null; st.status = 'simulated'; st.gaps.push('not_executed: serverseitig (KnowledgeItem/MCP) durch PHP-Tests belegt, hier nicht ausgeführt'); } });
+  let ctxOut = null;
+  await timed('llm_context', (st) => { st.in = items.length; const c = buildContext(sink.replay?.items?.length ? sink.replay.items : items, { format: 'compact' }); st.source = sink.replay?.items?.length ? 'mcp_items' : 'local_items'; const text = c.text ?? c.context ?? ''; const ids = new Set(items.flatMap((i) => i.knowledge.identifiers.map((x) => x.value))); const missing = [...ids].filter((v) => !text.includes(v)); st.out = { chars: text.length, tokensEst: Math.ceil(text.length / 4), items: items.length, omitted: c.omitted ?? c.stats?.omitted ?? null, identifiersInContext: ids.size - missing.length, identifiersMissing: missing.length }; if (missing.length) st.gaps.push(`identifiers_not_in_context:${missing.length}`); st.status = items.length ? 'ok' : 'skipped'; ctxOut = text.length; });
+  const list = STAGES.map((s) => stages[s]);
+  const gaps = list.flatMap((s) => s.gaps.map((g) => `${s.stage}:${g}`));
+  const verdict = list.some((s) => s.status === 'failed') ? 'fail' : list.every((s) => ['skipped', 'simulated'].includes(s.status)) ? 'unknown' : 'pass';
+  const clip = (v, n) => String(v ?? '').slice(0, n);
+  const recordsOut = items.map((i) => ({ src: i._src ?? null, id: clip(i.external_id, 190), title: clip(i.title, 120), url: i.canonical_url || null, published: i.published_at ?? null, updated: i.updated_at ?? null, ids: i.knowledge.identifiers.map((x) => `${x.type}:${x.value}`).slice(0, 20), refs: i.knowledge.references.length, enrichment: i.knowledge.enrichmentStatus ?? null }));
+  return { code: 'ok', mode, isolation: { writes: 0, methods: [...used.methods], cache: 'leer, verworfen', sink: sink.kind ?? 'custom' }, usage: { requests: used.requests, requestLimit: lim.maxRequests, refused: used.refused, bytes: used.bytes, enrichmentRequests: en.metrics?.requests ?? 0, cacheHits: en.metrics?.cacheHits ?? 0, byUrl: used.byUrl }, sources: perSource, rules: en.metrics?.byRule ?? {}, recordsOut, stages: list, gaps, verdict, errors: en.errors ?? [], records: recs.length, note: 'persistence/knowledge/mcp sind ohne eigene Senke nur simuliert und zählen nicht als bestanden.' };
+}
+
+/** Wiederholt nur Stufen ab einer Stufe (Ergebnis früherer Stufen wird nicht neu berechnet) – für den Optimierungszyklus: gleiche Eingabe ⇒ gleiche Ausgabe, daher genügt ein erneuter Lauf mit geänderter Definition; diese Hilfe vergleicht zwei Läufe stufenweise. */
+export function compareRuns(a, b) {
+  const out = []; for (const s of STAGES) { const x = a.stages.find((t) => t.stage === s), y = b.stages.find((t) => t.stage === s); if (!x || !y) continue; if (x.status !== y.status || JSON.stringify(x.out) !== JSON.stringify(y.out) || x.gaps.join() !== y.gaps.join()) out.push({ stage: s, from: x.status, to: y.status, gapsBefore: x.gaps.length, gapsAfter: y.gaps.length }); }
+  return { changedStages: out, verdict: { from: a.verdict, to: b.verdict }, gapsBefore: a.gaps.length, gapsAfter: b.gaps.length };
+}

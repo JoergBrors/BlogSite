@@ -1,5 +1,5 @@
 // Feed-Erkennung und Vorschau (ADR-PLATFORM-011): läuft nur auf der Runtime, mit SSRF-Schutz (DNS-Pinning, nur https, nur der angegebene Host).
-import { safeFetch } from './gateway/ssrf.mjs';
+import { governedFetch } from './gateway/fetch-governor.mjs';
 
 const dec = (s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const first = (x, re) => { const m = re.exec(x); return m ? dec(m[1]) : ''; };
@@ -30,7 +30,7 @@ export async function discoverFeed(raw, opts = {}) {
   let u; try { u = new URL(raw); } catch { return { code: 'bad_url' }; }
   if (u.protocol !== 'https:') return { code: 'bad_url' };
   const host = u.hostname.toLowerCase(), allowHosts = [host, host.startsWith('www.') ? host.slice(4) : 'www.' + host];
-  const get = async (url) => { try { return await safeFetch(url, { allowHosts, headers: { accept: 'application/rss+xml, application/atom+xml, text/html;q=0.8', 'user-agent': 'BlogSite-Agent/1' }, maxBytes: 600_000, ...opts }); } catch (e) { return { err: /gesperrt|Erlaubnisliste|Nur HTTPS|auflösbar/.test(String(e?.message)) ? 'blocked' : 'network' }; } };
+  const get = async (url) => { try { return await governedFetch(url, { purpose: 'discovery', allowHosts, headers: { accept: 'application/rss+xml, application/atom+xml, text/html;q=0.8' }, maxBytes: 600_000, ...opts }); } catch (e) { return { err: /gesperrt|Erlaubnisliste|Nur HTTPS|auflösbar/.test(String(e?.message)) ? 'blocked' : 'network' }; } };
   const r = await get(u.href);
   if (r.err) return { code: r.err };
   const direct = parseFeed(r.text);

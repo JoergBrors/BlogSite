@@ -2,9 +2,9 @@
 // Identisch für den Agentenlauf und das Testlabor (dry). Inhalte sind unvertrauenswürdige Daten, nie Anweisungen.
 import { getProvider } from './providers.mjs';
 import { EnrichCache, cacheKey } from './cache.mjs';
-import { findIdentifiers } from './extractors.mjs';
+import { findIdentifiersDetailed, truncationNote } from './extractors.mjs';
 
-const IDENT_TYPES = ['cve', 'ghsa', 'cwe', 'mitre_attack'];
+const IDENT_TYPES = ['cve', 'ghsa', 'adv', 'cwe', 'mitre_attack'];
 const NEGATIVE = new Set(['http_404', 'http_410', 'type_not_allowed', 'format', 'schema', 'host_not_allowed', 'invalid_key', 'challenge', 'login_required', 'consent_wall', 'js_required']); // dauerhaft: kurz negativ zwischenspeichern
 const MAX_VALUES = 10; // Werte je Regel und Eintrag (z. B. Referenzen)
 /** Identität eines Quelldatensatzes (ADR-CATALOG-029): Quelle + Kennung; ohne Quelle (Testlabor) nur die Kennung. Gleiche Kennungen aus verschiedenen Quellen kollidieren nie. */
@@ -63,8 +63,9 @@ export async function runEnrichment(catalog, records, env = {}) {
   const ctxs = new Map();
   for (const rec of records) { // Ausgangskennungen: nur aus dem Datensatz selbst (Herkunft „record“)
     const text = [rec.external_id, rec.title, rec.summary, ...Object.values(rec.attributes ?? {})].join('\n');
-    ctxs.set(recordKey(rec), { identifiers: Object.fromEntries(Object.entries(findIdentifiers(text, IDENT_TYPES)).map(([k, v]) => [k, v])), references: [...(rec.evidence ?? [])], status: {}, prov: [] });
-    out.enriched[recordKey(rec)] = { enrichment: { status: 'pending', identifiers: {}, references: [] } };
+    const fi = findIdentifiersDetailed(text, IDENT_TYPES); const cutNote = truncationNote(fi.truncated); if (cutNote) { out.metrics.identifiersTruncated = (out.metrics.identifiersTruncated ?? 0) + 1; out.metrics.truncatedIdentifierRecords = (out.metrics.truncatedIdentifierRecords ?? 0) + 1; }
+    ctxs.set(recordKey(rec), { identifiers: Object.fromEntries(Object.entries(fi.ids).map(([k, v]) => [k, v])), identifiersIncomplete: cutNote || undefined, references: [...(rec.evidence ?? [])], status: {}, prov: [] });
+    out.enriched[recordKey(rec)] = { enrichment: { status: 'pending', identifiers: {}, references: [], ...(cutNote ? { identifiersIncomplete: cutNote, identifiersTotal: Object.fromEntries(Object.entries(fi.truncated).map(([t, v]) => [t, v.found])) } : {}) } };
   }
   const M = (id) => (out.metrics.byRule[id] ??= { requests: 0, cacheHits: 0, ok: 0, failed: 0, skipped: 0, bytes: 0, ms: 0, codes: {} });
   const halted = new Set(); const lastReq = new Map();
@@ -91,15 +92,15 @@ export async function runEnrichment(catalog, records, env = {}) {
       if (!whenOk(rule.when, ctx, rec)) { Object.assign(res, { status: 'skipped', code: 'condition_false' }); done(); continue; }
       const values = valuesOf(ctx, rec, rule.input.field, MAX_VALUES, rule);
       if (!values.length) { Object.assign(res, { status: 'skipped', code: 'no_input' }); done(); continue; }
-      const entries = []; let lastCode = 'ok';
+      const entries = []; let lastCode = 'ok'; let lastRetry = null;
       const scope = cfg.cache?.scope; const ckey = (v) => cacheKey({ provider: rule.type, input: v, rule, scope, catalogKey: catalog.key, visibility: catalog.visibility });
       const absorb = (r) => { for (const [t, vs] of Object.entries(r.identifiers ?? {})) { const set = new Set([...(ctx.identifiers[t] ?? []), ...vs]); ctx.identifiers[t] = [...set].slice(0, 100); res.identifiers[t] = [...new Set([...(res.identifiers[t] ?? []), ...vs])]; } for (const x of r.references ?? []) if (!ctx.references.includes(x) && ctx.references.length < 200) ctx.references.push(x); res.references.push(...(r.references ?? [])); if (rule.output?.includeProvenance !== false) res.provenance.push(...(r.provenance ?? [])); };
       const account = (r, cached) => { res.requests += r.requests ?? 0; res.bytes += r.bytes ?? 0; res.ms += r.ms ?? 0; m.requests += r.requests ?? 0; m.bytes += r.bytes ?? 0; m.ms += r.ms ?? 0; out.metrics.requests += r.requests ?? 0; out.metrics.bytes += r.bytes ?? 0; out.metrics.ms += r.ms ?? 0; if (cached) { res.cacheHits++; m.cacheHits++; out.metrics.cacheHits++; out.metrics.avoided++; } out.steps.length < 400 && out.steps.push({ rule: rule.id, record: rk, code: r.code, cached: !!cached, status: r.status ?? null, bytes: r.bytes ?? 0, ms: r.ms ?? 0 }); };
       if (prov.bulk) {
         if (budget <= 0 || now() > deadline) { out.metrics.aborted ??= budget <= 0 ? 'maxRequestsPerRun' : 'maxRunSeconds'; Object.assign(res, { status: 'deferred', code: 'limit' }); done(); continue; }
         const r = await prov.run({ rule, values: values.slice(0, rule.limits.maxPerRun), rec, env: { ...env, now, sleep } });
-        budget -= r.requests ?? 0; account(r, false); lastCode = r.code; res.data = r.entries; absorb(r);
-        if (r.code !== 'ok') Object.assign(res, { status: ['empty', 'target_missing', 'target_disabled'].includes(r.code) ? 'unavailable' : 'failed', code: r.code });
+        budget -= r.requests ?? 0; account(r, false); lastCode = r.code; if (r.retryAfterMs != null) lastRetry = Math.max(lastRetry ?? 0, r.retryAfterMs); res.data = r.entries; absorb(r);
+        if (r.code !== 'ok') Object.assign(res, { status: ['empty', 'target_missing', 'target_disabled'].includes(r.code) ? 'unavailable' : 'failed', code: r.code, ...(lastRetry != null ? { retryAfterMs: lastRetry } : {}) });
         done(); continue;
       }
       for (const v of values) {
@@ -109,11 +110,11 @@ export async function runEnrichment(catalog, records, env = {}) {
         if (work >= rule.limits.maxPerRun || budget <= 0 || now() > deadline) { out.metrics.aborted ??= budget <= 0 ? 'maxRequestsPerRun' : now() > deadline ? 'maxRunSeconds' : null; lastCode = 'limit'; out.metrics.skipped++; continue; }
         const wait = (lastReq.get(rule.id) ?? 0) + rule.limits.minIntervalMs - now(); if (wait > 0) await sleep(wait);
         const r = await prov.run({ rule, value: v, rec, env: { ...env, now, sleep } });
-        lastReq.set(rule.id, now()); work++; budget -= r.requests ?? 0; account(r, false); lastCode = r.code;
+        lastReq.set(rule.id, now()); work++; budget -= r.requests ?? 0; account(r, false); lastCode = r.code; if (r.retryAfterMs != null) lastRetry = Math.max(lastRetry ?? 0, r.retryAfterMs);
         if (r.code === 'ok') { entries.push(r.data); absorb(r); cache.set(key, true, { data: r.data, identifiers: r.identifiers, references: r.references, provenance: r.provenance }); }
         else { if (r.code === 'rate_limited') halted.add(rule.id); else if (NEGATIVE.has(r.code)) cache.set(key, false, null, r.code); }
       }
-      if (entries.length) { res.data = rule.type === 'article_url' ? entries[0] : entries; } else { Object.assign(res, { status: lastCode === 'limit' ? 'deferred' : 'failed', code: lastCode }); }
+      if (entries.length) { res.data = rule.type === 'article_url' ? entries[0] : entries; } else { Object.assign(res, { status: lastCode === 'limit' ? 'deferred' : 'failed', code: lastCode, ...(lastRetry != null ? { retryAfterMs: lastRetry } : {}) }); }
       done();
     }
   }
