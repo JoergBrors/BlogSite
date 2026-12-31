@@ -265,3 +265,18 @@ test('reference_url: Seitenrahmen-Links auf nicht erlaubte Hosts verbrauchen die
   r = await runEnrichment(cat([RULE, none]), [rec()], env(counting(() => resp(page))));
   const sk = r.results.find((x) => x.ruleId === 'second'); assert.equal(sk.status, 'skipped'); assert.equal(sk.code, 'no_input');
 });
+
+// ---- F-18: gekürzte Kennungslisten werden ausdrücklich als unvollständig gekennzeichnet ----
+import { findIdentifiersDetailed, findIdentifiers as findIdsF18, truncationNote as truncNoteF18, extractArticle as extractF18 } from '../src/catalog/enrich/extractors.mjs';
+const manyCves = (n) => Array.from({ length: n }, (_, i) => `CVE-2026-${String(10000 + i)}`).join(' ');
+test('F-18: Kennungsliste über dem Limit – Gesamtzahl und übernommene Anzahl, Kennzeichnung', () => {
+  const r = findIdentifiersDetailed(manyCves(83), ['cve']); assert.equal(r.ids.cve.length, 50); assert.deepEqual(r.truncated.cve, { found: 83, kept: 50 }); assert.equal(truncNoteF18(r.truncated), 'cve 50 von 83');
+  const exact = findIdentifiersDetailed(manyCves(50), ['cve']); assert.deepEqual(exact.truncated, {}, 'genau am Limit ist nicht gekürzt'); assert.equal(truncNoteF18(exact.truncated), '');
+  assert.equal(findIdsF18(manyCves(83), ['cve']).cve.length, 50, 'bestehende Schnittstelle unverändert'); assert.equal(findIdentifiersDetailed(`${manyCves(60)} ${manyCves(60)}`, ['cve']).truncated.cve.found, 60, 'Duplikate zählen nicht');
+});
+test('F-18: Seiten-Extraktion markiert Kürzung im Ergebnis und in der Herkunft', () => {
+  const html = `<html><head><title>USN</title></head><body><article><p>${manyCves(83)}</p></article></body></html>`;
+  const a = extractF18(html, 'https://example.org/usn', {}, 'r1'); assert.equal(a.data.identifiersIncomplete, 'cve 50 von 83'); assert.equal(a.data.identifiersTotal.cve, 83); assert.equal(a.identifiers.cve.length, 50);
+  assert.ok(a.provenance.some((p) => p.field === 'identifiersIncomplete'));
+  const small = extractF18(`<html><head><title>x</title></head><body><article><p>${manyCves(3)}</p></article></body></html>`, 'https://example.org/u', {}, 'r1'); assert.equal(small.data.identifiersIncomplete, undefined);
+});

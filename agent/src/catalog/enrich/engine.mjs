@@ -2,7 +2,7 @@
 // Identisch für den Agentenlauf und das Testlabor (dry). Inhalte sind unvertrauenswürdige Daten, nie Anweisungen.
 import { getProvider } from './providers.mjs';
 import { EnrichCache, cacheKey } from './cache.mjs';
-import { findIdentifiers } from './extractors.mjs';
+import { findIdentifiersDetailed, truncationNote } from './extractors.mjs';
 
 const IDENT_TYPES = ['cve', 'ghsa', 'cwe', 'mitre_attack'];
 const NEGATIVE = new Set(['http_404', 'http_410', 'type_not_allowed', 'format', 'schema', 'host_not_allowed', 'invalid_key', 'challenge', 'login_required', 'consent_wall', 'js_required']); // dauerhaft: kurz negativ zwischenspeichern
@@ -63,8 +63,9 @@ export async function runEnrichment(catalog, records, env = {}) {
   const ctxs = new Map();
   for (const rec of records) { // Ausgangskennungen: nur aus dem Datensatz selbst (Herkunft „record“)
     const text = [rec.external_id, rec.title, rec.summary, ...Object.values(rec.attributes ?? {})].join('\n');
-    ctxs.set(recordKey(rec), { identifiers: Object.fromEntries(Object.entries(findIdentifiers(text, IDENT_TYPES)).map(([k, v]) => [k, v])), references: [...(rec.evidence ?? [])], status: {}, prov: [] });
-    out.enriched[recordKey(rec)] = { enrichment: { status: 'pending', identifiers: {}, references: [] } };
+    const fi = findIdentifiersDetailed(text, IDENT_TYPES); const cutNote = truncationNote(fi.truncated); if (cutNote) { out.metrics.identifiersTruncated = (out.metrics.identifiersTruncated ?? 0) + 1; out.metrics.truncatedIdentifierRecords = (out.metrics.truncatedIdentifierRecords ?? 0) + 1; }
+    ctxs.set(recordKey(rec), { identifiers: Object.fromEntries(Object.entries(fi.ids).map(([k, v]) => [k, v])), identifiersIncomplete: cutNote || undefined, references: [...(rec.evidence ?? [])], status: {}, prov: [] });
+    out.enriched[recordKey(rec)] = { enrichment: { status: 'pending', identifiers: {}, references: [], ...(cutNote ? { identifiersIncomplete: cutNote, identifiersTotal: Object.fromEntries(Object.entries(fi.truncated).map(([t, v]) => [t, v.found])) } : {}) } };
   }
   const M = (id) => (out.metrics.byRule[id] ??= { requests: 0, cacheHits: 0, ok: 0, failed: 0, skipped: 0, bytes: 0, ms: 0, codes: {} });
   const halted = new Set(); const lastReq = new Map();

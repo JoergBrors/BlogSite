@@ -3,7 +3,7 @@
 //   bulk-Provider: run({ rule, values, env }) → { code, entries:[…], identifiers?, requests }                       (alle Werte auf einmal)
 // Neue Typen (vendor_advisory, doi, …) werden nur registriert; der Kern (engine.mjs) ändert sich nicht.
 import { fetchPolicy } from './policy.mjs';
-import { extractArticle, findIdentifiers, isIdentifier, IDENT } from './extractors.mjs';
+import { extractArticle, findIdentifiersDetailed, truncationNote, isIdentifier, IDENT } from './extractors.mjs';
 import { parseSource, normalizeItem } from '../adapters.mjs';
 import { runLookup, KEY_TYPES } from '../lookup.mjs';
 
@@ -21,8 +21,8 @@ async function page(rule, value, env) {
   if (r.contentType === 'application/json') { // z. B. verlinkte API-Antwort: nur Titel und Kennungen
     let j; try { j = JSON.parse(r.text); } catch { return { code: 'format', requests: 1, bytes: r.bytes, ms: r.ms, status: r.status }; }
     const t = typeof j?.title === 'string' ? j.title.slice(0, 300) : (typeof j?.name === 'string' ? j.name.slice(0, 300) : '');
-    const idents = findIdentifiers(r.text, rule.extract?.identifiers ?? ['cve', 'ghsa']);
-    a = { data: t ? { title: t } : {}, identifiers: idents, references: [], provenance: [...(t ? [{ field: 'title', method: 'json', source: value, rule: rule.id }] : [])] };
+    const { ids: idents, truncated } = findIdentifiersDetailed(r.text, rule.extract?.identifiers ?? ['cve', 'ghsa']); const cut = truncationNote(truncated);
+    a = { data: { ...(t ? { title: t } : {}), ...(cut ? { identifiersIncomplete: cut, identifiersTotal: Object.fromEntries(Object.entries(truncated).map(([k, v]) => [k, v.found])) } : {}) }, identifiers: idents, references: [], provenance: [...(t ? [{ field: 'title', method: 'json', source: value, rule: rule.id }] : [])] };
   } else a = extractArticle(r.text, r.url ?? value, rule.extract ?? {}, rule.id);
   if (a.pageClass) return { code: a.pageClass, requests: 1, bytes: r.bytes, ms: r.ms, status: r.status }; // kein Fachartikel (JS-Hülle, Anmeldung, Challenge, Einwilligung): nie als Ergebnis speichern
   const empty = !Object.keys(a.data).length && !Object.values(a.identifiers).some((x) => x.length);

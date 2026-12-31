@@ -364,4 +364,16 @@ final class EnrichmentE2ETest extends TestCase
         $this->assertNotContains('http://insecure.example/x', $urls, 'nur https');
         $this->assertCount(1, array_keys($urls, 'https://vendor.example/advisory/1', true), 'keine Duplikate');
     }
+
+    /** F-18: Kürzung der Kennungsliste (Gesamtzahl/übernommen) bleibt im Ergebnis und erreicht die Standardstufe (MCP/LLM). */
+    public function testTruncatedIdentifierListIsMarkedIncompleteUpToMcpAndLlmLevel(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(['data' => ['url' => self::URL, 'title' => 'USN', 'identifiersIncomplete' => 'cve 50 von 83', 'identifiersTotal' => ['cve' => 83]]])]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $ki = new \BlogSite\Knowledge\KnowledgeItem($this->pdo);
+        $this->assertSame('cve 50 von 83', $ki->forRecords([$id], 'standard')[$id]['results'][0]['values'][0]['identifiersIncomplete']);
+        $full = $ki->forRecords([$id], 'full')[$id]['results'][0]['data'];
+        $this->assertSame(83, $full['identifiersTotal']['cve']);
+    }
 }
