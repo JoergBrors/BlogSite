@@ -66,7 +66,7 @@ test('echte Abrufe nur mit allowLive: ohne Freigabe bleibt der Lauf im Fixture-M
 });
 
 test('Wiederaufnahme: lokaler Zustand je Lauf wird genutzt und aufgeräumt nicht verloren', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'eng-job-')); try { const s = server(); await run(s, { dataDir: dir }); assert.ok(readdirSync(dir).some((f) => f === `eng-${RUN}.json`)); } finally { rmSync(dir, { recursive: true, force: true }); }
+  const dir = mkdtempSync(join(tmpdir(), 'eng-job-')); try { const s = server(); await run(s, { dataDir: dir }); assert.ok(readdirSync(dir).some((f) => /^eng-01ARZ3NDEKTSV4RRFFQ69G5FAV-[0-9a-f]{8}\.json$/.test(f))); } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('dryMetrics: simulierte Stufen werden ausgewiesen', () => {
@@ -85,4 +85,12 @@ test('AP12: Replay-Antwort des Servers macht Persistence/Knowledge/MCP real (ok)
   assert.equal(s3.calls.find((c) => c.op === 'report' && c.kind === 'dryrun').simulated, true);
   const s4 = server({ replayBody: { status: 'ok', stages: { persistence: { status: 'failed', records: { new: 1 }, enrichment: { rejected: 1 } }, knowledge: { status: 'failed' }, mcp: { status: 'failed' } }, items: [] } }); await run(s4);
   const r4 = s4.calls.find((c) => c.op === 'report' && c.kind === 'dryrun'); assert.ok(r4.findings.some((f) => f.id === 'stage:persistence' && f.verdict === 'fail'));
+});
+
+test('AP13: erneutes Testen — Seed (Entwurfsversion/aktive Definition) und bereits verbrauchtes Budget werden übernommen; eigener Zustand je Eingabe', async () => {
+  const seed = { schemaVersion: 1, id: 'tst-eng-job', name: 'Seed', visibility: 'public', sources: [{ id: 'example-org-feed-xml', name: 'S', type: 'rss', url: FEED, enabled: false, trust: 'official' }] };
+  const s = server({ claim: { status: 200, body: { status: 'claimed', token: '0123456789abcdef', budget: { maxIterations: 5, maxRequests: 100, maxSeconds: 600 }, used: { requests: 98, seconds: 10, iterations: 2 }, goal: 'x', seed, input: { catalogId: 'tst-eng-job', urls: [FEED], mode: 'fixture', fixtures: { [FEED]: rss } } } } });
+  await run(s);
+  const hb = s.calls.filter((c) => c.op === 'heartbeat').at(-1); assert.ok(hb.used.requests >= 98 && hb.used.iterations >= 2, 'Verbrauch ist kumulativ');
+  const fin = s.calls.at(-1); assert.ok(['exhausted', 'done', 'failed'].includes(fin.state)); const dr = s.calls.find((c) => c.op === 'draft'); if (dr) assert.equal(dr.config.name, 'Seed', 'Seed ist die Ausgangskonfiguration');
 });

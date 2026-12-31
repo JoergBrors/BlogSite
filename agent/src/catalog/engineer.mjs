@@ -35,7 +35,7 @@ export function lightValidate(def) {
  */
 export async function runEngineering(o) {
   const now = o.now ?? Date.now; const b = Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, Math.max(1, Math.min(v, Number(o.budget?.[k] ?? v)))]));
-  const st = o.state ?? { goal: o.goal, status: 'running', iteration: 0, used: { requests: 0, seconds: 0, iterations: 0 }, cache: {}, probes: {}, draft: null, base: o.seed ?? null, history: [], steps: [], fixes: [], urls: {}, finding: null, recommendation: null, startedAt: now() };
+  const st = o.state ?? { goal: o.goal, status: 'running', iteration: o.used0?.iterations ?? 0, used: { requests: o.used0?.requests ?? 0, seconds: o.used0?.seconds ?? 0, iterations: o.used0?.iterations ?? 0 }, cache: {}, probes: {}, draft: null, base: o.seed ?? null, history: [], steps: [], fixes: [], urls: {}, finding: null, recommendation: null, startedAt: now() };
   const t0 = now(); const prior = st.used.seconds; st.status = 'running';
   const persist = () => { st.used.seconds = prior + Math.round((now() - t0) / 1000); try { o.persist?.(st); } catch { /* Sicherung darf den Lauf nie beenden */ } };
   const fx = o.mode === 'live' ? { fetchImpl: o.fetchImpl, resolve: o.resolve } : { fetchImpl: fixtureFetch(o.fixtures), resolve: async () => [{ address: '93.184.216.34', family: 4 }] };

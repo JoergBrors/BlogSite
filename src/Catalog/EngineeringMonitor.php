@@ -91,6 +91,12 @@ final class EngineeringMonitor
             sort($ids);
             $goal = 'Verbesserungsvorschlag für Catalog ' . $x['catalog'] . ': ' . implode(', ', $ids) . '. ' . implode(' · ', array_map(static fn($f) => (string) $f['detail'], $x['findings']));
             $r = $store->startRun(self::OWNER, mb_substr($goal, 0, 1000), ['maxIterations' => 3, 'maxRequests' => 60, 'maxSeconds' => 300], 'monitor|' . $x['catalog'] . '|' . $week . '|' . implode(',', $ids));
+            if (!($r['reused'] ?? false)) { // Eingabe für den späteren Lauf: Ausgangskonfiguration = aktive Definition (nur lesend); der Lauf startet erst nach Übernahme und ausdrücklicher Freigabe echter Abrufe
+                $g = (new CatalogRepository($this->pdo, $this->now))->get($x['catalog']);
+                $urls = array_slice(array_values(array_filter(array_map(static fn($s) => (string) ($s['url'] ?? ''), (array) ($g['definition']['sources'] ?? [])), static fn($u) => str_starts_with($u, 'https://') && !str_contains($u, '{'))), 0, 10);
+                $in = ['catalogId' => $x['catalog'], 'seedCatalog' => $x['catalog'], 'urls' => $urls, 'mode' => 'fixture', 'allowLive' => false, 'monitorFindings' => $ids, 'needs' => 'live_approval'];
+                $this->pdo->prepare('UPDATE eng_runs SET input = ? WHERE id = ? AND input IS NULL')->execute([(string) json_encode($in, JSON_UNESCAPED_SLASHES), $r['id']]);
+            }
             $made[] = ['catalog' => $x['catalog'], 'runId' => $r['id'], 'reused' => (bool) ($r['reused'] ?? false), 'findings' => $ids];
         }
         return $made;

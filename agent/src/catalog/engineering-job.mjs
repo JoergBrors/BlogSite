@@ -50,12 +50,12 @@ export async function runEngineeringJob(o) {
   const { token, input, budget, used } = c.body; const inp = input ?? {};
   let stop = null; let hbChain = Promise.resolve(); let lastHb = 0;
   const hb = (st) => { hbChain = hbChain.then(async () => { const r = await call({ op: 'heartbeat', token, used: { requests: st.used.requests, seconds: st.used.seconds, iterations: st.used.iterations }, progress: { iteration: st.iteration, steps: st.steps.length, status: st.status, fixes: st.fixes.length, verdict: st.last?.quality?.verdict ?? null } }); if (r.ok && r.body.stop) stop = r.body.stop; else if (!r.ok && r.status !== 0) stop = 'lease_lost'; }); return hbChain; };
-  const state = o.dataDir ? fileState(join(o.dataDir, `eng-${o.runId}.json`)) : null;
+  const state = o.dataDir ? fileState(join(o.dataDir, `eng-${o.runId}-${sha(inp).slice(0, 8)}.json`)) : null;
   const prior = state?.load() ?? null;
   const r = await runEngineering({
     goal: c.body.goal, catalogId: inp.catalogId, urls: inp.urls ?? [], alternatives: inp.alternatives, enrichmentRules: inp.enrichmentRules, fixtures: inp.fixtures,
     makeSink: (draft) => remoteSink({ call, token, draft }), mode: inp.mode === 'live' && inp.allowLive === true ? 'live' : 'fixture', allowLive: inp.allowLive === true, fetchImpl: o.fetchImpl, resolve: o.resolve, validate: o.validate,
-    budget: { maxIterations: budget.maxIterations, maxRequests: budget.maxRequests, maxSeconds: budget.maxSeconds }, state: prior, now,
+    seed: c.body.seed ?? undefined, used0: used ?? {}, budget: { maxIterations: budget.maxIterations, maxRequests: budget.maxRequests, maxSeconds: budget.maxSeconds }, state: prior, now,
     persist: (st) => { state?.save(st); if (now() - lastHb >= (o.heartbeatMs ?? 15000)) { lastHb = now(); hb(st); } },
     shouldStop: () => (stop === 'cancel' || stop === 'lease_lost' ? 'cancel' : stop === 'pause' ? 'pause' : null),
   });

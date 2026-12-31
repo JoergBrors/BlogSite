@@ -48,17 +48,27 @@ final class EngineeringJobs
     }
 
     /** Auftrag einer Runtime zuweisen und den Befehl einstellen. Idempotent: bereits zugewiesene Läufe bleiben bei ihrer Verbindung. @param array<string,mixed> $input @return array<string,mixed> */
-    public function dispatch(string $runId, string $owner, int $conn, array $input): array
+    public function dispatch(string $runId, string $owner, int $conn, array $input, bool $again = false): array
     {
         $r = $this->store->run($runId, $owner);
         $json = (string) json_encode($input, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if (strlen($json) > 200000) {
             throw new \InvalidArgumentException('Eingabe zu groß.');
         }
-        $st = $this->pdo->prepare('SELECT dispatch_conn FROM eng_runs WHERE id = ?');
+        $st = $this->pdo->prepare('SELECT dispatch_conn, claim_token, lease_until FROM eng_runs WHERE id = ?');
         $st->execute([$runId]);
-        if ($st->fetchColumn() !== null) {
+        $cur = $st->fetch(\PDO::FETCH_ASSOC);
+        if ($cur['dispatch_conn'] !== null && !$again) {
             return ['runId' => $runId, 'dispatched' => false, 'state' => $r['state']];
+        }
+        if ($again) { // erneute Zuweisung (erneut testen/fortsetzen): nur wenn kein Agent den Auftrag gerade hält und der Lauf nicht endgültig beendet ist
+            if ($cur['claim_token'] !== null && $cur['lease_until'] > $this->ts()) {
+                throw new \InvalidArgumentException('Der Auftrag wird gerade vom Agent bearbeitet.');
+            }
+            if (!in_array($r['state'], ['queued', 'done', 'failed', 'paused'], true)) {
+                throw new \InvalidArgumentException('Lauf ist beendet (' . $r['state'] . '): neuen Lauf starten.');
+            }
+            $this->pdo->prepare("UPDATE eng_runs SET state = 'queued', claim_token = NULL, lease_until = NULL, attempts = 0, cancel_flag = 0, finding = NULL, updated_at = ? WHERE id = ?")->execute([$this->ts(), $runId]);
         }
         $this->pdo->prepare('UPDATE eng_runs SET input = ?, dispatch_conn = ?, updated_at = ? WHERE id = ?')->execute([$json, $conn, $this->ts(), $runId]);
         $cmd = (new AgentPush($this->pdo, $this->now))->enqueueCommand($conn, null, 'engineering.run', $owner, ['runId' => $runId]);
@@ -93,8 +103,26 @@ final class EngineeringJobs
         $r = $this->row($runId, $conn);
         $drafts = $this->pdo->prepare('SELECT version, config_hash, status FROM eng_drafts WHERE run_id = ? ORDER BY version DESC LIMIT 1');
         $drafts->execute([$runId]);
-        return ['status' => 'claimed', 'token' => $token, 'leaseSeconds' => self::LEASE_SECONDS, 'runId' => $runId, 'goal' => $r['goal'], 'budget' => json_decode((string) $r['budget'], true), 'used' => json_decode((string) $r['used'], true),
+        $in = json_decode((string) ($r['input'] ?? '{}'), true) ?: [];
+        return ['seed' => $this->seed($runId, $in), 'status' => 'claimed', 'token' => $token, 'leaseSeconds' => self::LEASE_SECONDS, 'runId' => $runId, 'goal' => $r['goal'], 'budget' => json_decode((string) $r['budget'], true), 'used' => json_decode((string) $r['used'], true),
             'input' => json_decode((string) ($r['input'] ?? '{}'), true) ?: new \stdClass(), 'progress' => json_decode((string) ($r['progress'] ?? 'null'), true), 'attempt' => (int) $r['attempts'], 'latestDraft' => $drafts->fetch(\PDO::FETCH_ASSOC) ?: null];
+    }
+
+    /** Ausgangskonfiguration des Auftrags: eine Entwurfsversion dieses Laufs oder die aktive (öffentliche) Definition eines Catalogs. Private Catalogs werden nie zentral ausgeliefert. @param array<string,mixed> $in @return array<string,mixed>|null */
+    private function seed(string $runId, array $in): ?array
+    {
+        if (($in['seedVersion'] ?? 0) > 0) {
+            try {
+                return (array) $this->store->draftBy($runId, (int) $in['seedVersion'])['config'];
+            } catch (\InvalidArgumentException) {
+                return null;
+            }
+        }
+        if (is_string($in['seedCatalog'] ?? null) && preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $in['seedCatalog']) === 1) {
+            $g = (new CatalogRepository($this->pdo, $this->now))->get($in['seedCatalog']);
+            return $g && ($g['definition']['visibility'] ?? '') === 'public' ? (array) $g['definition'] : null;
+        }
+        return null;
     }
 
     /** Lebenszeichen mit Fortschritt; verlängert die Lease und meldet Abbruch/Pause. Verbrauch wird absolut gesetzt (idempotent), nie nur addiert. @param array<string,mixed> $in @return array<string,mixed> */

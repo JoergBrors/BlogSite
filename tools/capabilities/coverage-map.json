@@ -706,6 +706,30 @@
     "tests/Unit/EngineeringToolsTest.php",
     "tests/Unit/McpFullCoverageTest.php"
    ]
+  },
+  "mcp.tool.engineering_list": {
+   "files": [
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_adopt": {
+   "files": [
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_dispatch": {
+   "files": [
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.engineering_overview": {
+   "files": [
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
   }
  }
 }
