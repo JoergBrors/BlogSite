@@ -24,6 +24,7 @@ async function page(rule, value, env) {
     const idents = findIdentifiers(r.text, rule.extract?.identifiers ?? ['cve', 'ghsa']);
     a = { data: t ? { title: t } : {}, identifiers: idents, references: [], provenance: [...(t ? [{ field: 'title', method: 'json', source: value, rule: rule.id }] : [])] };
   } else a = extractArticle(r.text, r.url ?? value, rule.extract ?? {}, rule.id);
+  if (a.pageClass) return { code: a.pageClass, requests: 1, bytes: r.bytes, ms: r.ms, status: r.status }; // kein Fachartikel (JS-Hülle, Anmeldung, Challenge, Einwilligung): nie als Ergebnis speichern
   const empty = !Object.keys(a.data).length && !Object.values(a.identifiers).some((x) => x.length);
   if (empty) return { code: 'format', requests: 1, bytes: r.bytes, ms: r.ms, status: r.status };
   return { code: 'ok', data: { url: value, ...(r.url && r.url !== value ? { finalUrl: r.url } : {}), status: r.status, contentType: r.contentType, bytes: r.bytes, ...a.data }, identifiers: a.identifiers, references: a.references, provenance: a.provenance, requests: 1, bytes: r.bytes, ms: r.ms, status: r.status };

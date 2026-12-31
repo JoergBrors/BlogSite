@@ -223,9 +223,12 @@ trait CatalogRoutes
             try {
                 if ($verb === 'master-migrieren') {
                     $r = $mm->migrate($oid);
+                    $this->audit()->log('enrichment.master_migrate', 'success', $oid, null, $r['rules'] . '/' . $r['profiles']);
                     $_SESSION['flash'] = ['message' => $r['rules'] . ' Regel(n) auf Master-Profile umgestellt, ' . $r['profiles'] . ' Profil(e) neu angelegt (neue Catalog-Versionen, Aktivstatus unverändert).', 'ok' => true];
                 } else {
-                    $_SESSION['flash'] = ['message' => $mm->decide((int) ($_POST['pid'] ?? 0), $verb === 'vorschlag-uebernehmen', $oid), 'ok' => true];
+                    $pid = (int) ($_POST['pid'] ?? 0);
+                    $_SESSION['flash'] = ['message' => $mm->decide($pid, $verb === 'vorschlag-uebernehmen', $oid), 'ok' => true];
+                    $this->audit()->log($verb === 'vorschlag-uebernehmen' ? 'enrichment.proposal_apply' : 'enrichment.proposal_reject', 'success', $oid, (string) $pid);
                 }
             } catch (\InvalidArgumentException $e) {
                 $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];

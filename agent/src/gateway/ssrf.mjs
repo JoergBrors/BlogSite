@@ -6,17 +6,31 @@ import http from 'node:http';
 import https from 'node:https';
 import { gunzipSync, inflateSync, brotliDecompressSync } from 'node:zlib';
 
+/** IPv6-Text → 8 Gruppen (über den URL-Parser kanonisiert; IPv4-Endungen werden zu Hex); null bei ungültiger Form. */
+function groups6(a) {
+  let c; try { c = new URL(`http://[${a.split('%')[0]}]/`).hostname.slice(1, -1); } catch { return null; }
+  const [h, t = null] = c.split('::'); const left = h ? h.split(':') : [], right = t === null ? [] : (t ? t.split(':') : []);
+  const g = t === null ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  return g.length === 8 ? g.map((x) => parseInt(x, 16)) : null;
+}
+const v4blocked = (p, q, r) => p === 0 || p === 10 || p === 127 || (p === 100 && q >= 64 && q <= 127) || (p === 169 && q === 254) || (p === 172 && q >= 16 && q <= 31) ||
+  (p === 192 && q === 168) || (p === 192 && q === 0 && (r === 0 || r === 2)) || (p === 192 && q === 88 && r === 99) || (p === 198 && (q === 18 || q === 19)) || (p === 198 && q === 51 && r === 100) || (p === 203 && q === 0 && r === 113) || p >= 224;
+
 export function isBlockedIp(ip) {
-  let a = String(ip).toLowerCase().replace(/^\[|\]$/g, '');
-  const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a); if (m) a = m[1];
-  const h = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(a); // IPv4-mapped in Hex-Schreibweise
-  if (h) { const x = parseInt(h[1], 16), y = parseInt(h[2], 16); a = `${x >> 8}.${x & 255}.${y >> 8}.${y & 255}`; }
-  if (isIP(a) === 4) {
-    const [p, q, r] = a.split('.').map(Number);
-    return p === 0 || p === 10 || p === 127 || (p === 100 && q >= 64 && q <= 127) || (p === 169 && q === 254) || (p === 172 && q >= 16 && q <= 31) ||
-      (p === 192 && q === 168) || (p === 192 && q === 0 && (r === 0 || r === 2)) || (p === 198 && (q === 18 || q === 19)) || p >= 224;
+  const a = String(ip).toLowerCase().replace(/^\[|\]$/g, '');
+  if (isIP(a) === 4) { const [p, q, r] = a.split('.').map(Number); return v4blocked(p, q, r); }
+  if (isIP(a.split('%')[0]) === 6) {
+    const g = groups6(a); if (!g) return true;
+    const zero = (from, to) => g.slice(from, to).every((x) => x === 0), v4 = (x, y) => v4blocked(x >> 8, x & 255, y >> 8);
+    if (zero(0, 5) && g[5] === 0xffff) return v4(g[6], g[7]); // ::ffff:a.b.c.d (alle Schreibweisen)
+    if (zero(0, 4) && g[4] === 0xffff && g[5] === 0) return v4(g[6], g[7]); // ::ffff:0:a.b.c.d (IPv4-translated)
+    if (zero(0, 6)) return true; // ::/96 (unspezifiziert, Loopback, IPv4-kompatibel)
+    if (g[0] === 0x2002) return v4(g[1], g[2]); // 6to4 trägt eine IPv4-Adresse
+    if (g[0] === 0x2001 && g[1] === 0) return true; // Teredo
+    if (g[0] === 0x2001 && g[1] === 0xdb8) return true; // Dokumentation
+    if (g[0] === 0x64 && g[1] === 0xff9b) return true; // NAT64
+    return (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0 || (g[0] & 0xff00) === 0xff00;
   }
-  if (isIP(a) === 6) return a === '::' || a === '::1' || /^f[cd]/.test(a) || /^fe[89ab]/.test(a) || /^ff/.test(a) || a.startsWith('64:ff9b') || a.startsWith('2001:db8');
   return true; // unbekanntes Format: sperren
 }
 
@@ -64,6 +78,14 @@ export function pinnedFetch(url, { address, method = 'GET', headers = {}, body, 
   });
 }
 
+/** Zeichensatz aus Content-Type, sonst aus <meta charset>/XML-Deklaration (erste 2 KB); Standard UTF-8; unbekannte Bezeichnungen fallen auf UTF-8 zurück. */
+export function decodeBody(buf, headers) {
+  let label = /charset\s*=\s*["']?([\w.:-]{1,40})/i.exec(String(headers?.get?.('content-type') ?? ''))?.[1];
+  if (!label) { const head = buf.subarray(0, 2048).toString('latin1'); label = /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]{1,40})/i.exec(head)?.[1] ?? /^\s*<\?xml[^>]+encoding\s*=\s*["']([\w.:-]{1,40})["']/i.exec(head)?.[1]; }
+  if (label && !/^utf-?8$/i.test(label)) { try { return new TextDecoder(label.toLowerCase()).decode(buf); } catch { /* unbekannt: UTF-8 */ } }
+  return buf.toString('utf8');
+}
+
 /** fetch mit Prüfung jedes Umleitungsschritts (max. 3), Zeit- und Größenlimit. */
 export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllow, fetchImpl, timeoutMs = 15000, maxBytes = 1_000_000, maxRedirects = 3, ...init } = {}) {
   let url = raw;
@@ -76,7 +98,7 @@ export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllo
     if (res.status >= 300 && res.status < 400 && res.headers?.get?.('location')) { url = new URL(res.headers.get('location'), url).href; continue; }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > maxBytes) throw new Error('Antwort zu groß');
-    return { status: res.status, headers: res.headers, text: buf.toString('utf8'), url };
+    return { status: res.status, headers: res.headers, text: decodeBody(buf, res.headers), url };
   }
   throw new Error('Zu viele Umleitungen');
 }

@@ -170,6 +170,22 @@ final class EnrichmentE2ETest extends TestCase
         $this->assertSame(['host_not_allowed' => 1], $this->send([$this->res(['data' => ['items' => [['url' => 'https://evil.example/a']]]])])['reasons']);
     }
 
+    public function testReferenceUrlAcceptsSingleObjectAndListAndRejectsInvalidShapes(): void
+    {
+        $this->setup2();
+        $one = ['url' => self::URL, 'title' => 'a'];
+        $this->assertSame(1, $this->send([$this->res(['data' => $one])])['stored'], 'Einzelobjekt (alte Agents)');
+        $d = json_decode((string) $this->row('heise-security')['data'], true);
+        $this->assertSame(self::URL, $d['url']);
+        $this->assertSame(1, $this->send([$this->res(['data' => [$one, ['url' => 'https://www.heise.de/news/c-2.html']]])])['stored'], 'Liste je Wert (aktueller Agent)');
+        $d = json_decode((string) $this->row('heise-security')['data'], true);
+        $this->assertCount(2, $d);
+        $this->assertSame(['host_not_allowed' => 1], $this->send([$this->res(['data' => []])])['reasons'], 'leere Liste wird nicht als Erfolg gespeichert');
+        $this->assertSame(['host_not_allowed' => 1], $this->send([$this->res(['data' => [['title' => 'ohne Adresse']]])])['reasons'], 'Eintrag ohne url');
+        $this->assertSame(['host_not_allowed' => 1], $this->send([$this->res(['data' => ['url' => 'javascript:alert(1)']])])['reasons'], 'kein https');
+        $this->assertSame(['host_not_allowed' => 1], $this->send([$this->res(['data' => ['url' => 'https://user:pw@www.heise.de/x']])])['reasons'], 'Zugangsdaten in der Adresse');
+    }
+
     public function testIdentifiersKeepEveryProvenanceRule(): void
     {
         $this->setup2();
