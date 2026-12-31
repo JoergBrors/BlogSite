@@ -1,39 +1,40 @@
 # Capability-Gesamtmatrix
 
-Stand: Commit `66751afa5c485108bbcb4716861b32dff85dbe02`, Arbeitsbaum `clean`, Fixture-Version `436a174358c6c06d`. **Nur PASS zählt als bestanden. FAIL, SKIP, BLOCKED, MANUAL, READY, STALE und NOT_RUN werden getrennt ausgewiesen.** Ergebnisse, die nicht zu diesem Stand gehören, stehen als STALE.
+Stand: Commit `594bf349943e587e3a21f484e7fed113e5ad1ed6`, Arbeitsbaum `clean`, Fixture-Version `436a174358c6c06d`. **Nur PASS zählt als bestanden. FAIL, SKIP, BLOCKED, MANUAL, READY, STALE und NOT_RUN werden getrennt ausgewiesen.** Ergebnisse, die nicht zu diesem Stand gehören, stehen als STALE.
 
 ## Zusammenfassung
 
-- Capabilities: **100** · Implementierung: implemented 96, not_implemented 1, partial 1, planned 2
-- Verifikation (aus Gruppenergebnissen): PASS 85, BLOCKED 14, NOT_RUN 1
-- Nachweisarten (Capabilities mit …): Unit/Integration 100, Replay 14, Browser 0, Live 0
+- Capabilities: **106** · Implementierung: implemented 102, not_implemented 1, partial 1, planned 2
+- Verifikation (aus Gruppenergebnissen): PASS 92, BLOCKED 14
+- Nachweisarten (Capabilities mit …): Unit/Integration 106, Replay 14, Browser 0, Live 0
 - Findings: 40 (offen 6, behoben 31)
 
 ## Testgruppen
 
 | Gruppe | Status | PASS | FAIL | SKIP | BLOCKED | Lauf-ID | Hinweis |
 |---|---|---|---|---|---|---|---|
-| Discovery Coverage (`discovery`) | PASS | 24 | 0 | 0 | 0 | 0d612ecc |  |
-| HTML Fetch (`html`) | PASS | 34 | 0 | 0 | 0 | 0d612ecc |  |
-| HTTP Fetch (`http`) | PASS | 37 | 0 | 0 | 0 | 0d612ecc |  |
-| Source Parser (`parser`) | PASS | 34 | 0 | 0 | 0 | 0d612ecc |  |
-| JSON Mapping (`mapping`) | PASS | 41 | 0 | 0 | 0 | 0d612ecc |  |
-| Enrichment Provider (`provider`) | PASS | 115 | 0 | 0 | 0 | 0d612ecc |  |
-| Deep Link Fetch (`deeplink`) | PASS | 20 | 0 | 0 | 0 | 0d612ecc |  |
-| Master Profiles (`master`) | PASS | 30 | 0 | 0 | 0 | 0d612ecc |  |
-| Knowledge Store (`knowledge`) | PASS | 54 | 0 | 0 | 0 | 0d612ecc |  |
-| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 | 0 | 0d612ecc |  |
-| LLM Payload (`llm`) | PASS | 104 | 0 | 0 | 0 | 0d612ecc |  |
-| Security Regression (`security`) | PASS | 41 | 0 | 0 | 0 | 0d612ecc |  |
-| Migration (`migration`) | PASS | 16 | 0 | 0 | 0 | 0d612ecc |  |
-| Fault Injection (`faults`) | PASS | 25 | 0 | 0 | 0 | 0d612ecc |  |
-| Production Replay (`replay`) | BLOCKED | 527 | 0 | 0 | 5 | 0d612ecc | node tools/capabilities/run-chains.mjs: 5 Prüfungen blockiert (Voraussetzung fehlt, zählen nicht als bestanden) |
-| Autonomous Catalog Engineering (`engineering`) | PASS | 110 | 0 | 0 | 0 | 0d612ecc |  |
-| Engineering E2E (lokaler MCP-Transport, Cockpit-Browser) (`engineering-e2e`) | PASS | 41 | 0 | 0 | 0 | 0d612ecc |  |
-| Testauswertung (Selbsttest) (`evaluation`) | PASS | 17 | 0 | 0 | 0 | 0d612ecc |  |
+| Discovery Coverage (`discovery`) | PASS | 24 | 0 | 0 | 0 | 0d5438bf |  |
+| HTML Fetch (`html`) | PASS | 34 | 0 | 0 | 0 | 0d5438bf |  |
+| HTTP Fetch (`http`) | PASS | 37 | 0 | 0 | 0 | 0d5438bf |  |
+| Source Parser (`parser`) | PASS | 34 | 0 | 0 | 0 | 0d5438bf |  |
+| JSON Mapping (`mapping`) | PASS | 41 | 0 | 0 | 0 | 0d5438bf |  |
+| Enrichment Provider (`provider`) | PASS | 115 | 0 | 0 | 0 | 0d5438bf |  |
+| Deep Link Fetch (`deeplink`) | PASS | 20 | 0 | 0 | 0 | 0d5438bf |  |
+| Master Profiles (`master`) | PASS | 30 | 0 | 0 | 0 | 0d5438bf |  |
+| Knowledge Store (`knowledge`) | PASS | 54 | 0 | 0 | 0 | 0d5438bf |  |
+| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 | 0 | 0d5438bf |  |
+| LLM Payload (`llm`) | PASS | 104 | 0 | 0 | 0 | 0d5438bf |  |
+| Security Regression (`security`) | PASS | 41 | 0 | 0 | 0 | 0d5438bf |  |
+| Migration (`migration`) | PASS | 16 | 0 | 0 | 0 | 0d5438bf |  |
+| Fault Injection (`faults`) | PASS | 25 | 0 | 0 | 0 | 0d5438bf |  |
+| Production Replay (`replay`) | BLOCKED | 527 | 0 | 0 | 5 | 0d5438bf | node tools/capabilities/run-chains.mjs: 5 Prüfungen blockiert (Voraussetzung fehlt, zählen nicht als bestanden) |
+| Autonomous Catalog Engineering (`engineering`) | PASS | 110 | 0 | 0 | 0 | 0d5438bf |  |
+| Engineering E2E (lokaler MCP-Transport, Cockpit-Browser) (`engineering-e2e`) | PASS | 41 | 0 | 0 | 0 | 0d5438bf |  |
+| MCP Scope Management (Profile, OAuth, Setup, Diagnose, Browser-E2E) (`mcp-scope`) | PASS | 102 | 0 | 0 | 0 | 0d5438bf |  |
+| Testauswertung (Selbsttest) (`evaluation`) | PASS | 17 | 0 | 0 | 0 | 0d5438bf |  |
 | Local E2E (`e2e`) | NOT_RUN | – | – | – | – | – |  |
-| Cloud/Staging E2E (`cloud`) | BLOCKED | 0 | 0 | 0 | 1 | 0d612ecc | node tools/capabilities/staging-readiness.mjs: Voraussetzung fehlt |
-| Full Regression (`full`) | PASS | 1555 | 0 | 0 | 0 | 0d612ecc |  |
+| Cloud/Staging E2E (`cloud`) | BLOCKED | 0 | 0 | 0 | 1 | 0d5438bf | node tools/capabilities/staging-readiness.mjs: Voraussetzung fehlt |
+| Full Regression (`full`) | PASS | 1582 | 0 | 0 | 0 | 0d5438bf |  |
 
 Hinweis: „Full Regression“ und „Production Replay“ überlappen thematische Gruppen; ihre Zähler dürfen **nicht** mit den Gruppenzählern addiert werden.
 
@@ -104,6 +105,7 @@ Hinweis: „Full Regression“ und „Production Replay“ überlappen thematisc
 | mcp.tool.research_request_run | implemented | PASS | unit_integration | – |
 | mcp.tool.enrichment_list_profiles | implemented | BLOCKED | unit_integration, replay | – |
 | mcp.tool.enrichment_get_profile | implemented | BLOCKED | unit_integration, replay | – |
+| mcp.tool.mcp_diagnose | implemented | PASS | unit_integration | – |
 | mcp.tool.catalog_capabilities | implemented | PASS | unit_integration | – |
 | mcp.tool.engineering_start | implemented | PASS | unit_integration | – |
 | mcp.tool.engineering_list | implemented | PASS | unit_integration | – |
@@ -148,4 +150,9 @@ Hinweis: „Full Regression“ und „Production Replay“ überlappen thematisc
 | llm.adapter.mock | implemented | PASS | unit_integration | – |
 | llm.adapter.openai | implemented | BLOCKED | unit_integration, replay | – |
 | platform.migrations | implemented | BLOCKED | unit_integration, replay | F-16 |
-| platform.admin.templates | implemented | NOT_RUN | unit_integration | – |
+| platform.mcp.profiles | implemented | PASS | unit_integration | – |
+| platform.mcp.oauth-engineering | implemented | PASS | unit_integration | – |
+| platform.mcp.setup | implemented | PASS | unit_integration | – |
+| platform.mcp.diagnostics | implemented | PASS | unit_integration | – |
+| platform.mcp.lifecycle | implemented | PASS | unit_integration | – |
+| platform.admin.templates | implemented | PASS | unit_integration | – |
