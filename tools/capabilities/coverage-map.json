@@ -609,6 +609,18 @@
     "tests/Unit/McpSourcesPageTest.php",
     "tests/Unit/SupportLegalTest.php"
    ]
+  },
+  "mcp.tool.knowledge_search_documents": {
+   "files": [
+    "tests/Unit/DeepLinkKnowledgeTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.knowledge_get_document": {
+   "files": [
+    "tests/Unit/DeepLinkKnowledgeTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
   }
  }
 }
