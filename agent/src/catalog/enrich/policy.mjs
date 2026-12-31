@@ -1,6 +1,7 @@
 // URL-Richtlinie der Anreicherung (ADR-CATALOG-024): identisch für Testlabor und Lauf. Nur https, nur ausdrücklich erlaubte Hosts der Regel,
 // jede Weiterleitung wird über safeFetch erneut geprüft (Allowlist, private/lokale Adressen, DNS-Pinning); Größe, Zeit, Weiterleitungen und Inhaltstyp sind begrenzt.
 import { safeFetch } from '../../gateway/ssrf.mjs';
+import { retryAfterOf } from '../../gateway/retry-after.mjs';
 
 const ACCEPT = 'text/html,application/xhtml+xml,application/json;q=0.9,text/plain;q=0.8';
 
@@ -21,8 +22,9 @@ export async function fetchPolicy(rawUrl, http, { fetchImpl, resolve, headers = 
     return { code: /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten|nicht auflösbar/.test(m) ? 'blocked' : /zu groß/i.test(m) ? 'too_large' : /Umleitungen/.test(m) ? 'too_many_redirects' : 'network', ms: Date.now() - t0 };
   }
   const ms = Date.now() - t0;
-  if (r.status === 429) return { code: 'rate_limited', status: 429, ms };
-  if (r.status >= 400) return { code: `http_${r.status}`, status: r.status, ms };
+  const ra = retryAfterOf(r); const raf = ra !== null ? { retryAfterMs: ra } : {}; // F-19
+  if (r.status === 429) return { code: 'rate_limited', status: 429, ms, ...raf };
+  if (r.status >= 400) return { code: `http_${r.status}`, status: r.status, ms, ...raf };
   const contentType = String(r.headers?.get?.('content-type') ?? '').split(';')[0].trim().toLowerCase();
   if (!(http.allowedContentTypes ?? ['text/html']).includes(contentType)) return { code: 'type_not_allowed', status: r.status, contentType, ms };
   const g = (n) => { try { return r.headers?.get?.(n) ?? null; } catch { return null; } };

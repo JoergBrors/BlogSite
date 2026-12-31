@@ -16,7 +16,7 @@ const net = (r) => (['invalid', 'host_not_allowed'].includes(r.code) ? 0 : 1); /
 
 async function page(rule, value, env) {
   const r = await fetchPolicy(value, rule.http, { fetchImpl: env.fetchImpl, resolve: env.resolve });
-  if (r.code !== 'ok') return { code: r.code, requests: net(r), ms: r.ms, status: r.status };
+  if (r.code !== 'ok') return { code: r.code, requests: net(r), ms: r.ms, status: r.status, ...(r.retryAfterMs != null ? { retryAfterMs: r.retryAfterMs } : {}) };
   let a;
   if (r.contentType === 'application/json') { // z. B. verlinkte API-Antwort: nur Titel und Kennungen
     let j; try { j = JSON.parse(r.text); } catch { return { code: 'format', requests: 1, bytes: r.bytes, ms: r.ms, status: r.status }; }
@@ -39,7 +39,7 @@ registerProvider('json_api', {
     if (type ? !isIdentifier(type, value) : !/^[A-Za-z0-9._:-]{1,100}$/.test(String(value))) return { code: 'invalid_key', requests: 0 }; // nie ungeprüfte Werte in die Adresse
     const url = rule.url.replace('{key}', encodeURIComponent(String(value)));
     const r = await fetchPolicy(url, rule.http, { fetchImpl: env.fetchImpl, resolve: env.resolve });
-    if (r.code !== 'ok') return { code: r.code, requests: net(r), ms: r.ms, status: r.status };
+    if (r.code !== 'ok') return { code: r.code, requests: net(r), ms: r.ms, status: r.status, ...(r.retryAfterMs != null ? { retryAfterMs: r.retryAfterMs } : {}) };
     let parsed; try { parsed = parseSource('json', r.text, { ...(rule.rules ?? {}), single: true }); } catch (e) { return { code: e.code ?? 'format', requests: 1, bytes: r.bytes, ms: r.ms, status: r.status }; }
     const items = []; const prov = [];
     for (const it of parsed.items.slice(0, 5)) {
@@ -75,7 +75,7 @@ registerProvider('legacy_lookup', {
         if (recs.length) for (const r of recs.slice(0, 2)) entries.push({ key, source: id, status: 'ok', title: r.title, summary: r.summary.slice(0, 500), ...(typeof r.published_at === 'string' && r.published_at ? { publishedAt: r.published_at.slice(0, 40) } : {}), ...(r.attributes ? { attributes: r.attributes } : {}), ...(r.evidence ? { references: r.evidence } : {}) });
         else entries.push({ key, source: id, status: done[key]?.ok ? 'known' : (done[key] ? 'not_found' : 'pending') }); // „known“: bereits im Catalog-Lookup abgerufen, Daten stehen im Catalog-Ergebnis
       }
-      if (['rate_limited', 'http_403'].some((c) => res.codes?.[c])) return { code: 'rate_limited', entries, requests };
+      if (['rate_limited', 'http_403'].some((c) => res.codes?.[c])) return { code: 'rate_limited', entries, requests, ...(res.retryAfterMs != null ? { retryAfterMs: res.retryAfterMs } : {}) };
     }
     // Strukturierte Kennungen/Referenzen aus den belegten Ergebnissen (ADR-CATALOG-029): nur Treffer mit Daten; nie erfunden
     const okE = entries.filter((e) => e.status === 'ok'); const identifiers = {}; const references = [];

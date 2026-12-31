@@ -92,15 +92,15 @@ export async function runEnrichment(catalog, records, env = {}) {
       if (!whenOk(rule.when, ctx, rec)) { Object.assign(res, { status: 'skipped', code: 'condition_false' }); done(); continue; }
       const values = valuesOf(ctx, rec, rule.input.field, MAX_VALUES, rule);
       if (!values.length) { Object.assign(res, { status: 'skipped', code: 'no_input' }); done(); continue; }
-      const entries = []; let lastCode = 'ok';
+      const entries = []; let lastCode = 'ok'; let lastRetry = null;
       const scope = cfg.cache?.scope; const ckey = (v) => cacheKey({ provider: rule.type, input: v, rule, scope, catalogKey: catalog.key, visibility: catalog.visibility });
       const absorb = (r) => { for (const [t, vs] of Object.entries(r.identifiers ?? {})) { const set = new Set([...(ctx.identifiers[t] ?? []), ...vs]); ctx.identifiers[t] = [...set].slice(0, 100); res.identifiers[t] = [...new Set([...(res.identifiers[t] ?? []), ...vs])]; } for (const x of r.references ?? []) if (!ctx.references.includes(x) && ctx.references.length < 200) ctx.references.push(x); res.references.push(...(r.references ?? [])); if (rule.output?.includeProvenance !== false) res.provenance.push(...(r.provenance ?? [])); };
       const account = (r, cached) => { res.requests += r.requests ?? 0; res.bytes += r.bytes ?? 0; res.ms += r.ms ?? 0; m.requests += r.requests ?? 0; m.bytes += r.bytes ?? 0; m.ms += r.ms ?? 0; out.metrics.requests += r.requests ?? 0; out.metrics.bytes += r.bytes ?? 0; out.metrics.ms += r.ms ?? 0; if (cached) { res.cacheHits++; m.cacheHits++; out.metrics.cacheHits++; out.metrics.avoided++; } out.steps.length < 400 && out.steps.push({ rule: rule.id, record: rk, code: r.code, cached: !!cached, status: r.status ?? null, bytes: r.bytes ?? 0, ms: r.ms ?? 0 }); };
       if (prov.bulk) {
         if (budget <= 0 || now() > deadline) { out.metrics.aborted ??= budget <= 0 ? 'maxRequestsPerRun' : 'maxRunSeconds'; Object.assign(res, { status: 'deferred', code: 'limit' }); done(); continue; }
         const r = await prov.run({ rule, values: values.slice(0, rule.limits.maxPerRun), rec, env: { ...env, now, sleep } });
-        budget -= r.requests ?? 0; account(r, false); lastCode = r.code; res.data = r.entries; absorb(r);
-        if (r.code !== 'ok') Object.assign(res, { status: ['empty', 'target_missing', 'target_disabled'].includes(r.code) ? 'unavailable' : 'failed', code: r.code });
+        budget -= r.requests ?? 0; account(r, false); lastCode = r.code; if (r.retryAfterMs != null) lastRetry = Math.max(lastRetry ?? 0, r.retryAfterMs); res.data = r.entries; absorb(r);
+        if (r.code !== 'ok') Object.assign(res, { status: ['empty', 'target_missing', 'target_disabled'].includes(r.code) ? 'unavailable' : 'failed', code: r.code, ...(lastRetry != null ? { retryAfterMs: lastRetry } : {}) });
         done(); continue;
       }
       for (const v of values) {
@@ -110,11 +110,11 @@ export async function runEnrichment(catalog, records, env = {}) {
         if (work >= rule.limits.maxPerRun || budget <= 0 || now() > deadline) { out.metrics.aborted ??= budget <= 0 ? 'maxRequestsPerRun' : now() > deadline ? 'maxRunSeconds' : null; lastCode = 'limit'; out.metrics.skipped++; continue; }
         const wait = (lastReq.get(rule.id) ?? 0) + rule.limits.minIntervalMs - now(); if (wait > 0) await sleep(wait);
         const r = await prov.run({ rule, value: v, rec, env: { ...env, now, sleep } });
-        lastReq.set(rule.id, now()); work++; budget -= r.requests ?? 0; account(r, false); lastCode = r.code;
+        lastReq.set(rule.id, now()); work++; budget -= r.requests ?? 0; account(r, false); lastCode = r.code; if (r.retryAfterMs != null) lastRetry = Math.max(lastRetry ?? 0, r.retryAfterMs);
         if (r.code === 'ok') { entries.push(r.data); absorb(r); cache.set(key, true, { data: r.data, identifiers: r.identifiers, references: r.references, provenance: r.provenance }); }
         else { if (r.code === 'rate_limited') halted.add(rule.id); else if (NEGATIVE.has(r.code)) cache.set(key, false, null, r.code); }
       }
-      if (entries.length) { res.data = rule.type === 'article_url' ? entries[0] : entries; } else { Object.assign(res, { status: lastCode === 'limit' ? 'deferred' : 'failed', code: lastCode }); }
+      if (entries.length) { res.data = rule.type === 'article_url' ? entries[0] : entries; } else { Object.assign(res, { status: lastCode === 'limit' ? 'deferred' : 'failed', code: lastCode, ...(lastRetry != null ? { retryAfterMs: lastRetry } : {}) }); }
       done();
     }
   }
