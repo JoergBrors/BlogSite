@@ -28,17 +28,18 @@ export function sniffFormat(body, contentType = '') {
 }
 
 const CAND = {
-  external_id: ['id', 'guid', 'cve', 'cve_id', 'uuid', 'key', 'number', 'identifier'], title: ['title', 'name', 'headline', 'subject', 'summary'], summary: ['summary', 'description', 'content', 'abstract', 'details', 'body'],
-  canonical_url: ['url', 'link', 'html_url', 'permalink', 'href', 'web_url'], published_at: ['published', 'published_at', 'pubDate', 'date', 'created', 'created_at', 'datePublished', 'releaseDate', 'release_date'], updated_at: ['updated', 'updated_at', 'modified', 'lastModified', 'last_modified', 'dateModified'],
+  external_id: ['id', 'guid', 'cve', 'cve_id', 'uuid', 'key', 'number', 'identifier'], title: ['title', 'name', 'headline', 'subject', 'vulnerabilityName', 'summary'], summary: ['summary', 'description', 'content', 'abstract', 'details', 'body'],
+  canonical_url: ['url', 'link', 'html_url', 'permalink', 'href', 'web_url'], published_at: ['published', 'published_at', 'pubDate', 'date', 'created', 'created_at', 'datePublished', 'releaseDate', 'release_date', 'dateAdded', 'date_added', 'added'], updated_at: ['updated', 'updated_at', 'modified', 'lastModified', 'last_modified', 'dateModified'],
   vendor: ['vendor', 'publisher', 'manufacturer'], products: ['product', 'products', 'affected', 'component'], classification: ['category', 'type', 'severity', 'classification', 'kind'],
 };
 
 /** Mapping-Vorschlag aus den tatsächlich vorhandenen Feldern; je Ziel nur belegbare Pfade, sonst fehlt das Ziel (⇒ Lücke). */
 export function suggestMapping(fields, feed = false) {
-  const lower = new Map(fields.map((f) => [f.toLowerCase(), f]));
+  const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, ''); // userId, user_id und user-id gelten als dasselbe Feld
+  const lower = new Map(fields.map((f) => [norm(f), f]));
   const map = {}, gaps = [];
   if (feed) return { map: {}, gaps: [], note: 'Feeds nutzen die eingebaute Standardzuordnung' };
-  for (const [target, names] of Object.entries(CAND)) { const hit = names.map((n) => lower.get(n.toLowerCase())).find(Boolean); if (hit) map[target] = hit; else if (['external_id', 'title', 'canonical_url', 'published_at'].includes(target)) gaps.push(target); }
+  for (const [target, names] of Object.entries(CAND)) { const hit = names.map((n) => lower.get(norm(n))).find(Boolean); if (hit) map[target] = hit; else if (['external_id', 'title', 'canonical_url', 'published_at'].includes(target)) gaps.push(target); }
   return { map, gaps };
 }
 

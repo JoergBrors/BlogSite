@@ -58,10 +58,15 @@ test('Konfigurierbar: strengeres Profil ändert das Urteil, Standardprofil bleib
   assert.equal(PROFILE.freshness.maxAgeDays, 30);
 });
 
-test('Konsistenz zwischen Quellen: gleiche Kennung mit stark abweichendem Datum', async () => {
-  const fx = FX({ 'https://feeds.example/a': feed(item(1, 'Mon, 01 Dec 2026 10:00:00 GMT')), 'https://feeds.example/b': feed(item(1, 'Mon, 15 Dec 2026 10:00:00 GMT')) });
-  const { q } = await run(mk([S('a'), S('b')], []), fx);
-  const c = chk(q, 'source_consistency'); assert.equal(c.verdict, 'fail'); assert.equal(c.evidence[0].identifier, 'cve:CVE-2099-0001');
+test('Konsistenz zwischen Quellen: gleiche eigene Kennung mit stark abweichendem Datum; bloße Erwähnungen zählen nicht', async () => {
+  const js = (d) => ({ headers: { 'content-type': 'application/json' }, body: JSON.stringify([{ id: 'CVE-2099-0001', title: 'Eintrag', url: 'https://news.example/a1', published: d }]) });
+  const J = (id) => ({ id, type: 'json', url: `https://feeds.example/${id}`, enabled: true, rules: { map: { external_id: 'id', title: 'title', canonical_url: 'url', published_at: 'published' } } });
+  const bad = await run(mk([J('a'), J('b')], []), { 'https://feeds.example/a': js('2026-12-01T10:00:00Z'), 'https://feeds.example/b': js('2026-12-15T10:00:00Z') });
+  const c = chk(bad.q, 'source_consistency'); assert.equal(c.verdict, 'fail'); assert.equal(c.evidence[0].identifier, 'CVE-2099-0001');
+  const same = await run(mk([J('a'), J('b')], []), { 'https://feeds.example/a': js('2026-12-01T10:00:00Z'), 'https://feeds.example/b': js('2026-12-01T20:00:00Z') });
+  assert.equal(chk(same.q, 'source_consistency').verdict, 'pass');
+  const mention = await run(mk([S('a'), S('b')], []), { 'https://feeds.example/a': feed(item(1, 'Mon, 01 Dec 2026 10:00:00 GMT')), 'https://feeds.example/b': feed(item(1, 'Mon, 15 Dec 2026 10:00:00 GMT')) });
+  assert.equal(chk(mention.q, 'source_consistency').verdict, 'unknown', 'Titel-Erwähnungen sind keine vergleichbaren Datensätze');
 });
 
 test('Sicherheitsprüfung: private Hosts, IPs, Platzhalter, http, Zugangsdaten in der Adresse', () => {

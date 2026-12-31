@@ -11,7 +11,9 @@ import { evaluate } from './quality.mjs';
 export const LIMITS = Object.freeze({ maxIterations: 10, maxRequests: 500, maxSeconds: 1800 });
 export const STEPS = ['analyze', 'discover', 'probe', 'draft', 'validate', 'dryrun', 'score', 'diagnose', 'revise', 'compare', 'propose'];
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
-const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'quelle';
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'quelle';
+/** Quellen-ID, die der Workflow aus einer URL ableitet (für Alternativen/Filter je Quelle). */
+export const sourceId = (url) => { const x = new URL(url); return slug(x.hostname + x.pathname); };
 
 /** Dateibasierter Zustand (Agent-lokal, ohne Zugangsdaten; atomar über Umbenennen). */
 export function fileState(path) {
@@ -53,7 +55,7 @@ export async function runEngineering(o) {
   };
   // analyze: Auftrag und vorhandene Konfiguration (Wiederverwendung vor Neubau)
   await step('analyze', { goal: o.goal, seed: sha(o.seed ?? null), urls: o.urls }, async () => ({ reuse: !!o.seed, urls: o.urls.length }));
-  for (const u of o.urls) st.urls[slug(new URL(u).hostname + new URL(u).pathname)] ??= u;
+  for (const u of o.urls) st.urls[sourceId(u)] ??= u;
   while (true) {
     const stop = guard(); if (stop) return stop;
     if (st.iteration >= b.maxIterations) return end('failed', `Qualitätsziel nach ${b.maxIterations} Iterationen nicht erreicht (${st.last?.quality?.blocking?.join(', ') || st.last?.quality?.verdict}).`, 'Quellen und Mapping manuell prüfen; offene Befunde im Bericht beachten.');

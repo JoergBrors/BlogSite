@@ -62,7 +62,8 @@ export function evaluate(d, def, p = {}, o = {}) {
       check({ id: 'cost_known', scope: id, value: null, why: 'Kosten der Regel (Requests/Bytes gemessen; Geldwert unbekannt)' })];
     return { id, type: rr?.type ?? null, verdict: worst(checks.filter((c) => c.id !== 'cost_known')), measured: { requests: m.requests ?? 0, cacheHits: m.cacheHits ?? 0, bytes: m.bytes ?? 0, ms: m.ms ?? 0, ok: m.ok ?? 0, failed: m.failed ?? 0 }, checks, unknown: checks.filter((c) => c.verdict === 'unknown').map((c) => c.id) };
   });
-  const byId = new Map(); for (const r of recs) for (const i of r.ids) { const k = i; (byId.get(k) ?? byId.set(k, []).get(k)).push(r); }
+  const PRIMARY = /^(CVE-\d{4}-\d{4,7}|GHSA(?:-[2-9cfghjmpqrvwx]{4}){3})$/i; // nur Datensätze, deren eigene Kennung die Schwachstelle ist, sind vergleichbar (Erwähnungen in Titeln anderer Beiträge nicht)
+  const byId = new Map(); for (const r of recs) { const m = PRIMARY.exec(String(r.id ?? '').trim()); if (m) { const k = String(r.id).toUpperCase(); (byId.get(k) ?? byId.set(k, []).get(k)).push(r); } }
   const conflicts = []; let multi = 0; for (const [k, list] of byId) { const srcs = new Set(list.map((x) => x.src)); if (srcs.size < 2) continue; multi++; const ds = list.map((x) => Date.parse(x.published ?? '')).filter(Number.isFinite); if (ds.length > 1 && Math.max(...ds) - Math.min(...ds) > 86_400_000) conflicts.push({ identifier: k, sources: [...srcs], note: 'abweichende Veröffentlichungsdaten' }); }
   const llm = d.stages?.find((s) => s.stage === 'llm_context'); const kn = d.stages?.find((s) => s.stage === 'knowledge');
   const idTotal = (llm?.out?.identifiersInContext ?? 0) + (llm?.out?.identifiersMissing ?? 0);

@@ -12,7 +12,7 @@ const feed = (...i) => ({ headers: { 'content-type': 'application/rss+xml' }, bo
 const json = (o) => ({ headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) });
 const PAGE = (c) => ({ headers: { 'content-type': 'text/html' }, body: `<html><head><title>M ${c}</title></head><body><main>${c}</main></body></html>` });
 const FX = { 'https://news.example/a1': PAGE('CVE-2099-0001'), 'https://news.example/a2': PAGE('CVE-2099-0002') };
-const id = (u) => { const x = new URL(u); return (x.hostname + x.pathname).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); };
+import { sourceId as id } from '../src/catalog/engineer.mjs';
 const RULE = { id: 'art', name: 'Artikel', type: 'article_url', enabled: true, sourceIds: [], dependsOn: [], input: { field: 'canonical_url' }, http: { method: 'GET', allowedHosts: ['news.example'], allowedContentTypes: ['text/html'], maxBytes: 500000, timeoutSeconds: 20, maxRedirects: 2 }, limits: { maxPerRun: 30, cacheDays: 7, minIntervalMs: 0 }, extract: { title: true, articleBody: true, references: true, identifiers: ['cve'] }, output: { target: 'enrichment.article', includeProvenance: true, persistRawBody: false } };
 const base = (o) => ({ goal: 'Apple Security Releases', catalogId: 'tst-eng-apple', now, ...o });
 
