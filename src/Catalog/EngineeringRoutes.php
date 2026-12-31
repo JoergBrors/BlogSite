@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 namespace BlogSite\Catalog;
 
-use BlogSite\{Db, Session};
+use BlogSite\Auth\Session;
+use BlogSite\Db;
 
 /** Freigabebereich im Cockpit (ADR-CATALOG-030): Anzeigen mit control.view, Entscheiden nur mit workload.manage (CSRF, Ratenbegrenzung, Audit). */
 trait EngineeringRoutes

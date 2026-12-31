@@ -204,4 +204,15 @@ final class EngineeringActivatorTest extends TestCase
         $html3 = View::render('freigaben', ['csrf' => 'tok', 'message' => null, 'ok' => true, 'canManage' => false, 'queue' => [], 'detail' => $this->a->detail((int) $y['draft']['id'])]);
         self::assertStringNotContainsString('Freigeben und aktivieren', $html3, 'ohne Rolle keine Entscheidungsschaltflächen');
     }
+
+    /** Regression (E2E, AP16): Ohne Eintrag in der POST-Erlaubnisliste antwortete jede Entscheidung im Cockpit mit 405. */
+    public function testCockpitPostRoutesAndAgentEndpointAreAllowListed(): void
+    {
+        foreach (['freigeben', 'ablehnen', 'nachbessern', 'wiederherstellen', 'ueberwachen'] as $verb) {
+            self::assertTrue(\BlogSite\ProtectedRoutes::allowsPost('/admin/freigaben/' . $verb), $verb);
+        }
+        self::assertFalse(\BlogSite\ProtectedRoutes::allowsPost('/admin/freigaben/loeschen'));
+        self::assertFalse(\BlogSite\ProtectedRoutes::allowsPost('/admin/freigaben'));
+        self::assertTrue(\BlogSite\ProtectedRoutes::allowsPost('/api/connect/agent/engineering'));
+    }
 }
