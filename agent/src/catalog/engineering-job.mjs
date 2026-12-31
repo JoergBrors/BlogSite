@@ -17,6 +17,26 @@ export function dryMetrics(dry) {
 }
 
 /**
+ * Senke des Dry-Runs, die Datensätze und Anreicherungsergebnisse durch den echten Server-Code laufen lässt (isolierter Replay, Rollback; AP12).
+ * Ist der Server nicht erreichbar oder der Catalog privat, bleibt die Senke `simulated` (Stufen zählen dann nicht als bestanden).
+ */
+export function remoteSink({ call, token, draft }) {
+  const sink = { kind: 'server-replay', simulated: false, replay: null,
+    async store(records, _enriched, extra = {}) {
+      const fail = (code) => { sink.simulated = true; sink.replay = null; sink.reason = code; return { stored: 0, rejected: [] }; };
+      const d = await call({ op: 'draft', token, target: draft.id, config: draft }); if (!d.ok) return fail('draft_upload_failed');
+      const items = (extra.results ?? []).map((x) => ({ key: sha([x.source, x.externalId, x.ruleId]).slice(0, 32), source: x.source, external_id: x.externalId, rule: x.ruleId, status: x.status, code: x.code, schema: 2, data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance }));
+      const r = await call({ op: 'replay', token, version: d.body.version, records, enrichment: items }); if (!r.ok) return fail('replay_unreachable');
+      if (r.body.status === 'blocked') return fail(r.body.code ?? 'blocked');
+      sink.replay = r.body; const p = r.body.stages?.persistence ?? {}; const n = p.records ?? {};
+      const bad = (p.errors ?? []).map((e) => ({ id: '-', code: String(e).slice(0, 40) })).concat(Array.from({ length: p.enrichment?.rejected ?? 0 }, () => ({ id: '-', code: 'enrichment_rejected' })));
+      if (r.body.status === 'error') bad.push({ id: '-', code: 'replay_error' });
+      return { stored: (n.new ?? 0) + (n.changed ?? 0) + (n.same ?? 0), rejected: bad };
+    } };
+  return sink;
+}
+
+/**
  * @param {{api:Function, runId:string, version?:string, dataDir?:string, fetchImpl?:Function, resolve?:Function, log?:Function, now?:()=>number, heartbeatMs?:number, validate?:Function}} o
  * @returns {Promise<{status:string, state?:string}>}
  */
@@ -34,7 +54,7 @@ export async function runEngineeringJob(o) {
   const prior = state?.load() ?? null;
   const r = await runEngineering({
     goal: c.body.goal, catalogId: inp.catalogId, urls: inp.urls ?? [], alternatives: inp.alternatives, enrichmentRules: inp.enrichmentRules, fixtures: inp.fixtures,
-    mode: inp.mode === 'live' && inp.allowLive === true ? 'live' : 'fixture', allowLive: inp.allowLive === true, fetchImpl: o.fetchImpl, resolve: o.resolve, validate: o.validate,
+    makeSink: (draft) => remoteSink({ call, token, draft }), mode: inp.mode === 'live' && inp.allowLive === true ? 'live' : 'fixture', allowLive: inp.allowLive === true, fetchImpl: o.fetchImpl, resolve: o.resolve, validate: o.validate,
     budget: { maxIterations: budget.maxIterations, maxRequests: budget.maxRequests, maxSeconds: budget.maxSeconds }, state: prior, now,
     persist: (st) => { state?.save(st); if (now() - lastHb >= (o.heartbeatMs ?? 15000)) { lastHb = now(); hb(st); } },
     shouldStop: () => (stop === 'cancel' || stop === 'lease_lost' ? 'cancel' : stop === 'pause' ? 'pause' : null),
@@ -47,8 +67,8 @@ export async function runEngineeringJob(o) {
       const base = { version: d.body.version, configHash: d.body.configHash };
       const q = r.quality; const dry = r.lastDry ?? null;
       const idem = (k) => sha([o.runId, d.body.configHash, k]).slice(0, 40);
-      if (dry) await call({ op: 'report', token, ...base, kind: 'dryrun', metrics: dryMetrics(dry), findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : 'unknown' })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated') || dry.mode !== 'live', idempotencyKey: idem('dryrun') });
-      if (q) await call({ op: 'report', token, ...base, kind: 'quality', metrics: { verdict: q.verdict, summary: q.summary, blocking: q.blocking, unknown: q.unknown?.length ?? 0 }, findings: toFindings(q), simulated: (r.mode ?? 'fixture') !== 'live', idempotencyKey: idem('quality') });
+      if (dry) await call({ op: 'report', token, ...base, kind: 'dryrun', metrics: dryMetrics(dry), findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : 'unknown' })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('dryrun') });
+      if (q) await call({ op: 'report', token, ...base, kind: 'quality', metrics: { verdict: q.verdict, summary: q.summary, blocking: q.blocking, unknown: q.unknown?.length ?? 0 }, findings: toFindings(q), simulated: !dry || (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('quality') });
     }
   }
   const fin = await call({ op: 'finish', token, state: ['done', 'failed', 'exhausted', 'paused', 'cancelled'].includes(r.status) ? r.status : 'failed', finding: r.finding ?? null });

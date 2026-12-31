@@ -29,7 +29,7 @@ final class ConnectApi
     {
         $isDraft = (bool) preg_match('#^/api/connect/drafts(/[0-9A-Z]{26})?$#', $path, $dm);
         $isPush = (bool) preg_match('#^/api/connect/agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs|engineering)$#', $path, $pm);
-        if (strlen($req['body']) > ($isDraft ? \BlogSite\Editorial\DraftRepository::MAX_BYTES + 1 : ($isPush ? ($pm[1] === 'results' ? 12 * 1024 * 1024 : ($pm[1] === 'catalogs' ? 1048576 : 131072)) : 16384))) {
+        if (strlen($req['body']) > ($isDraft ? \BlogSite\Editorial\DraftRepository::MAX_BYTES + 1 : ($isPush ? ($pm[1] === 'results' ? 12 * 1024 * 1024 : (in_array($pm[1], ['catalogs', 'engineering'], true) ? 1048576 : 131072)) : 16384))) {
             return [413, ['error' => 'too_large']];
         }
         if ($path === '/api/connect/pair') {

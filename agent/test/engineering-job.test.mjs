@@ -21,6 +21,7 @@ function server(over = {}) {
       case 'heartbeat': hb++; return { status: 200, body: { stop: over.stopAt && hb >= over.stopAt ? over.stop : null } };
       case 'draft': return { status: 200, body: { version: 1, configHash: 'a'.repeat(64) } };
       case 'report': return { status: 200, body: { stored: true } };
+      case 'replay': if (over.replay === false) return { status: 503, body: {} }; return { status: 200, body: over.replayBody ?? { status: 'ok', isolated: true, committed: false, stages: { persistence: { status: 'ok', records: { new: 2, changed: 0, same: 0 }, enrichment: { stored: 0, rejected: 0 } }, knowledge: { status: 'ok', items: 2 }, mcp: { status: 'ok', tool: 'knowledge_get_item', checked: 2, ok: 2 } }, items: [{ id: 1, title: 'R1', summary: '', url: 'https://example.org/r1', source: 'x', identifiers: [], references: [] }] } };
       case 'finish': return { status: 200, body: { applied: true, state: body.state } };
       default: return { status: 400, body: {} };
     }
@@ -35,7 +36,7 @@ test('vollständiger Ablauf: claim → heartbeat → draft → Berichte (idempot
   const ops = s.calls.map((c) => c.op); assert.equal(ops[0], 'claim'); assert.ok(ops.includes('heartbeat')); assert.equal(ops.at(-1), 'finish');
   assert.ok(ops.indexOf('draft') > ops.indexOf('heartbeat') - 1);
   const reps = s.calls.filter((c) => c.op === 'report'); assert.deepEqual(reps.map((x) => x.kind), ['dryrun', 'quality']);
-  for (const x of reps) { assert.equal(x.configHash, 'a'.repeat(64)); assert.equal(x.version, 1); assert.match(x.idempotencyKey, /^[0-9a-f]{40}$/); assert.equal(x.simulated, true, 'Fixture-Lauf ist simuliert'); assert.equal(x.token, '0123456789abcdef'); }
+  for (const x of reps) { assert.equal(x.configHash, 'a'.repeat(64)); assert.equal(x.version, 1); assert.match(x.idempotencyKey, /^[0-9a-f]{40}$/); assert.equal(x.simulated, false, 'alle Stufen real verarbeitet (Replay)'); assert.equal(x.token, '0123456789abcdef'); }
   assert.notEqual(reps[0].idempotencyKey, reps[1].idempotencyKey);
   assert.equal(s.calls.at(-1).state, 'done');
   // Wiederholter Lauf mit gleichem Entwurf erzeugt dieselben Idempotenzschlüssel (Server erkennt Duplikate)
@@ -71,4 +72,17 @@ test('Wiederaufnahme: lokaler Zustand je Lauf wird genutzt und aufgeräumt nicht
 test('dryMetrics: simulierte Stufen werden ausgewiesen', () => {
   const m = dryMetrics({ mode: 'fixture', verdict: 'unknown', stages: [{ stage: 'parsing', status: 'ok' }, { stage: 'mcp', status: 'simulated' }] });
   assert.deepEqual(m.simulatedStages, ['mcp']);
+});
+
+test('AP12: Replay-Antwort des Servers macht Persistence/Knowledge/MCP real (ok), ohne Server bleiben sie simuliert und der Bericht ist als simuliert markiert', async () => {
+  const s = server(); await run(s);
+  const rep = s.calls.find((c) => c.op === 'report' && c.kind === 'dryrun'); const st = Object.fromEntries(rep.metrics.stages.map((x) => [x.stage, x.status]));
+  assert.deepEqual([st.persistence, st.knowledge, st.mcp], ['ok', 'ok', 'ok']); assert.equal(rep.simulated, false); assert.deepEqual(rep.metrics.simulatedStages, []);
+  assert.ok(s.calls.some((c) => c.op === 'replay' && c.version === 1 && Array.isArray(c.records) && c.records.length === 2), 'Datensätze gehen an den Replay');
+  const s2 = server({ replay: false }); await run(s2);
+  const r2 = s2.calls.find((c) => c.op === 'report' && c.kind === 'dryrun'); assert.equal(r2.simulated, true); assert.ok(r2.metrics.simulatedStages.includes('mcp'));
+  const s3 = server({ replayBody: { status: 'blocked', code: 'private_not_replayed' } }); await run(s3);
+  assert.equal(s3.calls.find((c) => c.op === 'report' && c.kind === 'dryrun').simulated, true);
+  const s4 = server({ replayBody: { status: 'ok', stages: { persistence: { status: 'failed', records: { new: 1 }, enrichment: { rejected: 1 } }, knowledge: { status: 'failed' }, mcp: { status: 'failed' } }, items: [] } }); await run(s4);
+  const r4 = s4.calls.find((c) => c.op === 'report' && c.kind === 'dryrun'); assert.ok(r4.findings.some((f) => f.id === 'stage:persistence' && f.verdict === 'fail'));
 });

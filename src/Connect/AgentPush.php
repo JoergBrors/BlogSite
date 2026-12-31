@@ -479,6 +479,8 @@ final class AgentPush
             case 'report':
                 return $j->report($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), (string) self::str($in['configHash'] ?? null, '/^[0-9a-f]{64}$/'), (string) ($in['kind'] ?? ''),
                     is_array($in['metrics'] ?? null) ? $in['metrics'] : [], is_array($in['findings'] ?? null) && array_is_list($in['findings']) ? $in['findings'] : [], ($in['simulated'] ?? true) !== false, (string) ($in['idempotencyKey'] ?? ''));
+            case 'replay': // isolierter Server-Replay des Entwurfs (AP12): nichts wird gespeichert
+                return $j->replay($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), is_array($in['records'] ?? null) && array_is_list($in['records']) ? $in['records'] : [], is_array($in['enrichment'] ?? null) && array_is_list($in['enrichment']) ? $in['enrichment'] : []);
             case 'finish':
                 return $j->finish($conn, $run, $tok(), (string) ($in['state'] ?? ''), is_string($in['finding'] ?? null) ? $in['finding'] : null);
             default:
