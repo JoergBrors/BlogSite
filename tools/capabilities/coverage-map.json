@@ -595,7 +595,8 @@
     "tests/Unit/DbPolicyTest.php",
     "tests/Unit/MigratorTest.php",
     "tools/replay/migrate-isolated.php",
-    "tools/replay/migration-check.php"
+    "tools/replay/migration-check.php",
+    "tests/Unit/EngineeringStoreTest.php"
    ]
   },
   "platform.admin.templates": {
