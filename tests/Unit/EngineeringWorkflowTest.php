@@ -135,6 +135,22 @@ final class EngineeringWorkflowTest extends TestCase
         self::assertTrue($o2['submittable']);
         $s = $this->ok('draft_submit', ['runId' => $id, 'version' => 1]);
         self::assertSame('submitted', $s['status']);
+        // Cockpit: Auftrag, Fortschritt, Herkunft/simuliert, Versionsverlauf; Seite rendert ohne Fehler
+        $act = new \BlogSite\Catalog\EngineeringActivator($this->pdo, fn() => $this->t);
+        $draftId = (int) $this->pdo->query("SELECT id FROM eng_drafts WHERE run_id = '$id' AND version = 1")->fetchColumn();
+        $det = $act->detail($draftId);
+        self::assertSame('fixture', $det['job']['mode']);
+        self::assertTrue($det['job']['dispatched']);
+        self::assertSame('agent', $det['reports']['dryrun']['origin']);
+        self::assertTrue($det['reports']['dryrun']['simulated']);
+        self::assertFalse($det['reports']['quality']['simulated']);
+        self::assertCount(1, $det['versions']);
+        self::assertContains($id, array_column($act->runs(50), 'id'));
+        $html = \BlogSite\View::render('freigaben', ['csrf' => 'x', 'message' => null, 'ok' => true, 'canManage' => true, 'queue' => $act->queue(), 'jobs' => $act->runs(15), 'detail' => $det, 'monitorRuns' => []]);
+        self::assertStringContainsString('Aufträge', $html);
+        self::assertStringContainsString('enthält simulierte Stufen', $html);
+        self::assertStringContainsString('real verarbeitet', $html);
+        self::assertStringContainsString('Fixtures/Replay', $html);
         // Aktive Konfiguration blieb unverändert
         self::assertEquals($active, $this->pdo->query("SELECT current_version FROM catalogs WHERE catalog_key = 'tst-eng-wf-cat'")->fetchColumn());
         self::assertSame('WF', $repo->get('tst-eng-wf-cat')['definition']['name']);

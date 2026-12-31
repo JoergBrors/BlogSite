@@ -22,6 +22,21 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
   <?php endif; ?>
 </section>
 
+<section aria-labelledby="h-j">
+  <h2 id="h-j">Aufträge</h2>
+  <?php if (empty($jobs)): ?><p class="meta">Noch keine Engineering-Aufträge.</p><?php else: ?>
+  <div class="table-wrap" role="region" aria-label="Aufträge" tabindex="0"><table class="checks">
+    <thead><tr><th>Auftrag</th><th>Zustand</th><th>Fortschritt</th><th>Modus</th><th>Entwürfe</th><th>Zuletzt</th></tr></thead><tbody>
+    <?php foreach ($jobs as $j): $pg = is_array($j['progress']) ? $j['progress'] : []; ?>
+      <tr><td><?= V::e(mb_substr((string) $j['goal'], 0, 110)) ?><br><span class="meta"><?= V::e($j['owner']) ?><?= $j['needs'] ? ' · wartet auf Freigabe echter Abrufe' : '' ?></span></td>
+        <td><?= V::e($j['state']) ?><?= $j['dispatched'] ? '' : ' (nicht zugewiesen)' ?></td>
+        <td><?= $pg ? 'Iteration ' . (int) ($pg['iteration'] ?? 0) . ' · ' . (int) ($pg['steps'] ?? 0) . ' Schritte · ' . (int) ($pg['fixes'] ?? 0) . ' Korrekturen' . (isset($pg['verdict']) ? ' · Urteil ' . V::e((string) $pg['verdict']) : '') : '–' ?></td>
+        <td><?= $j['mode'] === 'live' ? 'echte Abrufe (freigegeben)' : ($j['mode'] === 'fixture' ? 'Fixtures/Replay' : '–') ?></td>
+        <td><?= $j['lastDraft'] ? '<a href="/admin/freigaben?draft=' . (int) $j['lastDraft'] . '">' . (int) $j['drafts'] . ' Version(en)</a>' : '0' ?></td><td><?= V::e($j['heartbeatAt'] ?? $j['updatedAt']) ?></td></tr>
+    <?php endforeach; ?>
+  </tbody></table></div><?php endif; ?>
+</section>
+
 <section aria-labelledby="h-m">
   <h2 id="h-m">Überwachung aktiver Catalogs</h2>
   <p class="meta">Erkennt Quellenfehler, Strukturänderungen, veraltete Abrufe, steigende Anfragezahlen und fehlende Anreicherungen. Bei Auffälligkeiten entsteht nur ein Verbesserungsauftrag; die aktive Konfiguration bleibt unverändert, die normale Aktualisierung der Quelldaten läuft wie geplant weiter.</p>
@@ -39,10 +54,21 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
     <dt>Betroffen</dt><dd><?= V::e(implode(', ', array_merge($d['affected']['catalogs'], $d['affected']['profiles'])) ?: '–') ?></dd>
   </dl>
 
+  <h3>Auftrag und Fortschritt</h3>
+  <p>Zustand: <strong><?= V::e($d['job']['state']) ?></strong> · <?= $d['job']['dispatched'] ? 'am Agent bearbeitet (' . (int) $d['job']['attempts'] . ' Versuch(e))' : 'nicht einem Agent zugewiesen' ?> · Modus: <?= $d['job']['mode'] === 'live' ? 'echte Abrufe (für diesen Auftrag freigegeben)' : ($d['job']['mode'] === 'fixture' ? 'Fixtures/Replay (keine echten Abrufe)' : 'unbekannt') ?>
+    <?= $d['job']['heartbeatAt'] ? ' · letztes Lebenszeichen ' . V::e($d['job']['heartbeatAt']) : '' ?></p>
+  <?php if ($d['run']['finding']): ?><p class="meta">Befund des Laufs: <?= V::e($d['run']['finding']) ?></p><?php endif; ?>
+
   <h3>Quellen und Prüfung</h3>
   <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Typ</th><th>Adresse</th><th>Aktiv im Entwurf</th></tr></thead><tbody>
     <?php foreach ($d['sources'] as $s): ?><tr><td><?= V::e($s['id']) ?></td><td><?= V::e($s['type']) ?></td><td><?= V::e($s['url']) ?></td><td><?= $s['enabled'] ? 'ja' : 'nein' ?></td></tr><?php endforeach; ?>
   </tbody></table></div>
+
+  <?php $pr = $d['reports']['dryrun']['probes'] ?? null; if ($pr): ?>
+  <h3>Quellenprüfung (Probe)</h3>
+  <div class="table-wrap" role="region" aria-label="Quellenprüfung" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Ergebnis</th><th>Format</th><th>Listenpfad</th></tr></thead><tbody>
+    <?php foreach ($pr as $sid => $p): ?><tr><td><?= V::e((string) $sid) ?></td><td><?= V::e((string) ($p['verdict'] ?? '–')) ?> (<?= V::e((string) ($p['code'] ?? '–')) ?>)</td><td><?= V::e((string) ($p['runtimeType'] ?? '–')) ?></td><td><?= V::e((string) ($p['itemsPath'] ?? '–')) ?></td></tr><?php endforeach; ?>
+  </tbody></table></div><?php endif; ?>
 
   <h3>Änderungen zur bisherigen Version</h3>
   <ul><?php foreach ($d['changes'] as $c): ?><li><?= V::e($c) ?></li><?php endforeach; ?><?php if (!$d['changes']): ?><li class="meta">Keine Änderung.</li><?php endif; ?></ul>
@@ -50,8 +76,13 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
   <h3>Berichte und Testnachweise</h3>
   <?php foreach (['config' => 'Konfigurationsprüfung', 'dryrun' => 'Dry-Run', 'quality' => 'Qualitätsbericht'] as $k => $name): $r = $d['reports'][$k] ?? null; ?>
     <p><strong><?= V::e($name) ?>:</strong>
-    <?php if (!$r): ?>nicht nachgewiesen<?php elseif (!$r['current']): ?>veraltet (gehört zu einer früheren Version)<?php else: ?><?= V::e($r['verdict']) ?> · <span class="meta"><?= V::e($r['createdAt']) ?></span><?php endif; ?></p>
+    <?php if (!$r): ?>nicht nachgewiesen<?php elseif (!$r['current']): ?>veraltet (gehört zu einer früheren Version)<?php else: ?><?= V::e($r['verdict']) ?> · <span class="meta"><?= V::e($r['createdAt']) ?> · <?= ($r['origin'] ?? '') === 'agent' ? 'vom Agent' : 'vom Server' ?> · <?= !empty($r['simulated']) ? 'enthält simulierte Stufen (nicht als real gezählt)' : 'real verarbeitet' ?></span><?php endif; ?></p>
   <?php endforeach; ?>
+
+  <?php if (count($d['versions']) > 1): ?>
+  <h3>Versionsverlauf</h3>
+  <ul><?php foreach ($d['versions'] as $v): ?><li>Version <?= (int) $v['version'] ?> · <?= V::e($lbl[$v['status']] ?? $v['status']) ?> · <code><?= V::e(substr((string) $v['config_hash'], 0, 12)) ?></code> · <?= V::e($v['verdicts'] ?: 'ohne Bericht') ?></li><?php endforeach; ?></ul>
+  <?php endif; ?>
 
   <h3>Offene Befunde</h3>
   <?php if (!$d['findingsOpen']): ?><p class="meta">Keine fehlgeschlagenen oder nicht prüfbaren Punkte in den vorliegenden Berichten.</p><?php else: ?>

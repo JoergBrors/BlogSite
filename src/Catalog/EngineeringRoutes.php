@@ -85,6 +85,6 @@ trait EngineeringRoutes
                 $flash = ['message' => 'Entwurf nicht gefunden.', 'ok' => false];
             }
         }
-        $this->render('freigaben', 'Freigaben', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'queue' => $act->queue(), 'detail' => $detail, 'monitorRuns' => (new EngineeringMonitor(Db::pdo(), $this->clock()))->runs(10)]);
+        $this->render('freigaben', 'Freigaben', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'queue' => $act->queue(), 'jobs' => $act->runs(15), 'detail' => $detail, 'monitorRuns' => (new EngineeringMonitor(Db::pdo(), $this->clock()))->runs(10)]);
     }
 }

@@ -25,6 +25,18 @@ final class EngineeringActivator
         return array_slice($st->fetchAll(PDO::FETCH_ASSOC), 0, max(1, min(200, $limit)));
     }
 
+    /** Aufträge (Engineering-Läufe) mit Zustand und Fortschritt, neueste zuerst. @return list<array<string,mixed>> */
+    public function runs(int $limit = 20): array
+    {
+        $st = $this->pdo->query('SELECT r.id, r.owner, r.goal, r.state, r.iteration, r.heartbeat_at, r.updated_at, r.progress, r.dispatch_conn, r.input, (SELECT COUNT(*) FROM eng_drafts d WHERE d.run_id = r.id) AS drafts, (SELECT MAX(d.id) FROM eng_drafts d WHERE d.run_id = r.id) AS last_draft FROM eng_runs r ORDER BY r.updated_at DESC LIMIT 50');
+        $out = [];
+        foreach (array_slice($st->fetchAll(PDO::FETCH_ASSOC), 0, max(1, min(50, $limit))) as $r) {
+            $in = json_decode((string) ($r['input'] ?? '{}'), true) ?: [];
+            $out[] = ['id' => $r['id'], 'owner' => $r['owner'], 'goal' => $r['goal'], 'state' => $r['state'], 'iteration' => (int) $r['iteration'], 'updatedAt' => $r['updated_at'], 'heartbeatAt' => $r['heartbeat_at'], 'progress' => json_decode((string) ($r['progress'] ?? 'null'), true), 'dispatched' => $r['dispatch_conn'] !== null, 'mode' => $in['mode'] ?? null, 'needs' => $in['needs'] ?? null, 'drafts' => (int) $r['drafts'], 'lastDraft' => $r['last_draft'] !== null ? (int) $r['last_draft'] : null];
+        }
+        return $out;
+    }
+
     /** Alles, was der Administrator für die Entscheidung sieht. @return array<string,mixed> */
     public function detail(int $draftId): array
     {
@@ -36,11 +48,12 @@ final class EngineeringActivator
         $repo = new CatalogRepository($this->pdo, $this->now);
         $active = $d['target_kind'] === 'catalog' ? $repo->get((string) $d['target_key']) : null;
         $changes = $d['target_kind'] === 'catalog' ? ($active ? CatalogImport::diff((array) $active['definition'], $cfg) : ['Neuer Catalog: ' . $d['target_key']]) : ['Profil: ' . $d['target_key']];
-        $rep = $this->pdo->prepare('SELECT kind, verdict, config_hash, report_hash, metrics, findings, created_at FROM eng_reports WHERE draft_id = ? ORDER BY id DESC LIMIT 30');
+        $rep = $this->pdo->prepare('SELECT kind, verdict, config_hash, report_hash, metrics, findings, created_at, origin, simulated FROM eng_reports WHERE draft_id = ? ORDER BY id DESC LIMIT 30');
         $rep->execute([$draftId]);
         $reports = [];
         foreach ($rep->fetchAll(PDO::FETCH_ASSOC) as $x) {
-            $reports[$x['kind']] ??= ['verdict' => $x['verdict'], 'current' => hash_equals((string) $d['config_hash'], (string) $x['config_hash']), 'createdAt' => $x['created_at'], 'findings' => array_slice((array) json_decode((string) $x['findings'], true), 0, 40), 'reportHash' => $x['report_hash']];
+            $mx = (array) json_decode((string) $x['metrics'], true);
+            $reports[$x['kind']] ??= ['origin' => $x['origin'], 'simulated' => (bool) $x['simulated'], 'probes' => is_array($mx['probes'] ?? null) ? array_slice($mx['probes'], 0, 20, true) : null, 'stages' => is_array($mx['stages'] ?? null) ? array_slice($mx['stages'], 0, 20) : null, 'verdict' => $x['verdict'], 'current' => hash_equals((string) $d['config_hash'], (string) $x['config_hash']), 'createdAt' => $x['created_at'], 'findings' => array_slice((array) json_decode((string) $x['findings'], true), 0, 40), 'reportHash' => $x['report_hash']];
         }
         $steps = $this->pdo->prepare('SELECT step, iteration, state, error_code, ms, requests FROM eng_steps WHERE run_id = ? ORDER BY id DESC LIMIT 100');
         $steps->execute([$d['run_id']]);
@@ -50,6 +63,12 @@ final class EngineeringActivator
         $sibRows = $sib->fetchAll(PDO::FETCH_ASSOC);
         $ap = $this->pdo->prepare('SELECT decision, decided_by, note, decided_at, config_hash FROM eng_approvals WHERE draft_id = ? ORDER BY id');
         $ap->execute([$draftId]);
+        $job = $this->pdo->prepare('SELECT state, progress, heartbeat_at, attempts, dispatch_conn, input FROM eng_runs WHERE id = ?');
+        $job->execute([$d['run_id']]);
+        $jr = $job->fetch(PDO::FETCH_ASSOC) ?: [];
+        $jin = json_decode((string) ($jr['input'] ?? '{}'), true) ?: [];
+        $ver = $this->pdo->prepare('SELECT d2.version, d2.status, d2.config_hash, d2.created_at, (SELECT GROUP_CONCAT(CONCAT(e.kind, \':\', e.verdict) ORDER BY e.id SEPARATOR \', \') FROM eng_reports e WHERE e.draft_id = d2.id AND e.config_hash = d2.config_hash) AS verdicts FROM eng_drafts d2 WHERE d2.run_id = ? ORDER BY d2.version');
+        $ver->execute([$d['run_id']]);
         $cfgText = (string) json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $missing = array_values(array_diff(['config', 'dryrun', 'quality'], array_keys(array_filter($reports, static fn($x) => $x['current']))));
         return [
@@ -57,6 +76,8 @@ final class EngineeringActivator
             'run' => ['goal' => $r['goal'] ?? '', 'owner' => $r['owner'] ?? '', 'state' => $r['state'] ?? '', 'finding' => $r['finding'] ?? null, 'budget' => json_decode((string) ($r['budget'] ?? '[]'), true), 'used' => json_decode((string) ($r['used'] ?? '[]'), true)],
             'config' => $cfg, 'configSize' => strlen($cfgText), 'activeVersion' => $active['version_no'] ?? null, 'changes' => $changes,
             'sources' => array_map(static fn($s) => ['id' => $s['id'] ?? '', 'type' => $s['type'] ?? '', 'url' => $s['url'] ?? '', 'enabled' => (bool) ($s['enabled'] ?? false)], (array) ($cfg['sources'] ?? [])),
+            'job' => ['state' => $jr['state'] ?? '', 'progress' => json_decode((string) ($jr['progress'] ?? 'null'), true), 'heartbeatAt' => $jr['heartbeat_at'] ?? null, 'attempts' => (int) ($jr['attempts'] ?? 0), 'dispatched' => ($jr['dispatch_conn'] ?? null) !== null, 'mode' => $jin['mode'] ?? null, 'urls' => array_slice((array) ($jin['urls'] ?? []), 0, 10)],
+            'versions' => $ver->fetchAll(PDO::FETCH_ASSOC),
             'reports' => $reports, 'missingReports' => $missing,
             'findingsOpen' => $this->openFindings($reports),
             'cost' => ['estimated' => null, 'measured' => ['requests' => array_sum(array_column($stepRows, 'requests')), 'ms' => array_sum(array_column($stepRows, 'ms'))], 'note' => 'Geldkosten unbekannt (nicht als 0 gewertet); gemessen sind Requests und Laufzeit der Schritte.'],

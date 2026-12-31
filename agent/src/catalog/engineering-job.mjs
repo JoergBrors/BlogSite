@@ -67,7 +67,7 @@ export async function runEngineeringJob(o) {
       const base = { version: d.body.version, configHash: d.body.configHash };
       const q = r.quality; const dry = r.lastDry ?? null;
       const idem = (k) => sha([o.runId, d.body.configHash, k]).slice(0, 40);
-      if (dry) await call({ op: 'report', token, ...base, kind: 'dryrun', metrics: dryMetrics(dry), findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : 'unknown' })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('dryrun') });
+      if (dry) await call({ op: 'report', token, ...base, kind: 'dryrun', metrics: { ...dryMetrics(dry), probes: Object.fromEntries(Object.entries(r.probes ?? {}).slice(0, 20).map(([k, p]) => [k, { code: p.code, verdict: p.verdict, runtimeType: p.runtimeType ?? null, itemsPath: p.itemsPath ?? null }])), terms: r.terms ?? [] }, findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : 'unknown' })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('dryrun') });
       if (q) await call({ op: 'report', token, ...base, kind: 'quality', metrics: { verdict: q.verdict, summary: q.summary, blocking: q.blocking, unknown: q.unknown?.length ?? 0 }, findings: toFindings(q), simulated: !dry || (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('quality') });
     }
   }
