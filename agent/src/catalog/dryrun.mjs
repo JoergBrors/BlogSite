@@ -6,6 +6,7 @@
 import { runSource } from './engine.mjs';
 import { runEnrichment } from './enrich/engine.mjs';
 import { analyzeBody } from './probe.mjs';
+import { findIdentifiersDetailed } from './enrich/extractors.mjs';
 import { buildContext, knowledgeText } from '../research/context.mjs';
 
 export const STAGES = ['discovery', 'parsing', 'mapping', 'filtering', 'normalization', 'deduplication', 'lookup', 'enrichment', 'persistence', 'knowledge', 'mcp', 'llm_context'];
@@ -71,7 +72,8 @@ export async function runDryRun(cat, o = {}) {
   const keyed = recs.map((r) => ({ ...r, _key: r._src ? `${r._src}|${r.external_id}` : String(r.external_id) }));
   const sink = o.sink ?? memorySink();
   await timed('persistence', async (st) => { st.in = keyed.length; const r = await sink.store(keyed, en.enriched ?? {}); st.out = { stored: r.stored, rejected: r.rejected.length }; st.errors.push(...r.rejected.slice(0, 5).map((x) => x.code)); st.status = sink.simulated ? 'simulated' : (r.rejected.length ? 'failed' : 'ok'); });
-  const items = keyed.map((r) => { const e = en.enriched?.[r._key]?.enrichment ?? {}; return { ...r, knowledge: { identifiers: Object.entries(e.identifiers ?? {}).flatMap(([t, vs]) => (vs ?? []).map((v) => ({ type: t, value: v }))), references: (e.references ?? []).map((u) => ({ url: typeof u === 'string' ? u : u.url })), enrichmentStatus: e.status } }; });
+  const items = keyed.map((r) => { const e = en.enriched?.[r._key]?.enrichment ?? {}; const own = findIdentifiersDetailed([r.external_id, r.title, r.summary].join('\n'), ['cve', 'ghsa', 'adv']).ids; const merged = {}; for (const src of [own, e.identifiers ?? {}]) for (const [t, vs] of Object.entries(src)) merged[t] = [...new Set([...(merged[t] ?? []), ...(vs ?? [])])]; // Kennungen aus dem Datensatz selbst und aus der Anreicherung
+  return { ...r, knowledge: { identifiers: Object.entries(merged).flatMap(([t, vs]) => vs.map((v) => ({ type: t, value: v }))), references: (e.references ?? []).map((u) => ({ url: typeof u === 'string' ? u : u.url })), enrichmentStatus: e.status } }; });
   await timed('knowledge', (st) => { st.in = keyed.length; st.out = { items: items.length, withIdentifiers: items.filter((i) => i.knowledge.identifiers.length).length, withReferences: items.filter((i) => i.knowledge.references.length).length }; st.status = sink.simulated ? 'simulated' : 'ok'; });
   await timed('mcp', (st) => { st.in = items.length; st.out = null; st.status = 'simulated'; st.gaps.push('not_executed: serverseitig (KnowledgeItem/MCP) durch PHP-Tests belegt, hier nicht ausgeführt'); });
   let ctxOut = null;
@@ -79,7 +81,9 @@ export async function runDryRun(cat, o = {}) {
   const list = STAGES.map((s) => stages[s]);
   const gaps = list.flatMap((s) => s.gaps.map((g) => `${s.stage}:${g}`));
   const verdict = list.some((s) => s.status === 'failed') ? 'fail' : list.every((s) => ['skipped', 'simulated'].includes(s.status)) ? 'unknown' : 'pass';
-  return { code: 'ok', mode, isolation: { writes: 0, methods: [...used.methods], cache: 'leer, verworfen', sink: sink.kind ?? 'custom' }, usage: { requests: used.requests, requestLimit: lim.maxRequests, refused: used.refused, bytes: used.bytes, enrichmentRequests: en.metrics?.requests ?? 0, cacheHits: en.metrics?.cacheHits ?? 0, byUrl: used.byUrl }, sources: perSource, stages: list, gaps, verdict, errors: en.errors ?? [], records: recs.length, note: 'persistence/knowledge/mcp sind ohne eigene Senke nur simuliert und zählen nicht als bestanden.' };
+  const clip = (v, n) => String(v ?? '').slice(0, n);
+  const recordsOut = items.map((i) => ({ src: i._src ?? null, id: clip(i.external_id, 190), title: clip(i.title, 120), url: i.canonical_url || null, published: i.published_at ?? null, updated: i.updated_at ?? null, ids: i.knowledge.identifiers.map((x) => `${x.type}:${x.value}`).slice(0, 20), refs: i.knowledge.references.length, enrichment: i.knowledge.enrichmentStatus ?? null }));
+  return { code: 'ok', mode, isolation: { writes: 0, methods: [...used.methods], cache: 'leer, verworfen', sink: sink.kind ?? 'custom' }, usage: { requests: used.requests, requestLimit: lim.maxRequests, refused: used.refused, bytes: used.bytes, enrichmentRequests: en.metrics?.requests ?? 0, cacheHits: en.metrics?.cacheHits ?? 0, byUrl: used.byUrl }, sources: perSource, rules: en.metrics?.byRule ?? {}, recordsOut, stages: list, gaps, verdict, errors: en.errors ?? [], records: recs.length, note: 'persistence/knowledge/mcp sind ohne eigene Senke nur simuliert und zählen nicht als bestanden.' };
 }
 
 /** Wiederholt nur Stufen ab einer Stufe (Ergebnis früherer Stufen wird nicht neu berechnet) – für den Optimierungszyklus: gleiche Eingabe ⇒ gleiche Ausgabe, daher genügt ein erneuter Lauf mit geänderter Definition; diese Hilfe vergleicht zwei Läufe stufenweise. */

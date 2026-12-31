@@ -1,0 +1,9 @@
+{
+  "id": "default",
+  "note": "Schwellen sind konfigurierbar; kein gewichteter Durchschnitt. Das Gesamturteil ist der schlechteste Einzelbefund, kritische Befunde werden nie ausgeglichen. Nicht prüfbare Werte bleiben unknown.",
+  "freshness": { "maxAgeDays": 30 },
+  "source": { "minDateCoverage": 0.8, "minUrlCoverage": 0.9, "maxDuplicateRate": 0.1, "minRecords": 1 },
+  "rule": { "maxFailedRate": 0.2, "minProvenanceRate": 1.0 },
+  "component": { "minIdentifierInContext": 1.0, "maxConflictRate": 0.1, "maxRequests": 50, "maxMs": 120000, "maxContextTokens": 60000 },
+  "required": { "recordFields": ["id", "title", "url", "published"], "identifiersExpected": false }
+}
