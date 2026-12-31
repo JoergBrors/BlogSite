@@ -142,6 +142,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '"><input t
     <datalist id="rb-paths"><?php foreach ($paths as $pth): ?><option value="<?= V::e($pth) ?>"><?php endforeach; ?></datalist>
     <fieldset><legend>2 · Was wird abgerufen?</legend>
     <?php if ($cur['type'] === 'json'): ?><p><label>Pfad zur Eintragsliste (JSON) <input class="field" name="items" list="rb-paths" maxlength="100" value="<?= V::e((string) ($rules['items'] ?? ($fl['data']['l'] ?? ''))) ?>"></label></p><?php endif; ?>
+    <?php if ($cur['type'] === 'csv'): ?><p><label>Trennzeichen (CSV) <select class="field" name="delimiter"><?php foreach ([',' => 'Komma (Standard)', ';' => 'Semikolon', 'tab' => 'Tabulator', 'auto' => 'automatisch erkennen (mehrdeutig = Fehler)'] as $dv => $dl): ?><option value="<?= V::e($dv) ?>"<?= ((string) ($rules['delimiter'] ?? ',')) === $dv ? ' selected' : '' ?>><?= V::e($dl) ?></option><?php endforeach; ?></select></label></p><?php endif; ?>
     <?php if (!empty($cur['lookup'])): ?><p><label>Testkennung <input class="field" name="test_key" maxlength="40" value="<?= V::e((string) ($_SESSION['rb_key'] ?? ($cur['lookup']['sample'] ?? \BlogSite\Catalog\CatalogSchema::LOOKUP_KEYS[$cur['lookup']['keyType']] ?? ''))) ?>" pattern="[A-Za-z0-9-]{3,40}"></label>
       <span class="mc-help">Lookup-Quelle (<?= V::e($cur['lookup']['keyType']) ?>): Der Agent ruft die Adresse mit dieser Kennung ab. So lässt sich die Zuordnung ausprobieren und Fehler eingrenzen.</span></p><?php endif; ?>
     </fieldset>
