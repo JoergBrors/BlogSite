@@ -7,6 +7,7 @@ export const MAX_INPUT = 600_000;
 export const IDENT = Object.freeze({
   cve: KEY_TYPES.cve,
   ghsa: KEY_TYPES.ghsa,
+  adv: KEY_TYPES.adv, // Microsoft-Advisory-Kennung (F-22)
   cwe: { re: /\bCWE-\d{1,5}\b/gi, norm: (v) => v.toUpperCase() },
   mitre_attack: { re: /\bT\d{4}(?:\.\d{3})?\b/g, norm: (v) => v },
 });

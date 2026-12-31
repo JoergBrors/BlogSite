@@ -17,7 +17,7 @@ const rec = (ids) => ({ external_id: 'R-1', title: 'Meldung ' + ids.join(' '), s
 const answer = (u) => { const ks = new URL(u).searchParams.get('k').split(','); return resp(JSON.stringify({ items: ks.map((id) => ({ id, text: 'Text ' + id, score: 5 })) })); };
 const go = (type, r, srcs, ids, f, extra = {}) => { const done = extra.done ?? {}; return runEnrichment(cat(r), [rec(ids)], { fetchImpl: f, resolve: pub, sleep: async () => {}, findSource: (c, s) => (srcs[s] ? { source: srcs[s], catalogEnabled: true } : null), lookupDone: (id) => (done[id] ??= {}), ...extra }); };
 
-for (const type of ['cve', 'ghsa']) {
+for (const type of ['cve', 'ghsa', 'adv']) {
   const { ids, bad } = T[type];
   test(`[synthetisch] ${type}: Einzelabruf je Kennung, Ergebnis mit Kennung, Referenz-/Kennungsfelder und Herkunft`, async () => {
     const urls = []; const o = await go(type, rule(type), { ['s-' + type]: source(type) }, ids, async (u) => { urls.push(u); return answer(u); });
@@ -50,12 +50,34 @@ test('[synthetisch] 429 bricht ab (rate_limited), kaputtes JSON liefert kein „
   const b = await go('cve', rule('cve'), { 's-cve': source('cve') }, T.cve.ids, async () => resp('{kaputt'));
   assert.notEqual(b.results.find((x) => x.ruleId === 'lk').status, 'ok');
 });
-test('[synthetisch] mehrere Lookup-Quellen für eine Kennung: jede wird befragt, „Stop-if-found“ gibt es nicht (F-22, dokumentiert)', async () => {
-  const urls = []; const a = source('cve'), b = { ...source('cve'), id: 's-cve2', url: 'https://api2.example.org/cve?k={key}' };
-  await go('cve', rule('cve', ['s-cve', 's-cve2']), { 's-cve': a, 's-cve2': b }, ['CVE-2026-1111'], async (u) => { urls.push(u); return answer(u); });
-  assert.equal(urls.length, 2, 'beide Quellen werden abgerufen, auch wenn die erste schon fand');
+const two = () => ({ a: source('cve'), b: { ...source('cve'), id: 's-cve2', url: 'https://api2.example.org/cve?k={key}' } });
+test('F-23: Standard („all“): jede Lookup-Quelle wird befragt – komplementäre Quellen (z. B. NVD + EPSS) gemeinsam', async () => {
+  const urls = []; const { a, b } = two();
+  const o = await go('cve', rule('cve', ['s-cve', 's-cve2']), { 's-cve': a, 's-cve2': b }, ['CVE-2026-1111'], async (u) => { urls.push(u); return answer(u); });
+  assert.equal(urls.length, 2, 'beide Quellen werden abgerufen, auch wenn die erste schon fand'); assert.equal(o.results.find((x) => x.ruleId === 'lk').data.filter((e) => e.status === 'ok').length, 2);
 });
-test('[synthetisch] MS-ADV: als Katalog-Lookup-Schlüssel gültig (KEY_TYPES), aber KEIN Kennungstyp der Anreicherung V2 → legacy_lookup mit identifiers.adv ruft nichts ab (F-22, dokumentiert)', async () => {
+test('F-23: first_found – nach dem ersten Beleg wird die Kennung nicht weiter abgefragt; unbelegte Kennungen laufen weiter', async () => {
+  const urls = []; const { a, b } = two(); const r = { ...rule('cve', ['s-cve', 's-cve2']), lookupStrategy: 'first_found' };
+  const only1 = (u) => { const k = new URL(u).searchParams.get('k'); return k === 'CVE-2026-2222' && u.startsWith('https://api.example.org') ? resp(JSON.stringify({ items: [] })) : answer(u); }; // Quelle 1 kennt CVE-2026-2222 nicht
+  const o = await go('cve', r, { 's-cve': a, 's-cve2': b }, ['CVE-2026-1111', 'CVE-2026-2222'], async (u) => { urls.push(u); return only1(u); });
+  const d = o.results.find((x) => x.ruleId === 'lk').data;
+  assert.equal(urls.filter((u) => u.startsWith('https://api2.example.org')).length, 1, 'Quelle 2 fragt nur die in Quelle 1 unbelegte Kennung');
+  assert.ok(urls.find((u) => u.startsWith('https://api2.example.org')).includes('CVE-2026-2222')); assert.ok(d.some((e) => e.key === 'CVE-2026-2222' && e.source.endsWith('s-cve2') && e.status === 'ok'));
+  assert.ok(!d.some((e) => e.key === 'CVE-2026-1111' && e.source.endsWith('s-cve2')), 'für die bereits belegte Kennung gibt es keinen Eintrag der zweiten Quelle');
+});
+test('F-23: first_found – sind alle Kennungen belegt, wird die Folgequelle gar nicht abgerufen und als skipped_found vermerkt', async () => {
+  const urls = []; const { a, b } = two(); const r = { ...rule('cve', ['s-cve', 's-cve2']), lookupStrategy: 'first_found' };
+  const o = await go('cve', r, { 's-cve': a, 's-cve2': b }, ['CVE-2026-1111'], async (u) => { urls.push(u); return answer(u); });
+  assert.equal(urls.length, 1); assert.ok(o.results.find((x) => x.ruleId === 'lk').data.some((e) => e.source.endsWith('s-cve2') && e.status === 'skipped_found'));
+});
+test('F-23: source_flags – nur Quellen mit stopIfFound stoppen; ohne Merkmal bleibt es bei allen Quellen', async () => {
+  const { a, b } = two(); const r = { ...rule('cve', ['s-cve', 's-cve2']), lookupStrategy: 'source_flags' }; const run = async (src) => { const urls = []; await go('cve', r, src, ['CVE-2026-1111'], async (u) => { urls.push(u); return answer(u); }); return urls.length; };
+  assert.equal(await run({ 's-cve': a, 's-cve2': b }), 2, 'ohne Merkmal: beide');
+  assert.equal(await run({ 's-cve': { ...a, lookup: { ...a.lookup, stopIfFound: true } }, 's-cve2': b }), 1, 'erste Quelle stoppt');
+});
+test('F-22: MS-ADV ist ein Kennungstyp der Anreicherung V2 – Erkennung im Datensatz, Abruf, Ergebnis, Kennung im Resultat', async () => {
   const urls = []; const o = await go('adv', rule('adv'), { 's-adv': source('adv') }, T.adv.ids, async (u) => { urls.push(u); return answer(u); });
-  assert.equal(urls.length, 0); assert.ok(!o.results.some((x) => x.status === 'ok'));
+  assert.ok(urls.length > 0, 'ADV-Kennungen werden abgerufen'); const r = o.results.find((x) => x.ruleId === 'lk'); assert.equal(r.status, 'ok');
+  assert.deepEqual([...r.identifiers.adv].sort(), [...T.adv.ids].sort(), 'Kennungen mit Herkunft im Ergebnis'); assert.ok(!r.data.some((e) => e.status === 'keytype_mismatch'));
+  const bad = await go('adv', rule('adv'), { 's-adv': source('adv') }, [T.adv.bad], async (u) => answer(u)); assert.ok(!bad.results.some((x) => x.status === 'ok'), 'ungültige Kennung ADV12 wird nicht erkannt');
 });

@@ -58,20 +58,24 @@ registerProvider('legacy_lookup', {
   bulk: true,
   async run({ rule, values, env }) {
     const entries = []; let requests = 0; const field = rule.input.field; const want = field.slice(12);
+    const strategy = rule.lookupStrategy ?? 'all'; const found = new Map(); // Schlüssel → Quellen, die ihn belegt haben (Stop-if-found, F-23: 'all' fragt jede Quelle, 'first_found' stoppt je Kennung nach dem ersten Beleg, 'source_flags' folgt dem Merkmal stopIfFound der Quellen)
     for (const ls of rule.lookupSources) {
       const id = `${ls.catalogId}/${ls.sourceId}`;
       const t = env.findSource?.(ls.catalogId, ls.sourceId);
       if (!t) { entries.push({ source: id, status: 'target_missing' }); continue; }
       if (!t.catalogEnabled || !t.source.enabled || !t.source.lookup) { entries.push({ source: id, status: 'target_disabled' }); continue; }
       if (t.source.lookup.keyType !== want) { entries.push({ source: id, status: 'keytype_mismatch' }); continue; }
+      const stopped = (k) => strategy === 'first_found' ? (found.get(k)?.length ?? 0) > 0 : strategy === 'source_flags' ? (found.get(k) ?? []).some((x) => x.stop) : false;
+      const pend = values.filter((k) => !stopped(k)); if (!pend.length) { entries.push({ source: id, status: 'skipped_found' }); continue; } // alle Kennungen schon durch eine vorherige Quelle belegt
       const shared = env.lookupDone?.(id) ?? {};
       // „Bekannt“ ohne Daten genügt für V2 nicht: ein früherer Katalog-Lookup liefert hier keine Ergebnisdaten. Nur Fehlschläge bleiben im Zwischenspeicher, Erfolge werden einmal erneut geholt (ADR-CATALOG-029).
       const done = Object.fromEntries(Object.entries(shared).filter(([, d]) => !d?.ok));
-      const res = await runLookup(t.source, values, { done, now: env.now, sleep: env.sleep, fetchOpts: env.fetchOpts ?? { ...(env.fetchImpl ? { fetchImpl: env.fetchImpl } : {}), ...(env.resolve ? { resolve: env.resolve } : {}) } });
+      const res = await runLookup(t.source, pend, { done, now: env.now, sleep: env.sleep, fetchOpts: env.fetchOpts ?? { ...(env.fetchImpl ? { fetchImpl: env.fetchImpl } : {}), ...(env.resolve ? { resolve: env.resolve } : {}) } });
       requests += res.tried;
       Object.assign(shared, done); // neue Ergebnisse gelten auch für den Catalog-Lookup
-      for (const key of values) {
+      for (const key of pend) {
         const recs = res.records.filter((r) => r.external_id === key || r.title === key || Object.values(r.attributes ?? {}).includes(key));
+        if (recs.length) found.set(key, [...(found.get(key) ?? []), { id, stop: t.source.lookup.stopIfFound === true }]);
         if (recs.length) for (const r of recs.slice(0, 2)) entries.push({ key, source: id, status: 'ok', title: r.title, summary: r.summary.slice(0, 500), ...(typeof r.published_at === 'string' && r.published_at ? { publishedAt: r.published_at.slice(0, 40) } : {}), ...(r.attributes ? { attributes: r.attributes } : {}), ...(r.evidence ? { references: r.evidence } : {}) });
         else entries.push({ key, source: id, status: done[key]?.ok ? 'known' : (done[key] ? 'not_found' : 'pending') }); // „known“: bereits im Catalog-Lookup abgerufen, Daten stehen im Catalog-Ergebnis
       }

@@ -160,4 +160,24 @@ final class CatalogV2Test extends TestCase
         $schema = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/docs/schema/catalog-v2.schema.json'), true);
         $this->assertSame(2, $schema['properties']['schemaVersion']['const']);
     }
+
+    /** F-22/F-23: ADV als Kennungstyp, Lookup-Strategie je Regel (Standard wird nicht gespeichert, Ungültiges abgelehnt). */
+    public function testAdvIdentifierAndLookupStrategyAreValidated(): void
+    {
+        $d = $this->example();
+        $d['sources'][] = ['id' => 'adv-lookup', 'name' => 'ADV', 'type' => 'json', 'url' => 'https://api.example.org/adv/{key}', 'trust' => 'official', 'enabled' => false,
+            'lookup' => ['keyType' => 'adv', 'sample' => 'ADV260003', 'batch' => 1, 'maxPerRun' => 5, 'minIntervalMs' => 1000, 'cacheDays' => 7], 'rules' => ['map' => ['title' => 'id']]];
+        $d['enrichment']['rules'][] = ['id' => 'adv-rule', 'type' => 'legacy_lookup', 'input' => ['field' => 'identifiers.adv'], 'lookupSources' => [['catalogId' => $d['id'], 'sourceId' => 'adv-lookup']], 'lookupStrategy' => 'first_found'];
+        $v = CatalogSchema::validate($d);
+        $r = end($v['enrichment']['rules']);
+        $this->assertSame('identifiers.adv', $r['input']['field']);
+        $this->assertSame('first_found', $r['lookupStrategy']);
+        $this->assertSame($v, CatalogSchema::validate($v), 'Roundtrip');
+        $d['enrichment']['rules'][count($d['enrichment']['rules']) - 1]['lookupStrategy'] = 'all';
+        $this->assertArrayNotHasKey('lookupStrategy', end(CatalogSchema::validate($d)['enrichment']['rules']), 'Standard wird nicht gespeichert');
+        $d['enrichment']['rules'][count($d['enrichment']['rules']) - 1]['lookupStrategy'] = 'whenever';
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('lookupStrategy ungültig');
+        CatalogSchema::validate($d);
+    }
 }

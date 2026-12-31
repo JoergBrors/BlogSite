@@ -376,4 +376,15 @@ final class EnrichmentE2ETest extends TestCase
         $full = $ki->forRecords([$id], 'full')[$id]['results'][0]['data'];
         $this->assertSame(83, $full['identifiersTotal']['cve']);
     }
+
+    /** F-22: ADV ist ein Kennungstyp der Anreicherung (Speicherung, Herkunft, Wissensstufe); ungültige Formen werden verworfen. */
+    public function testAdvIdentifierIsStoredWithRuleProvenanceAndInvalidFormsAreDropped(): void
+    {
+        $this->setup2();
+        $this->send([$this->res(['identifiers' => ['adv' => ['ADV260003', 'ADV12', 'adv260004', 'ADV2600031']], 'references' => []])]);
+        $id = (int) $this->pdo->query("SELECT r.id FROM catalog_records r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = 'tst-e2e' AND r.source_id = 'heise-security'")->fetchColumn();
+        $k = (new \BlogSite\Knowledge\KnowledgeItem($this->pdo))->forRecords([$id], 'standard')[$id];
+        $ids = array_map(fn($x) => $x['type'] . ':' . $x['value'] . '@' . implode('+', $x['rules']), $k['identifiers']);
+        $this->assertSame(['adv:ADV260003@heise-article'], $ids, 'nur das gültige Muster ADV + 6 Ziffern');
+    }
 }

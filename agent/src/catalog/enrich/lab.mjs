@@ -4,7 +4,7 @@ import { runEnrichment } from './engine.mjs';
 import { findIdentifiers } from './extractors.mjs';
 import { runSource } from '../engine.mjs';
 
-const IDS = ['cve', 'ghsa', 'cwe', 'mitre_attack'];
+const IDS = ['cve', 'ghsa', 'adv', 'cwe', 'mitre_attack'];
 const cnt = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v?.length).map(([k, v]) => [k, v.length]));
 
 /** @param {{definition:object,key?:string,visibility?:string}} cat @param {{rule:string,url?:string}} p @param {{fetchImpl?:Function,resolve?:Function}} o */

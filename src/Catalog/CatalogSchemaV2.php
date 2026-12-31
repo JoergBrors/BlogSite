@@ -10,8 +10,10 @@ namespace BlogSite\Catalog;
 final class CatalogSchemaV2
 {
     public const RULE_TYPES = ['article_url', 'reference_url', 'json_api', 'legacy_lookup'];
-    public const IDENT_TYPES = ['cve', 'ghsa', 'cwe', 'mitre_attack'];
-    public const INPUT_FIELDS = ['canonical_url', 'external_id', 'title', 'summary', 'references', 'identifiers.cve', 'identifiers.ghsa', 'identifiers.cwe', 'identifiers.mitre_attack'];
+    public const IDENT_TYPES = ['cve', 'ghsa', 'adv', 'cwe', 'mitre_attack'];
+    /** Stop-if-found-Strategien der Lookup-Regel: alle Quellen fragen (Standard, komplementäre Quellen wie NVD und EPSS), je Kennung nach dem ersten Beleg stoppen, oder dem Merkmal stopIfFound der Quellen folgen. */
+    public const LOOKUP_STRATEGIES = ['all', 'first_found', 'source_flags'];
+    public const INPUT_FIELDS = ['canonical_url', 'external_id', 'title', 'summary', 'references', 'identifiers.cve', 'identifiers.ghsa', 'identifiers.adv', 'identifiers.cwe', 'identifiers.mitre_attack'];
     public const WHEN_OPS = ['not_empty', 'empty', 'equals', 'contains'];
     public const CONTENT_TYPES = ['text/html', 'application/xhtml+xml', 'application/json', 'text/plain'];
     public const EXTRACT_FLAGS = ['title', 'description', 'articleBody', 'author', 'publishedAt', 'updatedAt', 'references'];
@@ -135,8 +137,8 @@ final class CatalogSchemaV2
         $out['limits'] = ['maxPerRun' => self::int($lim['maxPerRun'] ?? null, 30, 1, 100, 'maxPerRun'), 'cacheDays' => self::int($lim['cacheDays'] ?? null, 7, 1, 30, 'cacheDays'), 'minIntervalMs' => self::int($lim['minIntervalMs'] ?? null, 2000, 0, 60000, 'minIntervalMs')];
         $out['output'] = self::output((array) ($r['output'] ?? []), $id, $type);
         if ($type === 'legacy_lookup') {
-            if (!str_starts_with($inField, 'identifiers.') || !in_array(substr($inField, 12), ['cve', 'ghsa'], true)) {
-                throw new \InvalidArgumentException('Regel ' . $id . ': legacy_lookup braucht identifiers.cve oder identifiers.ghsa als Eingabe.');
+            if (!str_starts_with($inField, 'identifiers.') || !in_array(substr($inField, 12), ['cve', 'ghsa', 'adv'], true)) {
+                throw new \InvalidArgumentException('Regel ' . $id . ': legacy_lookup braucht identifiers.cve, identifiers.ghsa oder identifiers.adv als Eingabe.');
             }
             $ls = [];
             foreach ((array) ($r['lookupSources'] ?? []) as $x) {
@@ -158,6 +160,13 @@ final class CatalogSchemaV2
                 throw new \InvalidArgumentException('Regel ' . $id . ': 1–8 Lookup-Quellen.');
             }
             $out['lookupSources'] = array_values($ls);
+            $strategy = (string) ($r['lookupStrategy'] ?? 'all');
+            if (!in_array($strategy, self::LOOKUP_STRATEGIES, true)) {
+                throw new \InvalidArgumentException('Regel ' . $id . ': lookupStrategy ungültig (erlaubt: ' . implode(', ', self::LOOKUP_STRATEGIES) . ').');
+            }
+            if ($strategy !== 'all') {
+                $out['lookupStrategy'] = $strategy;
+            }
             return $out;
         }
         $out['http'] = self::http((array) ($r['http'] ?? []), $id);

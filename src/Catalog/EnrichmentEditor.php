@@ -38,8 +38,8 @@ final class EnrichmentEditor
     public static function buildRule(array $in): array
     {
         $type = (string) ($in['type'] ?? '');
-        $lookupField = $type === 'legacy_lookup_ghsa' ? 'identifiers.ghsa' : 'identifiers.cve';
-        $type = $type === 'legacy_lookup_ghsa' ? 'legacy_lookup' : $type;
+        $lookupField = $type === 'legacy_lookup_ghsa' ? 'identifiers.ghsa' : ($type === 'legacy_lookup_adv' ? 'identifiers.adv' : 'identifiers.cve');
+        $type = in_array($type, ['legacy_lookup_ghsa', 'legacy_lookup_adv'], true) ? 'legacy_lookup' : $type;
         $hosts = self::lines($in['hosts'] ?? '');
         $http = ['method' => 'GET', 'allowedHosts' => $hosts, 'allowedContentTypes' => $type === 'json_api' ? ['application/json'] : ['text/html'], 'maxBytes' => (int) ($in['maxBytes'] ?? 500000), 'timeoutSeconds' => (int) ($in['timeout'] ?? 20), 'maxRedirects' => (int) ($in['maxRedirects'] ?? 2)];
         $r = ['id' => trim((string) ($in['rule_id'] ?? '')), 'name' => trim((string) ($in['name'] ?? '')), 'type' => $type, 'enabled' => false,
@@ -65,6 +65,10 @@ final class EnrichmentEditor
             foreach (self::lines($in['lookups'] ?? '') as $l) {
                 [$c, $s] = array_pad(explode('/', $l, 2), 2, '');
                 $r['lookupSources'][] = ['catalogId' => $c, 'sourceId' => $s];
+            }
+            $strategy = (string) ($in['lookupStrategy'] ?? 'all');
+            if ($strategy !== 'all') { // Standard wird nicht gespeichert; Ungültiges lehnt das Schema ab
+                $r['lookupStrategy'] = $strategy;
             }
             unset($r['limits']['minIntervalMs']);
             return $r;
