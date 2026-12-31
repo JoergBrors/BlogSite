@@ -122,3 +122,7 @@ Jeder Adapter gegen Mock-Endpunkte (kein Netz, kein Schlüssel, keine Kosten): a
 - **F-32 (behoben):** Eine *leere* Preisvariable (`PRICE_<ANBIETER>_IN/OUT_CENTS_PER_MTOK=`) wurde als Preis 0 gelesen und lieferte Kosten 0 statt „unbekannt“ (ADR-AI-004). Jetzt: leer = unbekannt.
 - **Abgrenzung:** Die Adapter bilden den *internen* Rechercheweg (Agent/Runner ruft den Anbieter selbst). Der *externe* Weg (MCP-Client liefert Daten bzw. fertigen Text) läuft über `direct` und die MCP-Werkzeuge; die Anfragekörper mit echtem Kontext der Wissensbasis prüfen die Replay-Skripte `tools/replay/llm-*.mjs`.
 - **Nicht abgedeckt:** echte Provider-Antworten (keine Live-Integration getestet), Preise/Abrechnung realer Rechnungen, Batch-Austausch mit echten Anbieter-Batch-APIs (nur der Hook), Streaming.
+
+## Cloud-/Staging-Vorbereitung (Skript: `tools/capabilities/staging-readiness.mjs`, Plan: `docs/STAGING-TEST-PLAN.md`, Test: `agent/test/staging-readiness.test.mjs`)
+
+Nur Bereitschaftsprüfung (lesend, kein Netz, keine Provisionierung, keine Zugangsdaten im Bericht). **Ein Cloud-Lauf ist BLOCKED**, solange kein isoliertes Staging mit Betreiberfreigabe existiert; „bestanden“ gibt es für Cloud-Tests nicht. Die sieben geplanten Staging-Fälle (C1–C7) sind nicht implementiert und stehen als BLOCKED im Plan.
