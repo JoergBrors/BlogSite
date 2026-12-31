@@ -730,6 +730,12 @@
     "tests/Unit/EngineeringWorkflowTest.php",
     "tests/Unit/McpFullCoverageTest.php"
    ]
+  },
+  "mcp.tool.mcp_diagnose": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpScopeManagementTest.php"
+   ]
   }
  }
 }

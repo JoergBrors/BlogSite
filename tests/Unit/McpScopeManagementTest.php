@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace BlogSite\Tests\Unit;
 
 use BlogSite\Auth\Identity;
-use BlogSite\Mcp\{McpServer, OAuthException, OAuthServer, Profiles, Tokens};
+use BlogSite\Mcp\{Diagnostics, McpServer, OAuthException, OAuthServer, Profiles, Tokens};
 use BlogSite\{Db, Env};
 use PHPUnit\Framework\TestCase;
 
@@ -204,5 +204,79 @@ final class McpScopeManagementTest extends TestCase
             $this->pdo->exec($stmt);
         }
         $this->assertTrue(true);
+    }
+
+    private function diag(): Diagnostics
+    {
+        return new Diagnostics($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), self::BASE);
+    }
+
+    public function testOverallIsWorstFindingAndOptionalNeverBlocks(): void
+    {
+        $mk = static fn(string $st, bool $opt = false) => ['state' => $st, 'optional' => $opt];
+        $this->assertSame('READY', Diagnostics::overall([$mk('READY'), $mk('CLIENT_APPROVAL_REQUIRED', true)]));
+        $this->assertSame('ROLE_MISSING', Diagnostics::overall([$mk('READY'), $mk('TOOL_DISABLED'), $mk('ROLE_MISSING')]));
+        $this->assertSame('BLOCKED', Diagnostics::overall([$mk('BLOCKED'), $mk('READY')]));
+        foreach (Profiles::all() as $id => $p) {
+            foreach ($this->diag()->system($id, static fn() => false) as $c) {
+                $this->assertContains($c['state'], Diagnostics::STATES);
+            }
+        }
+    }
+
+    public function testSystemCheckNeverReportsReadyWithoutEvidence(): void
+    {
+        $checks = $this->diag()->system('catalog_engineer', static fn() => false);
+        $this->assertNotSame('READY', Diagnostics::overall($checks), 'Werkzeuge aus: nie READY');
+        $tools = array_values(array_filter($checks, static fn($c) => $c['id'] === 'tools'))[0];
+        $this->assertSame('TOOL_DISABLED', $tools['state']);
+        $this->assertNotSame('', $tools['action'], 'Handlungsempfehlung');
+        $this->assertSame('READY', Diagnostics::overall($this->diag()->system('off', static fn() => false)));
+    }
+
+    public function testForAuthClassifiesMissingScopeAndClientApproval(): void
+    {
+        $cid = $this->oauth->addClient('TstDiag', ['https://claude.ai/cb']);
+        $auth = ['oid' => 'tst-d', 'scopes' => ['articles:read'], 'client_id' => $cid, 'kind' => 'access'];
+        $d = $this->diag()->forAuth($auth, ['articles:read'], 'catalog_engineer', static fn() => true);
+        $this->assertSame(['engineering:propose'], $d['missingScopes']);
+        $this->assertSame('CLIENT_APPROVAL_REQUIRED', $d['state']);
+        $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
+        $d = $this->diag()->forAuth($auth, ['articles:read'], 'catalog_engineer', static fn() => true);
+        $this->assertSame('REAUTH_REQUIRED', $d['state'], 'freigegeben, aber Token trägt den Scope nicht');
+        $personal = ['oid' => 'tst-d', 'scopes' => ['articles:read'], 'client_id' => null, 'kind' => 'personal'];
+        $this->assertSame('SCOPE_MISSING', $this->diag()->forAuth($personal, ['articles:read'], 'catalog_engineer', static fn() => true)['state']);
+        $roleLoss = $this->diag()->forAuth($personal, ['articles:read', 'engineering:propose'], 'catalog_engineer', static fn() => true);
+        $this->assertSame('ROLE_MISSING', $roleLoss['state']);
+        $off = $this->diag()->forAuth(['oid' => 'x', 'scopes' => ['articles:read'], 'client_id' => null, 'kind' => 'personal'], ['articles:read'], 'research_reader', static fn() => false);
+        $this->assertSame('TOOL_DISABLED', $off['state']);
+    }
+
+    public function testDiagnoseToolShowsOnlyOwnDataAndNoSecrets(): void
+    {
+        $other = $this->oauth->addClient('TstForeign', ['https://claude.ai/cb']);
+        $mine = $this->tokens->createPersonal('tst-me', ['drafts:write'], 'Mein Token', 3);
+        $this->tokens->createPersonal('tst-other', ['articles:read'], 'Fremdes Token', 3);
+        $a = $this->tokens->authenticate($mine['token']);
+        $a['token_scopes'] = $a['scopes'];
+        $srv = new McpServer(new \BlogSite\ArticleRepository($this->pdo), new \BlogSite\Mcp\Jobs($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))), static fn() => true, static fn() => null);
+        $resp = $srv->handle(json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'mcp_diagnose', 'arguments' => []]]), $a);
+        $text = json_encode($resp[1]);
+        $this->assertStringNotContainsString($mine['token'], $text);
+        $this->assertStringNotContainsString('bsm_', $text);
+        $this->assertStringNotContainsString($other, $text);
+        $this->assertStringNotContainsString('Fremdes', $text);
+        $this->assertStringContainsString('drafts:write', $text);
+        $list = $srv->handle(json_encode(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list']), ['oid' => 'tst-me', 'scopes' => ['drafts:write'], 'client_id' => null, 'kind' => 'personal']);
+        $this->assertContains('mcp_diagnose', array_column($list[1]['result']['tools'], 'name'), 'sichtbar für jeden authentifizierten Zugang');
+    }
+
+    public function testLifecycleFlagsProblemsWithoutChangingRights(): void
+    {
+        $cid = $this->oauth->addClient('TstLife', ['https://claude.ai/cb']);
+        $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
+        $before = (int) $this->pdo->query('SELECT COUNT(*) FROM mcp_tool_grants')->fetchColumn();
+        $this->diag()->lifecycle();
+        $this->assertSame($before, (int) $this->pdo->query('SELECT COUNT(*) FROM mcp_tool_grants')->fetchColumn(), 'keine Rechteänderung durch Überwachung');
     }
 }

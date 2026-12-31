@@ -122,6 +122,7 @@ trait McpRoutes
             $this->mcpJson(401, ['error' => 'unauthorized'], [$challenge]);
             return;
         }
+        $auth['token_scopes'] = $auth['scopes']; // erteilt (für die Diagnose); wirksam sind nur die rollengeprüften
         $auth['scopes'] = $scopes;
         if (!$this->limiter()->allow('mcp', 'tok' . $auth['id'], 120, 60)) {
             $this->mcpJson(429, ['error' => 'rate_limited']);

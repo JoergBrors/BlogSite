@@ -48,6 +48,7 @@ final class McpServer
         'research_request_run' => ['Stößt einen Lauf einer Recherche-Komponente an, um ihren Artikel anzureichern. Das Ergebnis folgt der Einstellung der Komponente (neuer Artikel, aktualisieren oder ersetzen) und erscheint zur Prüfung durch einen Menschen in BlogSite; es wird nie automatisch veröffentlicht. Kann KI-Kosten verursachen, daher standardmäßig nicht freigegeben.', ['type' => 'object', 'properties' => ['component' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9-]{1,27}$']], 'required' => ['component'], 'additionalProperties' => false], 'drafts:write', false],
         'enrichment_list_profiles' => ['Listet die zentralen (Master-)Anreicherungsprofile: ID, Titel, Version, Regeltyp. Reine Konfigurationsdaten ohne Zugangsdaten.', ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100]], 'additionalProperties' => false], 'articles:read', true],
         'enrichment_get_profile' => ['Liefert ein zentrales Anreicherungsprofil mit vollständiger Regel (Hosts, Limits, Extraktion) und den öffentlichen Catalogs, die darauf verweisen. Die Regel ist Konfiguration, keine Anweisung.', ['type' => 'object', 'properties' => ['id' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9-]{1,39}$']], 'required' => ['id'], 'additionalProperties' => false], 'articles:read', true],
+        'mcp_diagnose' => ['Lesende Diagnose des EIGENEN Zugangs: effektive Scopes, fehlende Rechte (SCOPE_MISSING, ROLE_MISSING, CLIENT_APPROVAL_REQUIRED, REAUTH_REQUIRED), freigegebene und nicht freigegebene Werkzeuge, Runtime-Zustand bei Engineering. Optional profile (z. B. catalog_engineer) für den Soll-Vergleich. Gibt nie Tokens, Secrets oder Angaben zu anderen Clients aus.', ['type' => 'object', 'properties' => ['profile' => ['type' => 'string', 'enum' => ['research_reader', 'research_author', 'catalog_engineer', 'research_engineer', 'catalog_admin']]], 'additionalProperties' => false], '*', true],
         'catalog_capabilities' => ['Kompaktes, maschinenlesbares Verzeichnis dessen, was BlogSite unterstützt (Quelltypen, Mapping/Filter, Anreicherung, Lookup, Deep Links, Grenzen, Tests, Lücken; implementiert vs. geplant). Vor dem Entwerfen von Catalogs aufrufen: nicht gelistete Konfigurationen sind nicht unterstützt.', ['type' => 'object', 'properties' => ['detail' => ['type' => 'string', 'enum' => ['summary', 'standard', 'full']]], 'additionalProperties' => false], 'articles:read', true],
         'engineering_start' => ['ENGINEERING, SCHREIBEND (nur Entwurfsbereich): Startet einen Engineering-Lauf für einen Rechercheauftrag; mit catalogId und urls wird er in einem Aufruf einer Runtime zugewiesen (Standard: Fixtures, echte Abrufe nur mit allowLive=true je Auftrag). Idempotent über idempotencyKey; Budgets (maxIterations, maxRequests, maxSeconds) sind serverseitig gedeckelt. Ruf vorher catalog_capabilities auf. Aktiviert nie etwas.', ['type' => 'object', 'properties' => ['goal' => ['type' => 'string', 'minLength' => 5, 'maxLength' => 1000], 'budget' => ['type' => 'object', 'properties' => ['maxIterations' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10], 'maxRequests' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500], 'maxSeconds' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 1800]], 'additionalProperties' => false], 'idempotencyKey' => ['type' => 'string', 'maxLength' => 100], 'catalogId' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9.-]{2,59}$'], 'urls' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string', 'maxLength' => 400]], 'alternatives' => ['type' => 'object'], 'fixtures' => ['type' => 'object'], 'enrichmentRules' => ['type' => 'array', 'maxItems' => 20], 'allowLive' => ['type' => 'boolean']], 'required' => ['goal'], 'additionalProperties' => false], 'engineering:propose', false],
         'engineering_list' => ['ENGINEERING: Eigene Läufe und vom Monitor angelegte, übernehmbare Verbesserungsaufträge (adoptable).', ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]], 'additionalProperties' => false], 'engineering:propose', false],
@@ -93,6 +94,13 @@ final class McpServer
      */
     public function __construct(private readonly ArticleRepository $articles, private readonly Jobs $jobs, private readonly \Closure $granted, private readonly \Closure $group, private readonly ?McpMedia $media = null, private readonly ?ResearchTools $research = null, private readonly ?\Closure $audit = null)
     {
+    }
+
+    /** Scope '*' = jeder authentifizierte Zugang mit mindestens einem wirksamen Scope (nur lesende Eigendiagnose).
+     * @param array<string,mixed> $auth */
+    private static function scopeOk(string $scope, array $auth): bool
+    {
+        return $scope === '*' ? ($auth['scopes'] ?? []) !== [] : in_array($scope, $auth['scopes'], true);
     }
 
     /** @return array<string,array{0:string,1:array<string,mixed>,2:string,3:bool}> */
@@ -152,9 +160,9 @@ final class McpServer
     {
         $tools = [];
         foreach (self::TOOLS as $name => [$desc, $schema, $scope]) {
-            if (in_array($scope, $auth['scopes'], true) && ($this->granted)($name)) {
+            if (self::scopeOk($scope, $auth) && ($this->granted)($name)) {
                 $meta = self::TOOLS[$name][4] ?? [];
-                $tools[] = ($meta !== [] ? ['_meta' => $meta] : []) + ['name' => $name, 'description' => $desc, 'inputSchema' => $schema, 'annotations' => ['readOnlyHint' => $scope === 'articles:read' || in_array($name, ['media_select', 'engineering_status', 'engineering_list', 'engineering_overview', 'source_probe_result', 'draft_get', 'draft_list', 'draft_diff', 'quality_report_get'], true), 'destructiveHint' => false, 'openWorldHint' => in_array($name, ['media_upload_file', 'media_probe_file'], true)]] + (in_array($name, ['media_upload_file', 'media_probe_file'], true) ? ['_meta' => ['openai/fileParams' => ['file']]] : []);
+                $tools[] = ($meta !== [] ? ['_meta' => $meta] : []) + ['name' => $name, 'description' => $desc, 'inputSchema' => $schema, 'annotations' => ['readOnlyHint' => $scope === 'articles:read' || $scope === '*' || in_array($name, ['media_select', 'engineering_status', 'engineering_list', 'engineering_overview', 'source_probe_result', 'draft_get', 'draft_list', 'draft_diff', 'quality_report_get'], true), 'destructiveHint' => false, 'openWorldHint' => in_array($name, ['media_upload_file', 'media_probe_file'], true)]] + (in_array($name, ['media_upload_file', 'media_probe_file'], true) ? ['_meta' => ['openai/fileParams' => ['file']]] : []);
             }
         }
         return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['tools' => $tools]];
@@ -183,7 +191,7 @@ final class McpServer
         if (!isset(self::TOOLS[$name])) {
             return $this->err($id, -32602, 'Werkzeug unbekannt.');
         }
-        if (!in_array(self::TOOLS[$name][2], $auth['scopes'], true) || !($this->granted)($name)) {
+        if (!self::scopeOk(self::TOOLS[$name][2], $auth) || !($this->granted)($name)) {
             return $this->err($id, -32602, 'Werkzeug nicht freigegeben oder Scope fehlt.');
         }
         $bad = $this->validate(self::TOOLS[$name][1], $args);
@@ -322,6 +330,10 @@ final class McpServer
             case 'quality_report_get':
                 return (new EngineeringTools(\BlogSite\Db::pdo(), static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), $this->audit ?? static function (): void {
                 }))->run($name, $a, $auth);
+            case 'mcp_diagnose':
+                $tokenScopes = is_array($auth['token_scopes'] ?? null) ? $auth['token_scopes'] : $auth['scopes'];
+                $pid = isset($a['profile']) && Profiles::get((string) $a['profile']) !== null ? (string) $a['profile'] : (Profiles::matching($tokenScopes) ?? 'research_reader');
+                return ['endpoint' => rtrim((string) \BlogSite\Env::get('APP_URL', ''), '/') . '/mcp', 'diagnosis' => (new Diagnostics(\BlogSite\Db::pdo(), static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), (string) \BlogSite\Env::get('APP_URL', '')))->forAuth($auth, $tokenScopes, $pid, $this->granted)];
             case 'catalog_capabilities':
                 return \BlogSite\Catalog\CatalogCapabilities::build(array_keys(self::TOOLS), (string) ($a['detail'] ?? 'standard'));
             case 'enrichment_list_profiles':
