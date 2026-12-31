@@ -1,6 +1,6 @@
 # ADR-CATALOG-030 – Autonomous Catalog Engineering über MCP
 
-Status: **Entwurf** (Branch `feature/autonomous-catalog-engineering`), nicht freigegeben, nicht deployt · ergänzt ADR-CATALOG-024/026/027, ADR-CONNECT (Jobs)
+Status: **Entwurf** (Umsetzung AP1–AP10 lokal fertig, Abnahme synthetisch) (Branch `feature/autonomous-catalog-engineering`), nicht freigegeben, nicht deployt · ergänzt ADR-CATALOG-024/026/027, ADR-CONNECT (Jobs)
 
 ## Entscheidung
 - Externe MCP-Agenten erstellen, testen und reichen Vorschläge ein; **nur ein Administrator aktiviert** (Hash-gebunden, atomar, mit Rollback).
