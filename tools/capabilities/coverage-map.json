@@ -730,6 +730,49 @@
     "tests/Unit/EngineeringWorkflowTest.php",
     "tests/Unit/McpFullCoverageTest.php"
    ]
+  },
+  "mcp.tool.mcp_diagnose": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/McpScopeManagementTest.php"
+   ]
+  },
+  "platform.mcp.profiles": {
+   "files": [
+    "tests/Unit/McpScopeManagementTest.php",
+    "tests/Unit/McpSetupTest.php",
+    "tests/e2e/mcp-scope-ui.mjs"
+   ]
+  },
+  "platform.mcp.oauth-engineering": {
+   "files": [
+    "tests/Unit/McpScopeManagementTest.php",
+    "tests/Unit/McpSetupTest.php",
+    "tests/e2e/mcp-scope-ui.mjs"
+   ]
+  },
+  "platform.mcp.setup": {
+   "files": [
+    "tests/Unit/McpScopeManagementTest.php",
+    "tests/Unit/McpSetupTest.php",
+    "tests/e2e/mcp-scope-ui.mjs",
+    "tests/Unit/WizardTest.php",
+    "tests/Unit/SetupPostRoutesTest.php"
+   ]
+  },
+  "platform.mcp.diagnostics": {
+   "files": [
+    "tests/Unit/McpScopeManagementTest.php",
+    "tests/Unit/McpSetupTest.php",
+    "tests/e2e/mcp-scope-ui.mjs"
+   ]
+  },
+  "platform.mcp.lifecycle": {
+   "files": [
+    "tests/Unit/McpScopeManagementTest.php",
+    "tests/Unit/McpSetupTest.php",
+    "tests/e2e/mcp-scope-ui.mjs"
+   ]
   }
  }
 }

@@ -23,3 +23,6 @@ Randbedingungen: keine Produktivbereitstellung, keine neuen Agent-Pakete, keine 
 2. Der Auftrag erscheint in BlogSite unter **Redaktion → Freigabe** als Prüfaufgabe.
 3. Im Freigabeformular wählt der Publisher im Feld **Bereich** endgültig: Technischer Blog, KI-Recherche oder Persönlicher Blog (Outside). Erst „Veröffentlichen“ macht den Text öffentlich.
 4. Später verschieben: **Redaktion → Artikel → Verschieben nach …**. Die alte Adresse leitet dauerhaft (301) in den neuen Bereich weiter; Versionen bleiben unverändert.
+
+## Berechtigungsprofile, Einrichtung und Diagnose (ADR-CONNECT-020)
+Zentrale Registry `Profiles`, `engineering:propose` für einzeln freigegebene OAuth-Clients, Setup-Schritt 13 und Cockpit-Assistent, Diagnose (`mcp_diagnose`) und Lifecycle-Hinweise. Einrichtung, Upgrade, Entra, Client-Konfiguration, Kompatibilität und Fehlerbehebung: [MCP-SCOPE-MANAGEMENT](MCP-SCOPE-MANAGEMENT.md).

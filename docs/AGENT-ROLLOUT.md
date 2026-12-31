@@ -79,3 +79,6 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Neu: `AGENT_LOG=off|info|debug` (Standard aus), `AGENT_LOG_DIR`, `AGENT_LOG_KEEP_DAYS` (höchstens 3), `AGENT_LOG_MAX_MB` in `agent.env`; Neustart nötig. Dateien: Windows `C:\ProgramData\BlogSite Agent\data\logs`, Debian `/var/lib/blogsite-agent/logs`, Docker `/data/logs`. Täglich werden Vortage gzip-komprimiert, Dateien älter als 3 Tage gelöscht.
 - Bestehende `agent.env` bleiben bei Updates unverändert; die auskommentierten Zeilen stehen nur in neuen Installationen und müssen sonst von Hand ergänzt werden.
 - Auswertung: `node agent/bench/log-report.mjs <Ordner> --md` (liest auch `.gz`). Das Protokoll enthält nur Zahlen und Kennungen, keine Inhalte.
+
+## Mindestversion für Engineering-Aufträge
+Der Befehl `engineering.run` (autonomer Engineering-Auftrag, AP11) fehlt im veröffentlichten Agent 0.2.6; er ist erst in der nächsten Version (vorgesehen 0.2.7, noch nicht veröffentlicht) enthalten. Ältere Agents ignorieren Engineering-Aufträge; die MCP-Diagnose meldet dann VERSION_MISMATCH. Reihenfolge wie immer: zuerst den Server deployen (Migrationen 066/067 laufen automatisch), dann den Agent. Details: [MCP-SCOPE-MANAGEMENT](MCP-SCOPE-MANAGEMENT.md).

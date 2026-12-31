@@ -119,6 +119,13 @@ final class Cockpit
         if ($counts['transfers_failed'] > 0) {
             $attention[] = ['level' => 'warn', 'text' => $counts['transfers_failed'] . ' Übertragung(en) fehlgeschlagen.', 'link' => '/admin/agenten'];
         }
+        try { // MCP-Lifecycle (Tokens, Rollen, Clientfreigaben, Engineering-Runtime): nur Hinweise mit Handlungsempfehlung, ändert nie Rechte
+            foreach ((new \BlogSite\Mcp\Diagnostics($this->pdo, $this->now, ''))->lifecycle() as $m) {
+                $attention[] = $m;
+            }
+        } catch (\Throwable) {
+            // Tabellen noch nicht migriert: kein Hinweis
+        }
         usort($attention, static fn($a, $b) => ['bad' => 0, 'warn' => 1, 'info' => 2][$a['level']] <=> ['bad' => 0, 'warn' => 1, 'info' => 2][$b['level']]);
         return ['period' => isset(self::PERIODS[$period]) ? $period : '24h', 'generated_at' => $this->ts(), 'runtimes' => $runtimes, 'counts' => $counts, 'workloads' => $wl,
             'jobs' => $jobs + ['now_running' => (int) $running], 'series' => $series, 'review' => $review, 'attention' => $attention, 'acked' => $acks ? ['at' => max(array_column($acks, 'at')), 'hidden' => (int) ($review['open_raw'] - $review['open']) + $this->hiddenFailed($rts)] : null,

@@ -35,7 +35,7 @@ final class OAuthServer
     /** @return array<string,mixed> */
     public function protectedResourceMetadata(): array
     {
-        return ['resource' => $this->resource(), 'authorization_servers' => [rtrim($this->baseUrl, '/')], 'scopes_supported' => Tokens::oauthScopes(), 'bearer_methods_supported' => ['header'], 'resource_name' => 'BlogSite MCP'];
+        return ['resource' => $this->resource(), 'authorization_servers' => [rtrim($this->baseUrl, '/')], 'scopes_supported' => Tokens::oauthKnownScopes(), 'bearer_methods_supported' => ['header'], 'resource_name' => 'BlogSite MCP'];
     }
 
     /** @return array<string,mixed> */
@@ -44,7 +44,7 @@ final class OAuthServer
         $b = rtrim($this->baseUrl, '/');
         return ['issuer' => $b, 'authorization_endpoint' => $b . '/oauth/authorize', 'token_endpoint' => $b . '/oauth/token', 'registration_endpoint' => $b . '/oauth/register', 'revocation_endpoint' => $b . '/oauth/revoke',
             'response_types_supported' => ['code'], 'grant_types_supported' => ['authorization_code', 'refresh_token'], 'code_challenge_methods_supported' => ['S256'],
-            'token_endpoint_auth_methods_supported' => ['none'], 'scopes_supported' => Tokens::oauthScopes(), 'revocation_endpoint_auth_methods_supported' => ['none']];
+            'token_endpoint_auth_methods_supported' => ['none'], 'scopes_supported' => Tokens::oauthKnownScopes(), 'revocation_endpoint_auth_methods_supported' => ['none']];
     }
 
     public static function redirectUriShape(string $u): bool
@@ -79,6 +79,22 @@ final class OAuthServer
         $cid = 'mcpc_' . bin2hex(random_bytes(12));
         $this->pdo->prepare('INSERT INTO mcp_clients (client_id, name, redirect_uris, source, created_at) VALUES (?,?,?,?,?)')->execute([$cid, $name, json_encode(array_values($uris), JSON_UNESCAPED_SLASHES), $source, $this->ts()]);
         return $cid;
+    }
+
+    /** Engineering-Freigabe eines Clients setzen/entziehen. Entzug widerruft sofort alle Tokens des Clients mit diesem Scope. */
+    public function setEngineeringApproval(string $clientId, bool $on, string $byOid): bool
+    {
+        $st = $this->pdo->prepare('UPDATE mcp_clients SET engineering_approved = ?, engineering_approved_by = ?, engineering_approved_at = ? WHERE client_id = ?');
+        $st->execute([$on ? 1 : 0, $on ? $byOid : null, $on ? $this->ts() : null, $clientId]);
+        $exists = $this->pdo->prepare('SELECT 1 FROM mcp_clients WHERE client_id = ?');
+        $exists->execute([$clientId]);
+        if (!$exists->fetchColumn()) {
+            return false;
+        }
+        if (!$on) {
+            $this->tokens->revokeClientScope($clientId, 'engineering:propose');
+        }
+        return true;
     }
 
     /** Dynamische Registrierung (RFC 7591), begrenzt: Tageslimit, Host-Allowlist, nur öffentliche Clients. @return array<string,mixed> @throws OAuthException */
@@ -131,8 +147,11 @@ final class OAuthServer
             throw new OAuthException('invalid_target', 'resource muss ' . $this->resource() . ' sein.');
         }
         $scopes = is_string($q['scope'] ?? null) && trim($q['scope']) !== '' ? preg_split('/\s+/', trim($q['scope'])) : Tokens::oauthScopes(); // ohne Angabe: alles Unterstützte anbieten; die Zustimmung kürzt auf die Rechte des Benutzers
-        if (array_diff($scopes, Tokens::oauthScopes())) {
+        if (array_diff($scopes, Tokens::oauthKnownScopes())) {
             throw new OAuthException('invalid_scope');
+        }
+        if (array_intersect($scopes, Profiles::CLIENT_APPROVED) && (int) ($client['engineering_approved'] ?? 0) !== 1) {
+            throw new OAuthException('invalid_scope', 'Dieser Client ist für engineering:propose nicht freigegeben (Administrator: MCP-Plattform → OAuth-Clients).'); // nie stillschweigend erweitern oder kürzen
         }
         return ['client' => $client, 'redirect' => $redirect, 'scopes' => array_values(array_unique($scopes)), 'state' => $state, 'challenge' => $ch];
     }
@@ -181,14 +200,18 @@ final class OAuthServer
             throw new OAuthException('invalid_grant');
         }
         $scopes = explode(' ', (string) $row['scopes']);
+        $cl = $this->client($cid);
+        if (array_intersect($scopes, Profiles::CLIENT_APPROVED) && (int) ($cl['engineering_approved'] ?? 0) !== 1) {
+            throw new OAuthException('invalid_grant'); // Freigabe zwischen Zustimmung und Einlösung entzogen
+        }
         $family = strtoupper(substr(bin2hex(random_bytes(13)), 0, 26));
-        return $this->response($this->tokens->create('access', (string) $row['owner_oid'], $scopes, $cid, null, Tokens::ACCESS_TTL, $family), $this->tokens->create('refresh', (string) $row['owner_oid'], $scopes, $cid, null, Tokens::REFRESH_TTL, $family), $scopes);
+        return $this->response($this->tokens->create('access', (string) $row['owner_oid'], $scopes, $cid, null, Tokens::accessTtl($scopes), $family), $this->tokens->create('refresh', (string) $row['owner_oid'], $scopes, $cid, null, Tokens::REFRESH_TTL, $family), $scopes);
     }
 
     /** @param array{token:string} $access @param array{token:string} $refresh @param list<string> $scopes @return array<string,mixed> */
     private function response(array $access, array $refresh, array $scopes): array
     {
-        return ['access_token' => $access['token'], 'token_type' => 'Bearer', 'expires_in' => Tokens::ACCESS_TTL, 'refresh_token' => $refresh['token'], 'scope' => implode(' ', $scopes)];
+        return ['access_token' => $access['token'], 'token_type' => 'Bearer', 'expires_in' => Tokens::accessTtl($scopes), 'refresh_token' => $refresh['token'], 'scope' => implode(' ', $scopes)];
     }
 
     /** Aufräumen abgelaufener Codes und Tokens (opportunistisch). */

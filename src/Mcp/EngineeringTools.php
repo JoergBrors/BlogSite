@@ -27,12 +27,26 @@ final class EngineeringTools
         $this->repo = new CatalogRepository($pdo, $now);
     }
 
+    /** Persönliches Token, oder OAuth-Zugriff eines aktivierten, für Engineering freigegebenen Clients (zusätzlich zur Prüfung beim Anmelden des Tokens). @param array<string,mixed> $auth */
+    private function mayUse(array $auth): bool
+    {
+        if (($auth['kind'] ?? '') === 'personal') {
+            return true;
+        }
+        if (($auth['kind'] ?? '') !== 'access' || !is_string($auth['client_id'] ?? null)) {
+            return false;
+        }
+        $st = $this->pdo->prepare('SELECT 1 FROM mcp_clients WHERE client_id = ? AND enabled = 1 AND engineering_approved = 1');
+        $st->execute([$auth['client_id']]);
+        return (bool) $st->fetchColumn();
+    }
+
     /** @param array<string,mixed> $a @param array<string,mixed> $auth @return array<string,mixed> */
     public function run(string $tool, array $a, array $auth): array
     {
         $oid = (string) $auth['oid'];
-        if (($auth['kind'] ?? '') !== 'personal') {
-            throw new \InvalidArgumentException('not_authorized: Engineering-Werkzeuge gehen nur mit einem persönlichen Token eines Administrators.'); // nie über OAuth-Clients
+        if (!$this->mayUse($auth)) {
+            throw new \InvalidArgumentException('not_authorized: Engineering-Werkzeuge gehen nur mit einem persönlichen Token eines Administrators oder über einen ausdrücklich dafür freigegebenen OAuth-Client (MCP-Plattform → OAuth-Clients).');
         }
         $r = match ($tool) {
             'engineering_start' => $this->start($a, $oid),

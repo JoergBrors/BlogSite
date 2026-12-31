@@ -101,7 +101,7 @@ final class McpFullCoverageTest extends TestCase
         $cat = McpServer::catalog();
         $by = static fn(array $names): array => array_values($names);
         foreach (self::ALL_SCOPES as $sc) {
-            $want = array_keys(array_filter($cat, static fn($t) => $t[2] === $sc));
+            $want = array_keys(array_filter($cat, static fn($t) => $t[2] === $sc || $t[2] === '*')); // '*': Eigendiagnose für jeden Zugang mit Scope
             $got = array_column($this->rpc($this->server(), 'tools/list', [], [$sc])['result']['tools'], 'name');
             $this->assertSame($by($want), $by($got), "nur Scope $sc");
         }
@@ -114,7 +114,9 @@ final class McpFullCoverageTest extends TestCase
     {
         foreach (McpServer::catalog() as $name => $t) {
             $others = array_values(array_diff(self::ALL_SCOPES, [$t[2]]));
-            $this->assertTrue($this->rejected($this->call($this->server(), $name, [], $others)), "$name: fremder Scope");
+            if ($t[2] !== '*') {
+                $this->assertTrue($this->rejected($this->call($this->server(), $name, [], $others)), "$name: fremder Scope");
+            }
             $this->assertTrue($this->rejected($this->call($this->server(), $name, [], [])), "$name: kein Scope");
             $this->assertTrue($this->rejected($this->call($this->server(fn() => false), $name, [])), "$name: nicht freigegeben");
         }
@@ -202,7 +204,7 @@ final class McpFullCoverageTest extends TestCase
         $valid = [
             'article_search' => ['query' => 'Sicherheit'], 'article_get_public' => ['slug' => 'gibt-es-nicht-xyz'], 'article_list_topics' => [], 'article_list_categories' => [],
             'job_get_status' => ['jobId' => '01ARZ3NDEKTSV4RRFFQ69G5FAV'], 'job_get_result' => ['jobId' => '01ARZ3NDEKTSV4RRFFQ69G5FAV'],
-            'research_list_components' => [], 'research_get_knowledge' => ['component' => 'gibt-es-nicht'], 'knowledge_get_item' => ['recordId' => 999999999], 'knowledge_search_documents' => ['query' => 'keycloak'], 'catalog_capabilities' => ['detail' => 'summary'], 'knowledge_get_document' => ['url' => 'https://example.invalid/gibt-es-nicht'],
+            'research_list_components' => [], 'research_get_knowledge' => ['component' => 'gibt-es-nicht'], 'knowledge_get_item' => ['recordId' => 999999999], 'knowledge_search_documents' => ['query' => 'keycloak'], 'catalog_capabilities' => ['detail' => 'summary'], 'mcp_diagnose' => [], 'knowledge_get_document' => ['url' => 'https://example.invalid/gibt-es-nicht'],
             'enrichment_list_profiles' => [], 'enrichment_get_profile' => ['id' => 'article-reader'], 'catalog_list' => [], 'catalog_get' => ['key' => 'gibt-es-nicht-xyz'],
             'catalog_validate' => ['json' => '{"schemaVersion":2}'], 'catalog_diff' => ['key' => 'gibt-es-nicht-xyz'], 'catalog_lookup' => ['id' => 'CVE-2026-1234'], 'catalog_search' => ['query' => 'keycloak'],
             'enrichment_validate' => ['json' => '{"id":"x"}'], 'enrichment_status' => [], 'research_admin_list_articles' => [], 'research_admin_get_article' => ['slug' => 'gibt-es-nicht-xyz'], 'research_admin_get_component' => ['component' => 'gibt-es-nicht'],

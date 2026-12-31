@@ -14,7 +14,7 @@ final class McpPageRenderTest extends TestCase
     {
         $tools = array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => true], array_keys(McpServer::catalog()));
         $vars = ['csrf' => 'x', 'message' => null, 'ok' => true, 'newToken' => null, 'manage' => true, 'tokens' => [], 'tools' => $tools,
-            'clients' => [['client_id' => 'mcpc_1', 'name' => 'ChatGPT', 'redirect_uris' => '["https://chatgpt.com/cb"]', 'source' => 'dcr', 'enabled' => 1, 'created_at' => '2026-12-22 00:00:00']],
+            'clients' => [['client_id' => 'mcpc_1', 'name' => 'ChatGPT', 'redirect_uris' => '["https://chatgpt.com/cb"]', 'source' => 'dcr', 'enabled' => 1, 'created_at' => '2026-12-22 00:00:00', 'engineering_approved' => 0, 'connected' => true, 'grantedScopes' => ['articles:read'], 'missingScopes' => ['engineering:propose'], 'toolsGranted' => 5, 'toolsPossible' => 8, 'toolsEffective' => 5, 'lastUsed' => null, 'expires' => null, 'reauth' => false]],
             'groups' => [['id' => 1, 'name' => 'test', 'mcp_enabled' => 1, 'mcp_component' => 'redaktion', 'queue_name' => 'test']],
             'jobs' => [], 'counts' => [], 'canWrite' => true, 'base' => 'https://blog.example'];
         set_error_handler(static function (int $no, string $msg): bool {

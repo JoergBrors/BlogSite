@@ -1,0 +1,134 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Mcp;
+
+use BlogSite\Auth\{Authorization, Identity};
+
+/**
+ * Zentrale, maschinenlesbare Registry der MCP-Berechtigungsprofile (ADR-CONNECT-020). Einzige Quelle für Setup-Assistent, MCP-Verwaltung,
+ * Token-Dialog, OAuth-Zustimmung und Diagnose: Scope → Anwendungsberechtigung, Profile, Werkzeuggruppen. Keine zweite Matrix pflegen.
+ * Entra-App-Rollen (Anmeldung/Anwendung) und MCP-Scopes (Rechte eines Tokens) sind verschieden: ein Scope wirkt nur, wenn der Besitzer
+ * zusätzlich die passende App-Rolle hat (Berechtigung → Authorization::MATRIX).
+ */
+final class Profiles
+{
+    /** Werkzeug → Gruppe (Anzeige und Sammelschalter). */
+    public const THEME_OF = ['mcp_diagnose' => 'Verbindung und Diagnose', 'research_list_components' => 'Recherche', 'research_get_knowledge' => 'Recherche', 'knowledge_get_item' => 'Recherche', 'knowledge_search_documents' => 'Recherche', 'catalog_capabilities' => 'Anreicherung lesen', 'engineering_start' => 'Engineering', 'engineering_status' => 'Engineering', 'engineering_list' => 'Engineering', 'engineering_adopt' => 'Engineering', 'engineering_dispatch' => 'Engineering', 'engineering_overview' => 'Engineering', 'source_probe' => 'Engineering', 'source_probe_result' => 'Engineering', 'draft_save' => 'Engineering', 'draft_get' => 'Engineering', 'draft_list' => 'Engineering', 'draft_validate' => 'Engineering', 'draft_diff' => 'Engineering', 'draft_submit' => 'Engineering', 'engineering_resume' => 'Engineering', 'engineering_cancel' => 'Engineering', 'quality_report_get' => 'Engineering', 'knowledge_get_document' => 'Recherche', 'research_request_run' => 'Recherche', 'catalog_validate' => 'Catalog-Verwaltung (Admin)', 'catalog_diff' => 'Catalog-Verwaltung (Admin)', 'catalog_update' => 'Catalog-Verwaltung (Admin)', 'catalog_rollback' => 'Catalog-Verwaltung (Admin)', 'catalog_lookup' => 'Catalog-Verwaltung (Admin)', 'catalog_search' => 'Catalog-Verwaltung (Admin)', 'enrichment_validate' => 'Catalog-Verwaltung (Admin)', 'enrichment_update_profile' => 'Catalog-Verwaltung (Admin)', 'enrichment_test' => 'Catalog-Verwaltung (Admin)', 'enrichment_status' => 'Catalog-Verwaltung (Admin)', 'research_admin_list_articles' => 'Recherche-Verwaltung (Admin)', 'research_admin_get_article' => 'Recherche-Verwaltung (Admin)', 'research_admin_get_component' => 'Recherche-Verwaltung (Admin)', 'research_admin_update_component' => 'Recherche-Verwaltung (Admin)', 'enrichment_list_profiles' => 'Anreicherung lesen', 'enrichment_get_profile' => 'Anreicherung lesen', 'catalog_list' => 'Anreicherung lesen', 'catalog_get' => 'Anreicherung lesen', 'enrichment_propose_profile' => 'Anreicherung vorschlagen', 'catalog_propose_change' => 'Anreicherung vorschlagen', 'article_search' => 'Artikel lesen', 'article_get_public' => 'Artikel lesen', 'article_list_topics' => 'Artikel lesen', 'article_list_categories' => 'Artikel lesen',
+
+    'article_create_draft' => 'Entwürfe und Überarbeitung', 'article_request_revision' => 'Entwürfe und Überarbeitung', 'article_request_review' => 'Review (Prüfhinweise)',
+
+    'job_get_status' => 'Aufträge verfolgen', 'job_get_result' => 'Aufträge verfolgen', 'job_cancel' => 'Aufträge verfolgen',
+
+    'media_upload' => 'Bilder', 'media_upload_file' => 'Bilder', 'media_probe_file' => 'Bilder', 'media_select' => 'Bilder', 'media_probe_widget' => 'Bilder', 'media_upload_widget' => 'Bilder', 'media_list' => 'Bilder', 'article_set_cover_image' => 'Bilder', 'article_attach_media' => 'Bilder'];
+
+    /** Beschreibung je Werkzeuggruppe. */
+    public const THEMES = ['Verbindung und Diagnose' => 'Lesende Diagnose des eigenen Zugangs (effektive Rechte, fehlende Berechtigungen, freigegebene Werkzeuge). Gibt nie Tokens oder Angaben zu anderen Clients aus.', 'Anreicherung lesen' => 'Zentrale Anreicherungsprofile und öffentliche Catalogs lesen (nur Konfiguration und öffentliche Daten, nie private Catalogs).', 'Anreicherung vorschlagen' => 'Änderungen an Profilen oder Catalogs vorschlagen. Ein Vorschlag ändert nichts, bis ein Mensch ihn auf der Seite Anreicherung übernimmt. Standardmäßig ausgeschaltet.', 'Catalog-Verwaltung (Admin)' => 'Nur für Administratoren mit persönlichem Token und Scope catalog:admin: prüfen, vergleichen, speichern, zurückrollen, testen. Zentrale Profile bleiben über MCP unveränderlich; Änderungen aktivieren nie etwas. Standardmäßig ausgeschaltet.', 'Engineering' => 'Nur für Administratoren mit Scope engineering:propose (persönliches Token oder ein einzeln dafür freigegebener OAuth-Client): Quellen prüfen lassen, Catalog-Entwürfe speichern, prüfen, vergleichen und zur Freigabe einreichen. Schreibt nur Entwürfe, aktiviert nie etwas; die Freigabe erfolgt im Cockpit. Standardmäßig ausgeschaltet.', 'Recherche-Verwaltung (Admin)' => 'Nur für Administratoren mit persönlichem Token und Scope catalog:admin: veröffentlichte KI-Recherche-Artikel vollständig lesen (mit Hinweis auf abgeschnittenen Text) und die Recherche-Einstellungen einer Komponente lesen und ändern (neue Version, Budget höchstens 10 EUR). Artikeltext wird hier nie geschrieben; Texte und Überarbeitungen laufen über die Entwurfswerkzeuge und werden von Menschen freigegeben. Standardmäßig ausgeschaltet.', 'Recherche' => 'Recherche-Komponenten auflisten, gespeichertes Wissen lesen und Läufe anstoßen; Ergebnisse prüft ein Mensch.', 'Artikel lesen' => 'Nur veröffentlichte Artikel, nur lesend.', 'Bilder' => 'Bilder hochladen (JPEG, PNG, WebP, max. 2 MB; öffentlich freigegeben) und Artikeln als Titelbild oder Textbild vorschlagen. Ein Mensch übernimmt sie bei der Freigabe oder im Editor; es wird nie automatisch veröffentlicht. Standardmäßig ausgeschaltet.', 'Entwürfe und Überarbeitung' => 'Beauftragt Entwürfe oder Überarbeitungen; das Ergebnis liegt verschlüsselt zur menschlichen Prüfung bereit. Veröffentlichte Artikel bleiben unverändert.', 'Review (Prüfhinweise)' => 'Beauftragt eine inhaltliche Prüfung (Fakten, Stil, Aufbau, Quellen); das Ergebnis sind Hinweise für Menschen.', 'Aufträge verfolgen' => 'Status, Ergebnis-Hinweis und Abbruch eigener Aufträge.'];
+
+    /** Scope → Anwendungsberechtigung, die der Besitzer zusätzlich haben muss. */
+    public const SCOPE_PERMISSION = ['articles:read' => 'personal.area', 'drafts:write' => 'draft.create', 'catalog:admin' => 'workload.manage', 'engineering:propose' => 'workload.manage'];
+
+    /** Scopes mit erhöhten Rechten: kurze Laufzeit, Standard aus. */
+    public const PRIVILEGED = ['catalog:admin', 'engineering:propose'];
+
+    /** Scopes, die über OAuth nie vergeben werden (nur persönliche Tokens). */
+    public const PERSONAL_ONLY = ['catalog:admin'];
+
+    /** Scopes, die über OAuth nur für ausdrücklich freigegebene Clients vergeben werden. */
+    public const CLIENT_APPROVED = ['engineering:propose'];
+
+    private const ENGINEERING_GROUPS = ['Verbindung und Diagnose', 'Engineering', 'Anreicherung lesen', 'Artikel lesen', 'Recherche'];
+
+    /**
+     * Profile. auth: erlaubte Authentifizierungsarten; clientApproval: Scopes, die zusätzlich eine Freigabe je OAuth-Client brauchen;
+     * runtime: Voraussetzungen am Agent (Befehlsart/Fähigkeit); setup: im Assistenten wählbar.
+     * @return array<string,array<string,mixed>>
+     */
+    public static function all(): array
+    {
+        return [
+            'off' => ['label' => 'MCP deaktiviert', 'description' => 'Der MCP-Endpunkt nimmt keine Anfragen mit Zugang an. Es werden keine Werkzeuge freigegeben.', 'scopes' => [], 'groups' => [], 'auth' => [], 'clientApproval' => [], 'runtime' => [], 'restrictions' => ['Keine Tokens, keine OAuth-Clients'], 'setup' => true, 'privileged' => false, 'order' => 0],
+            'public' => ['label' => 'Öffentlicher Lesezugriff', 'description' => 'Nur der öffentliche, anonyme MCP-Endpunkt mit veröffentlichten Inhalten. Kein Zugang, keine Tokens.', 'scopes' => [], 'groups' => [], 'auth' => [], 'clientApproval' => [], 'runtime' => [], 'restrictions' => ['Nur veröffentlichte Inhalte, nur lesend', 'Allowlist der öffentlichen Schnittstelle bleibt unverändert'], 'setup' => true, 'privileged' => false, 'order' => 1, 'publicMcp' => true],
+            'research_reader' => ['label' => 'Research Reader', 'setupLabel' => 'Authentifizierte Recherche', 'description' => 'Veröffentlichte Artikel und freigegebenes Wissen lesen.', 'scopes' => ['articles:read'], 'groups' => ['Verbindung und Diagnose', 'Artikel lesen', 'Recherche', 'Anreicherung lesen', 'Aufträge verfolgen'], 'auth' => ['oauth', 'personal'], 'clientApproval' => [], 'runtime' => [], 'restrictions' => ['Nur lesend'], 'setup' => true, 'privileged' => false, 'order' => 2],
+            'research_author' => ['label' => 'Research Author', 'setupLabel' => 'Redaktionelle KI-Unterstützung', 'description' => 'Zusätzlich Entwürfe und Überarbeitungen beauftragen; ein Mensch prüft und veröffentlicht.', 'scopes' => ['articles:read', 'drafts:write'], 'groups' => ['Verbindung und Diagnose', 'Artikel lesen', 'Recherche', 'Anreicherung lesen', 'Aufträge verfolgen', 'Entwürfe und Überarbeitung', 'Review (Prüfhinweise)', 'Bilder'], 'auth' => ['oauth', 'personal'], 'clientApproval' => [], 'runtime' => ['Verarbeitungsgruppe mit Komponente für MCP-Aufträge'], 'restrictions' => ['Veröffentlicht nie automatisch', 'Eingaben sind öffentlich freigegeben'], 'setup' => true, 'privileged' => false, 'order' => 3],
+            'catalog_engineer' => ['label' => 'Autonomous Catalog Engineer', 'setupLabel' => 'Autonomous Catalog Engineering', 'description' => 'Catalogs analysieren, Quellen prüfen lassen, Entwürfe erstellen, testen und zur Freigabe einreichen. Aktiviert nie; die Freigabe erfolgt im Cockpit.', 'scopes' => ['articles:read', 'engineering:propose'], 'groups' => self::ENGINEERING_GROUPS, 'auth' => ['personal', 'oauth'], 'clientApproval' => ['engineering:propose'], 'runtime' => ['Agent mit Befehl engineering.run und catalog.probe', 'Knowledge Store und mindestens ein aktiver Catalog'], 'restrictions' => ['Nur Entwürfe, keine Aktivierung', 'Rolle mit Berechtigung workload.manage', 'Persönliches Token: höchstens 7 Tage; OAuth nur für einzeln freigegebene Clients mit kurzer Zugriffsdauer'], 'setup' => true, 'privileged' => true, 'order' => 4],
+            'research_engineer' => ['label' => 'Autonomous Research Engineer', 'description' => 'Wie Catalog Engineer, zusätzlich Entwurfsaufträge.', 'scopes' => ['articles:read', 'drafts:write', 'engineering:propose'], 'groups' => ['Entwürfe und Überarbeitung', 'Review (Prüfhinweise)', 'Bilder', ...self::ENGINEERING_GROUPS, 'Aufträge verfolgen'], 'auth' => ['personal', 'oauth'], 'clientApproval' => ['engineering:propose'], 'runtime' => ['Agent mit Befehl engineering.run und catalog.probe', 'Verarbeitungsgruppe mit Komponente für MCP-Aufträge'], 'restrictions' => ['Nur Entwürfe, keine Aktivierung', 'Rolle mit Berechtigung workload.manage und draft.create'], 'setup' => false, 'privileged' => true, 'order' => 5],
+            'catalog_admin' => ['label' => 'Catalog Administrator', 'setupLabel' => 'Erweiterte Catalog-Administration', 'description' => 'Catalogs und Anreicherung verwalten (prüfen, speichern, zurückrollen, testen). Nur persönliche Tokens, nie über OAuth.', 'scopes' => ['articles:read', 'catalog:admin'], 'groups' => ['Verbindung und Diagnose', 'Catalog-Verwaltung (Admin)', 'Recherche-Verwaltung (Admin)', 'Anreicherung lesen', 'Artikel lesen', 'Recherche'], 'auth' => ['personal'], 'clientApproval' => [], 'runtime' => [], 'restrictions' => ['Nie über OAuth (auch nicht für ChatGPT)', 'Token höchstens 7 Tage', 'Rolle mit Berechtigung workload.manage'], 'setup' => true, 'privileged' => true, 'order' => 6],
+        ];
+    }
+
+    /** @return array<string,mixed>|null */
+    public static function get(string $id): ?array
+    {
+        return self::all()[$id] ?? null;
+    }
+
+    /** Anwendungsberechtigung eines Scopes. */
+    public static function permissionFor(string $scope): string
+    {
+        return self::SCOPE_PERMISSION[$scope] ?? 'admin'; // unbekannt: nur Administrator (Deny by Default)
+    }
+
+    public static function identityMay(Identity $id, string $scope): bool
+    {
+        return in_array($scope, array_keys(self::SCOPE_PERMISSION), true) && $id->can(self::permissionFor($scope));
+    }
+
+    /** Scopes, die dieser Benutzer in einem persönlichen Token erhalten darf. @return list<string> */
+    public static function personalScopes(Identity $id): array
+    {
+        return array_values(array_filter(array_keys(Tokens::SCOPES), static fn(string $s) => self::identityMay($id, $s)));
+    }
+
+    /** Je Scope die App-Rollen, von denen mindestens eine der Besitzer haben muss. @param array<string,mixed> $profile @return array<string,list<string>> */
+    public static function rolesByScope(array $profile): array
+    {
+        $out = [];
+        foreach ($profile['scopes'] as $sc) {
+            $out[$sc] = Authorization::rolesFor(self::permissionFor($sc));
+        }
+        return $out;
+    }
+
+    /** Werkzeuge eines Profils: Gruppe passt und Scope des Werkzeugs ist im Profil. @return list<string> */
+    public static function toolsOf(string $profileId): array
+    {
+        $p = self::get($profileId);
+        if ($p === null) {
+            return [];
+        }
+        $out = [];
+        foreach (McpServer::catalog() as $name => $def) {
+            if (($def[2] === '*' || in_array($def[2], $p['scopes'], true)) && in_array(self::THEME_OF[$name] ?? '', $p['groups'], true)) {
+                $out[] = $name;
+            }
+        }
+        return $out;
+    }
+
+    /** Werkzeuge einer Gruppe. @return list<string> */
+    public static function toolsInGroup(string $group): array
+    {
+        return array_values(array_filter(array_keys(McpServer::catalog()), static fn(string $n) => (self::THEME_OF[$n] ?? 'Sonstige') === $group));
+    }
+
+    /** @return list<string> */
+    public static function groups(): array
+    {
+        return array_keys(self::THEMES);
+    }
+
+    /** Profil, dessen Scopes genau diese Menge sind (für Anzeige), sonst null. @param list<string> $scopes */
+    public static function matching(array $scopes): ?string
+    {
+        sort($scopes);
+        foreach (self::all() as $id => $p) {
+            $s = $p['scopes'];
+            sort($s);
+            if ($s !== [] && $s === $scopes) {
+                return $id;
+            }
+        }
+        return null;
+    }
+}

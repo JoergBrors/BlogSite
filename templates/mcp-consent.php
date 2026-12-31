@@ -17,8 +17,10 @@ $labels = \BlogSite\Mcp\Tokens::SCOPES;
 <p class="meta">Eingaben über diese Verbindung gelten als öffentlich. BlogSite veröffentlicht nie automatisch; Entwürfe prüft ein Mensch. Den Zugriff kannst du jederzeit unter „MCP-Plattform“ widerrufen.</p>
 <form method="post" action="/oauth/authorize" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
+  <?php if (!empty($privileged)): ?><p class="notice" role="alert"><strong>Erhöhte Rechte:</strong> <?= V::e(implode(', ', $privileged)) ?> erlaubt dem Client, in deinem Namen Catalog-Entwürfe zu erstellen, zu testen und zur Freigabe einzureichen. Aktiviert wird nie etwas; die Freigabe erfolgt durch einen Administrator im Cockpit. Die Zugriffsdauer ist kurz (15 Minuten, danach erneuert sich der Zugriff automatisch, solange die Freigabe besteht).</p>
+  <label class="mc-check"><input type="checkbox" name="confirm_privileged" value="1" required> Ich bestätige die erhöhten Rechte ausdrücklich.</label><?php endif; ?>
   <?php foreach ($query as $k => $v): ?><input type="hidden" name="<?= V::e((string) $k) ?>" value="<?= V::e((string) $v) ?>"><?php endforeach; ?>
   <p><button class="btn btn-primary" type="submit" name="decision" value="allow"<?= $scopes ? '' : ' disabled' ?>>Erlauben</button>
-     <button class="btn" type="submit" name="decision" value="deny">Ablehnen</button></p>
+     <button class="btn" type="submit" name="decision" value="deny" formnovalidate>Ablehnen</button></p>
 </form>
 <?php endif; ?>

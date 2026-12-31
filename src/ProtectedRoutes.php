@@ -34,7 +34,7 @@ final class ProtectedRoutes
 
     public static function allowsPost(string $path): bool
     {
-        return (bool) preg_match('#^/(mcp/public|api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs|engineering))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/cockpit/zuruecksetzen|admin/kostenmatrix/(hochladen|aktivieren)|admin/freigaben/(freigeben|ablehnen|nachbessern|wiederherstellen|ueberwachen)|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren|verschieben)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/kurzlinks(/\d{1,9}/widerrufen|/erstellen|/sammel|/[a-z0-9]{4,16}/(deaktivieren|aktivieren))?|vorlagen/einreichen|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen|oeffentlich))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|veroeffentlichen|synchronisieren|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren|backfill|v2-kopie|loeschen|anr-vorschau|anr-speichern|anr-schalter|anr-umschalten|anr-loeschen|anr-duplizieren|anr-hoch|anr-runter|anr-test|profil-speichern|profil-loeschen|vorschlag-uebernehmen|vorschlag-ablehnen|master-migrieren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-3]))$#', $path);
+        return (bool) preg_match('#^/(mcp/public|api/connect/(pair|renew|drafts(/[0-9A-Z]{26})?|agent/(sync|events|results|commands/ack|definition|auth/exchange|jobs|catalogs|engineering))|auth/agent(/(code|einladung|passwort-vergessen|passwort-neu))?|admin/cockpit/zuruecksetzen|admin/kostenmatrix/(hochladen|aktivieren)|admin/freigaben/(freigeben|ablehnen|nachbessern|wiederherstellen|ueberwachen)|admin/agent-benutzer(/\d{1,9}/(sperren|entsperren|sitzungen|einladung|entfernen|zuordnen|abziehen))?|admin/verbindungen(/\d{1,9}(/(bestaetigen|aktiv|widerrufen|loeschen|neu-koppeln|funktionen|zuordnung|vorschlag|umwandeln|benutzer|benutzer-entfernen))?)?|auth/logout|workspace/entwuerfe(/neu|/[0-9A-Z]{26}/(loeschen|einreichen|zurueckziehen|neufassung|bearbeiten))?|workspace/vorschau|workspace/bilder|workspace/zugriff/(entwurf|artikel)/[0-9A-Z]{1,26}|workspace/artikel/\d{1,9}/(bearbeiten|archivieren|reaktivieren|verschieben)|workspace/pruefungen/[0-9A-Z]{26}/(freigeben|ablehnen)|workspace/veroeffentlichen/[0-9A-Z]{26}/(publizieren|archivieren)|workspace/veroeffentlichen/artikel/\d{1,9}/version/\d{1,9}/wiederherstellen|workspace/freigabe/\d{1,18}/(veroeffentlichen|zurueckweisen|abgearbeitet|entwurf|pruefung|archivieren)|workspace/agenten/\d{1,18}/(uebernehmen|verwerfen|zuweisen|freigeben)|admin/einstellungen(/testmail)?|admin/verschluesselung|admin/oauth/mail/trennen|admin/zertifikate/(entra|mail|azure)/(erzeugen|aktivieren|verwerfen|bereinigen)|admin/empfaenger(/\d{1,9}/(stilllegen|rotieren))?|admin/kurzlinks(/\d{1,9}/widerrufen|/erstellen|/sammel|/[a-z0-9]{4,16}/(deaktivieren|aktivieren))?|vorlagen/einreichen|admin/komponenten(/vorschau|/vorlagen/(pruefen|importieren|einreichen|\d{1,9}/(freigeben|ablehnen|oeffentlich))|/[a-z0-9][a-z0-9-]{1,26}/(einreichen|veroeffentlichen|synchronisieren|speichern|zuweisen|abziehen|aktiv|ausfuehren|duplizieren|archivieren|wiederherstellen|loeschen))?|admin/provider(/[a-z0-9][a-z0-9-]{1,39}/(aktiv|modelle))?|admin/pruefungen|admin/catalogs(/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren|backfill|v2-kopie|loeschen|anr-vorschau|anr-speichern|anr-schalter|anr-umschalten|anr-loeschen|anr-duplizieren|anr-hoch|anr-runter|anr-test|profil-speichern|profil-loeschen|vorschlag-uebernehmen|vorschlag-ablehnen|master-migrieren))?|admin/azure(/(verbindung|gruppe|mitglied|identitaet|loeschen|test|gruppe-loeschen|runtime-test))?|mcp|oauth/(authorize|token|register|revoke)|admin/mcp-plattform(/(token|token-widerruf|client|client-aus|werkzeug|werkzeuggruppe|client-engineering|client-neu|einrichtung|gruppe|job))?|admin/agenten(/befehl|/mcp|/mcp/\d{1,9}/(aktiv|loeschen))?|setup/token|setup/step/(0[1-9]|1[0-4]))$#', $path);
     }
 
     public function dispatch(string $path, string $method, bool $installed): void
@@ -126,7 +126,8 @@ final class ProtectedRoutes
             $path === '/admin/freigaben' && $method === 'GET' => $this->engineeringAdmin('', 'GET'),
             (bool) preg_match('#^/admin/freigaben/(freigeben|ablehnen|nachbessern|wiederherstellen|ueberwachen)$#', $path, $m) && $method === 'POST' => $this->engineeringAdmin($m[1], 'POST'),
             $path === '/admin/mcp-plattform' && $method === 'GET' => $this->mcpAdmin('', $method),
-            (bool) preg_match('#^/admin/mcp-plattform/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job)$#', $path, $m) && $method === 'POST' => $this->mcpAdmin($m[1], $method),
+            $path === '/admin/mcp-plattform/einrichtung' && $method === 'GET' => $this->mcpAdmin('einrichtung', $method),
+            (bool) preg_match('#^/admin/mcp-plattform/(token|token-widerruf|client|client-aus|werkzeug|werkzeuggruppe|client-engineering|client-neu|einrichtung|gruppe|job)$#', $path, $m) && $method === 'POST' => $this->mcpAdmin($m[1], $method),
             $path === '/admin/pruefungen' && in_array($method, ['GET', 'POST'], true) => $this->probesAdmin($method),
             $path === '/admin/azure' && $method === 'GET' => $this->azureAdmin('', $method),
             $path === '/admin/azure/runtime-zertifikat' && $method === 'GET' => $this->azureAdmin('runtime-zertifikat', $method),
@@ -2851,7 +2852,7 @@ final class ProtectedRoutes
             $this->setupPage('overview', $wizard, $this->flash());
             return;
         }
-        if (!preg_match('#^/setup/step/(0[1-9]|1[0-3])$#', $path, $m)) {
+        if (!preg_match('#^/setup/step/(0[1-9]|1[0-4])$#', $path, $m)) {
             $this->notFound();
             return;
         }
@@ -2869,12 +2870,12 @@ final class ProtectedRoutes
             $this->plain(403, 'Ungültige Anfrage.');
             return;
         }
-        if ($step === '13') {
+        if ($step === '14') {
             $this->finishSetup($wizard, $token);
             return;
         }
         $pdo = null;
-        if ($step === '11') {
+        if (in_array($step, ['11', '13'], true)) {
             try {
                 $pdo = Db::pdo();
                 $pdo->query('SELECT 1');
@@ -2893,7 +2894,7 @@ final class ProtectedRoutes
         $r = $wizard->finish();
         if (!$r['ok']) {
             $this->flash($r['message'], false);
-            $this->redirect('/setup/step/13');
+            $this->redirect('/setup/step/14');
             return;
         }
         try {
@@ -3000,7 +3001,16 @@ final class ProtectedRoutes
             $vars['label'] = Wizard::STEPS[$step][0];
             $vars['optional'] = Wizard::STEPS[$step][1];
             $vars['status'] = $step === '01' ? 'always' : (new SetupState($this->config . '/setup-state.json'))->status($step);
-            $vars['d'] = $data->view($step);
+            $viewPdo = null;
+            if ($step === '13') {
+                try {
+                    $viewPdo = Db::pdo();
+                    $viewPdo->query('SELECT 1');
+                } catch (\Throwable) {
+                    $viewPdo = null;
+                }
+            }
+            $vars['d'] = $data->view($step, $viewPdo);
             if ($step === '01') {
                 $pdo = null;
                 try {
