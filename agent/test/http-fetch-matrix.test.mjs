@@ -79,7 +79,7 @@ test('ETag/Last-Modified/Cache-Control der Antwort werden gelesen; Zwischenspeic
 test('Wiederholung bei 5xx/429: genau retries+1 Versuche, Wartezeit ohne Retry-After exponentiell mit Jitter', async () => {
   const before = seen.length; const waits = [];
   const q = await RS('/s/503', { sleep: async (ms) => { waits.push(ms); } });
-  assert.equal(q.code, 'http_503'); assert.equal(seen.length - before, 3, '1 Versuch + 2 Wiederholungen'); assert.equal(waits.length, 2); assert.ok(waits[1] > waits[0] * 0.9, JSON.stringify(waits));
+  assert.equal(q.code, 'http_503'); assert.equal(seen.length - before, 3, '1 Versuch + 2 Wiederholungen'); assert.equal(waits.length, 2); assert.ok(waits[0] >= 250 && waits[0] <= 750 && waits[1] >= 500 && waits[1] <= 1500, 'exponentiell mit Jitter (feste Grenzen, nicht vom Zufall abhängig): ' + JSON.stringify(waits));
 });
 test('F-19: Retry-After (Sekunden) wird eingehalten, mit kleinem Aufschlag; Ergebnis trägt die Wartezeit für die gespeicherte Wiederholung', async () => {
   const w = []; const q = await RS('/s/429', { sleep: async (ms) => { w.push(ms); } }); // Server sendet retry-after: 2
