@@ -7,7 +7,7 @@ use BlogSite\Connect\AgentPush;
 use PDO;
 
 /**
- * Verbindungs- und Berechtigungsdiagnose (ADR-CONNECT-019). Klassifiziert eindeutig; „bereit“ nur mit Nachweis.
+ * Verbindungs- und Berechtigungsdiagnose (ADR-CONNECT-020). Klassifiziert eindeutig; „bereit“ nur mit Nachweis.
  * Unbekanntes oder nicht prüfbares ist nie READY. Gibt nie Tokens, Secrets oder Rechte fremder Clients aus.
  */
 final class Diagnostics

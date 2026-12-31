@@ -11,7 +11,7 @@ use PDO;
  */
 final class Tokens
 {
-    public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)', 'catalog:admin' => 'Catalogs und Anreicherung verwalten (nur Administratoren, nur persönliche Tokens)', 'engineering:propose' => 'Catalog-Entwürfe erstellen, prüfen und zur Freigabe einreichen (nur Administratoren, nur persönliche Tokens; aktiviert nie)'];
+    public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)', 'catalog:admin' => 'Catalogs und Anreicherung verwalten (nur Administratoren, nur persönliche Tokens)', 'engineering:propose' => 'Catalog-Entwürfe erstellen, prüfen und zur Freigabe einreichen (nur Administratoren; persönliche Tokens oder einzeln freigegebene OAuth-Clients; aktiviert nie)'];
     public const ACCESS_TTL = 3600;
     public const PRIVILEGED_ACCESS_TTL = 900; // Zugriffstoken mit erhöhten Rechten (engineering:propose) laufen nur 15 Minuten
     public const REFRESH_TTL = 2592000;
