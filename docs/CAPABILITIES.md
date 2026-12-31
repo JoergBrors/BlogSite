@@ -109,3 +109,16 @@ Alle 43 Werkzeuge aus `tools/list`, lokal gegen die Testdatenbank, ohne Netz und
 - Protokoll: ungültiges JSON, Batch, falsche Version/ID, Benachrichtigung (202), Übergröße (413), unbekannte Methode, Initialisierung mit unbekannter Version, `ping`.
 - Nicht abgedeckt: HTTP-Transport, OAuth/Token-Ausstellung, echte MCP-Clients (ChatGPT, Claude), Widget-Oberfläche, gültige Schreibausführung von `article_create_draft` mit echtem Auftragsagenten.
 - Die schlanke Schema-Prüfung validiert nur string/integer/object; Felder anderer Typen (boolean/array) gibt es derzeit in keinem Werkzeug (Test hält die Liste fest, damit neue Typen auffallen).
+
+## LLM-Provider-Abdeckung (Test: `runner/test/provider-matrix.test.mjs`)
+
+Jeder Adapter gegen Mock-Endpunkte (kein Netz, kein Schlüssel, keine Kosten): anthropic, openai (Responses), openai (Chat-Gateway), azure, google – je 10 gleiche Prüfungen – sowie direct und mock.
+- **Anfrage (tatsächlich gesendeter Körper):** Endpunkt, Methode, Schlüssel nur im Header (nie in URL oder Körper), Modell, Anweisung im System-Teil, Kontextdokumente nur im Nutzer-Teil, aktuelles Datum, Ausgabelimit; OpenAI: `store:false`.
+- **Antwort:** Normalisierung (Frontmatter, KI-Kennzeichnung), gemessene Tokens, Kosten nur aus bekannten Preisen, Lauf-ID; leere/Frontmatter-lose/Skript-Antworten → `invalid_output` mit festem Kürzel, nie Inhalt.
+- **Fehler:** HTTP 400–404 endgültig, 408/504 Zeitüberschreitung, 429 mit Retry-After, 5xx wiederholbar; Netzfehler wiederholbar; Abbruch gibt den Abbruchgrund zurück; kein JSON → `invalid_output`; kein stiller Wiederholversuch im Adapter.
+- **Budget:** Ausgabelimit 512…32000, zu großer Kontext scheitert vor dem Netzaufruf; Token-Limit-Abbruch → eine Wiederholung mit höherem Limit (Verbrauch beider Versuche), danach Fehler, nie Teiltext – je Anbieterformat.
+- **Websuche/Batch:** nur wo vorgesehen (anthropic, openai-Responses, google; Batch nur openai-Responses), sonst Ablehnung ohne Netzaufruf; Azure: Option wirkungslos.
+- **Azure/Google:** Endpunkt- und Modellvalidierung; **direct:** kein Netz, keine Kosten, Größengrenzen; **mock:** deterministisch.
+- **F-32 (behoben):** Eine *leere* Preisvariable (`PRICE_<ANBIETER>_IN/OUT_CENTS_PER_MTOK=`) wurde als Preis 0 gelesen und lieferte Kosten 0 statt „unbekannt“ (ADR-AI-004). Jetzt: leer = unbekannt.
+- **Abgrenzung:** Die Adapter bilden den *internen* Rechercheweg (Agent/Runner ruft den Anbieter selbst). Der *externe* Weg (MCP-Client liefert Daten bzw. fertigen Text) läuft über `direct` und die MCP-Werkzeuge; die Anfragekörper mit echtem Kontext der Wissensbasis prüfen die Replay-Skripte `tools/replay/llm-*.mjs`.
+- **Nicht abgedeckt:** echte Provider-Antworten (keine Live-Integration getestet), Preise/Abrechnung realer Rechnungen, Batch-Austausch mit echten Anbieter-Batch-APIs (nur der Hook), Streaming.

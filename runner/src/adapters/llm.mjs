@@ -150,7 +150,8 @@ export function createLlmAdapter(spec, { env = process.env, fetchImpl = fetch, d
       const maxToolCalls = Number.isInteger(definition.web_search_max_calls) ? Math.min(10, Math.max(1, definition.web_search_max_calls)) : 4;
       const msg = buildMessages({ system, docs, now: now(), webSearch });
       const baseTokens = Number.isInteger(definition.max_output_tokens) ? Math.min(MAX_OUTPUT_TOKENS, Math.max(512, definition.max_output_tokens)) : 4096;
-      const price = { in: Number(env[`PRICE_${spec.name.toUpperCase()}_IN_CENTS_PER_MTOK`]), out: Number(env[`PRICE_${spec.name.toUpperCase()}_OUT_CENTS_PER_MTOK`]) };
+      const num = (v) => (v == null || String(v).trim() === '' ? NaN : Number(v)); // leere Variable = Preis unbekannt (nicht 0, ADR-AI-004)
+      const price = { in: num(env[`PRICE_${spec.name.toUpperCase()}_IN_CENTS_PER_MTOK`]), out: num(env[`PRICE_${spec.name.toUpperCase()}_OUT_CENTS_PER_MTOK`]) };
       const costOf = (i, o) => (Number.isFinite(price.in) && Number.isFinite(price.out) && Number.isFinite(i) && Number.isFinite(o) ? Math.ceil(((i * price.in + o * price.out) / 1e6) * (batch ? (batch.discount ?? 1) : 1)) : undefined);
       // Budget (ADR-AI-008): Leiter statt fester Verdopplung, Vorabprüfung gegen ein angegebenes Kontextfenster (Schätzung, nie Messwert).
       const plan = planBudget({ baseOutput: baseTokens, cap: MAX_OUTPUT_TOKENS, inputTokensEst: estimateTokens(msg.system.length + msg.user.length), contextWindow: Number.isInteger(definition.context_window) ? definition.context_window : null, reasoning: definition.reasoning_reserve === true || (definition.reasoning_reserve !== false && reasoningLikely(definition.model)) });
