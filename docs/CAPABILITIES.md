@@ -126,3 +126,14 @@ Jeder Adapter gegen Mock-Endpunkte (kein Netz, kein Schlüssel, keine Kosten): a
 ## Cloud-/Staging-Vorbereitung (Skript: `tools/capabilities/staging-readiness.mjs`, Plan: `docs/STAGING-TEST-PLAN.md`, Test: `agent/test/staging-readiness.test.mjs`)
 
 Nur Bereitschaftsprüfung (lesend, kein Netz, keine Provisionierung, keine Zugangsdaten im Bericht). **Ein Cloud-Lauf ist BLOCKED**, solange kein isoliertes Staging mit Betreiberfreigabe existiert; „bestanden“ gibt es für Cloud-Tests nicht. Die sieben geplanten Staging-Fälle (C1–C7) sind nicht implementiert und stehen als BLOCKED im Plan.
+
+## Dauerkommandos und Gesamtmatrix
+
+Alle Gruppen laufen über `tools/capabilities/run-groups.mjs` (Definition: `tools/capabilities/groups.mjs`). Ein Aufruf ersetzt keine Freigaben: keine Live-Abrufe, kein Deploy.
+- `node tools/capabilities/run-groups.mjs --list` – Gruppen anzeigen.
+- `node tools/capabilities/run-groups.mjs <gruppe>...` – einzelne Gruppen (discovery, html, http, parser, mapping, provider, deeplink, master, knowledge, mcp, llm, security, migration, faults, replay, cloud, full).
+- `node tools/capabilities/run-groups.mjs --all` – alle Gruppen außer `e2e`. Ergebnis: `artifacts/capability-coverage/test-results.json`.
+- `node tools/capabilities/build-matrix.mjs --docs` – Gesamtmatrix aus Registry, Testergebnissen und Regelketten: `artifacts/capability-coverage/capability-matrix.{json,md}` und `docs/CAPABILITY-MATRIX.md`.
+- Status: PASS, PASS (mit SKIP), FAIL, BLOCKED, MANUAL. BLOCKED (Cloud/Staging) und MANUAL (`e2e`, Playwright gegen den Entwicklungsserver) zählen nicht als bestanden.
+- Voraussetzung für PHP-Gruppen: Umgebungsvariable `PHP_INI` (ini mit PDO), PHP im Pfad, lokale Test-Datenbank (`tools/replay`).
+- Die Gruppe `full` führt die expliziten Testlisten aus `agent/package.json` und `runner/package.json` sowie PHPUnit, Token-Lint und Release-Parität aus.

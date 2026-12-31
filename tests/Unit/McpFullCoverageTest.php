@@ -162,7 +162,7 @@ final class McpFullCoverageTest extends TestCase
             }
         }
         $this->assertGreaterThan(300, $checks);
-        // Bekannte Grenze (F-31): Felder vom Typ boolean/array prüft die schlanke Schema-Validierung nicht; die Werkzeuge müssen sie selbst absichern.
+        // Bekannte Grenze: Felder vom Typ boolean/array prüft die schlanke Schema-Validierung nicht; die Werkzeuge müssen sie selbst absichern.
         file_put_contents($this->out('mcp-untyped-properties.txt'), implode("\n", $untyped) . "\n");
         $this->assertLessThanOrEqual(12, count($untyped), 'unvalidierte Felder: ' . implode(', ', $untyped));
     }
