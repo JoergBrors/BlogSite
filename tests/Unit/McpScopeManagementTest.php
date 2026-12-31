@@ -243,7 +243,7 @@ final class McpScopeManagementTest extends TestCase
         $this->assertSame('CLIENT_APPROVAL_REQUIRED', $d['state']);
         $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
         $d = $this->diag()->forAuth($auth, ['articles:read'], 'catalog_engineer', static fn() => true);
-        $this->assertSame('REAUTH_REQUIRED', $d['state'], 'freigegeben, aber Token trägt den Scope nicht');
+        $this->assertSame('REAUTH_REQUIRED', $d['state'], 'freigegeben, aber Token trÃ¤gt den Scope nicht');
         $personal = ['oid' => 'tst-d', 'scopes' => ['articles:read'], 'client_id' => null, 'kind' => 'personal'];
         $this->assertSame('SCOPE_MISSING', $this->diag()->forAuth($personal, ['articles:read'], 'catalog_engineer', static fn() => true)['state']);
         $roleLoss = $this->diag()->forAuth($personal, ['articles:read', 'engineering:propose'], 'catalog_engineer', static fn() => true);
@@ -268,7 +268,7 @@ final class McpScopeManagementTest extends TestCase
         $this->assertStringNotContainsString('Fremdes', $text);
         $this->assertStringContainsString('drafts:write', $text);
         $list = $srv->handle(json_encode(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list']), ['oid' => 'tst-me', 'scopes' => ['drafts:write'], 'client_id' => null, 'kind' => 'personal']);
-        $this->assertContains('mcp_diagnose', array_column($list[1]['result']['tools'], 'name'), 'sichtbar für jeden authentifizierten Zugang');
+        $this->assertContains('mcp_diagnose', array_column($list[1]['result']['tools'], 'name'), 'sichtbar fÃ¼r jeden authentifizierten Zugang');
     }
 
     public function testLifecycleFlagsProblemsWithoutChangingRights(): void
@@ -277,6 +277,25 @@ final class McpScopeManagementTest extends TestCase
         $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
         $before = (int) $this->pdo->query('SELECT COUNT(*) FROM mcp_tool_grants')->fetchColumn();
         $this->diag()->lifecycle();
-        $this->assertSame($before, (int) $this->pdo->query('SELECT COUNT(*) FROM mcp_tool_grants')->fetchColumn(), 'keine Rechteänderung durch Überwachung');
+        $this->assertSame($before, (int) $this->pdo->query('SELECT COUNT(*) FROM mcp_tool_grants')->fetchColumn(), 'keine RechteÃ¤nderung durch Ãœberwachung');
+    }
+
+    public function testEngineeringToolsRejectUnapprovedOauthButAcceptApprovedClient(): void
+    {
+        $tools = new \BlogSite\Mcp\EngineeringTools($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), static function (): void {
+        });
+        $cid = $this->oauth->addClient('TstEngTool', ['https://claude.ai/cb']);
+        $auth = ['oid' => 'tst-engtool', 'scopes' => ['articles:read', 'engineering:propose'], 'client_id' => $cid, 'kind' => 'access'];
+        try {
+            $tools->run('engineering_list', [], $auth);
+            $this->fail('nicht freigegebener Client');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('not_authorized', $e->getMessage());
+        }
+        $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
+        $this->assertIsArray($tools->run('engineering_list', [], $auth));
+        $this->pdo->prepare('UPDATE mcp_clients SET enabled = 0 WHERE client_id = ?')->execute([$cid]);
+        $this->expectException(\InvalidArgumentException::class);
+        $tools->run('engineering_list', [], $auth);
     }
 }
