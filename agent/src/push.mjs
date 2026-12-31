@@ -7,6 +7,9 @@ import { probeSource, compactProbe } from './catalog/probe.mjs';
 const API_MIN = 2;
 const parseUtc = (s) => { const t = Date.parse(s); return Number.isFinite(t) ? t : null; };
 
+/** Befehlsarten, die dieser Agent tatsächlich ausführt; wird gemeldet, damit der Server Fähigkeiten statt der Versionsnummer prüft (Entwicklungsstände tragen die Nummer des letzten Releases). */
+export const COMMANDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'probe', 'catalog.probe', 'catalog.fetch', 'catalog.backfill', 'engineering.run', 'azure.cert', 'provider.models'];
+
 export class PushClient {
   /** @param {{api:(path:string, body?:object)=>Promise<{status:number, body:any}>, db, repo, sched, outbox, version:string, now?:()=>number, log?:(m:string)=>void, diagnostics?:()=>object}} o */
   constructor({ api, db, repo, sched, outbox, version, now = Date.now, log = () => {}, diagnostics = () => ({}), central = null, metrics = null, dataDir = null, probeCtx = () => ({}) }) {
@@ -19,7 +22,7 @@ export class PushClient {
   body() {
     const st = this.outbox.stats(), cp = this.central ? this.central.syncPart() : {};
     this.sentReleased = cp.released ?? [];
-    return { ...cp, ...(this.metrics ? { metrics: this.metrics.sample() } : {}), agent_version: this.version, scheduler: { state: this.state(), outbox_pending: st.pending, outbox_failed: st.failed },
+    return { ...cp, ...(this.metrics ? { metrics: this.metrics.sample() } : {}), agent_version: this.version, commands: COMMANDS, scheduler: { state: this.state(), outbox_pending: st.pending, outbox_failed: st.failed },
       agents: this.sched.snapshot().map((a) => ({ key: a.key, config_version: a.version, provider: a.provider, model: a.model, paused: a.paused, schedule: a.schedule, next_run_utc: a.next_run_utc,
         last_started_utc: a.last_started_utc, last_success_utc: a.last_success_utc, last_error: a.last_error, running: a.running, pending_transfers: a.pending_transfers })) };
   }

@@ -390,4 +390,29 @@ final class AgentPushTest extends TestCase
         $this->assertSame(400, $this->call($c, 'events', ['events' => []])[0]);
         $this->assertSame(0, $this->rows('SELECT COUNT(*) FROM agents WHERE connection_id = ?', [$c['id']]));
     }
+
+    public function testSyncStoresReportedCapabilities(): void
+    {
+        $c = $this->connection();
+        $body = $this->syncBody();
+        $body['agent_version'] = '0.2.6'; // Entwicklungsstand trägt die Nummer des letzten Releases
+        $body['commands'] = ['catalog.probe', 'engineering.run', 'Bad Value!', str_repeat('x', 80)];
+        [$s] = $this->call($c, 'sync', $body);
+        $this->assertSame(200, $s);
+        $q = $this->pdo->prepare('SELECT commands_supported FROM connect_runtime WHERE connection_id = ?');
+        $q->execute([(int) $c['id']]);
+        $this->assertSame('catalog.probe,engineering.run', $q->fetchColumn(), 'ungültige Einträge verworfen');
+        unset($body['commands']);
+        $this->call($c, 'sync', $body); // älterer Agent ohne Meldung: Beurteilung nach Version
+        $q->execute([(int) $c['id']]);
+        $this->assertNull($q->fetchColumn());
+    }
+
+    public function testAgentReportsEveryCommandKindTheServerCanSend(): void
+    {
+        $src = (string) file_get_contents(dirname(__DIR__, 2) . '/agent/src/push.mjs');
+        preg_match("/COMMANDS = \\[(.*?)\\];/s", $src, $m);
+        preg_match_all("/'([a-z_.]+)'/", $m[1] ?? '', $k);
+        $this->assertSame([], array_diff(AgentPush::KINDS, $k[1]), 'Befehlsart des Servers fehlt in den gemeldeten Fähigkeiten des Agents');
+    }
 }
