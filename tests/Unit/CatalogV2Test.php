@@ -180,4 +180,39 @@ final class CatalogV2Test extends TestCase
         $this->expectExceptionMessage('lookupStrategy ungültig');
         CatalogSchema::validate($d);
     }
+
+    /** F-21: Pagination der json_api-Regel – Modi, Standardwerte, harte Obergrenzen, Parameternamen. */
+    public function testJsonApiPaginationIsValidatedWithHardLimits(): void
+    {
+        $base = function (array $pg) {
+            $d = $this->example();
+            $d['enrichment']['rules'][] = ['id' => 'epss', 'type' => 'json_api', 'url' => 'https://api.first.org/data/v1/epss?cve={key}', 'input' => ['field' => 'identifiers.cve'],
+                'http' => ['allowedHosts' => ['api.first.org'], 'allowedContentTypes' => ['application/json']], 'rules' => ['items' => 'data', 'map' => ['external_id' => 'cve']], 'pagination' => $pg];
+            return $d;
+        };
+        $r = fn(array $d) => CatalogSchema::validate($d)['enrichment']['rules'][2];
+        $page = $r($base(['mode' => 'page']));
+        $this->assertSame(['mode' => 'page', 'param' => 'page', 'maxPages' => 3, 'maxResults' => 50, 'maxTotalBytes' => 1000000, 'start' => 1], $page['pagination'], 'Standardwerte');
+        $this->assertSame('offset', $r($base(['mode' => 'offset', 'size' => 25, 'sizeParam' => 'limit']))['pagination']['mode']);
+        $c = $r($base(['mode' => 'cursor', 'cursorPath' => 'meta.next', 'maxPages' => 10, 'maxResults' => 200]))['pagination'];
+        $this->assertSame([10, 200, 'meta.next'], [$c['maxPages'], $c['maxResults'], $c['cursorPath']]);
+        $this->assertArrayNotHasKey('pagination', $r($this->withNoPagination($base(['mode' => 'page']))));
+        foreach ([['mode' => 'weird'], ['mode' => 'page', 'maxPages' => 11], ['mode' => 'page', 'maxPages' => 0], ['mode' => 'page', 'maxResults' => 201], ['mode' => 'page', 'param' => 'a b'], ['mode' => 'page', 'param' => 'x=1&host=evil'],
+            ['mode' => 'page', 'sizeParam' => '1abc'], ['mode' => 'cursor'], ['mode' => 'cursor', 'cursorPath' => '$..x'], ['mode' => 'offset', 'size' => 101], ['mode' => 'page', 'maxTotalBytes' => 5_000_000]] as $bad) {
+            try {
+                CatalogSchema::validate($base($bad));
+                $this->fail('muss abgelehnt werden: ' . json_encode($bad));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertNotSame('', $e->getMessage());
+            }
+        }
+    }
+
+    /** @param array<string,mixed> $d @return array<string,mixed> */
+    private function withNoPagination(array $d): array
+    {
+        $i = count($d['enrichment']['rules']) - 1;
+        $d['enrichment']['rules'][$i]['pagination'] = [];
+        return $d;
+    }
 }

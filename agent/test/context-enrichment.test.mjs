@@ -62,3 +62,10 @@ test('V2-Kernwerte (Kennzahlen je Quelle) erscheinen im Kontext, legacy und comp
     for (const x of ['nvd-detail ok: cvss=6.5', 'cwe=CWE-639', '4 Referenzen', 'epss-lookup ok: epss=0.00566', 'Stand 2026-12-30']) assert.ok(t.includes(x), format + ' ' + x);
   }
 });
+
+// F-21: Vollständigkeit paginierter json_api-Ergebnisse erreicht den LLM-Kontext (Anzahl, Seiten, unvollständig-Kennzeichnung, erste Titel)
+import { knowledgeText as ktF21 } from '../src/research/context.mjs';
+test('F-21: Kontext zeigt Anzahl, Seiten und die Unvollständigkeit paginierter API-Ergebnisse', () => {
+  const t = ktF21({ knowledge: { results: [{ rule: 'api-refs', lastOkAt: '2026-12-31T10:00:00Z', values: [{ key: 'CVE-2099-12345', items: 40, pages: '4', total: '40', complete: 'unvollständig (maxPages)', stoppedBy: 'maxPages', titles: 'Eintrag 1 | Eintrag 2' }] }] } });
+  assert.match(t, /Anreicherungsdaten:/); assert.match(t, /items=40/); assert.match(t, /pages=4/); assert.match(t, /complete=unvollständig \(maxPages\)/); assert.match(t, /Eintrag 1/);
+});

@@ -84,6 +84,21 @@ final class EnrichmentEditor
                 }
             }
             $r['rules'] = ['items' => trim((string) ($in['items'] ?? '')), 'map' => $map];
+            $pm = (string) ($in['pg_mode'] ?? '');
+            if ($pm !== '') { // ohne Auswahl: keine Pagination (erste Seite, höchstens 5 Ergebnisse)
+                $pg = ['mode' => $pm];
+                foreach (['param' => 'pg_param', 'sizeParam' => 'pg_size_param', 'cursorPath' => 'pg_cursor_path'] as $k => $f) {
+                    if (trim((string) ($in[$f] ?? '')) !== '') {
+                        $pg[$k] = trim((string) $in[$f]);
+                    }
+                }
+                foreach (['maxPages' => 'pg_max_pages', 'maxResults' => 'pg_max_results', 'size' => 'pg_size'] as $k => $f) {
+                    if (trim((string) ($in[$f] ?? '')) !== '') {
+                        $pg[$k] = (int) $in[$f];
+                    }
+                }
+                $r['pagination'] = $pg;
+            }
             return $r;
         }
         $ex = (array) ($in['extract'] ?? []);

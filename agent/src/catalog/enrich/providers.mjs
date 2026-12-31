@@ -4,7 +4,7 @@
 // Neue Typen (vendor_advisory, doi, …) werden nur registriert; der Kern (engine.mjs) ändert sich nicht.
 import { fetchPolicy } from './policy.mjs';
 import { extractArticle, findIdentifiersDetailed, truncationNote, isIdentifier, IDENT } from './extractors.mjs';
-import { parseSource, normalizeItem } from '../adapters.mjs';
+import { parseSource, normalizeItem, getPath } from '../adapters.mjs';
 import { runLookup, KEY_TYPES } from '../lookup.mjs';
 
 const REGISTRY = new Map();
@@ -32,24 +32,54 @@ async function page(rule, value, env) {
 registerProvider('article_url', { run: ({ rule, value, env }) => page(rule, value, env) });
 registerProvider('reference_url', { run: ({ rule, value, env }) => page(rule, value, env) });
 
+/** Adresse der Folgeseite: nur der Abfrageparameter ändert sich, Host und Pfad bleiben (Hostliste der Regel gilt weiter). */
+export function pageUrl(base, pg, n, cursor) {
+  const u = new URL(base);
+  if (pg.mode === 'page') { u.searchParams.set(pg.param, String(pg.start + n)); if (pg.sizeParam && pg.size) u.searchParams.set(pg.sizeParam, String(pg.size)); }
+  else if (pg.mode === 'offset') { u.searchParams.set(pg.param, String(pg.start + n * pg.size)); if (pg.sizeParam) u.searchParams.set(pg.sizeParam, String(pg.size)); }
+  else if (pg.mode === 'cursor' && cursor != null) { u.searchParams.set(pg.param, cursor); if (pg.sizeParam && pg.size) u.searchParams.set(pg.sizeParam, String(pg.size)); }
+  return u.href;
+}
+const CURSOR_OK = /^[A-Za-z0-9._~+/=:-]{1,200}$/;
+
 registerProvider('json_api', {
   async run({ rule, value, env }) {
     const field = rule.input?.field ?? '';
     const type = field.startsWith('identifiers.') ? field.slice(12) : null;
     if (type ? !isIdentifier(type, value) : !/^[A-Za-z0-9._:-]{1,100}$/.test(String(value))) return { code: 'invalid_key', requests: 0 }; // nie ungeprüfte Werte in die Adresse
-    const url = rule.url.replace('{key}', encodeURIComponent(String(value)));
-    const r = await fetchPolicy(url, rule.http, { fetchImpl: env.fetchImpl, resolve: env.resolve });
-    if (r.code !== 'ok') return { code: r.code, requests: net(r), ms: r.ms, status: r.status, ...(r.retryAfterMs != null ? { retryAfterMs: r.retryAfterMs } : {}) };
-    let parsed; try { parsed = parseSource('json', r.text, { ...(rule.rules ?? {}), single: true }); } catch (e) { return { code: e.code ?? 'format', requests: 1, bytes: r.bytes, ms: r.ms, status: r.status }; }
-    const items = []; const prov = [];
-    for (const it of parsed.items.slice(0, 5)) {
-      const rec = normalizeItem(it, { trust: 'official' }, rule.rules?.map ?? {});
-      if (!rec) continue;
-      items.push({ id: rec.external_id, title: rec.title, summary: rec.summary.slice(0, 500), ...(rec.attributes ? { attributes: rec.attributes } : {}), ...(rec.evidence ? { references: rec.evidence } : {}) });
-      for (const k of Object.keys(rule.rules?.map ?? {})) prov.push({ field: k, method: `jsonpath:${rule.rules.map[k]}`.slice(0, 80), source: url, rule: rule.id });
+    const base = rule.url.replace('{key}', encodeURIComponent(String(value)));
+    const pg = rule.pagination ?? null; const maxPages = pg ? pg.maxPages : 1; const maxResults = pg ? pg.maxResults : 5; const maxTotal = pg ? (pg.maxTotalBytes ?? 1_000_000) : Infinity;
+    const items = []; const prov = []; const seen = new Set(); let requests = 0, bytes = 0, ms = 0, status = 0, pages = 0, cursor = null, stoppedBy = null, complete = !pg, last;
+    for (let n = 0; n < maxPages; n++) {
+      if (n > 0 && rule.limits?.minIntervalMs && env.sleep) await env.sleep(rule.limits.minIntervalMs); // Höflichkeit zwischen den Seiten derselben Regel
+      const url = pg ? pageUrl(base, pg, n, cursor) : base;
+      const r = await fetchPolicy(url, rule.http, { fetchImpl: env.fetchImpl, resolve: env.resolve }); requests += net(r); ms += r.ms ?? 0; status = r.status ?? status;
+      if (r.code !== 'ok') { if (n === 0) return { code: r.code, requests: net(r), ms: r.ms, status: r.status, ...(r.retryAfterMs != null ? { retryAfterMs: r.retryAfterMs } : {}) }; stoppedBy = `error:${r.code}`; break; } // spätere Seite scheitert: bisherige Seiten behalten, ausdrücklich unvollständig
+      bytes += r.bytes ?? 0; if (bytes > maxTotal) { stoppedBy = 'maxTotalBytes'; break; }
+      let parsed; try { parsed = parseSource('json', r.text, { ...(rule.rules ?? {}), single: true }); } catch (e) { if (n === 0) return { code: e.code ?? 'format', requests: 1, bytes: r.bytes, ms: r.ms, status: r.status }; stoppedBy = 'error:format'; break; }
+      pages++; let fresh = 0;
+      for (const it of parsed.items) {
+        const rec = normalizeItem(it, { trust: 'official' }, rule.rules?.map ?? {}); if (!rec) continue;
+        const dk = `${rec.external_id}|${rec.title}`; if (seen.has(dk)) continue; seen.add(dk); fresh++;
+        if (items.length >= maxResults) { stoppedBy = 'maxResults'; continue; }
+        items.push({ id: rec.external_id, title: rec.title, summary: rec.summary.slice(0, 500), ...(rec.attributes ? { attributes: rec.attributes } : {}), ...(rec.evidence ? { references: rec.evidence } : {}) });
+        if (n === 0) for (const k of Object.keys(rule.rules?.map ?? {})) prov.push({ field: k, method: `jsonpath:${rule.rules.map[k]}`.slice(0, 80), source: url, rule: rule.id });
+      }
+      if (!pg) break; // ohne Pagination: erste Antwortseite, höchstens 5 Ergebnisse (bisheriges Verhalten)
+      if (stoppedBy === 'maxResults') break;
+      if (!fresh) { complete = true; stoppedBy = parsed.items.length ? 'no_new_items' : 'last_page'; break; } // leere oder wiederholte Seite: Ende
+      if (pg.mode === 'cursor') { try { last = JSON.parse(r.text); } catch { last = null; } if (typeof last === 'string') { try { last = JSON.parse(last); } catch { last = null; } } const next = last && typeof last === 'object' ? getPath(last, pg.cursorPath) : null; if (next == null || next === '') { complete = true; stoppedBy = 'last_page'; break; } const nx = String(next); if (!CURSOR_OK.test(nx)) { stoppedBy = 'cursor_invalid'; break; } if (nx === cursor) { stoppedBy = 'cursor_repeat'; break; } cursor = nx; }
+      else if (pg.size && parsed.items.length < pg.size) { complete = true; stoppedBy = 'last_page'; break; } // kürzere Seite als angefordert: letzte Seite
+      if (n === maxPages - 1) stoppedBy = 'maxPages';
     }
-    if (!items.length) return { code: 'schema', requests: 1, bytes: r.bytes, ms: r.ms, status: r.status };
-    return { code: 'ok', data: { key: value, items }, provenance: prov, requests: 1, bytes: r.bytes, ms: r.ms, status: r.status };
+    if (!items.length) return { code: 'schema', requests, bytes, ms, status };
+    let data = { key: value, items };
+    if (pg) { // Seitenzahl, Gesamtzahl und Vollständigkeit ausdrücklich ausweisen (kein stilles Abschneiden)
+      while (JSON.stringify(data).length > 60_000 && items.length > 1) { items.pop(); stoppedBy = 'maxSize'; complete = false; }
+      if (!complete || stoppedBy === 'maxResults' || stoppedBy === 'maxPages') complete = false;
+      data = { key: value, items, pages, total: items.length, complete: complete ? 'vollständig' : `unvollständig (${stoppedBy ?? 'Limit'})`, ...(stoppedBy && !complete ? { stoppedBy } : {}) };
+    }
+    return { code: 'ok', data, provenance: prov, requests, bytes, ms, status };
   },
 });
 

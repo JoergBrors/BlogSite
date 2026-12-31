@@ -128,6 +128,17 @@ final class KnowledgeItem
                 if (!is_array($x)) {
                     continue;
                 }
+                if (isset($x['items']) && is_array($x['items'])) { // json_api (auch paginiert): Anzahl, Seiten, Vollständigkeit und erste Titel statt Rohdaten (F-21)
+                    $row = ['key' => $cut($x['key'] ?? ''), 'items' => count($x['items'])];
+                    foreach (['pages', 'total', 'complete', 'stoppedBy'] as $f) {
+                        if (isset($x[$f]) && is_scalar($x[$f])) {
+                            $row[$f] = $cut($x[$f]);
+                        }
+                    }
+                    $row['titles'] = $cut(implode(' | ', array_map(static fn($i) => is_array($i) ? mb_substr((string) ($i['title'] ?? $i['id'] ?? ''), 0, 40) : '', array_slice($x['items'], 0, 4))));
+                    $out[] = $row;
+                    continue;
+                }
                 $row = ['source' => $cut(basename((string) ($x['source'] ?? ''))), 'status' => $cut($x['status'] ?? '')];
                 if (!empty($x['key'])) {
                     $row['key'] = $cut($x['key']);

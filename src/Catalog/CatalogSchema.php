@@ -282,7 +282,7 @@ final class CatalogSchema
     }
 
     /** Feldpfad oder bis zu vier Ersatzpfade mit „|“ (erster nichtleerer Wert gilt, z. B. CVSS 3.1 | 4.0 | 3.0 | 2.0). */
-    private static function pathOk(string $path): bool
+    public static function pathOk(string $path): bool
     {
         $alts = explode('|', $path);
         if (count($alts) > 4) {
