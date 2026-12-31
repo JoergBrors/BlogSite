@@ -196,8 +196,9 @@ final class EngineeringActivatorTest extends TestCase
         self::assertStringNotContainsString('style="', $html);
         self::assertStringContainsString('tst-eng-c8', $html);
         $y = $this->submitted('k9', 'tst-eng-c9');
-        $html2 = View::render('freigaben', ['csrf' => 'tok', 'message' => null, 'ok' => true, 'canManage' => true, 'queue' => [], 'detail' => $this->a->detail((int) $y['draft']['id'])]);
+        $html2 = View::render('freigaben', ['csrf' => 'tok', 'message' => null, 'ok' => true, 'canManage' => true, 'queue' => [], 'detail' => $this->a->detail((int) $y['draft']['id']), 'monitorRuns' => []]);
         self::assertStringContainsString('Freigeben und aktivieren', $html2);
+        self::assertStringContainsString('Jetzt prüfen', $html2);
         self::assertStringContainsString('name="csrf"', $html2);
         self::assertStringContainsString('nicht nachgewiesen', $html2);
         $html3 = View::render('freigaben', ['csrf' => 'tok', 'message' => null, 'ok' => true, 'canManage' => false, 'queue' => [], 'detail' => $this->a->detail((int) $y['draft']['id'])]);

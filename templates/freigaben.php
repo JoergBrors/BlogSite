@@ -22,6 +22,13 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
   <?php endif; ?>
 </section>
 
+<section aria-labelledby="h-m">
+  <h2 id="h-m">Überwachung aktiver Catalogs</h2>
+  <p class="meta">Erkennt Quellenfehler, Strukturänderungen, veraltete Abrufe, steigende Anfragezahlen und fehlende Anreicherungen. Bei Auffälligkeiten entsteht nur ein Verbesserungsauftrag; die aktive Konfiguration bleibt unverändert, die normale Aktualisierung der Quelldaten läuft wie geplant weiter.</p>
+  <?php if (!empty($canManage)): ?><form method="post" action="/admin/freigaben/ueberwachen" class="inline"><?= $hidden ?><button class="btn" type="submit">Jetzt prüfen</button></form><?php endif; ?>
+  <?php if (!empty($monitorRuns)): ?><ul><?php foreach ($monitorRuns as $m): ?><li><?= V::e($m['created_at']) ?> · <?= V::e($m['state']) ?> · <?= V::e(mb_substr((string) $m['goal'], 0, 200)) ?></li><?php endforeach; ?></ul><?php else: ?><p class="meta">Keine Verbesserungsaufträge.</p><?php endif; ?>
+</section>
+
 <?php if (!empty($detail)): $d = $detail; ?>
 <section aria-labelledby="h-d">
   <h2 id="h-d"><?= V::e($d['draft']['target']) ?> · Version <?= (int) $d['draft']['version'] ?> · <?= V::e($lbl[$d['draft']['status']] ?? $d['draft']['status']) ?></h2>

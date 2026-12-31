@@ -51,6 +51,12 @@ trait EngineeringRoutes
                     $act->decide($draft, $verb === 'ablehnen' ? 'rejected' : 'rework', $hash, $id->oid, $note);
                     $this->audit()->log('engineering.' . $verb, 'success', $id->oid, (string) $draft);
                     $_SESSION['flash'] = ['message' => $verb === 'ablehnen' ? 'Entwurf abgelehnt.' : 'Nachbearbeitung angefordert.', 'ok' => true];
+                } elseif ($verb === 'ueberwachen') {
+                    $mon = new EngineeringMonitor(Db::pdo(), $this->clock());
+                    $scan = $mon->scan();
+                    $made = $mon->propose($scan);
+                    $this->audit()->log('engineering.monitor', 'success', $id->oid, null, (string) count($made));
+                    $_SESSION['flash'] = ['message' => count($scan) . ' Catalog(s) mit Auffälligkeiten, ' . count($made) . ' Verbesserungsauftrag/-aufträge angelegt. Die aktive Konfiguration bleibt unverändert.', 'ok' => true];
                 } elseif ($verb === 'wiederherstellen') {
                     $r = $act->restore($draft, $id->oid);
                     $this->audit()->log('engineering.restore', 'success', $id->oid, (string) $draft);
@@ -79,6 +85,6 @@ trait EngineeringRoutes
                 $flash = ['message' => 'Entwurf nicht gefunden.', 'ok' => false];
             }
         }
-        $this->render('freigaben', 'Freigaben', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'queue' => $act->queue(), 'detail' => $detail]);
+        $this->render('freigaben', 'Freigaben', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'canManage' => $id->can('workload.manage'), 'queue' => $act->queue(), 'detail' => $detail, 'monitorRuns' => (new EngineeringMonitor(Db::pdo(), $this->clock()))->runs(10)]);
     }
 }
