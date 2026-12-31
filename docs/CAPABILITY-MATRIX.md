@@ -1,124 +1,131 @@
 # Capability-Gesamtmatrix
 
-Erzeugt aus Registry (Commit b21e46e) und letzten Testläufen (b21e46e). **Ergebnisse stammen nur aus tatsächlich ausgeführten Läufen; SKIP, BLOCKED und MANUAL zählen nie als bestanden.** Die „Testtreffer“-Spalte ist eine Textsuche (Hinweis, kein Beweis).
+Stand: Commit `780d6039ef1276c9b6898db054bcd8a833c4e74c`, Arbeitsbaum `clean`, Fixture-Version `436a174358c6c06d`. **Nur PASS zählt als bestanden. FAIL, SKIP, BLOCKED, MANUAL, READY, STALE und NOT_RUN werden getrennt ausgewiesen.** Ergebnisse, die nicht zu diesem Stand gehören, stehen als STALE.
 
 ## Zusammenfassung
 
-- Capabilities: **80** (vollständig: 76, nicht umgesetzt (Schema erlaubt, Agent lehnt ab): 1, teilweise: 1, geplant: 2)
-- mit Testtreffer: 78, ohne: 2, mit Replay-Bezug: 14
+- Capabilities: **82** · Implementierung: implemented 78, not_implemented 1, partial 1, planned 2
+- Verifikation (aus Gruppenergebnissen): PASS 67, BLOCKED 14, NOT_RUN 1
+- Nachweisarten (Capabilities mit …): Unit/Integration 82, Replay 14, Browser 0, Live 0
+- Findings: 40 (offen 6, behoben 31)
 
-## Testgruppen (Dauerkommandos)
+## Testgruppen
 
-| Gruppe | Status | bestanden | fehlgeschlagen | übersprungen |
-|---|---|---|---|---|
-| Discovery Coverage (`discovery`) | PASS | 24 | 0 | 0 |
-| HTML Fetch (`html`) | PASS | 34 | 0 | 0 |
-| HTTP Fetch (`http`) | PASS | 34 | 0 | 0 |
-| Source Parser (`parser`) | PASS | 33 | 0 | 0 |
-| JSON Mapping (`mapping`) | PASS | 40 | 0 | 0 |
-| Enrichment Provider (`provider`) | PASS | 104 | 0 | 0 |
-| Deep Link Fetch (`deeplink`) | PASS | 16 | 0 | 0 |
-| Master Profiles (`master`) | PASS | 30 | 0 | 0 |
-| Knowledge Store (`knowledge`) | PASS | 45 | 0 | 0 |
-| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 |
-| LLM Payload (`llm`) | PASS | 102 | 0 | 0 |
-| Security Regression (`security`) | PASS | 37 | 0 | 0 |
-| Migration (`migration`) | PASS | 16 | 0 | 0 |
-| Fault Injection (`faults`) | PASS | 25 | 0 | 0 |
-| Production Replay (`replay`) | PASS | 527 | 0 | 0 |
-| Local E2E (`e2e`) | nicht ausgeführt | – | – | – |
-| Cloud/Staging E2E (`cloud`) | BLOCKED | 0 | 0 | 0 |
-| Full Regression (`full`) | PASS | 1378 | 0 | 0 |
+| Gruppe | Status | PASS | FAIL | SKIP | BLOCKED | Lauf-ID | Hinweis |
+|---|---|---|---|---|---|---|---|
+| Discovery Coverage (`discovery`) | PASS | 24 | 0 | 0 | 0 | 33c9ee1a |  |
+| HTML Fetch (`html`) | PASS | 34 | 0 | 0 | 0 | 33c9ee1a |  |
+| HTTP Fetch (`http`) | PASS | 37 | 0 | 0 | 0 | 33c9ee1a |  |
+| Source Parser (`parser`) | PASS | 34 | 0 | 0 | 0 | 33c9ee1a |  |
+| JSON Mapping (`mapping`) | PASS | 41 | 0 | 0 | 0 | 33c9ee1a |  |
+| Enrichment Provider (`provider`) | PASS | 115 | 0 | 0 | 0 | 33c9ee1a |  |
+| Deep Link Fetch (`deeplink`) | PASS | 20 | 0 | 0 | 0 | 33c9ee1a |  |
+| Master Profiles (`master`) | PASS | 30 | 0 | 0 | 0 | 33c9ee1a |  |
+| Knowledge Store (`knowledge`) | PASS | 54 | 0 | 0 | 0 | 33c9ee1a |  |
+| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 | 0 | 33c9ee1a |  |
+| LLM Payload (`llm`) | PASS | 104 | 0 | 0 | 0 | 33c9ee1a |  |
+| Security Regression (`security`) | PASS | 41 | 0 | 0 | 0 | 33c9ee1a |  |
+| Migration (`migration`) | PASS | 16 | 0 | 0 | 0 | 33c9ee1a |  |
+| Fault Injection (`faults`) | PASS | 25 | 0 | 0 | 0 | 33c9ee1a |  |
+| Production Replay (`replay`) | BLOCKED | 527 | 0 | 0 | 5 | 33c9ee1a | node tools/capabilities/run-chains.mjs: 5 Prüfungen blockiert (Voraussetzung fehlt, zählen nicht als bestanden) |
+| Testauswertung (Selbsttest) (`evaluation`) | PASS | 17 | 0 | 0 | 0 | 33c9ee1a |  |
+| Local E2E (`e2e`) | NOT_RUN | – | – | – | – | – |  |
+| Cloud/Staging E2E (`cloud`) | BLOCKED | 0 | 0 | 0 | 1 | 33c9ee1a | node tools/capabilities/staging-readiness.mjs: Voraussetzung fehlt |
+| Full Regression (`full`) | PASS | 1445 | 0 | 0 | 0 | 33c9ee1a |  |
+
+Hinweis: „Full Regression“ und „Production Replay“ überlappen thematische Gruppen; ihre Zähler dürfen **nicht** mit den Gruppenzählern addiert werden.
 
 ## Regelketten (Replay)
 
-| Kette | Status | Prüfungen bestanden | fehlgeschlagen | blockiert |
+| Kette | Status | PASS | FAIL | blockierte Prüfungen |
 |---|---|---|---|---|
 | A Security Intelligence | PASS | 390 | 0 | 5 |
 | D Commvault | PASS | 61 | 0 | 0 |
 | E Apple | PASS | 76 | 0 | 0 |
 
-## Matrix je Capability
+## Capabilities
 
-| Capability | Kategorie | Umsetzungsstand | Testgruppen | Testdateien (Auszug) | Ergebnis |
-|---|---|---|---|---|---|
-| source.type.rss | Discovery-Quelltyp | vollständig | discovery, parser, http | catalog.test.mjs, enrich-e2e.test.mjs | PASS |
-| source.type.atom | Discovery-Quelltyp | vollständig | discovery, parser, http | catalog.test.mjs, CatalogImportTest.php | PASS |
-| source.type.json | Discovery-Quelltyp | vollständig | discovery, parser, http | catalog.test.mjs, enrich.test.mjs | PASS |
-| source.type.csv | Discovery-Quelltyp | vollständig | discovery, parser, http | CatalogImportTest.php | PASS |
-| source.type.html | Discovery-Quelltyp | nicht umgesetzt (Schema erlaubt, Agent lehnt ab) | discovery, parser, http | catalog.test.mjs, CatalogTest.php | Status nicht umgesetzt (Schema erlaubt, Agent lehnt ab): PASS |
-| source.type.opml | Discovery-Quelltyp | teilweise | discovery, parser, http | CatalogImportTest.php | PASS |
-| enrichment.provider.article_url | Enrichment-Provider | vollständig | provider, mapping | enrich-e2e.test.mjs, enrich-faults.test.mjs | PASS |
-| enrichment.provider.reference_url | Enrichment-Provider | vollständig | provider, mapping | enrich.test.mjs | PASS |
-| enrichment.provider.json_api | Enrichment-Provider | vollständig | provider, mapping | enrich.test.mjs, json-api-provider.test.mjs | PASS |
-| enrichment.provider.legacy_lookup | Enrichment-Provider | vollständig | provider, mapping | enrich.test.mjs, legacy-lookup-matrix.test.mjs | PASS |
-| enrichment.profile.apple-updates | Master-Profil | vollständig | master | MasterProfileWorkflowTest.php, mcp-apple.php | PASS |
-| enrichment.profile.article-reader | Master-Profil | vollständig | master | CatalogAdminToolsTest.php, EnrichmentEditorTest.php | PASS |
-| enrichment.profile.cve-intelligence | Master-Profil | vollständig | master | MasterProfileWorkflowTest.php | PASS |
-| enrichment.profile.generic-json-api | Master-Profil | vollständig | master | MasterProfileWorkflowTest.php | PASS |
-| enrichment.profile.legal-research | Master-Profil | geplant | master | EnrichmentEditorTest.php, MasterProfileWorkflowTest.php | Status geplant: PASS |
-| enrichment.profile.microsoft-cloud | Master-Profil | vollständig | master | MasterProfileWorkflowTest.php | PASS |
-| enrichment.profile.research-papers | Master-Profil | geplant | master | EnrichmentEditorTest.php, MasterProfileWorkflowTest.php | Status geplant: PASS |
-| enrichment.profile.threat-research | Master-Profil | vollständig | master | EnrichmentEditorTest.php, MasterProfileWorkflowTest.php | PASS |
-| lookup.keytype.cve | Lookup-Kennung | vollständig | provider | catalog.test.mjs, chapters.test.mjs | PASS |
-| lookup.keytype.ghsa | Lookup-Kennung | vollständig | provider | enrich.test.mjs, html-extraction.test.mjs | PASS |
-| lookup.keytype.adv | Lookup-Kennung | vollständig | provider | legacy-lookup-matrix.test.mjs, lookup.test.mjs | PASS |
-| filter.op.contains | Filteroperator | vollständig | parser | catalog.test.mjs, CatalogTest.php | PASS |
-| filter.op.not_contains | Filteroperator | vollständig | parser | – | ohne Testtreffer |
-| filter.op.equals | Filteroperator | vollständig | parser | – | ohne Testtreffer |
-| filter.op.word | Filteroperator | vollständig | parser | catalog.test.mjs | PASS |
-| deeplink.type.html | Deep-Link-Dokumenttyp | vollständig | deeplink | catalog.test.mjs, deeplink-fetch.test.mjs | PASS |
-| deeplink.type.json | Deep-Link-Dokumenttyp | vollständig | deeplink | catalog.test.mjs, deeplink-fetch.test.mjs | PASS |
-| deeplink.type.text | Deep-Link-Dokumenttyp | vollständig | deeplink | catalog.test.mjs, deeplink-fetch.test.mjs | PASS |
-| deeplink.type.markdown | Deep-Link-Dokumenttyp | vollständig | deeplink | catalog.test.mjs, deeplink-fetch.test.mjs | PASS |
-| mcp.tool.article_search | MCP-Werkzeug | vollständig | mcp | probe-mcp-inventory.test.mjs, ComponentWizardTest.php | PASS |
-| mcp.tool.article_get_public | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php | PASS |
-| mcp.tool.article_list_topics | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php | PASS |
-| mcp.tool.job_get_status | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpPlatformTest.php | PASS |
-| mcp.tool.job_get_result | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpPlatformTest.php | PASS |
-| mcp.tool.article_create_draft | MCP-Werkzeug | vollständig | mcp | gateway.test.mjs, McpFullCoverageTest.php | PASS |
-| mcp.tool.article_list_categories | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpPageRenderTest.php | PASS |
-| mcp.tool.article_request_revision | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpPlatformTest.php | PASS |
-| mcp.tool.article_request_review | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpPageRenderTest.php | PASS |
-| mcp.tool.media_upload | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpMediaTest.php | PASS |
-| mcp.tool.media_upload_file | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpMediaTest.php | PASS |
-| mcp.tool.media_probe_file | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php | PASS |
-| mcp.tool.media_select | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpMediaTest.php | PASS |
-| mcp.tool.media_probe_widget | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpMediaTest.php | PASS |
-| mcp.tool.media_upload_widget | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpMediaTest.php | PASS |
-| mcp.tool.media_list | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpMediaTest.php | PASS |
-| mcp.tool.article_set_cover_image | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php | PASS |
-| mcp.tool.article_attach_media | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php | PASS |
-| mcp.tool.research_list_components | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, mcp-keycloak.php | PASS |
-| mcp.tool.research_get_knowledge | MCP-Werkzeug | vollständig | mcp | EnrichmentE2ETest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.knowledge_get_item | MCP-Werkzeug | vollständig | mcp | EnrichmentE2ETest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.research_request_run | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php | PASS |
-| mcp.tool.enrichment_list_profiles | MCP-Werkzeug | vollständig | mcp | MasterProfileWorkflowTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.enrichment_get_profile | MCP-Werkzeug | vollständig | mcp | MasterProfileWorkflowTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.catalog_list | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, import-snapshot.php | PASS |
-| mcp.tool.catalog_get | MCP-Werkzeug | vollständig | mcp | EnrichmentMasterTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.enrichment_propose_profile | MCP-Werkzeug | vollständig | mcp | MasterProfileWorkflowTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.catalog_propose_change | MCP-Werkzeug | vollständig | mcp | EnrichmentMasterTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.catalog_validate | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.catalog_diff | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.catalog_update | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.catalog_rollback | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.catalog_lookup | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.catalog_search | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.enrichment_validate | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.enrichment_update_profile | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, MasterProfileWorkflowTest.php | PASS |
-| mcp.tool.enrichment_test | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.enrichment_status | MCP-Werkzeug | vollständig | mcp | CatalogAdminToolsTest.php, McpFullCoverageTest.php | PASS |
-| mcp.tool.research_admin_list_articles | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, ResearchAdminToolsTest.php | PASS |
-| mcp.tool.research_admin_get_article | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, ResearchAdminToolsTest.php | PASS |
-| mcp.tool.research_admin_get_component | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, ResearchAdminToolsTest.php | PASS |
-| mcp.tool.research_admin_update_component | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, ResearchAdminToolsTest.php | PASS |
-| mcp.tool.job_cancel | MCP-Werkzeug | vollständig | mcp | McpFullCoverageTest.php, McpPlatformTest.php | PASS |
-| llm.adapter.anthropic | LLM-Adapter | vollständig | llm | adapters.test.mjs, mcp-client.test.mjs | PASS |
-| llm.adapter.azure | LLM-Adapter | vollständig | llm | adapters.test.mjs, provider-matrix.test.mjs | PASS |
-| llm.adapter.direct | LLM-Adapter | vollständig | llm | probe-mcp-inventory.test.mjs, provider-matrix.test.mjs | PASS |
-| llm.adapter.google | LLM-Adapter | vollständig | llm | adapters.test.mjs, provider-matrix.test.mjs | PASS |
-| llm.adapter.mock | LLM-Adapter | vollständig | llm | provider-matrix.test.mjs | PASS |
-| llm.adapter.openai | LLM-Adapter | vollständig | llm | batch-openai.test.mjs, adapters.test.mjs | PASS |
-| platform.migrations | Datenbank | vollständig | migration | DbPolicyTest.php, MigratorTest.php | PASS |
-| platform.admin.templates | Administratoroberfläche | vollständig | e2e | AgentResultViewRenderTest.php, AzurePageRenderTest.php | nicht ausgeführt |
+| Capability | Implementierung | Verifikation | Nachweis | offene Findings |
+|---|---|---|---|---|
+| source.type.rss | implemented | PASS | unit_integration | – |
+| source.type.atom | implemented | PASS | unit_integration | – |
+| source.type.json | implemented | PASS | unit_integration | F-02 |
+| source.type.csv | implemented | PASS | unit_integration | – |
+| source.type.html | not_implemented | PASS | unit_integration | – |
+| source.type.opml | partial | PASS | unit_integration | – |
+| enrichment.provider.article_url | implemented | BLOCKED | unit_integration, replay | F-14 |
+| enrichment.provider.reference_url | implemented | PASS | unit_integration | – |
+| enrichment.provider.json_api | implemented | PASS | unit_integration | – |
+| enrichment.provider.legacy_lookup | implemented | BLOCKED | unit_integration, replay | F-13 |
+| enrichment.profile.apple-updates | implemented | BLOCKED | unit_integration, replay | – |
+| enrichment.profile.article-reader | implemented | PASS | unit_integration | – |
+| enrichment.profile.cve-intelligence | implemented | PASS | unit_integration | – |
+| enrichment.profile.generic-json-api | implemented | PASS | unit_integration | – |
+| enrichment.profile.legal-research | planned | PASS | unit_integration | – |
+| enrichment.profile.microsoft-cloud | implemented | PASS | unit_integration | – |
+| enrichment.profile.research-papers | planned | PASS | unit_integration | – |
+| enrichment.profile.threat-research | implemented | PASS | unit_integration | – |
+| lookup.keytype.cve | implemented | BLOCKED | unit_integration, replay | F-12 |
+| lookup.keytype.ghsa | implemented | PASS | unit_integration | – |
+| lookup.keytype.adv | implemented | PASS | unit_integration | – |
+| filter.op.contains | implemented | PASS | unit_integration | – |
+| filter.op.not_contains | implemented | PASS | unit_integration | – |
+| filter.op.equals | implemented | PASS | unit_integration | – |
+| filter.op.word | implemented | PASS | unit_integration | – |
+| deeplink.type.html | implemented | PASS | unit_integration | – |
+| deeplink.type.json | implemented | PASS | unit_integration | – |
+| deeplink.type.text | implemented | PASS | unit_integration | – |
+| deeplink.type.markdown | implemented | PASS | unit_integration | – |
+| mcp.tool.article_search | implemented | PASS | unit_integration | – |
+| mcp.tool.article_get_public | implemented | PASS | unit_integration | – |
+| mcp.tool.article_list_topics | implemented | PASS | unit_integration | – |
+| mcp.tool.job_get_status | implemented | PASS | unit_integration | – |
+| mcp.tool.job_get_result | implemented | PASS | unit_integration | – |
+| mcp.tool.article_create_draft | implemented | PASS | unit_integration | – |
+| mcp.tool.article_list_categories | implemented | PASS | unit_integration | – |
+| mcp.tool.article_request_revision | implemented | PASS | unit_integration | – |
+| mcp.tool.article_request_review | implemented | PASS | unit_integration | – |
+| mcp.tool.media_upload | implemented | PASS | unit_integration | – |
+| mcp.tool.media_upload_file | implemented | PASS | unit_integration | – |
+| mcp.tool.media_probe_file | implemented | PASS | unit_integration | – |
+| mcp.tool.media_select | implemented | PASS | unit_integration | – |
+| mcp.tool.media_probe_widget | implemented | PASS | unit_integration | – |
+| mcp.tool.media_upload_widget | implemented | PASS | unit_integration | – |
+| mcp.tool.media_list | implemented | PASS | unit_integration | – |
+| mcp.tool.article_set_cover_image | implemented | PASS | unit_integration | – |
+| mcp.tool.article_attach_media | implemented | PASS | unit_integration | – |
+| mcp.tool.research_list_components | implemented | BLOCKED | unit_integration, replay | – |
+| mcp.tool.research_get_knowledge | implemented | BLOCKED | unit_integration, replay | – |
+| mcp.tool.knowledge_get_item | implemented | BLOCKED | unit_integration, replay | – |
+| mcp.tool.knowledge_search_documents | implemented | PASS | unit_integration | – |
+| mcp.tool.knowledge_get_document | implemented | PASS | unit_integration | – |
+| mcp.tool.research_request_run | implemented | PASS | unit_integration | – |
+| mcp.tool.enrichment_list_profiles | implemented | BLOCKED | unit_integration, replay | – |
+| mcp.tool.enrichment_get_profile | implemented | BLOCKED | unit_integration, replay | – |
+| mcp.tool.catalog_list | implemented | BLOCKED | unit_integration, replay | F-01 |
+| mcp.tool.catalog_get | implemented | BLOCKED | unit_integration, replay | – |
+| mcp.tool.enrichment_propose_profile | implemented | PASS | unit_integration | – |
+| mcp.tool.catalog_propose_change | implemented | PASS | unit_integration | – |
+| mcp.tool.catalog_validate | implemented | PASS | unit_integration | – |
+| mcp.tool.catalog_diff | implemented | PASS | unit_integration | – |
+| mcp.tool.catalog_update | implemented | PASS | unit_integration | – |
+| mcp.tool.catalog_rollback | implemented | PASS | unit_integration | – |
+| mcp.tool.catalog_lookup | implemented | PASS | unit_integration | – |
+| mcp.tool.catalog_search | implemented | PASS | unit_integration | – |
+| mcp.tool.enrichment_validate | implemented | PASS | unit_integration | – |
+| mcp.tool.enrichment_update_profile | implemented | PASS | unit_integration | – |
+| mcp.tool.enrichment_test | implemented | PASS | unit_integration | – |
+| mcp.tool.enrichment_status | implemented | PASS | unit_integration | – |
+| mcp.tool.research_admin_list_articles | implemented | PASS | unit_integration | – |
+| mcp.tool.research_admin_get_article | implemented | PASS | unit_integration | – |
+| mcp.tool.research_admin_get_component | implemented | PASS | unit_integration | – |
+| mcp.tool.research_admin_update_component | implemented | PASS | unit_integration | – |
+| mcp.tool.job_cancel | implemented | PASS | unit_integration | – |
+| llm.adapter.anthropic | implemented | BLOCKED | unit_integration, replay | – |
+| llm.adapter.azure | implemented | PASS | unit_integration | – |
+| llm.adapter.direct | implemented | PASS | unit_integration | – |
+| llm.adapter.google | implemented | PASS | unit_integration | – |
+| llm.adapter.mock | implemented | PASS | unit_integration | – |
+| llm.adapter.openai | implemented | BLOCKED | unit_integration, replay | – |
+| platform.migrations | implemented | BLOCKED | unit_integration, replay | F-16 |
+| platform.admin.templates | implemented | NOT_RUN | unit_integration | – |
