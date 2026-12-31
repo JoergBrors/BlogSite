@@ -50,7 +50,7 @@ final class CatalogCapabilities
         ];
         if ($detail !== 'summary') {
             $out['mcpTools'] = array_values($mcpTools);
-            $out['agentFunctions'] = ['catalog.fetch', 'catalog.lookup', 'catalog.enrich', 'catalog.probe (geplant)', 'research.run'];
+            $out['agentFunctions'] = ['catalog.fetch', 'catalog.lookup', 'catalog.enrich', 'catalog.probe', 'research.run'];
             $out['tests'] = ['enrichment_test', 'catalog_validate', 'enrichment_validate', 'catalog_diff'];
         }
         if ($detail === 'full') {
