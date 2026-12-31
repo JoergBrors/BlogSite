@@ -621,6 +621,12 @@
     "tests/Unit/DeepLinkKnowledgeTest.php",
     "tests/Unit/McpFullCoverageTest.php"
    ]
+  },
+  "mcp.tool.catalog_capabilities": {
+   "files": [
+    "tests/Unit/CatalogCapabilitiesTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
   }
  }
 }
