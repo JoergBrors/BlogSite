@@ -16,6 +16,7 @@ final class ProtectedRoutes
 {
     use \BlogSite\Mcp\McpRoutes;
     use \BlogSite\Catalog\CatalogRoutes;
+    use \BlogSite\Catalog\EngineeringRoutes;
     use \BlogSite\Pricing\CostMatrixRoutes;
     use \BlogSite\Connect\TemplateRoutes;
 
@@ -122,6 +123,8 @@ final class ProtectedRoutes
             $path === '/admin/catalogs/export' && $method === 'GET' => $this->catalogsAdmin('', 'exportall', $method),
             (bool) preg_match('#^/admin/catalogs/([a-z0-9][a-z0-9.-]{2,59})$#', $path, $m) && $method === 'GET' => $this->catalogsAdmin($m[1], '', $method),
             (bool) preg_match('#^/admin/catalogs/([a-z0-9][a-z0-9.-]{2,59})/export$#', $path, $m) && $method === 'GET' => $this->catalogsAdmin($m[1], 'export', $method),
+            $path === '/admin/freigaben' && $method === 'GET' => $this->engineeringAdmin('', 'GET'),
+            (bool) preg_match('#^/admin/freigaben/(freigeben|ablehnen|nachbessern|wiederherstellen)$#', $path, $m) && $method === 'POST' => $this->engineeringAdmin($m[1], 'POST'),
             $path === '/admin/mcp-plattform' && $method === 'GET' => $this->mcpAdmin('', $method),
             (bool) preg_match('#^/admin/mcp-plattform/(token|token-widerruf|client|client-aus|werkzeug|gruppe|job)$#', $path, $m) && $method === 'POST' => $this->mcpAdmin($m[1], $method),
             $path === '/admin/pruefungen' && in_array($method, ['GET', 'POST'], true) => $this->probesAdmin($method),

@@ -1,0 +1,80 @@
+<?php
+use BlogSite\View as V;
+
+$hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '">';
+$lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' => 'abgelehnt', 'rework' => 'Nachbearbeitung', 'restored' => 'wiederhergestellt'];
+?>
+<h1>Freigaben</h1>
+<?= V::render('_admin-nav', ['active' => 'freigaben']) ?>
+<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<p class="meta">Entwürfe von MCP-Agenten (Scope engineering:propose). Ein Entwurf ändert nichts, bis du ihn freigibst. Die Freigabe gilt nur für die hier gezeigte Konfigurationsversion (Hash); jede spätere Änderung erfordert eine neue Prüfung. Zusammengehörende Konfigurationen eines Laufs werden gemeinsam oder gar nicht aktiviert.</p>
+
+<section aria-labelledby="h-q">
+  <h2 id="h-q">Entwürfe</h2>
+  <?php if (!$queue): ?><p class="meta">Keine eingereichten Entwürfe.</p><?php else: ?>
+  <div class="table-wrap" role="region" aria-label="Entwürfe" tabindex="0"><table class="checks">
+    <thead><tr><th>Ziel</th><th>Rechercheauftrag</th><th>Version</th><th>Status</th><th>Eingereicht</th></tr></thead><tbody>
+    <?php foreach ($queue as $q): ?>
+      <tr><td><a href="/admin/freigaben?draft=<?= (int) $q['id'] ?>"><strong><?= V::e($q['target_key']) ?></strong></a><br><span class="meta"><?= $q['target_kind'] === 'profile' ? 'Profil' : 'Catalog' ?></span></td>
+        <td><?= V::e(mb_substr((string) $q['goal'], 0, 120)) ?></td><td><?= (int) $q['version'] ?></td><td><?= V::e($lbl[$q['status']] ?? $q['status']) ?></td><td><?= V::e($q['created_at']) ?></td></tr>
+    <?php endforeach; ?>
+    </tbody></table></div>
+  <?php endif; ?>
+</section>
+
+<?php if (!empty($detail)): $d = $detail; ?>
+<section aria-labelledby="h-d">
+  <h2 id="h-d"><?= V::e($d['draft']['target']) ?> · Version <?= (int) $d['draft']['version'] ?> · <?= V::e($lbl[$d['draft']['status']] ?? $d['draft']['status']) ?></h2>
+  <dl class="meta">
+    <dt>Rechercheauftrag</dt><dd><?= V::e($d['run']['goal']) ?></dd>
+    <dt>Aktive Version</dt><dd><?= $d['activeVersion'] === null ? 'keine (neu)' : (int) $d['activeVersion'] ?></dd>
+    <dt>Konfigurations-Hash</dt><dd><code><?= V::e($d['draft']['configHash']) ?></code></dd>
+    <dt>Betroffen</dt><dd><?= V::e(implode(', ', array_merge($d['affected']['catalogs'], $d['affected']['profiles'])) ?: '–') ?></dd>
+  </dl>
+
+  <h3>Quellen und Prüfung</h3>
+  <div class="table-wrap" role="region" aria-label="Quellen" tabindex="0"><table class="checks"><thead><tr><th>Quelle</th><th>Typ</th><th>Adresse</th><th>Aktiv im Entwurf</th></tr></thead><tbody>
+    <?php foreach ($d['sources'] as $s): ?><tr><td><?= V::e($s['id']) ?></td><td><?= V::e($s['type']) ?></td><td><?= V::e($s['url']) ?></td><td><?= $s['enabled'] ? 'ja' : 'nein' ?></td></tr><?php endforeach; ?>
+  </tbody></table></div>
+
+  <h3>Änderungen zur bisherigen Version</h3>
+  <ul><?php foreach ($d['changes'] as $c): ?><li><?= V::e($c) ?></li><?php endforeach; ?><?php if (!$d['changes']): ?><li class="meta">Keine Änderung.</li><?php endif; ?></ul>
+
+  <h3>Berichte und Testnachweise</h3>
+  <?php foreach (['config' => 'Konfigurationsprüfung', 'dryrun' => 'Dry-Run', 'quality' => 'Qualitätsbericht'] as $k => $name): $r = $d['reports'][$k] ?? null; ?>
+    <p><strong><?= V::e($name) ?>:</strong>
+    <?php if (!$r): ?>nicht nachgewiesen<?php elseif (!$r['current']): ?>veraltet (gehört zu einer früheren Version)<?php else: ?><?= V::e($r['verdict']) ?> · <span class="meta"><?= V::e($r['createdAt']) ?></span><?php endif; ?></p>
+  <?php endforeach; ?>
+
+  <h3>Offene Befunde</h3>
+  <?php if (!$d['findingsOpen']): ?><p class="meta">Keine fehlgeschlagenen oder nicht prüfbaren Punkte in den vorliegenden Berichten.</p><?php else: ?>
+  <ul><?php foreach ($d['findingsOpen'] as $f): ?><li><?= V::e($f['verdict']) ?> · <?= V::e($f['report']) ?>: <?= V::e($f['id']) ?><?= $f['msg'] !== '' ? ' – ' . V::e($f['msg']) : '' ?></li><?php endforeach; ?></ul><?php endif; ?>
+
+  <h3>Kosten und Laufzeit</h3>
+  <p>Geschätzt: unbekannt · Gemessen: <?= (int) $d['cost']['measured']['requests'] ?> Requests, <?= (int) $d['cost']['measured']['ms'] ?> ms. <span class="meta"><?= V::e($d['cost']['note']) ?></span></p>
+
+  <h3>Optimierungsverlauf</h3>
+  <?php if (!$d['steps']): ?><p class="meta">Keine aufgezeichneten Schritte.</p><?php else: ?>
+  <div class="table-wrap" role="region" aria-label="Schritte" tabindex="0"><table class="checks"><thead><tr><th>Schritt</th><th>Iteration</th><th>Status</th><th>ms</th><th>Requests</th></tr></thead><tbody>
+    <?php foreach ($d['steps'] as $s): ?><tr><td><?= V::e($s['step']) ?></td><td><?= (int) $s['iteration'] ?></td><td><?= V::e($s['state']) ?><?= $s['error_code'] ? ' · ' . V::e($s['error_code']) : '' ?></td><td><?= (int) $s['ms'] ?></td><td><?= (int) $s['requests'] ?></td></tr><?php endforeach; ?>
+  </tbody></table></div><?php endif; ?>
+
+  <details><summary>Vollständige Konfiguration</summary><pre><?= V::e((string) json_encode($d['config'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre></details>
+
+  <?php if ($d['blockers']): ?><p class="notice" role="alert">Freigabe blockiert: <?= V::e(implode('; ', $d['blockers'])) ?></p><?php endif; ?>
+  <?php if (!empty($canManage) && $d['draft']['status'] === 'submitted'): ?>
+  <form method="post" action="/admin/freigaben/freigeben" class="inline"><?= $hidden ?>
+    <input type="hidden" name="draft" value="<?= (int) $d['draft']['id'] ?>"><input type="hidden" name="hash" value="<?= V::e($d['draft']['configHash']) ?>">
+    <?php foreach ($d['siblings'] as $s): if ($s['status'] === 'submitted' && (int) $s['id'] !== (int) $d['draft']['id']): ?><input type="hidden" name="hash_<?= (int) $s['id'] ?>" value="<?= V::e($d['siblingHashes'][(int) $s['id']] ?? '') ?>"><?php endif; endforeach; ?>
+    <?php if ($d['missingReports']): ?><label><input type="checkbox" name="ack" value="1"> Ohne die fehlenden Nachweise (<?= V::e(implode(', ', $d['missingReports'])) ?>) freigeben</label><?php endif; ?>
+    <button class="btn btn-primary" type="submit"<?= $d['blockers'] ? ' disabled' : '' ?>>Freigeben und aktivieren</button>
+  </form>
+  <form method="post" action="/admin/freigaben/nachbessern" class="inline"><?= $hidden ?><input type="hidden" name="draft" value="<?= (int) $d['draft']['id'] ?>"><input type="hidden" name="hash" value="<?= V::e($d['draft']['configHash']) ?>">
+    <label class="meta" for="note-<?= (int) $d['draft']['id'] ?>">Hinweis (z. B. weitere Tests)</label><input class="field" id="note-<?= (int) $d['draft']['id'] ?>" name="note" maxlength="280"><button class="btn" type="submit">Nachbearbeitung / weitere Tests anfordern</button></form>
+  <form method="post" action="/admin/freigaben/ablehnen" class="inline"><?= $hidden ?><input type="hidden" name="draft" value="<?= (int) $d['draft']['id'] ?>"><input type="hidden" name="hash" value="<?= V::e($d['draft']['configHash']) ?>"><button class="btn" type="submit">Ablehnen</button></form>
+  <?php elseif (!empty($canManage) && $d['draft']['status'] === 'approved'): ?>
+  <form method="post" action="/admin/freigaben/wiederherstellen" class="inline"><?= $hidden ?><input type="hidden" name="draft" value="<?= (int) $d['draft']['id'] ?>"><button class="btn" type="submit">Frühere Version wiederherstellen</button></form>
+  <?php endif; ?>
+  <?php if ($d['approvals']): ?><h3>Entscheidungen</h3><ul><?php foreach ($d['approvals'] as $a): ?><li><?= V::e($a['decided_at']) ?> · <?= V::e($a['decision']) ?> · <?= V::e($a['decided_by']) ?></li><?php endforeach; ?></ul><?php endif; ?>
+</section>
+<?php endif; ?>

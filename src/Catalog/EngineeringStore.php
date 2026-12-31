@@ -136,6 +136,7 @@ final class EngineeringStore
             return $this->draftBy($runId, (int) $last['version']); // unverändert: keine neue Version
         }
         $v = $last ? (int) $last['version'] + 1 : 1;
+        $this->pdo->prepare("UPDATE eng_drafts SET status = 'superseded' WHERE run_id = ? AND target_kind = ? AND target_key = ? AND status IN ('draft','tested','submitted')")->execute([$runId, $kind, mb_substr($target, 0, 60)]); // eine neue Version ersetzt frühere, auch bereits eingereichte
         $this->pdo->prepare('INSERT INTO eng_drafts (run_id, version, target_kind, target_key, config, config_hash, parent_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
             ->execute([$runId, $v, $kind, mb_substr($target, 0, 60), $json, $hash, $last['config_hash'] ?? null, ($this->now)()->format('Y-m-d H:i:s')]);
         return $this->draftBy($runId, $v);
