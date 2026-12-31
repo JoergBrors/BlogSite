@@ -11,7 +11,9 @@
       "cause": "catalogList() filtert is_template/visibility (DB-Spalte), catalog() prüft nur definition.visibility",
       "fix": "offen",
       "evidence": "keine automatisierten Tests; Beobachtung im Replay",
-      "decision": "Betreiber: list und get angleichen oder Vorlagen bewusst ausblenden"
+      "decision": "Betreiber: list und get angleichen oder Vorlagen bewusst ausblenden",
+      "recommendation": "Empfehlung A: catalog_list bleibt unverändert (blendet Vorlagen aus); catalog_get/Beschreibung nennen es ausdrücklich. Alternative B: Parameter includeTemplates. Kein Sicherheitsrisiko (beide zeigen nur öffentliche Definitionen).",
+      "assessed": "2026-12-31 (AP16)"
     },
     {
       "id": "F-02",
@@ -23,7 +25,9 @@
       "cause": "Quelle ohne Paginierung/Datumsfenster (Konfiguration, kein Agent-Fehler)",
       "fix": "Vorschlag: lastModStartDate-Fenster; Pagination für Quellen ist nicht Teil von F-21 (nur json_api-Provider)",
       "evidence": "regression-findings.md (Replay)",
-      "decision": "Betreiber: Catalog-Definition ändern (nicht ohne Freigabe)"
+      "decision": "Betreiber: Catalog-Definition ändern (nicht ohne Freigabe)",
+      "recommendation": "Empfehlung: Definition per Engineering-Auftrag (Entwurf, Admin-Freigabe) auf lastModStartDate-Fenster umstellen; Pagination als Quellenfunktion erst nach eigener ADR. Bis dahin bleibt die Lücke im Quality Gate sichtbar (records/Datenabdeckung).",
+      "assessed": "2026-12-31 (AP16)"
     },
     {
       "id": "F-03",
@@ -135,7 +139,9 @@
       "cause": "vermutlich Referenzen/Beschreibung im Quelltext; nicht abschließend geprüft",
       "fix": "offen: Herkunft prüfen",
       "evidence": "regression-findings.md",
-      "decision": "fachliche Entscheidung: gewollt oder auf Kopf-Kennung beschränken"
+      "decision": "fachliche Entscheidung: gewollt oder auf Kopf-Kennung beschränken",
+      "recommendation": "Empfehlung: gewollt lassen (Kennungen aus Beschreibungen sind Hinweise); für Kopf-Kennung gibt es seit AP6 den Quellenabgleich nur über eigene Kennungen. Entscheidung: Kopf-Kennung als eigenes Feld (primaryIdentifier) einführen oder Status 'accepted'.",
+      "assessed": "2026-12-31 (AP16)"
     },
     {
       "id": "F-13",
@@ -147,7 +153,9 @@
       "cause": "Regel verweist auf Lookup-Quellen eines anderen Catalogs; ohne aktiven Radar target_missing",
       "fix": "offen (Sichtbarkeit im Admin wünschenswert)",
       "evidence": "Replay community/commvault; agent/test/rule-chains.test.mjs",
-      "decision": "Betreiber: Admin-Hinweis oder Catalog-Kopplung"
+      "decision": "Betreiber: Admin-Hinweis oder Catalog-Kopplung",
+      "recommendation": "Empfehlung: Abhängigkeit im Admin sichtbar machen (Warnung bei Aktivierung ohne Security Radar) und im Engineering-Quality-Gate als Befund target_missing ausweisen; keine automatische Kopplung.",
+      "assessed": "2026-12-31 (AP16)"
     },
     {
       "id": "F-14",
@@ -159,7 +167,9 @@
       "cause": "Regelgrenze kleiner als reale Seiten",
       "fix": "Konfigurationsfrage; Limit wird korrekt durchgesetzt (kein Defekt)",
       "evidence": "agent/test/rule-chains.test.mjs (Größenlimit)",
-      "decision": "Betreiber: maxBytes je Regel"
+      "decision": "Betreiber: maxBytes je Regel",
+      "recommendation": "Empfehlung: maxBytes je Regel erhöhen (z. B. 1_500_000) per Engineering-Auftrag mit Admin-Freigabe; die Durchsetzung des Limits ist korrekt (kein Defekt). Zusätzlich robots.txt/Nutzungsbedingungen beachten (AP14).",
+      "assessed": "2026-12-31 (AP16)"
     },
     {
       "id": "F-15",
@@ -182,7 +192,9 @@
       "cause": "Kommentar im Migrator behauptet Idempotenz; Abbruch mitten in DDL nicht heilbar durch Wiederholen",
       "fix": "keine; Normalbetrieb über schema_migrations unberührt",
       "evidence": "tools/replay/migration-check.php (16 PASS)",
-      "decision": "Entscheidung: Dateien idempotent machen oder Kommentar korrigieren"
+      "decision": "Entscheidung: Dateien idempotent machen oder Kommentar korrigieren",
+      "recommendation": "Empfehlung: Kommentar im Migrator korrigieren (nur Vorwärts-Migrationen via schema_migrations sind garantiert); neue Migrationen (063–065) sind idempotent (IF NOT EXISTS). Alte Dateien nicht anfassen (Risiko > Nutzen).",
+      "assessed": "2026-12-31 (AP16)"
     },
     {
       "id": "F-17",

@@ -50,7 +50,7 @@ try {
   const cn = await call(scoped, 'engineering_cancel', { runId: rid }); check('engineering_cancel', () => assert.equal(cn.data.state, 'cancelled'));
   r = await call(scoped, 'draft_get', { runId: rid }); check('Entwurf bleibt nach Abbruch erhalten', () => assert.equal(r.isError, false));
   const out = { generated: new Date().toISOString(), synthetic: true, live: false, port: PORT, checks }; mkdirSync(`${ROOT}artifacts/capability-coverage`, { recursive: true }); writeFileSync(`${ROOT}artifacts/capability-coverage/mcp-engineering-e2e.json`, JSON.stringify(out, null, 2));
-  console.log(`mcp-engineering: OK (${checks.length} Prüfungen)`);
+  console.log(`mcp-engineering: ${checks.filter((c) => c.status === 'PASS').length} PASS, ${checks.filter((c) => c.status !== 'PASS').length} FAIL`);
 } finally {
   helper('cleanup'); helper('grants-cleanup', created); spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F']);
 }

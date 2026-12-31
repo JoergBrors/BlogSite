@@ -24,6 +24,20 @@ const out = {
   notPassed: groups.filter((g) => g.status !== 'PASS').map((g) => `${g.id}: ${g.status}`),
   limits: ['Keine Live-Integration getestet (keine echten Provider-, MCP-Client-, OAuth-Läufe)', 'Cloud/Staging BLOCKED (Voraussetzungen fehlen)', 'Local E2E (Playwright) wird nie automatisch gestartet: MANUAL/BLOCKED zählt nicht als bestanden', 'Registry-Zuordnung kuratiert (coverage-map.json); Verifikation nur aus frischen Gruppenläufen'],
 };
+// Engineering (ADR-CATALOG-030): Statuswerte getrennt; SIMULATED zählt nie als bestanden (Stufen der Dry-Runs mit Speicher-Senke)
+const opt = (f) => { try { return rd(f); } catch { return null; } };
+const eAcc = opt('engineering-acceptance.json'), eMcp = opt('mcp-engineering-e2e.json'), eUi = opt('freigaben-e2e.json');
+const eg = ['engineering', 'engineering-e2e'].map((id) => sep(id)).filter(Boolean);
+const simStages = (eAcc?.results ?? []).reduce((n, r) => n + Object.values(r.stages ?? {}).filter((x) => x === 'simulated').length, 0);
+const stageTotals = (eAcc?.results ?? []).reduce((a, r) => { for (const v of Object.values(r.stages ?? {})) a[v] = (a[v] || 0) + 1; return a; }, {});
+out.engineering = {
+  groups: eg.map((g) => ({ id: g.id, status: g.status, pass: g.pass, fail: g.fail, skip: g.skip, blocked: g.blocked, commit: g.commit })),
+  states: { PASS: eg.reduce((n, g) => n + (g.pass ?? 0), 0), FAIL: eg.reduce((n, g) => n + (g.fail ?? 0), 0), BLOCKED: eg.reduce((n, g) => n + (g.blocked ?? 0), 0), SKIP: eg.reduce((n, g) => n + (g.skip ?? 0), 0), MANUAL: groups.filter((g) => g.id === 'e2e' && g.status === 'MANUAL').length, STALE: eg.filter((g) => g.status === 'STALE').length, SIMULATED: simStages },
+  acceptanceCases: (eAcc?.results ?? []).map((r) => ({ case: r.case, status: r.status, verdict: r.verdict, synthetic: true, simulatedStages: Object.entries(r.stages ?? {}).filter(([, v]) => v === 'simulated').map(([k]) => k) })),
+  dryRunStageTotals: stageTotals, mcpTransportE2E: eMcp ? { synthetic: eMcp.synthetic, live: eMcp.live, checks: eMcp.checks.length, failed: eMcp.checks.filter((c) => c.status !== 'PASS').length } : null,
+  cockpitBrowserE2E: eUi ? { synthetic: eUi.synthetic, live: eUi.live, browser: eUi.browser, checks: eUi.checks.length, failed: eUi.checks.filter((c) => c.status !== 'PASS').length } : null,
+  note: 'Alle Engineering-Daten sind synthetisch (keine Live-Abrufe). Stufen persistence/knowledge/mcp sind im Agent-Dry-Run mit Speicher-Senke SIMULATED; der reale Server-Replay (EngineeringReplayTest) belegt sie gegen den echten Server-Code mit Rollback.',
+};
 const acc = out.notPassed.length === 0 && !out.findings.open ? 'ABNAHME' : (groups.some((g) => g.status === 'FAIL') ? 'NICHT ABNAHMEFÄHIG (FAIL)' : 'BEDINGT: nicht ausgeführte/blockierte Nachweise und offene Findings bleiben');
 out.recommendation = acc;
 writeFileSync(D + 'final-report.json', JSON.stringify(out, null, 2));
@@ -35,7 +49,7 @@ const md = ['# Abnahmebericht Capability Coverage', '', `Stand ${out.generated} 
   `- Gruppenstatus: ${Object.entries(out.groupStatus).map(([k, v]) => `${v} ${k}`).join(', ')}`, `- ${out.note}`, '',
   '## Gruppen', '', '| Gruppe | Status | PASS | FAIL | SKIP | BLOCKED | Commit | Arbeitsbaum |', '|---|---|---|---|---|---|---|---|', ...groups.map(row), '',
   '## Full Regression (getrennt)', '', out.fullRegression ? row(out.fullRegression) : 'nicht ausgeführt', '', '## Production Replay (getrennt)', '', out.productionReplay ? row(out.productionReplay) : 'nicht ausgeführt', '',
-  '## Findings', '', `Gesamt ${out.findings.total} · behoben ${out.findings.fixed} · offen ${out.findings.open}`, '', ...out.findings.open.map((f) => `- ${f.id} (${f.priority}): ${f.title} – ${f.decision ?? 'Entscheidung offen'}`), '',
+  '## Autonomous Catalog Engineering', '', ...(out.engineering.groups.length ? [`Status: ${Object.entries(out.engineering.states).map(([k, v]) => `${k} ${v}`).join(' · ')}`, '', ...out.engineering.groups.map((g) => `- ${g.id}: ${g.status} (${g.pass} PASS, ${g.fail} FAIL, ${g.skip} SKIP, ${g.blocked} BLOCKED, Commit ${(g.commit ?? '–').slice(0, 9)})`), `- Abnahmefälle (synthetisch): ${out.engineering.acceptanceCases.map((c) => `${c.case}=${c.status}${c.simulatedStages.length ? ' [simuliert: ' + c.simulatedStages.join(',') + ']' : ''}`).join('; ') || 'keine'}`, `- Lokaler MCP-Transport (Auth/Scope): ${out.engineering.mcpTransportE2E ? out.engineering.mcpTransportE2E.checks + ' Prüfungen, ' + out.engineering.mcpTransportE2E.failed + ' fehlgeschlagen' : 'nicht ausgeführt'}`, `- Cockpit im Browser (Playwright/Edge): ${out.engineering.cockpitBrowserE2E ? out.engineering.cockpitBrowserE2E.checks + ' Prüfungen, ' + out.engineering.cockpitBrowserE2E.failed + ' fehlgeschlagen' : 'nicht ausgeführt'}`, `- ${out.engineering.note}`] : ['nicht ausgeführt']), '', '## Findings', '', `Gesamt ${out.findings.total} · behoben ${out.findings.fixed} · offen ${out.findings.open}`, '', ...out.findings.open.map((f) => `- ${f.id} (${f.priority}): ${f.title} – ${f.decision ?? 'Entscheidung offen'}`), '',
   '## Nicht bestanden gezählt', '', ...(out.notPassed.length ? out.notPassed.map((x) => '- ' + x) : ['- keine']), '', '## Grenzen', '', ...out.limits.map((l) => '- ' + l), ''].join('\n');
 writeFileSync(D + 'final-report.md', md);
 console.log('Bericht:', acc);
