@@ -59,6 +59,12 @@ final class Authorization
         return array_values(array_unique(array_filter($claim, static fn($r) => is_string($r) && in_array($r, self::ROLES, true))));
     }
 
+    /** App-Rollen, die eine Berechtigung gewähren (Deny by Default: unbekannt = keine). @return list<string> */
+    public static function rolesFor(string $permission): array
+    {
+        return self::MATRIX[$permission] ?? [];
+    }
+
     /** @param list<string> $roles */
     public static function can(array $roles, string $permission): bool
     {

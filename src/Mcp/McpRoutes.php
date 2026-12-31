@@ -220,14 +220,15 @@ trait McpRoutes
             $this->redirect('/auth/login');
             return;
         }
-        $allowed = array_values(array_filter($v['scopes'], static fn($s) => in_array($s, ['catalog:admin', 'engineering:propose'], true) ? false : ($s === 'articles:read' ? $id->can('personal.area') : $id->can('draft.create'))));
+        $allowed = array_values(array_filter($v['scopes'], static fn($s) => !in_array($s, Profiles::PERSONAL_ONLY, true) && Profiles::identityMay($id, $s))); // engineering:propose nur mit Rolle (workload.manage); die Clientfreigabe prüft validateAuthorize
         if ($method === 'POST') {
             if (!Session::csrfValid($_POST['csrf'] ?? null) || !$this->limiter()->allow('oauth-consent', $id->oid, 20, 60)) {
                 $this->plain(403, 'Ungültige Anfrage.');
                 return;
             }
             $sep = str_contains($v['redirect'], '?') ? '&' : '?';
-            if (($_POST['decision'] ?? '') !== 'allow' || !$allowed) {
+            $needsConfirm = (bool) array_intersect($allowed, Profiles::PRIVILEGED); // erhöhte Rechte nur mit ausdrücklicher Bestätigung
+            if (($_POST['decision'] ?? '') !== 'allow' || !$allowed || ($needsConfirm && ($_POST['confirm_privileged'] ?? '') !== '1')) {
                 $to = $v['redirect'] . $sep . http_build_query(['error' => 'access_denied'] + ($v['state'] !== '' ? ['state' => $v['state']] : []));
             } else {
                 $code = $o->issueCode($v, $id->oid, $allowed);
@@ -238,7 +239,7 @@ trait McpRoutes
             $this->render('mcp-consent', 'Zustimmung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'done', 'client' => $v['client'], 'scopes' => $allowed, 'target' => $to, 'denied' => !str_contains($to, 'code=')]);
             return;
         }
-        $this->render('mcp-consent', 'Zugriff erlauben?', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'ask', 'client' => $v['client'], 'scopes' => $allowed, 'asked' => $v['scopes'], 'query' => array_intersect_key($q, array_flip(['response_type', 'client_id', 'redirect_uri', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource']))]);
+        $this->render('mcp-consent', 'Zugriff erlauben?', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'ask', 'client' => $v['client'], 'scopes' => $allowed, 'privileged' => array_values(array_intersect($allowed, Profiles::PRIVILEGED)), 'asked' => $v['scopes'], 'query' => array_intersect_key($q, array_flip(['response_type', 'client_id', 'redirect_uri', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource']))]);
     }
 
     /** Verwaltung: eigene Tokens für alle Angemeldeten, Clients/Freigaben/Gruppen/Aufträge für mcp.manage. */
@@ -273,7 +274,7 @@ trait McpRoutes
                 if ($verb === 'token') {
                     $sc = array_values(array_filter((array) ($_POST['scope'] ?? []), 'is_string'));
                     foreach ($sc as $s) {
-                        if (!($s === 'articles:read' ? $id->can('personal.area') : (in_array($s, ['catalog:admin', 'engineering:propose'], true) ? $id->can('workload.manage') : $id->can('draft.create')))) {
+                        if (!Profiles::identityMay($id, $s)) {
                             throw new \InvalidArgumentException('Für diesen Scope fehlt dir die Rolle.');
                         }
                     }

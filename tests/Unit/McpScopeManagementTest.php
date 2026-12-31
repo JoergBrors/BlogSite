@@ -1,0 +1,208 @@
+<?php
+declare(strict_types=1);
+
+namespace BlogSite\Tests\Unit;
+
+use BlogSite\Auth\Identity;
+use BlogSite\Mcp\{McpServer, OAuthException, OAuthServer, Profiles, Tokens};
+use BlogSite\{Db, Env};
+use PHPUnit\Framework\TestCase;
+
+/** ADR-CONNECT-019: Profile-Registry, engineering:propose über OAuth nur für freigegebene Clients, Entzug, kurze Laufzeit, keine Eskalation. Synthetische tst-Daten. */
+final class McpScopeManagementTest extends TestCase
+{
+    private \PDO $pdo;
+    private Tokens $tokens;
+    private OAuthServer $oauth;
+    private const BASE = 'https://www.example.test';
+
+    protected function setUp(): void
+    {
+        Env::load(dirname(__DIR__, 2) . '/config');
+        try {
+            $this->pdo = Db::pdo();
+            $this->pdo->query('SELECT engineering_approved FROM mcp_clients LIMIT 1');
+        } catch (\Throwable) {
+            $this->markTestSkipped('Keine Datenbank mit Migration 066.');
+        }
+        $now = fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->tokens = new Tokens($this->pdo, $now);
+        $this->oauth = new OAuthServer($this->pdo, $now, $this->tokens, self::BASE);
+        $this->clean();
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->pdo)) {
+            $this->clean();
+        }
+    }
+
+    private function clean(): void
+    {
+        $this->pdo->exec("DELETE FROM mcp_tokens WHERE owner_oid LIKE 'tst-%'");
+        $this->pdo->exec("DELETE FROM mcp_oauth_codes WHERE owner_oid LIKE 'tst-%'");
+        $this->pdo->exec("DELETE FROM mcp_clients WHERE name LIKE 'Tst%'");
+    }
+
+    /** @return array{0:string,1:string} */
+    private static function pkce(): array
+    {
+        $v = rtrim(strtr(base64_encode(random_bytes(40)), '+/', '-_'), '=');
+        return [$v, rtrim(strtr(base64_encode(hash('sha256', $v, true)), '+/', '-_'), '=')];
+    }
+
+    /** @return array<string,mixed> Token-Antwort */
+    private function connect(string $cid, array $scopes, string $oid = 'tst-eng'): array
+    {
+        [$verifier, $challenge] = self::pkce();
+        $q = ['response_type' => 'code', 'client_id' => $cid, 'redirect_uri' => 'https://claude.ai/cb', 'scope' => implode(' ', $scopes), 'code_challenge' => $challenge, 'code_challenge_method' => 'S256', 'resource' => self::BASE . '/mcp'];
+        $v = $this->oauth->validateAuthorize($q);
+        $code = $this->oauth->issueCode($v, $oid, $scopes);
+        return $this->oauth->token(['grant_type' => 'authorization_code', 'client_id' => $cid, 'code' => $code, 'code_verifier' => $verifier, 'redirect_uri' => 'https://claude.ai/cb']);
+    }
+
+    public function testRegistryIsConsistentWithToolCatalog(): void
+    {
+        $scopes = array_keys(Tokens::SCOPES);
+        foreach (Profiles::all() as $id => $p) {
+            $this->assertSame([], array_diff($p['scopes'], $scopes), "Profil $id nutzt unbekannten Scope");
+            foreach ($p['groups'] as $g) {
+                $this->assertContains($g, Profiles::groups(), "Profil $id: Gruppe $g unbekannt");
+            }
+            foreach ($p['clientApproval'] as $s) {
+                $this->assertContains($s, $p['scopes']);
+            }
+            if (in_array('catalog:admin', $p['scopes'], true)) {
+                $this->assertSame(['personal'], $p['auth'], 'catalog:admin nie über OAuth');
+            }
+        }
+        foreach (array_keys(McpServer::catalog()) as $tool) {
+            $this->assertArrayHasKey($tool, Profiles::THEME_OF, "Werkzeug $tool ohne Gruppe");
+        }
+        $this->assertSame(['articles:read'], Profiles::get('research_reader')['scopes']);
+        $this->assertSame(['articles:read', 'drafts:write'], Profiles::get('research_author')['scopes']);
+        $this->assertSame(['articles:read', 'engineering:propose'], Profiles::get('catalog_engineer')['scopes']);
+        $this->assertSame(['articles:read', 'drafts:write', 'engineering:propose'], Profiles::get('research_engineer')['scopes']);
+        $this->assertSame(['articles:read', 'catalog:admin'], Profiles::get('catalog_admin')['scopes']);
+    }
+
+    public function testEngineeringProfileCoversAllSeventeenTools(): void
+    {
+        $eng = array_values(array_filter(array_keys(McpServer::catalog()), static fn($n) => McpServer::catalog()[$n][2] === 'engineering:propose'));
+        $this->assertCount(17, $eng);
+        $this->assertSame([], array_diff($eng, Profiles::toolsOf('catalog_engineer')));
+        $this->assertSame([], array_intersect($eng, Profiles::toolsOf('research_reader')), 'Reader sieht keine Engineering-Werkzeuge');
+        $this->assertSame([], array_intersect(Profiles::toolsOf('catalog_engineer'), array_filter(array_keys(McpServer::catalog()), static fn($n) => McpServer::catalog()[$n][2] === 'catalog:admin')), 'Engineer erhält keine Admin-Werkzeuge');
+    }
+
+    public function testScopeNeedsOwnerRole(): void
+    {
+        $admin = new Identity('', 'o', '', ['BlogSite.Admin']);
+        $author = new Identity('', 'o', '', ['BlogSite.Author']);
+        $this->assertContains('engineering:propose', Profiles::personalScopes($admin));
+        $this->assertNotContains('engineering:propose', Profiles::personalScopes($author));
+        $this->assertNotContains('catalog:admin', Profiles::personalScopes($author));
+        $this->assertContains('drafts:write', Profiles::personalScopes($author));
+    }
+
+    public function testMetadataAdvertisesEngineeringButNeverCatalogAdmin(): void
+    {
+        $m = $this->oauth->authorizationServerMetadata();
+        $this->assertContains('engineering:propose', $m['scopes_supported']);
+        $this->assertNotContains('catalog:admin', $m['scopes_supported']);
+        $this->assertContains('engineering:propose', $this->oauth->protectedResourceMetadata()['scopes_supported']);
+    }
+
+    public function testUnapprovedClientCannotRequestEngineering(): void
+    {
+        $cid = $this->oauth->addClient('TstUnapproved', ['https://claude.ai/cb']);
+        [, $ch] = self::pkce();
+        $q = ['response_type' => 'code', 'client_id' => $cid, 'redirect_uri' => 'https://claude.ai/cb', 'scope' => 'articles:read engineering:propose', 'code_challenge' => $ch, 'code_challenge_method' => 'S256'];
+        try {
+            $this->oauth->validateAuthorize($q);
+            $this->fail('invalid_scope erwartet');
+        } catch (OAuthException $e) {
+            $this->assertSame('invalid_scope', $e->error);
+        }
+        $q['scope'] = 'catalog:admin';
+        $this->expectException(OAuthException::class);
+        $this->oauth->validateAuthorize($q);
+    }
+
+    public function testDefaultScopeNeverIncludesEngineering(): void
+    {
+        $cid = $this->oauth->addClient('TstDefault', ['https://claude.ai/cb']);
+        $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
+        [, $ch] = self::pkce();
+        $v = $this->oauth->validateAuthorize(['response_type' => 'code', 'client_id' => $cid, 'redirect_uri' => 'https://claude.ai/cb', 'code_challenge' => $ch, 'code_challenge_method' => 'S256']);
+        $this->assertNotContains('engineering:propose', $v['scopes']);
+    }
+
+    public function testApprovedClientGetsShortLivedEngineeringToken(): void
+    {
+        $cid = $this->oauth->addClient('TstApproved', ['https://claude.ai/cb']);
+        $this->assertTrue($this->oauth->setEngineeringApproval($cid, true, 'tst-admin'));
+        $r = $this->connect($cid, ['articles:read', 'engineering:propose']);
+        $this->assertSame(Tokens::PRIVILEGED_ACCESS_TTL, $r['expires_in']);
+        $this->assertSame('articles:read engineering:propose', $r['scope']);
+        $a = $this->tokens->authenticate($r['access_token']);
+        $this->assertNotNull($a);
+        $this->assertContains('engineering:propose', $a['scopes']);
+        $plain = $this->connect($this->oauth->addClient('TstPlain', ['https://claude.ai/cb']), ['articles:read']);
+        $this->assertSame(Tokens::ACCESS_TTL, $plain['expires_in']);
+    }
+
+    public function testRevokingApprovalDisablesTokensAndRefresh(): void
+    {
+        $cid = $this->oauth->addClient('TstRevoke', ['https://claude.ai/cb']);
+        $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
+        $r = $this->connect($cid, ['articles:read', 'engineering:propose']);
+        $other = $this->connect($cid, ['articles:read'], 'tst-other');
+        $this->oauth->setEngineeringApproval($cid, false, 'tst-admin');
+        $this->assertNull($this->tokens->authenticate($r['access_token']), 'Zugriffstoken sofort wirkungslos');
+        $this->assertNotNull($this->tokens->authenticate($other['access_token']), 'Token ohne Engineering bleibt');
+        $this->expectException(OAuthException::class);
+        $this->oauth->token(['grant_type' => 'refresh_token', 'client_id' => $cid, 'refresh_token' => $r['refresh_token']]);
+    }
+
+    public function testApprovalRemovedBeforeAuthenticationBlocksEvenWithoutRevokeRun(): void
+    {
+        $cid = $this->oauth->addClient('TstDirect', ['https://claude.ai/cb']);
+        $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
+        $r = $this->connect($cid, ['articles:read', 'engineering:propose']);
+        $this->pdo->prepare('UPDATE mcp_clients SET engineering_approved = 0 WHERE client_id = ?')->execute([$cid]); // nur Flag, kein Widerruf
+        $this->assertNull($this->tokens->authenticate($r['access_token']));
+    }
+
+    public function testRefreshNeverWidensScopes(): void
+    {
+        $cid = $this->oauth->addClient('TstNoEscalate', ['https://claude.ai/cb']);
+        $r = $this->connect($cid, ['articles:read']);
+        $this->oauth->setEngineeringApproval($cid, true, 'tst-admin'); // Freigabe nachträglich: bestehendes Token wird nicht erweitert
+        $n = $this->oauth->token(['grant_type' => 'refresh_token', 'client_id' => $cid, 'refresh_token' => $r['refresh_token']]);
+        $this->assertSame('articles:read', $n['scope']);
+    }
+
+    public function testOwnerRoleLossNeutralizesEngineeringScope(): void
+    {
+        $oid = 'tst-role-' . bin2hex(random_bytes(3));
+        $this->pdo->prepare('INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES (?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE roles = VALUES(roles)')->execute([$oid, 'BlogSite.Author']);
+        try {
+            $t = $this->tokens->create('personal', $oid, ['articles:read', 'engineering:propose'], null, 'x', 3600);
+            $a = $this->tokens->authenticate($t['token']);
+            $this->assertSame(['articles:read'], array_values($this->tokens->ownerScopes($a)));
+        } finally {
+            $this->pdo->prepare('DELETE FROM known_users WHERE oid = ?')->execute([$oid]);
+        }
+    }
+
+    public function testMigrationIsIdempotent(): void
+    {
+        $sql = (string) file_get_contents(dirname(__DIR__, 2) . '/migrations/066_mcp_scope_management.sql');
+        foreach (array_filter(array_map('trim', explode(';', (string) preg_replace('/^--.*$/m', '', $sql)))) as $stmt) {
+            $this->pdo->exec($stmt);
+        }
+        $this->assertTrue(true);
+    }
+}

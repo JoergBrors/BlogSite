@@ -13,6 +13,7 @@ final class Tokens
 {
     public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)', 'catalog:admin' => 'Catalogs und Anreicherung verwalten (nur Administratoren, nur persönliche Tokens)', 'engineering:propose' => 'Catalog-Entwürfe erstellen, prüfen und zur Freigabe einreichen (nur Administratoren, nur persönliche Tokens; aktiviert nie)'];
     public const ACCESS_TTL = 3600;
+    public const PRIVILEGED_ACCESS_TTL = 900; // Zugriffstoken mit erhöhten Rechten (engineering:propose) laufen nur 15 Minuten
     public const REFRESH_TTL = 2592000;
     public const PERSONAL_MAX_DAYS = 30;
     public const ADMIN_MAX_DAYS = 7; // Tokens mit catalog:admin laufen kürzer (ADR-CONNECT-018)
@@ -35,7 +36,19 @@ final class Tokens
     /** Scopes, die OAuth-Clients erhalten können; catalog:admin gibt es nur als persönliches Token (ADR-CATALOG-027). @return list<string> */
     public static function oauthScopes(): array
     {
-        return array_values(array_diff(array_keys(self::SCOPES), ['catalog:admin', 'engineering:propose']));
+        return array_values(array_diff(array_keys(self::SCOPES), Profiles::PRIVILEGED));
+    }
+
+    /** Alle Scopes, die der OAuth-Server kennt (Metadaten): Basis plus freigabepflichtige. Vergeben wird je Client einzeln. @return list<string> */
+    public static function oauthKnownScopes(): array
+    {
+        return array_merge(self::oauthScopes(), Profiles::CLIENT_APPROVED);
+    }
+
+    /** Zugriffsdauer: kürzer, sobald ein erhöhter Scope enthalten ist. @param list<string> $scopes */
+    public static function accessTtl(array $scopes): int
+    {
+        return array_intersect($scopes, Profiles::PRIVILEGED) ? self::PRIVILEGED_ACCESS_TTL : self::ACCESS_TTL;
     }
 
     /** @param list<string> $scopes @throws \InvalidArgumentException */
@@ -66,7 +79,7 @@ final class Tokens
         if ($label === '' || mb_strlen($label) > 60) {
             throw new \InvalidArgumentException('Bezeichnung 1–60 Zeichen.');
         }
-        $max = (in_array('catalog:admin', $scopes, true) || in_array('engineering:propose', $scopes, true)) ? self::ADMIN_MAX_DAYS : self::PERSONAL_MAX_DAYS;
+        $max = array_intersect($scopes, Profiles::PRIVILEGED) ? self::ADMIN_MAX_DAYS : self::PERSONAL_MAX_DAYS;
         return $this->create('personal', $oid, $scopes, null, $label, max(1, min($max, $days)) * 86400);
     }
 
@@ -76,7 +89,7 @@ final class Tokens
         if (preg_match('/^bs[ma]_[A-Za-z0-9_-]{43}$/', $plain) !== 1) {
             return null;
         }
-        $st = $this->pdo->prepare("SELECT t.id, t.owner_oid, t.scopes, t.client_id, t.kind, t.last_used_at FROM mcp_tokens t LEFT JOIN mcp_clients c ON c.client_id = t.client_id WHERE t.token_hash = ? AND t.kind IN ('personal','access') AND t.revoked_at IS NULL AND t.expires_at > ? AND (t.client_id IS NULL OR c.enabled = 1)"); // deaktivierter OAuth-Client: Access-Token sofort ungültig
+        $st = $this->pdo->prepare("SELECT t.id, t.owner_oid, t.scopes, t.client_id, t.kind, t.last_used_at FROM mcp_tokens t LEFT JOIN mcp_clients c ON c.client_id = t.client_id WHERE t.token_hash = ? AND t.kind IN ('personal','access') AND t.revoked_at IS NULL AND t.expires_at > ? AND (t.client_id IS NULL OR (c.enabled = 1 AND (t.scopes NOT LIKE '%engineering:propose%' OR c.engineering_approved = 1)))"); // deaktivierter oder nicht (mehr) für Engineering freigegebener OAuth-Client: Access-Token sofort ungültig
         $st->execute([self::hash($plain), $this->ts(($this->now)())]);
         $r = $st->fetch();
         if (!$r) {
@@ -116,14 +129,22 @@ final class Tokens
         if ($claim->rowCount() !== 1) {
             return null;
         }
-        $scopes = explode(' ', (string) $r['scopes']);
-        return ['access' => $this->create('access', (string) $r['owner_oid'], $scopes, $clientId, null, self::ACCESS_TTL, (string) $r['family']), 'refresh' => $this->create('refresh', (string) $r['owner_oid'], $scopes, $clientId, null, self::REFRESH_TTL, (string) $r['family']), 'scopes' => $scopes];
+        $scopes = explode(' ', (string) $r['scopes']); // nie erweitert: der Refresh-Token trägt höchstens die ursprünglich erteilten Scopes
+        if (in_array('engineering:propose', $scopes, true)) {
+            $ok = $this->pdo->prepare('SELECT engineering_approved FROM mcp_clients WHERE client_id = ? AND enabled = 1');
+            $ok->execute([$clientId]);
+            if ((int) $ok->fetchColumn() !== 1) {
+                $this->revokeFamily((string) $r['family']); // Freigabe entzogen: keine Erneuerung, Neuautorisierung nötig
+                return null;
+            }
+        }
+        return ['access' => $this->create('access', (string) $r['owner_oid'], $scopes, $clientId, null, self::accessTtl($scopes), (string) $r['family']), 'refresh' => $this->create('refresh', (string) $r['owner_oid'], $scopes, $clientId, null, self::REFRESH_TTL, (string) $r['family']), 'scopes' => $scopes];
     }
 
     /** Welche Rolle ein Scope voraussetzt (Berechtigung der Anwendung). */
     private static function permissionFor(string $scope): string
     {
-        return $scope === 'articles:read' ? 'personal.area' : (in_array($scope, ['catalog:admin', 'engineering:propose'], true) ? 'workload.manage' : 'draft.create');
+        return Profiles::permissionFor($scope);
     }
 
     /**
@@ -147,6 +168,14 @@ final class Tokens
     public function revokeClient(string $clientId): void
     {
         $this->pdo->prepare('UPDATE mcp_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE client_id = ?')->execute([$this->ts(($this->now)()), $clientId]);
+    }
+
+    /** Tokens eines Clients mit einem bestimmten Scope widerrufen (Entzug einer Freigabe), andere Tokens des Clients bleiben. */
+    public function revokeClientScope(string $clientId, string $scope): int
+    {
+        $st = $this->pdo->prepare('UPDATE mcp_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE client_id = ? AND (scopes = ? OR scopes LIKE ? OR scopes LIKE ? OR scopes LIKE ?)');
+        $st->execute([$this->ts(($this->now)()), $clientId, $scope, $scope . ' %', '% ' . $scope, '% ' . $scope . ' %']);
+        return $st->rowCount();
     }
 
     public function revokeFamily(string $family): void
