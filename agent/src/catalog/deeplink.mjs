@@ -1,6 +1,6 @@
 // Deep Link Fetcher (ADR-CATALOG-015): ruft eine Referenz nur gemäß Link-Richtlinie des Catalogs ab (Hosts/Pfade/Typen/Größe). Jede Weiterleitung wird erneut gegen die Hostliste geprüft (safeFetch).
 import { createHash } from 'node:crypto';
-import { safeFetch } from '../gateway/ssrf.mjs';
+import { governedFetch } from '../gateway/fetch-governor.mjs';
 import { htmlToDoc, textToDoc, jsonToDoc, contentKind } from './extract.mjs';
 import { extractFacts } from './facts.mjs';
 import { classifyPage } from './enrich/extractors.mjs';
@@ -12,8 +12,8 @@ export async function fetchReference(url, policy, { fetchImpl, resolve } = {}) {
   if (!(policy?.enabled && (policy.hosts ?? []).includes(u.hostname.toLowerCase()))) return { code: 'host_not_allowed' };
   if ((policy.paths ?? []).length && !policy.paths.some((p) => u.pathname.startsWith(p))) return { code: 'path_not_allowed' };
   let r;
-  try { r = await safeFetch(u.href, { allowHosts: policy.hosts, resolve, fetchImpl, timeoutMs: 15000, maxBytes: policy.maxBytes ?? 1_000_000, headers: { accept: 'text/html,application/json,text/plain,text/markdown', 'user-agent': 'BlogSite-Agent/1 (+deeplink)' } }); }
-  catch (e) { return { code: /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß/i.test(String(e.message)) ? 'too_large' : 'network' }; }
+  try { r = await governedFetch(u.href, { purpose: 'deeplink', allowHosts: policy.hosts, resolve, fetchImpl, timeoutMs: 15000, maxBytes: policy.maxBytes ?? 1_000_000, headers: { accept: 'text/html,application/json,text/plain,text/markdown' } }); }
+  catch (e) { return { code: e?.code === 'robots_disallowed' ? 'robots_disallowed' : /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß/i.test(String(e.message)) ? 'too_large' : 'network' }; }
   if (r.status >= 400) return { code: `http_${r.status}` };
   const type = contentKind(r.headers?.get?.('content-type')); // PDF und andere Typen: nicht unterstützt (offen)
   if (!type || !(policy.types ?? ['html', 'json', 'text']).includes(type)) return { code: 'type_not_allowed' };

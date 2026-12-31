@@ -45,7 +45,7 @@ export function evaluate(d, def, p = {}, o = {}) {
     const rs = recs.filter((r) => r.src === s.id); const n = rs.length; const dates = rs.map((r) => Date.parse(r.published ?? r.updated ?? '')).filter(Number.isFinite);
     const age = dates.length ? +((now - Math.max(...dates)) / 86_400_000).toFixed(1) : null; const ev = (list) => list.slice(0, 3).map((r) => ({ src: s.id, id: r.id, url: r.url, title: r.title }));
     const checks = [
-      check({ id: 'reachable', scope: s.id, value: !/^(network|blocked|too_large|invalid|rate_limited|lookup_needs_key|http_\d+)$/.test(s.code), critical: true, evidence: s.code === 'ok' || ['schema', 'format'].includes(s.code) ? [] : [{ src: s.id, code: s.code }] }),
+      check({ id: 'reachable', scope: s.id, value: !/^(network|blocked|robots_disallowed|too_large|invalid|rate_limited|lookup_needs_key|http_\d+)$/.test(s.code), critical: true, evidence: s.code === 'ok' || ['schema', 'format'].includes(s.code) ? [] : [{ src: s.id, code: s.code }] }),
       check({ id: 'records', scope: s.id, value: ['ok', 'schema'].includes(s.code) ? s.kept : null, threshold: prof.source.minRecords, op: 'min' }),
       check({ id: 'freshness_days', scope: s.id, value: age, threshold: prof.freshness.maxAgeDays, op: 'max', evidence: ev(rs.slice(0, 1)) }),
       check({ id: 'date_coverage', scope: s.id, value: n ? rate(rs.filter((r) => r.published || r.updated).length, n) : null, threshold: prof.source.minDateCoverage, op: 'min', evidence: ev(rs.filter((r) => !r.published && !r.updated)) }),

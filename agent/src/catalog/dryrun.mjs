@@ -42,7 +42,7 @@ export async function runDryRun(cat, o = {}) {
     try { const c = typeof r.clone === 'function' ? r.clone() : r; const buf = Buffer.from(await c.arrayBuffer()); used.bytes += buf.length; if (!bodies.has(u)) bodies.set(u, { status: r.status, headers: Object.fromEntries([...(r.headers?.entries?.() ?? [])]), body: buf.toString('utf8') }); } catch { /* Aufzeichnung ist optional */ }
     return r;
   };
-  const fo = { fetchImpl, resolve: o.resolve ?? PUB };
+  const fo = { fetchImpl, resolve: o.resolve ?? PUB, purpose: 'dryrun' };
   const stages = Object.fromEntries(STAGES.map((s) => [s, { stage: s, status: 'skipped', ms: 0, in: null, out: null, errors: [], gaps: [], requests: 0, cacheHits: 0 }]));
   const timed = async (name, fn) => { const t0 = now(); try { await fn(stages[name]); } catch (e) { stages[name].status = 'failed'; stages[name].errors.push(String(e?.code ?? e?.message ?? e).slice(0, 60)); } stages[name].ms = now() - t0; };
   const srcs = (def.sources ?? []).filter((s) => !s.lookup && (!o.sources || o.sources.includes(s.id)));

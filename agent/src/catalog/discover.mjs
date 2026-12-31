@@ -1,5 +1,5 @@
 // Feld-Discovery und Regelvorschau für den Rule Builder (ADR-CATALOG-004): lesend, nur Feldnamen und kurze Beispielwerte, nichts wird gespeichert.
-import { safeFetch } from '../gateway/ssrf.mjs';
+import { governedFetch } from '../gateway/fetch-governor.mjs';
 import { parseSource } from './adapters.mjs';
 import { runSource, MAX_BODY } from './engine.mjs';
 import { KEY_TYPES, buildUrl } from './lookup.mjs';
@@ -39,8 +39,8 @@ export async function discoverFields(source, fetchOpts = {}, key = '') {
   if (lt) source = { ...source, url: lt.url };
   let u; try { u = new URL(source.url); } catch { return { code: 'invalid' }; }
   let r;
-  try { r = await safeFetch(source.url, { allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { 'accept-encoding': 'gzip, br', 'user-agent': 'BlogSite-Agent/1 (+catalog)' }, ...fetchOpts }); }
-  catch (e) { return { code: /Erlaubnisliste|gesperrt|Nur HTTPS/.test(String(e.message)) ? 'blocked' : 'network' }; }
+  try { r = await governedFetch(source.url, { purpose: 'discovery', allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { 'accept-encoding': 'gzip, br' }, ...fetchOpts }); }
+  catch (e) { return { code: e?.code === 'robots_disallowed' ? 'robots_disallowed' : /Erlaubnisliste|gesperrt|Nur HTTPS/.test(String(e.message)) ? 'blocked' : 'network' }; }
   if (r.status >= 400) return { code: r.status === 429 ? 'rate_limited' : `http_${r.status}` };
   let rules = { ...(source.rules ?? {}) }, lists = [];
   if (source.type === 'json') {

@@ -113,7 +113,7 @@ export async function probeSource(url, { fetchImpl, resolve, now = Date.now(), p
   let u; try { u = new URL(String(url)); } catch { return { url, verdict: 'unreachable', code: 'invalid', findings: [{ id: 'invalid_url', level: 'critical', msg: 'Keine gültige https-Adresse' }] }; }
   const lim = { ...PROBE_LIMITS, ...limits };
   const http = { allowedHosts: [u.hostname], allowedContentTypes: PROBE_TYPES, maxBytes: lim.maxBytes, timeoutSeconds: lim.timeoutSeconds, maxRedirects: lim.maxRedirects };
-  const f = await fetchPolicy(u.href, http, { fetchImpl, resolve });
+  const f = await fetchPolicy(u.href, http, { fetchImpl, resolve, purpose: 'probe' });
   const base = { url: u.href, code: f.code, status: f.status ?? null, ms: f.ms ?? null };
   if (f.code === 'ok') return { ...base, ...analyzeBody({ url: f.url ?? u.href, status: f.status, contentType: f.contentType, body: f.text, hdr: f.hdr ?? {}, bytes: f.bytes, maxBytes: lim.maxBytes, now, prevShape }), code: 'ok' };
   const auth = f.status === 401 || f.status === 403 || /^Bearer|^Basic/i.test(f.hdr?.['www-authenticate'] ?? '');

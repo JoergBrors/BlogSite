@@ -15,7 +15,7 @@ export const providerTypes = () => [...REGISTRY.keys()];
 const net = (r) => (['invalid', 'host_not_allowed'].includes(r.code) ? 0 : 1); // Anfragen, die tatsächlich das Netz berührt haben
 
 async function page(rule, value, env) {
-  const r = await fetchPolicy(value, rule.http, { fetchImpl: env.fetchImpl, resolve: env.resolve });
+  const r = await fetchPolicy(value, rule.http, { fetchImpl: env.fetchImpl, resolve: env.resolve, purpose: env.purpose ?? env.fetchOpts?.purpose });
   if (r.code !== 'ok') return { code: r.code, requests: net(r), ms: r.ms, status: r.status, ...(r.retryAfterMs != null ? { retryAfterMs: r.retryAfterMs } : {}) };
   let a;
   if (r.contentType === 'application/json') { // z. B. verlinkte API-Antwort: nur Titel und Kennungen
@@ -53,7 +53,7 @@ registerProvider('json_api', {
     for (let n = 0; n < maxPages; n++) {
       if (n > 0 && rule.limits?.minIntervalMs && env.sleep) await env.sleep(rule.limits.minIntervalMs); // Höflichkeit zwischen den Seiten derselben Regel
       const url = pg ? pageUrl(base, pg, n, cursor) : base;
-      const r = await fetchPolicy(url, rule.http, { fetchImpl: env.fetchImpl, resolve: env.resolve }); requests += net(r); ms += r.ms ?? 0; status = r.status ?? status;
+      const r = await fetchPolicy(url, rule.http, { fetchImpl: env.fetchImpl, resolve: env.resolve, purpose: env.purpose ?? env.fetchOpts?.purpose }); requests += net(r); ms += r.ms ?? 0; status = r.status ?? status;
       if (r.code !== 'ok') { if (n === 0) return { code: r.code, requests: net(r), ms: r.ms, status: r.status, ...(r.retryAfterMs != null ? { retryAfterMs: r.retryAfterMs } : {}) }; stoppedBy = `error:${r.code}`; break; } // spätere Seite scheitert: bisherige Seiten behalten, ausdrücklich unvollständig
       bytes += r.bytes ?? 0; if (bytes > maxTotal) { stoppedBy = 'maxTotalBytes'; break; }
       let parsed; try { parsed = parseSource('json', r.text, { ...(rule.rules ?? {}), single: true }); } catch (e) { if (n === 0) return { code: e.code ?? 'format', requests: 1, bytes: r.bytes, ms: r.ms, status: r.status }; stoppedBy = 'error:format'; break; }

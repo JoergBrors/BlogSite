@@ -2,9 +2,8 @@
 import { retryAfterOf, MAX_INLINE_WAIT_MS, withJitter } from '../gateway/retry-after.mjs';
 import { extractFacts } from './facts.mjs';
 import { createHash } from 'node:crypto';
-import { safeFetch } from '../gateway/ssrf.mjs';
+import { governedFetch } from '../gateway/fetch-governor.mjs';
 import { parseSource, normalizeItem, applyFilters } from './adapters.mjs';
-import { authHeaders } from './hostauth.mjs';
 
 export const MAX_BODY = 5_000_000, MAX_RECORDS = 200;
 const ACCEPT = { rss: 'application/rss+xml, application/xml, text/xml', atom: 'application/atom+xml, application/xml, text/xml', json: 'application/json', csv: 'text/csv, text/plain' };
@@ -23,11 +22,11 @@ export async function runSource(source, { fetchOpts: fo = {}, prevShape = null, 
   if (source.lookup && /[{}]|%7B/i.test(source.url)) return { ...res, code: 'lookup_needs_key' }; // Lookup-Quellen werden nur mit einer Kennung abgerufen (lookup.mjs)
   let r;
   const mk = `${source.type}|${source.url}|${cond?.etag ?? ''}|${cond?.lm ?? ''}`; // Bedingungen gehören zum Schlüssel: ein neuer Catalog ohne Stand bekommt nie ein fremdes 304
-  try { const once = () => safeFetch(source.url, { allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'accept-encoding': 'gzip, br', 'user-agent': 'BlogSite-Agent/1 (+catalog)', ...authHeaders(source.url, process.env, source.auth), ...(cond?.etag ? { 'if-none-match': cond.etag } : {}), ...(cond?.lm ? { 'if-modified-since': cond.lm } : {}) }, ...fetchOpts });
+  try { const once = () => governedFetch(source.url, { purpose: source.lookup ? 'lookup' : 'catalog', auth: source.auth, allowHosts: [u.hostname, u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname], timeoutMs: 15000, maxBytes: MAX_BODY, headers: { accept: ACCEPT[source.type] ?? '*/*', 'accept-encoding': 'gzip, br', ...(cond?.etag ? { 'if-none-match': cond.etag } : {}), ...(cond?.lm ? { 'if-modified-since': cond.lm } : {}) }, ...fetchOpts });
     const backoff = (i) => Math.round(500 * 2 ** i * (0.5 + Math.random())); // Backoff mit Jitter
-    const call = async () => { for (let i = 0; ; i++) { try { const x = await once(); if ((x.status === 429 ? retry429 : x.status >= 500) && i < retries) { const ra = retryAfterOf(x); if (ra !== null && ra > MAX_INLINE_WAIT_MS) return x; /* zu lang: nicht im Lauf warten, Sperrzeit wird gespeichert */ await sleep(ra !== null ? withJitter(ra) : backoff(i)); continue; } return x; } catch (e) { if (i >= retries || /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten|zu groß|too large|maxBytes/i.test(String(e.message))) throw e; await sleep(backoff(i)); } } };
+    const call = async () => { for (let i = 0; ; i++) { try { const x = await once(); if ((x.status === 429 ? retry429 : x.status >= 500) && i < retries) { const ra = retryAfterOf(x); if (ra !== null && ra > MAX_INLINE_WAIT_MS) return x; /* zu lang: nicht im Lauf warten, Sperrzeit wird gespeichert */ await sleep(ra !== null ? withJitter(ra) : backoff(i)); continue; } return x; } catch (e) { if (i >= retries || e?.code === 'robots_disallowed' || /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten|zu groß|too large|maxBytes/i.test(String(e.message))) throw e; await sleep(backoff(i)); } } };
     if (memo) { if (!memo.has(mk)) memo.set(mk, call()); r = await memo.get(mk); } else r = await call(); }
-  catch (e) { return { ...res, code: /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß|too large|maxBytes/i.test(String(e.message)) ? 'too_large' : 'network' }; }
+  catch (e) { return { ...res, code: e?.code === 'robots_disallowed' ? 'robots_disallowed' : /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß|too large|maxBytes/i.test(String(e.message)) ? 'too_large' : 'network' }; }
   const hv = (n) => { try { return r.headers?.get?.(n) ?? null; } catch { return null; } };
   res.etag = hv('etag'); res.lm = hv('last-modified');
   if (r.status === 304) return { ...res, code: 'not_modified', ms: Date.now() - t0 };
