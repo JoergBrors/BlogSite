@@ -40,7 +40,7 @@ final class KnowledgeItem
         $cond = implode(',', array_fill(0, count($ids), '?'));
         $out = [];
         foreach ($ids as $id) {
-            $out[$id] = ['identifiers' => [], 'references' => [], 'results' => [], 'enrichmentStatus' => 'none', 'enrichmentHash' => null, 'enrichedAt' => null];
+            $out[$id] = ['identifiers' => [], 'references' => [], 'results' => [], 'documents' => [], 'enrichmentStatus' => 'none', 'enrichmentHash' => null, 'enrichedAt' => null];
         }
         try {
             $q = $this->pdo->prepare("SELECT id, enrichment_hash, enriched_at FROM catalog_records WHERE id IN ($cond)");
@@ -109,10 +109,63 @@ final class KnowledgeItem
                 }
                 $out[$rid]['results'][] = $e;
             }
+            $this->documents($out, $ids, $level);
         } catch (\Throwable) { // ohne Migration 055/063 bleibt die Anreicherung leer (kompatibel)
             return $this->status($out);
         }
         return $this->status($out);
+    }
+
+    /**
+     * Deep-Link-Dokumente der Datensätze (F-25): nur öffentliche, aktivierte Catalogs, nur Dokumente mit Status ok tragen Abschnitte.
+     * Standard: Metadaten und zwei einleitende Auszüge; full: bis zu 10 Dokumente und fünf Auszüge. Batchweise (zwei Abfragen für alle Datensätze).
+     * Stichwortsuche mit Relevanz bietet das Werkzeug knowledge_search_documents; hier gilt die Reihenfolge des Dokuments.
+     * @param array<int,array<string,mixed>> $out @param list<int> $ids
+     */
+    private function documents(array &$out, array $ids, string $level): void
+    {
+        [$perRec, $perDoc, $chars] = $level === 'full' ? [10, 5, 600] : [3, 2, 240];
+        $cond = implode(',', array_fill(0, count($ids), '?'));
+        try {
+            $q = $this->pdo->prepare("SELECT d.id, d.parent_record_id AS rid, c.catalog_key, d.url, d.title, d.content_type, d.status, d.fetched_at, d.content_hash FROM technical_documents d JOIN catalogs c ON c.id = d.catalog_id
+                WHERE d.parent_record_id IN ($cond) AND c.enabled = 1 AND c.visibility = 'public' ORDER BY d.parent_record_id, d.fetched_at DESC, d.id");
+            $q->execute($ids);
+            $docs = [];
+            foreach ($q->fetchAll() as $d) {
+                $rid = (int) $d['rid'];
+                if (count($out[$rid]['documents'] ?? []) >= $perRec) {
+                    continue;
+                }
+                $docs[(int) $d['id']] = $rid;
+                $out[$rid]['documents'][] = ['documentId' => (int) $d['id'], 'catalog' => (string) $d['catalog_key'], 'url' => (string) $d['url'], 'host' => (string) (parse_url((string) $d['url'], PHP_URL_HOST) ?: ''), 'title' => mb_substr((string) $d['title'], 0, 200),
+                    'type' => (string) $d['content_type'], 'status' => (string) $d['status'], 'fetchedAt' => (string) $d['fetched_at'], 'contentHash' => (string) $d['content_hash'], 'sections' => 0, 'excerpts' => []];
+            }
+            $okIds = array_keys($docs);
+            if ($okIds === []) {
+                return;
+            }
+            $cond = implode(',', array_fill(0, count($okIds), '?'));
+            $s = $this->pdo->prepare("SELECT doc_id, position, heading, SUBSTRING(body, 1, 700) AS body, CHAR_LENGTH(body) AS len, (SELECT COUNT(*) FROM technical_document_sections z WHERE z.doc_id = s.doc_id) AS total
+                FROM technical_document_sections s WHERE doc_id IN ($cond) AND position < 5 ORDER BY doc_id, position");
+            $s->execute($okIds);
+            $idx = [];
+            foreach ($out as $rid => $o) {
+                foreach ($o['documents'] ?? [] as $i => $dd) {
+                    $idx[$dd['documentId']] = [$rid, $i];
+                }
+            }
+            foreach ($s->fetchAll() as $r) {
+                [$rid, $i] = $idx[(int) $r['doc_id']];
+                if ((int) $r['position'] >= $perDoc) {
+                    $out[$rid]['documents'][$i]['sections'] = (int) $r['total'];
+                    continue;
+                }
+                $out[$rid]['documents'][$i]['sections'] = (int) $r['total'];
+                $out[$rid]['documents'][$i]['excerpts'][] = ['position' => (int) $r['position'], 'heading' => (string) $r['heading'], 'text' => mb_substr(trim((string) $r['body']), 0, $chars), 'truncated' => (int) $r['len'] > $chars];
+            }
+        } catch (\Throwable) { // ohne Wissensspeicher: keine Dokumente (kompatibel)
+            return;
+        }
     }
 
     /**

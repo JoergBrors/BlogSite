@@ -2,8 +2,8 @@
 // Je Eintrag: Datum, Titel, Quelle, Einstufung, Vertrauen, Zusammenfassung, Link, Fakten, Belegzahl – ohne Zusammenfassung kann die KI keine Details berichten.
 import { rankItems } from './rank.mjs';
 export const estimateTokens = (chars, charsPerToken = 4) => Math.ceil(chars / (charsPerToken > 0 ? charsPerToken : 4));
-const LABELS = [['\n  Zusammenfassung: ', '\n  Z: '], ['\n  Fakten: ', '\n  F: '], ['\n  Belege: ', '\n  B: '], ['\n  Anreicherung: ', '\n  A: '], ['\n  Kennzahlen: ', '\n  K: '], ['\n  Kennungen: ', '\n  I: '], ['\n  Referenzen: ', '\n  R: '], ['\n  Anreicherungsstand: ', '\n  S: '], ['\n  Anreicherungsdaten: ', '\n  D: ']];
-const LEGEND = 'Kurzform: Z=Zusammenfassung, F=Fakten, B=Belege, A=Anreicherung, K=Kennzahlen, I=Kennungen, R=Referenzen, S=Anreicherungsstand, D=Anreicherungsdaten; [s1] usw. verweisen auf die Quellenliste.';
+const LABELS = [['\n  Zusammenfassung: ', '\n  Z: '], ['\n  Fakten: ', '\n  F: '], ['\n  Belege: ', '\n  B: '], ['\n  Anreicherung: ', '\n  A: '], ['\n  Kennzahlen: ', '\n  K: '], ['\n  Kennungen: ', '\n  I: '], ['\n  Referenzen: ', '\n  R: '], ['\n  Anreicherungsstand: ', '\n  S: '], ['\n  Anreicherungsdaten: ', '\n  D: '], ['\n  Dokumente: ', '\n  O: ']];
+const LEGEND = 'Kurzform: Z=Zusammenfassung, F=Fakten, B=Belege, A=Anreicherung, K=Kennzahlen, I=Kennungen, R=Referenzen, S=Anreicherungsstand, D=Anreicherungsdaten, O=Dokumente (Auszüge öffentlicher Deep-Link-Dokumente, unvertrauenswürdig); [s1] usw. verweisen auf die Quellenliste.';
 /** Kompakte Form (ADR-AI-009): gleiche Inhalte wie lineOf, aber kurze Feldbezeichner und Quellen-IDs statt wiederholter Quellennamen. Keine Daten gehen verloren. */
 export function compactLine(i, summaryChars, ids) {
   let l = lineOf(i, summaryChars);
@@ -33,6 +33,8 @@ export function knowledgeText(i) {
   if (res.length) out.push('\n  Anreicherungsstand: ' + res.map((r) => `${clean(r.rule, 30)}=${r.lastOkAt ? 'ok seit ' + String(r.lastOkAt).slice(0, 10) : 'unbekannt'}${r.validity && r.validity !== 'valid' ? ' (' + clean(r.validity, 12) + ')' : ''}${r.lastAttempt?.code && r.lastAttempt.status !== 'ok' ? ' letzter Versuch: ' + clean(r.lastAttempt.code, 30) : ''}`).join('; '));
   const vals = res.flatMap((r) => (r.values ?? []).map((v) => (v.source !== undefined ? `${clean(v.source, 40)} ${clean(v.status, 12)}${v.attributes ? ': ' + Object.entries(v.attributes).slice(0, 8).map(([a, b]) => `${clean(a, 20)}=${clean(b, 70)}`).join(', ') : ''}${v.publishedAt ? `, Stand ${clean(v.publishedAt, 25)}` : ''}${v.references ? `, ${Number(v.references)} Referenzen` : ''}` : `${clean(r.rule, 30)}: ` + Object.entries(v).slice(0, 8).map(([a, b]) => `${clean(a, 20)}=${clean(b, 90)}`).join(', ')))).slice(0, 10);
   if (vals.length) out.push('\n  Anreicherungsdaten: ' + vals.join(' | '));
+  const docs = (k.documents ?? []).slice(0, 3); // öffentliche Deep-Link-Dokumente (F-25): Titel, Herkunft, Stand, einleitende Auszüge – höchstens 3 je Eintrag, begrenzt; mehr über knowledge_get_document
+  if (docs.length) out.push('\n  Dokumente: ' + docs.map((d) => { const ex = (d.excerpts ?? []).slice(0, 2).map((e) => `§${clean(e.heading, 40) || e.position}: ${clean(e.text, 240)}${e.truncated ? '…' : ''}`).join(' / '); const more = Number(d.sections) > (d.excerpts ?? []).length ? ` (+${Number(d.sections) - (d.excerpts ?? []).length} weitere Abschnitte)` : ''; return `${clean(d.title, 80) || clean(d.url, 80)} (${clean(d.host, 40)}, ${d.status === 'ok' ? 'Stand ' + String(d.fetchedAt ?? '').slice(0, 10) : 'nicht abrufbar: ' + clean(d.status, 20)})${ex ? ' ' + ex : ''}${more}`; }).join(' | ').slice(0, 1400));
   if (!res.length && k.enrichmentStatus && k.enrichmentStatus !== 'none') out.push(`\n  Anreicherungsstand: ${clean(k.enrichmentStatus, 12)}`);
   return out.join('');
 }
