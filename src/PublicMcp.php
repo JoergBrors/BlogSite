@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BlogSite;
 
+use BlogSite\Content\ArticleContentService;
+
 /**
  * Öffentlicher, read-only MCP-Dispatcher ohne Anmeldung (ADR-PUBLIC-003). Eigenständig und getrennt vom geschützten /mcp.
  * Stateless, nur Allowlist-Tools, nur veröffentlichte Inhalte. Standardmäßig aus (PUBLIC_MCP).
@@ -13,7 +15,7 @@ final class PublicMcp
     public const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
     public const MAX_BODY = 8192;
 
-    public const TOOL_NAMES = ['list_posts', 'search_posts', 'get_post', 'list_tags', 'get_site_info', 'list_catalogs', 'search_catalog_items', 'get_catalog_item'];
+    public const TOOL_NAMES = ['list_posts', 'search_posts', 'get_post', 'list_tags', 'get_site_info', 'list_catalogs', 'search_catalog_items', 'get_catalog_item', 'article_get_content', 'article_get_outline', 'article_get_section', 'article_get_sources', 'article_get_media', 'article_get_version'];
 
     /** @var list<string> */
     private array $allowTools;
@@ -91,7 +93,7 @@ final class PublicMcp
                 continue;
             }
             $props = (array) ($t['inputSchema']['properties'] ?? []);
-            if (isset($props['limit'])) {
+            if (isset($props['limit']) && !str_starts_with((string) $t['name'], 'article_get_')) { // Trefferlimit gilt für Listen, nicht für die Seitengröße (Zeichen) des Artikelabrufs
                 $props['limit']['maximum'] = $this->maxLimit;
             }
             if ($this->areasRestricted()) {
@@ -127,7 +129,25 @@ final class PublicMcp
                 'inputSchema' => ['type' => 'object', 'properties' => ['area' => $area, 'slug' => ['type' => 'string', 'maxLength' => 120], 'lang' => $lang], 'required' => ['area', 'slug'], 'additionalProperties' => false]],
             ['name' => 'list_tags', 'description' => 'Kategorien mit Anzahl.', 'annotations' => $ro, 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false]],
             ['name' => 'get_site_info', 'description' => 'Grunddaten, Bereiche und Feeds.', 'annotations' => $ro, 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false]],
+            ...$this->contentTools($ro, $area, $lang),
             ...($this->catalog === null ? [] : $this->catalogTools($ro, $lim)),
+        ];
+    }
+
+    /** Verlustfreier, seitenweiser Artikelabruf (ADR-PUBLIC-013); nur lesend. @param array<string,bool> $ro @param array<string,mixed> $area @param array<string,mixed> $lang @return list<array<string,mixed>> */
+    private function contentTools(array $ro, array $area, array $lang): array
+    {
+        $slug = ['type' => 'string', 'maxLength' => 120];
+        $base = ['area' => $area, 'slug' => $slug, 'lang' => $lang];
+        $page = ['cursor' => ['type' => 'string', 'maxLength' => 600], 'limit' => ['type' => 'integer', 'minimum' => ArticleContentService::MIN_LIMIT, 'maximum' => ArticleContentService::MAX_LIMIT]];
+        $mk = static fn(string $n, string $d, array $p, array $req = ['area', 'slug']): array => ['name' => $n, 'description' => $d, 'annotations' => $ro, 'inputSchema' => ['type' => 'object', 'properties' => $p, 'required' => $req, 'additionalProperties' => false]];
+        return [
+            $mk('article_get_content', 'Vollständiger Artikelinhalt seitenweise (format markdown|text|html, Standard markdown). Maß sind Unicode-Codepoints; contentHash (SHA-256 der vollständigen UTF-8-Darstellung) und nextCursor erlauben verlustfreie Rekonstruktion. Cursor sind an Artikel, Version und Format gebunden.', $base + ['format' => ['type' => 'string', 'enum' => ArticleContentService::FORMATS]] + $page),
+            $mk('article_get_outline', 'Inhaltsverzeichnis mit stabilen Abschnittskennungen, Codepoint-Bereichen, Längen und Abschnitts-Hashes (spart Token: danach gezielt article_get_section).', $base),
+            $mk('article_get_section', 'Einen Markdown-Abschnitt samt Unterabschnitten abrufen (id aus article_get_outline); liefert sectionHash, bei langen Abschnitten mit nextCursor.', $base + ['id' => ['type' => 'string', 'maxLength' => 80]] + $page, ['area', 'slug', 'id']),
+            $mk('article_get_sources', 'Strukturierte öffentliche Quellen (Titel, Adresse) eines Artikels.', $base),
+            $mk('article_get_media', 'Öffentliche Medien der aktuellen Fassung mit Alternativtext, Urheber und Lizenz (ohne Binärdaten).', $base),
+            $mk('article_get_version', 'Aktuelle veröffentlichte Version, Änderungsdatum, formatspezifische Hashes und Größen ohne Inhalt: damit prüfen Agenten, ob sich ein Artikel geändert hat, bevor sie ihn erneut laden.', $base),
         ];
     }
 
@@ -184,6 +204,29 @@ final class PublicMcp
     }
 
     /** @param array<string,mixed> $p @return array<string,mixed> */
+    /** @param array<string,mixed> $a @return array<string,mixed>|null */
+    private function contentCall(string $name, array $a): ?array
+    {
+        $kind = App::AREAS[self::s($a['area'] ?? '')] ?? '';
+        $svc = $this->api->content();
+        $r = $kind === '' ? null : $svc->resolve($kind, self::s($a['slug'] ?? ''), self::s($a['lang'] ?? ''));
+        if ($r === null) {
+            return null; // nicht vorhanden, nicht veröffentlicht oder zurückgezogen – auch bei Cursor-Fortsetzung
+        }
+        try {
+            return match ($name) {
+                'article_get_content' => $svc->content($r, self::s($a['format'] ?? 'markdown'), self::s($a['cursor'] ?? ''), (int) ($a['limit'] ?? ArticleContentService::DEFAULT_LIMIT)),
+                'article_get_section' => $svc->content($r, 'markdown', self::s($a['cursor'] ?? ''), (int) ($a['limit'] ?? ArticleContentService::DEFAULT_LIMIT), self::s($a['id'] ?? '')),
+                'article_get_outline' => $svc->outline($r),
+                'article_get_sources' => ['slug' => $r['slug'], 'sources' => $svc->sources($r)],
+                'article_get_media' => ['slug' => $r['slug'], 'media' => $svc->media($r)],
+                default => $svc->version($r),
+            };
+        } catch (\InvalidArgumentException $e) {
+            return ['error' => $e->getMessage(), 'hint' => $e->getMessage() === 'cursor_stale' ? 'Der Artikel hat sich geändert; ohne Cursor neu beginnen.' : 'Ungültige Angabe.'];
+        }
+    }
+
     private function call(mixed $id, array $p): array
     {
         $name = self::s($p['name'] ?? '');
@@ -208,6 +251,7 @@ final class PublicMcp
             'search_catalog_items' => $this->catalog === null ? false : $this->catalog->items(self::s($a['catalog'] ?? ''), self::s($a['q'] ?? ''), self::s($a['classification'] ?? ''), self::s($a['updated_since'] ?? ''), self::s($a['cursor'] ?? ''), (int) ($a['limit'] ?? 20)),
             'get_catalog_item' => $this->catalog === null ? false : $this->catalog->get(self::s($a['catalog'] ?? ''), (int) ($a['id'] ?? 0)),
             'get_site_info' => PublicApi::site(),
+            'article_get_content', 'article_get_outline', 'article_get_section', 'article_get_sources', 'article_get_media', 'article_get_version' => $this->contentCall($name, $a),
             default => false,
         };
         if ($out === false) {
@@ -216,6 +260,6 @@ final class PublicMcp
         if ($out === null) {
             return $this->ok($id, ['isError' => true, 'content' => [['type' => 'text', 'text' => 'Nicht gefunden.']]]);
         }
-        return $this->ok($id, ['content' => [['type' => 'text', 'text' => (string) json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]], 'structuredContent' => $out, 'isError' => false]);
+        return $this->ok($id, ['content' => [['type' => 'text', 'text' => (string) json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]], 'structuredContent' => $out, 'isError' => isset($out['error']) && is_string($out['error']) && in_array($out['error'], ['cursor_invalid', 'cursor_stale', 'bad_format', 'section_not_found'], true)]);
     }
 }

@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "BlogSite öffentliche Lese-API",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Rein lesender Zugriff auf veröffentlichte Artikel und öffentliche Catalog-Ergebnisse. Keine Anmeldung, 60 Aufrufe/Minute je Aufrufer (429 mit Retry-After). Nur veröffentlichte Inhalte, nie Entwürfe oder Testdaten. Quellen und Urheberrecht der Inhalte beachten. Der gleiche Bestand steht als MCP unter /mcp/public bereit (nur POST, JSON-RPC)."
  },
  "paths": {
@@ -453,6 +453,652 @@
     "responses": {
      "200": {
       "description": "OpenAPI 3.1"
+     }
+    }
+   }
+  },
+  "/api/public/posts/{area}/{slug}/version": {
+   "get": {
+    "summary": "Version und Hashes ohne Inhalt",
+    "operationId": "getPostVersion",
+    "description": "Version, Änderungsdatum, markdownHash/textHash/htmlHash (SHA-256 über die UTF-8-Darstellung), Größen (Codepoints und Bytes).",
+    "parameters": [
+     {
+      "name": "area",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "blog",
+        "recherche",
+        "outside"
+       ]
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,118}$"
+      }
+     },
+     {
+      "name": "lang",
+      "in": "query",
+      "description": "Sprache",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "de",
+        "en"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Antwort mit ETag; bedingter Abruf mit If-None-Match liefert 304",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "304": {
+      "description": "Unverändert"
+     },
+     "400": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/public/posts/{area}/{slug}/content": {
+   "get": {
+    "summary": "Vollständiger Inhalt seitenweise",
+    "operationId": "getPostContent",
+    "description": "Verlustfrei: die Konkatenation aller Seiten ergibt exakt die Darstellung; contentHash gilt für das Ganze. Cursor sind signiert und an Artikel, Version und Format gebunden (400 cursor_invalid, 409 cursor_stale).",
+    "parameters": [
+     {
+      "name": "area",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "blog",
+        "recherche",
+        "outside"
+       ]
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,118}$"
+      }
+     },
+     {
+      "name": "lang",
+      "in": "query",
+      "description": "Sprache",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "de",
+        "en"
+       ]
+      }
+     },
+     {
+      "name": "format",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "markdown",
+        "text",
+        "html"
+       ],
+       "default": "markdown"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 600
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "Seitengröße in Unicode-Codepoints",
+      "schema": {
+       "type": "integer",
+       "minimum": 500,
+       "maximum": 40000
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Antwort mit ETag; bedingter Abruf mit If-None-Match liefert 304",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "304": {
+      "description": "Unverändert"
+     },
+     "400": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/public/posts/{area}/{slug}/outline": {
+   "get": {
+    "summary": "Inhaltsverzeichnis mit Abschnitts-Hashes",
+    "operationId": "getPostOutline",
+    "description": "",
+    "parameters": [
+     {
+      "name": "area",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "blog",
+        "recherche",
+        "outside"
+       ]
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,118}$"
+      }
+     },
+     {
+      "name": "lang",
+      "in": "query",
+      "description": "Sprache",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "de",
+        "en"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Antwort mit ETag; bedingter Abruf mit If-None-Match liefert 304",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "304": {
+      "description": "Unverändert"
+     },
+     "400": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/public/posts/{area}/{slug}/section/{id}": {
+   "get": {
+    "summary": "Einen Markdown-Abschnitt lesen",
+    "operationId": "getPostSection",
+    "description": "",
+    "parameters": [
+     {
+      "name": "area",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "blog",
+        "recherche",
+        "outside"
+       ]
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,118}$"
+      }
+     },
+     {
+      "name": "lang",
+      "in": "query",
+      "description": "Sprache",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "de",
+        "en"
+       ]
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9_-]{1,80}$"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 600
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "Seitengröße in Unicode-Codepoints",
+      "schema": {
+       "type": "integer",
+       "minimum": 500,
+       "maximum": 40000
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Antwort mit ETag; bedingter Abruf mit If-None-Match liefert 304",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "304": {
+      "description": "Unverändert"
+     },
+     "400": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/public/posts/{area}/{slug}/sources": {
+   "get": {
+    "summary": "Strukturierte Quellen",
+    "operationId": "getPostSources",
+    "description": "",
+    "parameters": [
+     {
+      "name": "area",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "blog",
+        "recherche",
+        "outside"
+       ]
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,118}$"
+      }
+     },
+     {
+      "name": "lang",
+      "in": "query",
+      "description": "Sprache",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "de",
+        "en"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Antwort mit ETag; bedingter Abruf mit If-None-Match liefert 304",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "304": {
+      "description": "Unverändert"
+     },
+     "400": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/public/posts/{area}/{slug}/media": {
+   "get": {
+    "summary": "Öffentliche Medien mit Lizenz",
+    "operationId": "getPostMedia",
+    "description": "",
+    "parameters": [
+     {
+      "name": "area",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "blog",
+        "recherche",
+        "outside"
+       ]
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,118}$"
+      }
+     },
+     {
+      "name": "lang",
+      "in": "query",
+      "description": "Sprache",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "de",
+        "en"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Antwort mit ETag; bedingter Abruf mit If-None-Match liefert 304",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "304": {
+      "description": "Unverändert"
+     },
+     "400": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Fehler",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
     }
    }

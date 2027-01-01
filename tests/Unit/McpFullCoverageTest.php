@@ -202,7 +202,7 @@ final class McpFullCoverageTest extends TestCase
     {
         $s = $this->server();
         $valid = [
-            'article_search' => ['query' => 'Sicherheit'], 'article_get_public' => ['slug' => 'gibt-es-nicht-xyz'], 'article_list_topics' => [], 'article_list_categories' => [],
+            'article_search' => ['query' => 'Sicherheit'], 'article_get_public' => ['slug' => 'gibt-es-nicht-xyz'], 'article_get_content' => ['slug' => 'gibt-es-nicht-xyz'], 'article_get_outline' => ['slug' => 'gibt-es-nicht-xyz'], 'article_get_section' => ['slug' => 'gibt-es-nicht-xyz', 'id' => 'x'], 'article_get_sources' => ['slug' => 'gibt-es-nicht-xyz'], 'article_get_media' => ['slug' => 'gibt-es-nicht-xyz'], 'article_get_version' => ['slug' => 'gibt-es-nicht-xyz'], 'article_list_topics' => [], 'article_list_categories' => [],
             'job_get_status' => ['jobId' => '01ARZ3NDEKTSV4RRFFQ69G5FAV'], 'job_get_result' => ['jobId' => '01ARZ3NDEKTSV4RRFFQ69G5FAV'],
             'research_list_components' => [], 'research_get_knowledge' => ['component' => 'gibt-es-nicht'], 'knowledge_get_item' => ['recordId' => 999999999], 'knowledge_search_documents' => ['query' => 'keycloak'], 'catalog_capabilities' => ['detail' => 'summary'], 'mcp_diagnose' => [], 'knowledge_get_document' => ['url' => 'https://example.invalid/gibt-es-nicht'],
             'enrichment_list_profiles' => [], 'enrichment_get_profile' => ['id' => 'article-reader'], 'catalog_list' => [], 'catalog_get' => ['key' => 'gibt-es-nicht-xyz'],

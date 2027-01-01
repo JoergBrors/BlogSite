@@ -215,6 +215,7 @@ final class App
                 $path === '/api/public/ping' => $this->apiPing(),
                 $path === '/api/public/posts' => $this->apiPosts(),
                 (bool) preg_match('#^/api/public/posts/(blog|recherche|outside)/([a-z0-9][a-z0-9-]{0,118})$#', $path, $m) => $this->apiPost($m[1], $m[2]),
+                (bool) preg_match('#^/api/public/posts/(blog|recherche|outside)/([a-z0-9][a-z0-9-]{0,118})/(content|outline|sources|media|version|section/[a-z0-9_-]{1,80})$#', $path, $m) => $this->apiPostContent($m[1], $m[2], $m[3]),
                 $path === '/api/public/catalogs' || (bool) preg_match('#^/api/public/catalogs/([a-z0-9][a-z0-9._-]{0,59})/items(?:/([0-9]{1,12}))?$#', $path, $m) => $this->apiCatalogs($path, $m[1] ?? '', $m[2] ?? ''),
                 $path === '/api/public/openapi.json' => $this->apiOpenApi(),
                 $path === '/api/shortlinks' || (bool) preg_match('#^/api/shortlinks/[a-z0-9]{4,16}$#', $path) => $this->apiShortLinks($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
@@ -616,6 +617,53 @@ final class App
         $g = static fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
         $p = (new PublicApi(Db::pdo()))->post($area, $slug, $g('lang'), true);
         $p === null ? $this->apiJson(['error' => 'not_found'], 404) : $this->apiJson($p);
+    }
+
+    /**
+     * Verlustfreier Artikelabruf per REST (ADR-PUBLIC-013): gleiche Implementierung wie Public MCP. ETag/If-None-Match (304), nur veröffentlichte Artikel.
+     * content/section: ?format=markdown|text|html&cursor=&limit=&lang=
+     */
+    private function apiPostContent(string $area, string $slug, string $what): void
+    {
+        if (!$this->publicLimit('pubapi', 60)) {
+            return;
+        }
+        Usage::record('api');
+        $g = static fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+        $svc = (new PublicApi(Db::pdo()))->content();
+        $r = $svc->resolve(self::AREAS[$area] ?? '', $slug, $g('lang'));
+        if ($r === null) {
+            $this->apiJson(['error' => 'not_found'], 404);
+            return;
+        }
+        $ver = $svc->version($r);
+        $etag = $ver['etag'];
+        if ($what === 'version' || $what === 'outline' || $what === 'sources' || $what === 'media' || ($g('cursor') === '' && in_array($what, ['content'], true))) {
+            $tag = '"' . substr(hash('sha256', $etag . '|' . $what . '|' . $g('format') . '|' . $g('limit')), 0, 32) . '"';
+            header('ETag: ' . $tag);
+            header('Last-Modified: ' . gmdate('D, d M Y H:i:s', (int) strtotime((string) ($r['updated_at'] ?? 'now'))) . ' GMT');
+            header('Vary: Accept-Encoding');
+            if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $tag) {
+                http_response_code(304);
+                header('Cache-Control: public, max-age=60');
+                header('Access-Control-Allow-Origin: *');
+                return;
+            }
+        }
+        try {
+            $out = match (true) {
+                $what === 'version' => $ver,
+                $what === 'outline' => $svc->outline($r),
+                $what === 'sources' => ['slug' => $r['slug'], 'sources' => $svc->sources($r)],
+                $what === 'media' => ['slug' => $r['slug'], 'media' => $svc->media($r)],
+                $what === 'content' => $svc->content($r, $g('format') ?: 'markdown', $g('cursor'), (int) ($g('limit') ?: Content\ArticleContentService::DEFAULT_LIMIT)),
+                default => $svc->content($r, 'markdown', $g('cursor'), (int) ($g('limit') ?: Content\ArticleContentService::DEFAULT_LIMIT), substr($what, 8)),
+            };
+        } catch (\InvalidArgumentException $e) {
+            $this->apiJson(['error' => $e->getMessage()], $e->getMessage() === 'section_not_found' ? 404 : ($e->getMessage() === 'cursor_stale' ? 409 : 400));
+            return;
+        }
+        $this->apiJson($out);
     }
 
     /** Öffentliche Catalog-Ergebnisse (ADR-PUBLIC-007): nur mit PUBLIC_CATALOGS=1, nur Ergebnisse, keine Quellen oder Verfahren. */

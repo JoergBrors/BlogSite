@@ -14,6 +14,12 @@ final class ArticleRepository
     {
     }
 
+    /** Gemeinsamer Artikelabruf auf derselben Datenbankverbindung (ADR-PUBLIC-013). */
+    public function content(string $secret): \BlogSite\Content\ArticleContentService
+    {
+        return new \BlogSite\Content\ArticleContentService($this->pdo, $secret);
+    }
+
     /**
      * @param array{q?:string,thema?:string,kind?:string,lang?:string} $f kind: blog|research|'' 
      * @return list<array<string,mixed>>

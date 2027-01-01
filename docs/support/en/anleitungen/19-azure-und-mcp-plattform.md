@@ -32,5 +32,9 @@ Results of public MCP jobs are currently **unencrypted** (ADR-CONNECT-013): the 
 - Docker: `AGENT_IMAGE` is required (pinned version, no `latest`); `AGENT_UI_PORT` and `AGENT_NAME` are optional.
 - If the port is in use, the agent exits with a message (exit code 3).
 
+## Reading articles selectively and losslessly
+
+The public MCP, the public REST API and the protected MCP deliver articles page by page and verifiably: `article_get_version` (version and hashes without content), `article_get_outline` (table of contents), `article_get_section` (one chapter), `article_get_content` (complete, Markdown, text or HTML), plus sources and media. The `contentHash` (SHA-256) covers the complete representation; concatenating all pages reproduces it exactly. Cursors are signed and bound to article, version and format; if the article changes or is withdrawn, pagination ends with a notice. For revisions pass `expectedVersion`, `expectedContentHash` and `idempotencyKey` from `article_get_version`; on mismatch BlogSite rejects with `version_conflict`. Nothing is ever published automatically.
+
 ## Backup
 The new tables (Azure, processing groups, jobs, MCP clients/tokens) are part of the normal database backup; tokens are stored as hashes only.

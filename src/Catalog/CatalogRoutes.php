@@ -448,8 +448,14 @@ trait CatalogRoutes
         $back = '/admin/catalogs/' . $key;
         switch ($verb) {
             case 'aktiv':
-                $repo->setEnabled($key, ($_POST['on'] ?? '') === '1');
-                $_SESSION['flash'] = ['message' => 'Status geändert.', 'ok' => true];
+                $on = ($_POST['on'] ?? '') === '1';
+                $repo->setEnabled($key, $on);
+                $hint = '';
+                if ($on && (int) ($def['schemaVersion'] ?? 1) === 2) { // F-13: Abhängigkeiten zu anderen Catalogs beim Aktivieren sichtbar machen (keine automatische Kopplung)
+                    $dep = \BlogSite\Catalog\CatalogSchemaV2::referenceWarnings($def, static function (string $id) use ($repo): ?array { $g = $repo->get($id); return $g ? ['enabled' => $g['enabled'], 'definition' => $g['definition']] : null; });
+                    $hint = $dep ? ' Hinweis zu Abhängigkeiten: ' . implode('; ', array_slice($dep, 0, 5)) : '';
+                }
+                $_SESSION['flash'] = ['message' => 'Status geändert.' . $hint, 'ok' => !$hint];
                 break;
             case 'quelle':
                 $sid = (string) ($_POST['source'] ?? '');

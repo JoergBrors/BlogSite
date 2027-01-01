@@ -167,7 +167,7 @@ final class PublicApiTest extends TestCase
         self::assertSame([202, null], $m->handle('{"jsonrpc":"2.0","method":"notifications/initialized"}'));
         [, $o] = $m->handle('{"jsonrpc":"2.0","id":2,"method":"tools/list"}');
         $names = array_column($o['result']['tools'], 'name');
-        self::assertSame(['list_posts', 'search_posts', 'get_post', 'list_tags', 'get_site_info'], $names);
+        self::assertSame(['list_posts', 'search_posts', 'get_post', 'list_tags', 'get_site_info', 'article_get_content', 'article_get_outline', 'article_get_section', 'article_get_sources', 'article_get_media', 'article_get_version'], $names);
         foreach ($o['result']['tools'] as $t) {
             self::assertTrue($t['annotations']['readOnlyHint']);
         }

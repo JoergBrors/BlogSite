@@ -28,5 +28,7 @@
 <li>Docker: <code>AGENT_IMAGE</code> ist Pflicht (feste Version, kein <code>latest</code>); <code>AGENT_UI_PORT</code> und <code>AGENT_NAME</code> sind optional.</li>
 <li>Ist der Port belegt, endet der Agent mit einer Meldung (Exit-Code 3).</li>
 </ul>
+<h2>Artikel gezielt und verlustfrei lesen</h2>
+<p>Der öffentliche MCP, die öffentliche REST-API und der geschützte MCP liefern Artikel seitenweise und prüfbar: <code>article_get_version</code> (Version und Hashes ohne Inhalt), <code>article_get_outline</code> (Inhaltsverzeichnis), <code>article_get_section</code> (ein Kapitel), <code>article_get_content</code> (vollständig, Markdown, Text oder HTML), dazu Quellen und Medien. Der <code>contentHash</code> (SHA-256) gilt für die vollständige Darstellung; die Konkatenation aller Seiten ergibt sie exakt. Cursor sind signiert und an Artikel, Version und Format gebunden; ändert oder entfernt sich der Artikel, endet die Paginierung mit einem Hinweis. Für Überarbeitungen übergibst du <code>expectedVersion</code>, <code>expectedContentHash</code> und <code>idempotencyKey</code> aus <code>article_get_version</code>; bei Abweichung lehnt BlogSite mit <code>version_conflict</code> ab. Veröffentlicht wird nie automatisch.</p>
 <h2>Sicherung</h2>
 <p>Die neuen Tabellen (Azure, Verarbeitungsgruppen, Aufträge, MCP-Clients/Tokens) sind Teil der normalen Datenbanksicherung; Tokens liegen nur als Hash vor.</p>

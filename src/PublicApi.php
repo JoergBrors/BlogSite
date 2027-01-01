@@ -17,6 +17,8 @@ final class PublicApi
     public const BODY_MAX = 20000;
     public const BODY_MAX_FULL = 200000;
 
+    private ?\BlogSite\Content\ArticleContentService $content = null;
+
     public function __construct(private readonly PDO $pdo)
     {
     }
@@ -24,6 +26,12 @@ final class PublicApi
     public static function iso(mixed $v): ?string
     {
         return is_string($v) && $v !== '' ? (new \DateTimeImmutable($v, new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s\Z') : null;
+    }
+
+    /** Gemeinsamer Artikelabruf (ADR-PUBLIC-013): dieselbe Implementierung für REST, Public MCP und geschützten MCP. */
+    public function content(): \BlogSite\Content\ArticleContentService
+    {
+        return $this->content ??= new \BlogSite\Content\ArticleContentService($this->pdo, (string) Env::get('APP_SECRET', ''));
     }
 
     /** @param array<string,mixed> $r @return array<string,mixed> */
