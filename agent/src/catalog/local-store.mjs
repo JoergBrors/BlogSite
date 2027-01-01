@@ -13,6 +13,8 @@ const MIGRATIONS = [
    CREATE INDEX ix_eq_due ON enrich_queue (catalog, state, next_ms);
    CREATE TABLE enrich_outbox (okey TEXT PRIMARY KEY, catalog TEXT NOT NULL, payload TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_ms INTEGER NOT NULL DEFAULT 0, created_ms INTEGER NOT NULL);
    CREATE INDEX ix_eo_due ON enrich_outbox (catalog, next_ms);`,
+  // Version 3 (ADR-CATALOG-031): Auswertungs-Hash je Paar (welche Konfiguration/Inhalt/Adapter wurde ausgewertet)
+  `ALTER TABLE enrich_queue ADD COLUMN eval_hash TEXT; ALTER TABLE enrich_queue ADD COLUMN parts TEXT; ALTER TABLE enrich_queue ADD COLUMN content_hash TEXT; ALTER TABLE enrich_queue ADD COLUMN evaluated_ms INTEGER; ALTER TABLE enrich_queue ADD COLUMN attempt_ms INTEGER;`,
 ];
 export const LOCAL_SCHEMA_VERSION = MIGRATIONS.length;
 export const MAX_LOCAL_RECORDS = 5000; // je Quelle (entspricht dem Grenzwert der Engine)
@@ -79,8 +81,8 @@ export class LocalStore {
   /** Zustandszeilen eines Catalogs als Map `source|ext_id|rule` → Zeile. */
   queueRows(catalog) {
     const m = new Map();
-    for (const r of this.#use((sql) => sql.prepare('SELECT source, ext_id, rule, state, config_hash, attempts, next_ms, last_ok_ms, code FROM enrich_queue WHERE catalog = ?').all(catalog))) {
-      m.set(`${r.source}|${r.ext_id}|${r.rule}`, { source: r.source, extId: r.ext_id, rule: r.rule, state: r.state, configHash: r.config_hash, attempts: r.attempts, nextMs: r.next_ms, lastOkMs: r.last_ok_ms, code: r.code });
+    for (const r of this.#use((sql) => sql.prepare('SELECT source, ext_id, rule, state, config_hash, attempts, next_ms, last_ok_ms, code, eval_hash, parts, content_hash, evaluated_ms, attempt_ms FROM enrich_queue WHERE catalog = ?').all(catalog))) {
+      m.set(`${r.source}|${r.ext_id}|${r.rule}`, { source: r.source, extId: r.ext_id, rule: r.rule, state: r.state, configHash: r.config_hash, attempts: r.attempts, nextMs: r.next_ms, lastOkMs: r.last_ok_ms, code: r.code, evalHash: r.eval_hash, parts: r.parts, contentHash: r.content_hash, evaluatedMs: r.evaluated_ms, attemptMs: r.attempt_ms });
     }
     return m;
   }
@@ -89,8 +91,8 @@ export class LocalStore {
     this.#use((sql) => {
       sql.exec('BEGIN IMMEDIATE');
       try {
-        const q = sql.prepare('INSERT OR REPLACE INTO enrich_queue (catalog, source, ext_id, rule, state, config_hash, attempts, next_ms, last_ok_ms, code, updated_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
-        for (const r of rows) q.run(catalog, r.source, String(r.extId).slice(0, 190), r.rule, r.state, r.configHash ?? null, r.attempts ?? 0, r.nextMs ?? 0, r.lastOkMs ?? null, r.code ?? null, now);
+        const q = sql.prepare('INSERT OR REPLACE INTO enrich_queue (catalog, source, ext_id, rule, state, config_hash, attempts, next_ms, last_ok_ms, code, updated_ms, eval_hash, parts, content_hash, evaluated_ms, attempt_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        for (const r of rows) q.run(catalog, r.source, String(r.extId).slice(0, 190), r.rule, r.state, r.configHash ?? null, r.attempts ?? 0, r.nextMs ?? 0, r.lastOkMs ?? null, r.code ?? null, now, r.evalHash ?? null, r.parts ?? null, r.contentHash ?? null, r.evaluatedMs ?? null, r.attemptMs ?? null);
         sql.exec('COMMIT');
       } catch (e) { sql.exec('ROLLBACK'); throw e; }
     });

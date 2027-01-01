@@ -10,6 +10,8 @@ import { runSource } from './engine.mjs';
 import { extractKeys, runLookup, dueKeys } from './lookup.mjs';
 import { runEnrichment } from './enrich/engine.mjs';
 import { configHash } from './enrich/cache.mjs';
+import { currentParts, contentHashOf } from './enrich/lifecycle.mjs';
+import { adapterVersionOf } from '../adapters/registry.mjs';
 
 export class CatalogWorker {
   constructor({ api, dir, now = Date.now, log = () => {}, logger = null, fetchOpts = {}, sleep = undefined, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
@@ -182,11 +184,11 @@ export class CatalogWorker {
     for (const o of c.definition.sources ?? []) { if (!o.enabled || o.lookup) continue; for (const r of (this.cache.get(`${c.key}/${o.id}`) ?? this.#fromStore(c, o))?.records ?? []) records.push({ ...r, _src: o.id }); }
     if (!records.length) return;
     // Fällige Paare (Datensatz, Regel) aus der dauerhaften Warteschlange: nie Versuchtes zuerst, dann Rückstand/Wiederholung, zuletzt Abgelaufenes
-    const rules = (en.rules ?? []).filter((r) => r.enabled); const byRule = new Map(rules.map((r) => [r.id, r])); const ch = new Map(rules.map((r) => [r.id, configHash(r)]));
+    const rules = (en.rules ?? []).filter((r) => r.enabled); const byRule = new Map(rules.map((r) => [r.id, r])); const ch = new Map(rules.map((r) => [r.id, configHash(r)])); const cp = new Map(rules.map((r) => [r.id, currentParts(r, c.definition, adapterVersionOf)]));
     const rows = this.store.queueRows(c.key); const due = [];
     for (const rec of records) {
       let best = null;
-      for (const r of rules) { if (r.sourceIds?.length && !r.sourceIds.includes(rec._src)) continue; const row = rows.get(`${rec._src}|${rec.external_id}|${r.id}`); if (isDue(row, r, ch.get(r.id), now)) { const rk = rankOf(row); if (best === null || rk < best) best = rk; } }
+      for (const r of rules) { if (r.sourceIds?.length && !r.sourceIds.includes(rec._src)) continue; const row = rows.get(`${rec._src}|${rec.external_id}|${r.id}`); if (isDue(row, r, ch.get(r.id), now, cp.get(r.id), contentHashOf(rec))) { const rk = rankOf(row); if (best === null || rk < best) best = rk; } }
       if (best !== null) due.push({ rec, rank: best });
     }
     const stats0 = this.store.queueStats(c.key);
@@ -202,11 +204,11 @@ export class CatalogWorker {
     (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(c, batch, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, ...(this.sleep ? { sleep: this.sleep } : {}), onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
     this.lastEnrich = res;
     if (pub && c.definition?.linkPolicy?.enabled) { const refs = new Map(); for (const x of res.results ?? []) if (x.status === 'ok' && Array.isArray(x.references)) refs.set(`${x.source}|${x.externalId}`, [...(refs.get(`${x.source}|${x.externalId}`) ?? []), ...x.references.map((u) => (typeof u === 'string' ? u : u?.url)).filter(Boolean)]); const keep = (st.refs ??= {}); for (const [k, v] of refs) { delete keep[k]; keep[k] = [...new Set(v)].slice(0, 10); } for (const k of Object.keys(keep).slice(0, Math.max(0, Object.keys(keep).length - 500))) delete keep[k]; await this.#deepLinks(c, null, batch, st, out, (rec) => refs.get(`${rec._src}|${rec.external_id}`) ?? []); } // extrahierte Referenzen der Anreicherung sind Deep-Link-Kandidaten
-    const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = [];
+    const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = []; const batchHash = new Map(batch.map((b) => [`${b._src}|${b.external_id}`, contentHashOf(b)]));
     for (const x of res.results) {
       const rule = byRule.get(x.ruleId); if (!rule) continue;
-      next.push({ source: x.source, extId: x.externalId, rule: x.ruleId, ...nextRow(rows.get(`${x.source}|${x.externalId}|${x.ruleId}`), x, ch.get(x.ruleId), this.now(), { negativeHours: neg }) });
-      if (pub && uploadable(x.status)) items.push({ key: createHash('sha256').update(`${c.key}|${x.source}|${x.externalId}|${x.ruleId}`).digest('hex').slice(0, 32), source: x.source, external_id: x.externalId, rule: x.ruleId, status: x.status, code: x.code, configHash: ch.get(x.ruleId), schema: 2, data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance });
+      next.push({ source: x.source, extId: x.externalId, rule: x.ruleId, ...nextRow(rows.get(`${x.source}|${x.externalId}|${x.ruleId}`), x, ch.get(x.ruleId), this.now(), { negativeHours: neg, cur: cp.get(x.ruleId), contentHash: batchHash.get(`${x.source}|${x.externalId}`) ?? null }) });
+      if (pub && uploadable(x.status)) items.push({ key: createHash('sha256').update(`${c.key}|${x.source}|${x.externalId}|${x.ruleId}`).digest('hex').slice(0, 32), source: x.source, external_id: x.externalId, rule: x.ruleId, status: x.status, code: x.code, configHash: ch.get(x.ruleId), lifecycle: { ruleHash: cp.get(x.ruleId).rule, linkPolicyHash: cp.get(x.ruleId).linkPolicy, factSchemaHash: cp.get(x.ruleId).factSchema, adapterVersion: cp.get(x.ruleId).adapter, evaluatedConfigHash: cp.get(x.ruleId).eval, evaluatedAt: new Date(this.now()).toISOString() }, schema: 2, data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance });
     }
     this.store.queuePut(c.key, next, this.now());
     this.store.queuePrune(this.now() - 90 * DAY);

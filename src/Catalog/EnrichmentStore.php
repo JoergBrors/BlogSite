@@ -240,6 +240,11 @@ final class EnrichmentStore
                     ON DUPLICATE KEY UPDATE rule_type = VALUES(rule_type), status = 'ok', code = VALUES(code), url_hash = VALUES(url_hash), config_hash = VALUES(config_hash), content_hash = VALUES(content_hash), data = VALUES(data), provenance = VALUES(provenance),
                     fetched_at = VALUES(fetched_at), last_ok_at = VALUES(last_ok_at), attempt_status = 'ok', attempt_code = VALUES(attempt_code), attempt_at = VALUES(attempt_at), attempts = 0, validity = VALUES(validity), result_schema = VALUES(result_schema)")
                     ->execute([$catalogId, $rid, $rule_id, (string) $rule['type'], $code, $url !== null ? hash('sha256', $url) : null, $cfg, $hash, $json, $prov, $now, $now, $code, $now, $validity, $schema]);
+                $lc = $this->lifecycle($x['lifecycle'] ?? null);
+                if ($lc !== null) {
+                    $this->pdo->prepare("UPDATE catalog_enrichment_results SET rule_hash = ?, link_policy_hash = ?, fact_schema_hash = ?, adapter_version = ?, evaluated_config_hash = ?, evaluated_at = ?, lifecycle_state = 'complete' WHERE record_id = ? AND rule_id = ?")
+                        ->execute([$lc['rule'], $lc['lp'], $lc['fs'], $lc['ad'], $lc['eval'], $lc['at'], $rid, $rule_id]);
+                }
                 $this->pdo->prepare('DELETE FROM catalog_item_identifiers WHERE record_id = ? AND rule_id = ?')->execute([$rid, $rule_id]);
                 $this->pdo->prepare('DELETE FROM catalog_item_references WHERE record_id = ? AND rule_id = ?')->execute([$rid, $rule_id]);
                 foreach ($ident as $type => $vals) {
@@ -278,6 +283,26 @@ final class EnrichmentStore
             return 'storage_error';
         }
         return 'stored';
+    }
+
+    /** Lifecycle-Angaben des Agents (ADR-CATALOG-031) strikt prüfen; fehlt etwas Gültiges, bleiben die Spalten leer (unbekannt). */
+    private function lifecycle(mixed $l): ?array
+    {
+        if (!is_array($l)) {
+            return null;
+        }
+        $hx = static fn (mixed $v, string $re): ?string => is_string($v) && preg_match($re, $v) === 1 ? $v : null;
+        $rule = $hx($l['ruleHash'] ?? null, '/^[0-9a-f]{16}$/');
+        $eval = $hx($l['evaluatedConfigHash'] ?? null, '/^[0-9a-f]{16}$/');
+        if ($rule === null || $eval === null) {
+            return null;
+        }
+        $at = is_string($l['evaluatedAt'] ?? null) ? strtotime($l['evaluatedAt']) : false;
+        return ['rule' => $rule, 'eval' => $eval,
+            'lp' => $hx($l['linkPolicyHash'] ?? null, '/^(off|[0-9a-f]{12,16})$/'),
+            'fs' => $hx($l['factSchemaHash'] ?? null, '/^(none|[0-9a-f]{16})$/'),
+            'ad' => $hx($l['adapterVersion'] ?? null, '/^[A-Za-z0-9_.:-]{1,32}$/'),
+            'at' => $at !== false ? gmdate('Y-m-d H:i:s', $at) : $this->ts()];
     }
 
     /** Enrichment-Hash des Datensatzes aus den gültigen Ergebnissen neu bilden; `enriched_at` nur bei fachlicher Änderung. */

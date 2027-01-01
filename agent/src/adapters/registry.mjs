@@ -64,3 +64,6 @@ export const listAdapters = () => ADAPTERS.map(publicView);
 export const getAdapter = (id) => { const a = ADAPTERS.find((x) => x.id === id); return a ? publicView(a) : null; };
 export const adapterImpl = (id) => ADAPTERS.find((x) => x.id === id) ?? null;
 export const runtimeInfo = () => ({ registryVersion: REGISTRY_VERSION, agentVersion: AGENT_VERSION, build: BUILD_COMMIT, engineRev: ENGINE_REV, transportRev: TRANSPORT_REV, node: process.version, testKinds: TEST_KINDS, adapters: ADAPTERS.length, supportedAdapters: ADAPTERS.filter((a) => a.supported).length });
+
+/** Version des Adapters für einen Regel-/Providertyp (`enrichment.<typ>`); unbekannt ⇒ null (nie geraten). Genutzt vom Anreicherungs-Lebenszyklus. */
+export const adapterVersionOf = (type) => { const a = ADAPTERS.find((x) => x.id === `enrichment.${type}`); return a?.supported ? (a.rev ?? null) : null; };
