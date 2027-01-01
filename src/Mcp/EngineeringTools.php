@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Mcp;
 
-use BlogSite\Catalog\{CatalogCapabilities, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringJobs, EngineeringStore};
+use BlogSite\Catalog\{CatalogCapabilities, CatalogDiff, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringJobs, EngineeringStore};
 use BlogSite\Connect\{AgentPush, ConfigService};
 use PDO;
 
@@ -81,6 +81,7 @@ final class EngineeringTools
      */
     private function start(array $a, string $oid): array
     {
+        self::checkFixtureSize((array) ($a['fixtures'] ?? []));
         $run = $this->store->startRun($oid, (string) $a['goal'], (array) ($a['budget'] ?? []), (string) ($a['idempotencyKey'] ?? ''));
         $urls = array_values(array_filter((array) ($a['urls'] ?? []), static fn($u) => is_string($u) && preg_match('#^https://[^\s/@?\#]+(/[^\s<>"]{0,300})?$#', $u) === 1 && strlen($u) <= 400));
         if ($urls === [] || ($run['reused'] ?? false)) {
@@ -139,6 +140,7 @@ final class EngineeringTools
             throw new \InvalidArgumentException('catalogId fehlt (Auftrag hat keine gespeicherte Eingabe).');
         }
         $in['catalogId'] = (string) ($a['catalogId'] ?? $in['catalogId']);
+        self::checkFixtureSize((array) ($a['fixtures'] ?? []));
         foreach (['urls', 'alternatives', 'fixtures', 'enrichmentRules'] as $k) {
             if (isset($a[$k])) {
                 $in[$k] = $a[$k];
@@ -359,12 +361,14 @@ final class EngineeringTools
         } else {
             $g = $b['target_kind'] === 'catalog' ? $this->repo->get($b['target_key']) : null;
             if (!$g) {
-                return ['base' => 'keine aktive Version', 'changes' => ['Neu: ' . $b['target_key']], 'note' => 'Es gibt keine bestehende Konfiguration zum Vergleich.'];
+                $sem = CatalogDiff::compare([], (array) $b['config']);
+                return ['base' => 'keine aktive Version', 'to' => 'Entwurf v' . $b['version'], 'changes' => array_merge(['Neu: ' . $b['target_key']], $sem['lines']), 'entries' => $sem['entries'], 'summary' => $sem['summary'], 'note' => 'Es gibt keine bestehende Konfiguration zum Vergleich.'];
             }
             $a = ['config' => $g['definition']];
             $base = 'aktive Version ' . $g['version_no'];
         }
-        return ['base' => $base, 'to' => 'Entwurf v' . $b['version'], 'changes' => CatalogImport::diff((array) $a['config'], (array) $b['config'])];
+        $sem = CatalogDiff::compare((array) $a['config'], (array) $b['config']); // semantisch: Feldpfade, Vorher/Nachher, Bereich, Sicherheitsbezug (gleiche Darstellung im Freigabe-Cockpit)
+        return ['base' => $base, 'to' => 'Entwurf v' . $b['version'], 'changes' => $sem['lines'], 'entries' => $sem['entries'], 'summary' => $sem['summary']];
     }
 
     /** Berichte zu einer Entwurfsversion (unveränderlich). Berichtsart config = serverseitige Konfigurationsprüfung; Qualitäts-/Dry-Run-Berichte stammen nur vom BlogSite-Agent. @return array<string,mixed> */
@@ -410,5 +414,17 @@ final class EngineeringTools
             throw new \InvalidArgumentException('json ist kein gültiges JSON-Objekt (höchstens 100 KB).');
         }
         return $j;
+    }
+
+    /** Gesamtgröße der synthetischen Antworten begrenzen (Einzelgrenzen prüft das MCP-Schema); Fixtures lösen nie Netzzugriffe aus. @param array<string,mixed> $fixtures */
+    private static function checkFixtureSize(array $fixtures): void
+    {
+        $sum = 0;
+        foreach ($fixtures as $f) {
+            $sum += is_array($f) ? strlen((string) ($f['body'] ?? '')) : 0;
+        }
+        if ($sum > 2_000_000) {
+            throw new \InvalidArgumentException('fixtures: insgesamt höchstens 2 000 000 Zeichen Inhalt.');
+        }
     }
 }

@@ -71,7 +71,12 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
   </tbody></table></div><?php endif; ?>
 
   <h3>Änderungen zur bisherigen Version</h3>
-  <ul><?php foreach ($d['changes'] as $c): ?><li><?= V::e($c) ?></li><?php endforeach; ?><?php if (!$d['changes']): ?><li class="meta">Keine Änderung.</li><?php endif; ?></ul>
+  <?php $sem = $d['diff'] ?? null; if ($sem && $sem['entries']): ?>
+  <p class="meta"><?= (int) $sem['summary']['total'] ?> Änderung(en)<?= $sem['summary']['security'] ? ', davon <strong>' . (int) $sem['summary']['security'] . ' sicherheitsrelevant</strong>' : '' ?>: <?= V::e(implode(', ', array_map(static fn($a, $n) => $a . ' ' . $n, array_keys($sem['summary']['byArea']), $sem['summary']['byArea']))) ?></p>
+  <div class="table-wrap" role="region" aria-label="Änderungen im Detail" tabindex="0"><table class="checks"><thead><tr><th scope="col">Bereich</th><th scope="col">Feld</th><th scope="col">Vorher</th><th scope="col">Nachher</th></tr></thead><tbody>
+    <?php foreach ($sem['entries'] as $e): ?><tr><td><?= V::e($e['area']) ?><?= $e['security'] ? '<br><strong>sicherheitsrelevant</strong>' : '' ?></td><td><?= V::e($e['label']) ?><br><code><?= V::e($e['path']) ?></code></td><td><?= V::e($e['before']) ?></td><td><?= V::e($e['after']) ?></td></tr><?php endforeach; ?>
+  </tbody></table></div>
+  <?php else: ?><ul><?php foreach ($d['changes'] as $c): ?><li><?= V::e($c) ?></li><?php endforeach; ?><?php if (!$d['changes']): ?><li class="meta">Keine Änderung.</li><?php endif; ?></ul><?php endif; ?>
 
   <h3>Berichte und Testnachweise</h3>
   <?php foreach (['config' => 'Konfigurationsprüfung', 'dryrun' => 'Dry-Run', 'quality' => 'Qualitätsbericht'] as $k => $name): $r = $d['reports'][$k] ?? null; ?>

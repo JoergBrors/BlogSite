@@ -170,6 +170,112 @@ final class EngineeringWorkflowTest extends TestCase
         self::assertSame('live', $live['mode']);
     }
 
+    /** P0 (ACE-01): dynamische URL-Schlüssel in fixtures/alternatives werden typisiert akzeptiert – in engineering_start und engineering_dispatch. */
+    public function testFixturesWithUrlKeysAreAcceptedByStartAndDispatchAndStayOffline(): void
+    {
+        $fx = ['https://developer.apple.com/news/rss/news.rss' => ['status' => 200, 'headers' => ['content-type' => 'application/rss+xml'], 'body' => '<rss><channel><item><title>x</title></item></channel></rss>'],
+            'https://support.apple.com/en-us/100100' => ['body' => '<html><body>HT</body></html>']];
+        $alt = ['apple-news' => ['https://developer.apple.com/news/releases/rss/releases.rss']];
+        $r = $this->ok('engineering_start', ['goal' => 'Apple Fixtures', 'catalogId' => 'tst-eng-wf-cat', 'urls' => ['https://developer.apple.com/news/rss/news.rss'], 'fixtures' => $fx, 'alternatives' => $alt, 'idempotencyKey' => 'wf-fx-1']);
+        self::assertTrue($r['dispatched']);
+        self::assertSame('fixture', $r['mode']);
+        $in = json_decode((string) $this->pdo->query("SELECT input FROM eng_runs WHERE id = '{$r['id']}'")->fetchColumn(), true);
+        self::assertSame($fx, $in['fixtures']);
+        self::assertSame($alt, $in['alternatives']);
+        self::assertSame('fixture', $in['mode']);
+        $d = $this->ok('engineering_dispatch', ['runId' => $r['id'], 'fixtures' => $fx + ['https://example.org/more' => ['status' => 404, 'body' => '']], 'alternatives' => $alt]);
+        self::assertSame('fixture', $d['mode'] ?? 'fixture');
+    }
+
+    public function testDynamicMapsRejectEverythingOutsideTheirSchema(): void
+    {
+        $base = ['goal' => 'Apple', 'catalogId' => 'tst-eng-wf-cat'];
+        $cases = [
+            'unbekanntes Feld außerhalb der Map' => ['extraField' => 1],
+            'URL-Schlüssel ohne http(s)' => ['fixtures' => ['file:///etc/passwd' => ['body' => 'x']]],
+            'Schlüssel ohne Schema' => ['fixtures' => ['developer.apple.com' => ['body' => 'x']]],
+            'Schlüssel mit Leerzeichen' => ['fixtures' => ['https://a.example/ x' => ['body' => 'x']]],
+            'unbekanntes Feld im Fixture-Eintrag' => ['fixtures' => ['https://a.example/x' => ['body' => 'x', 'url' => 'https://evil.example']]],
+            'Body fehlt' => ['fixtures' => ['https://a.example/x' => ['status' => 200]]],
+            'Body kein Text' => ['fixtures' => ['https://a.example/x' => ['body' => ['x']]]],
+            'Status außerhalb' => ['fixtures' => ['https://a.example/x' => ['status' => 99, 'body' => '']]],
+            'Status kein Integer' => ['fixtures' => ['https://a.example/x' => ['status' => '200', 'body' => '']]],
+            'Header kein Text' => ['fixtures' => ['https://a.example/x' => ['headers' => ['x-a' => 1], 'body' => '']]],
+            'Header-Name ungültig' => ['fixtures' => ['https://a.example/x' => ['headers' => ['x a' => 'b'], 'body' => '']]],
+            'Body zu groß' => ['fixtures' => ['https://a.example/x' => ['body' => str_repeat('a', 400001)]]],
+            'Eintrag statt Objekt eine Liste' => ['fixtures' => ['https://a.example/x' => ['a', 'b']]],
+            'Alternativen: Wert kein Array' => ['alternatives' => ['apple-news' => 'https://a.example/x']],
+            'Alternativen: zu viele Adressen' => ['alternatives' => ['apple-news' => array_fill(0, 6, 'https://a.example/x')]],
+            'Alternativen: Schlüssel ungültig' => ['alternatives' => ['a b' => ['https://a.example/x']]],
+            'Alternativen: Adresse kein Text' => ['alternatives' => ['apple-news' => [1]]],
+        ];
+        foreach ($cases as $label => $extra) {
+            self::assertTrue($this->failed('engineering_start', $base + $extra), 'start: ' . $label);
+            self::assertTrue($this->failed('engineering_dispatch', ['runId' => 'X'] + $extra), 'dispatch: ' . $label);
+        }
+        $many = [];
+        for ($i = 0; $i < 61; $i++) {
+            $many['https://a.example/' . $i] = ['body' => ''];
+        }
+        self::assertTrue($this->failed('engineering_start', $base + ['fixtures' => $many]), 'mehr als 60 Fixtures');
+        $big = [];
+        for ($i = 0; $i < 6; $i++) {
+            $big['https://a.example/' . $i] = ['body' => str_repeat('a', 400000)];
+        }
+        self::assertTrue($this->failed('engineering_start', $base + ['fixtures' => $big]), 'Gesamtgröße über 2 000 000 Zeichen');
+        $r = $this->srv->handle(json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'engineering_start', 'arguments' => $base + ['fixtures' => ['https://a.example/x' => ['body' => 'x', 'url' => 'u']]]]]), self::A)[1];
+        self::assertStringContainsString('unbekanntes Feld url', json_encode($r, JSON_UNESCAPED_UNICODE), 'verständliche Fehlermeldung mit Pfad');
+    }
+
+    public function testLargeFixtureSetSurvivesStorageUnchanged(): void
+    {
+        $fx = [];
+        for ($i = 0; $i < 6; $i++) {
+            $fx['https://developer.apple.com/doc/' . $i] = ['body' => str_repeat('ä<p>Security Update</p>', 12000)]; // je > 200 KB, insgesamt > 1,2 MB (früher TEXT mit 64 KiB)
+        }
+        $r = $this->ok('engineering_start', ['goal' => 'Große Fixtures', 'catalogId' => 'tst-eng-wf-cat', 'urls' => ['https://developer.apple.com/doc/0'], 'fixtures' => $fx, 'idempotencyKey' => 'wf-fx-big']);
+        $in = json_decode((string) $this->pdo->query("SELECT input FROM eng_runs WHERE id = '{$r['id']}'")->fetchColumn(), true);
+        self::assertSame($fx, $in['fixtures'], 'Fixtures werden vollständig gespeichert');
+    }
+
+    /** ACE-02 über den echten MCP-Weg: draft_diff zeigt die Änderung von enrichment.enabled mit Pfad und Werten (früher nur „Regeln: 1 → 1“). */
+    public function testDraftDiffReportsSemanticChangesOverMcp(): void
+    {
+        $def = $this->def() + ['enrichment' => ['enabled' => false, 'rules' => []]];
+        $def['schemaVersion'] = 2;
+        (new CatalogRepository($this->pdo, fn() => $this->t))->save($def, 'test');
+        $run = $this->ok('engineering_start', ['goal' => 'Diff prüfen', 'idempotencyKey' => 'wf-diff-1']);
+        $draft = $def;
+        $draft['enrichment']['enabled'] = true;
+        $draft['sources'][0]['trust'] = 'community';
+        $draft['name'] = 'WF 2';
+        $this->ok('draft_save', ['runId' => $run['id'], 'kind' => 'catalog', 'target' => 'tst-eng-wf-cat', 'json' => json_encode($draft)]);
+        $d = $this->ok('draft_diff', ['runId' => $run['id']]);
+        $by = array_column($d['entries'], null, 'path');
+        self::assertSame(['aus', 'an'], [$by['enrichment.enabled']['before'], $by['enrichment.enabled']['after']]);
+        self::assertSame('Anreicherungsstatus', $by['enrichment.enabled']['area']);
+        self::assertSame('Quellen', $by['sources[s1].trust']['area']);
+        self::assertTrue($by['sources[s1].trust']['security']);
+        self::assertSame('Allgemein', $by['name']['area']);
+        self::assertGreaterThanOrEqual(1, $d['summary']['security']);
+        self::assertContains('[Anreicherungsstatus] Anreicherung aktiv: aus → an (sicherheitsrelevant)', $d['changes']);
+        self::assertStringNotContainsString('Anreicherungsregeln: 1 → 1', json_encode($d));
+    }
+
+    public function testToolSchemaDescribesFixtureMapsForClients(): void
+    {
+        $list = $this->srv->handle(json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']), self::A)[1]['result']['tools'] ?? [];
+        foreach ($list as $t) {
+            if (in_array($t['name'], ['engineering_start', 'engineering_dispatch'], true)) {
+                $fx = $t['inputSchema']['properties']['fixtures'];
+                self::assertSame(['status', 'headers', 'body'], array_keys($fx['additionalProperties']['properties']));
+                self::assertFalse($fx['additionalProperties']['additionalProperties']);
+                self::assertSame(60, $fx['maxProperties']);
+                self::assertSame('array', $t['inputSchema']['properties']['alternatives']['additionalProperties']['type']);
+            }
+        }
+    }
+
     public function testHeartbeatBudgetStopsRunsAndExhaustedRunsCannotBeRedispatched(): void
     {
         $id = $this->ok('engineering_start', ['goal' => 'Budgettest abc', 'catalogId' => 'tst-eng-wf-cat', 'urls' => ['https://example.org/feed.xml'], 'budget' => ['maxRequests' => 5], 'idempotencyKey' => 'wf-b'])['id'];

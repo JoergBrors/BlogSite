@@ -52,7 +52,7 @@ final class EngineeringJobs
     {
         $r = $this->store->run($runId, $owner);
         $json = (string) json_encode($input, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        if (strlen($json) > 200000) {
+        if (strlen($json) > 2_600_000) { // Fixtures bis 2 000 000 Zeichen (MCP-Grenze) plus Eingaben; Spalte eng_runs.input ist MEDIUMTEXT (Migration 069)
             throw new \InvalidArgumentException('Eingabe zu groß.');
         }
         $st = $this->pdo->prepare('SELECT dispatch_conn, claim_token, lease_until FROM eng_runs WHERE id = ?');

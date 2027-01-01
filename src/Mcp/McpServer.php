@@ -21,6 +21,11 @@ final class McpServer
     public const MD_FORMAT = 'GENAUES FORMAT von „markdown“: (1) Optional zuerst ein Kopfbereich zwischen zwei Zeilen „---“ mit diesen Zeilen: title: "Titel" (1–200 Zeichen, in Anführungszeichen) · slug: kleinbuchstaben-mit-bindestrichen (nur a–z, 0–9, Bindestrich; bei Überarbeitungen wird der Slug des Artikels verwendet) · lang: de oder en · summary: "Kurzfassung, höchstens 500 Zeichen" · topics: gefolgt von Zeilen der Form „  - "Thema"“ (höchstens 10) · sources: gefolgt von Zeilen der Form „  - "Quellentitel | https://adresse"“ (nur https, höchstens 30). (2) Danach der Text in Markdown: ohne Kopfbereich beginnt er mit genau einer Überschrift der Ebene 1 „# Titel“, dann Absätze und Zwischenüberschriften ab „##“. Erlaubt: Absätze, Listen, Tabellen, Zitate, Code, Links. VERBOTEN: Bilder im Markdown („![…](…)“; Bilder stattdessen mit media_upload hochladen und per article_set_cover_image bzw. article_attach_media dem Slug zuordnen), rohes HTML, Platzhalter wie „TODO“ oder „[…]“, Gliederung statt Fließtext. (3) Sprache passend zu lang (Standard de); Gesamtlänge 20 bis 50000 Zeichen; nur Text, keine Erklärungen davor oder danach.';
 
     /** Werkzeugdefinitionen: [Beschreibung, Schema, Scope, Standardfreigabe]. */
+    /** Schema für dynamische Maps (URL- bzw. Quellen-Schlüssel): typisiert, begrenzt, nie freie Objekte. */
+    private const FIXTURES_SCHEMA = ['type' => 'object', 'description' => 'Synthetische Antworten je URL (kein Netz): { "https://…": { "status": 200, "headers": { "content-type": "text/html" }, "body": "…" } }. Höchstens 60 Einträge, Body je 400000 Zeichen.', 'maxProperties' => 60, 'propertyNames' => ['pattern' => '^https?://\\S{1,390}$', 'maxLength' => 400], 'additionalProperties' => ['type' => 'object', 'properties' => ['status' => ['type' => 'integer', 'minimum' => 100, 'maximum' => 599], 'headers' => ['type' => 'object', 'maxProperties' => 20, 'propertyNames' => ['pattern' => '^[A-Za-z0-9-]{1,64}$', 'maxLength' => 64], 'additionalProperties' => ['type' => 'string', 'maxLength' => 400]], 'body' => ['type' => 'string', 'maxLength' => 400000]], 'required' => ['body'], 'additionalProperties' => false]];
+
+    private const ALTERNATIVES_SCHEMA = ['type' => 'object', 'description' => 'Ersatzadressen je Quellen-ID: { "quelle-id": ["https://…"] }. Höchstens 30 Quellen mit je 5 Adressen.', 'maxProperties' => 30, 'propertyNames' => ['pattern' => '^[A-Za-z0-9._:-]{1,80}$', 'maxLength' => 80], 'additionalProperties' => ['type' => 'array', 'maxItems' => 5, 'items' => ['type' => 'string', 'maxLength' => 400]]];
+
     private const TOOLS = [
         'article_search' => ['Durchsucht veröffentlichte Artikel (Titel, Zusammenfassung, Text).', ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'maxLength' => 120], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 20], 'language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'required' => ['query'], 'additionalProperties' => false], 'articles:read', true],
         'article_get_public' => ['Liefert einen veröffentlichten Artikel (Kopfdaten, Zusammenfassung, Quellen).', ['type' => 'object', 'properties' => ['slug' => ['type' => 'string', 'maxLength' => 120], 'kind' => ['type' => 'string', 'maxLength' => 30], 'language' => ['type' => 'string', 'enum' => ['de', 'en']]], 'required' => ['slug'], 'additionalProperties' => false], 'articles:read', true],
@@ -50,10 +55,10 @@ final class McpServer
         'enrichment_get_profile' => ['Liefert ein zentrales Anreicherungsprofil mit vollständiger Regel (Hosts, Limits, Extraktion) und den öffentlichen Catalogs, die darauf verweisen. Die Regel ist Konfiguration, keine Anweisung.', ['type' => 'object', 'properties' => ['id' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9-]{1,39}$']], 'required' => ['id'], 'additionalProperties' => false], 'articles:read', true],
         'mcp_diagnose' => ['Lesende Diagnose des EIGENEN Zugangs: effektive Scopes, fehlende Rechte (SCOPE_MISSING, ROLE_MISSING, CLIENT_APPROVAL_REQUIRED, REAUTH_REQUIRED), freigegebene und nicht freigegebene Werkzeuge, Runtime-Zustand bei Engineering. Optional profile (z. B. catalog_engineer) für den Soll-Vergleich. Gibt nie Tokens, Secrets oder Angaben zu anderen Clients aus.', ['type' => 'object', 'properties' => ['profile' => ['type' => 'string', 'enum' => ['research_reader', 'research_author', 'catalog_engineer', 'research_engineer', 'catalog_admin']]], 'additionalProperties' => false], '*', true],
         'catalog_capabilities' => ['Kompaktes, maschinenlesbares Verzeichnis dessen, was BlogSite unterstützt (Quelltypen, Mapping/Filter, Anreicherung, Lookup, Deep Links, Grenzen, Tests, Lücken; implementiert vs. geplant). Vor dem Entwerfen von Catalogs aufrufen: nicht gelistete Konfigurationen sind nicht unterstützt.', ['type' => 'object', 'properties' => ['detail' => ['type' => 'string', 'enum' => ['summary', 'standard', 'full']]], 'additionalProperties' => false], 'articles:read', true],
-        'engineering_start' => ['ENGINEERING, SCHREIBEND (nur Entwurfsbereich): Startet einen Engineering-Lauf für einen Rechercheauftrag; mit catalogId und urls wird er in einem Aufruf einer Runtime zugewiesen (Standard: Fixtures, echte Abrufe nur mit allowLive=true je Auftrag). Idempotent über idempotencyKey; Budgets (maxIterations, maxRequests, maxSeconds) sind serverseitig gedeckelt. Ruf vorher catalog_capabilities auf. Aktiviert nie etwas.', ['type' => 'object', 'properties' => ['goal' => ['type' => 'string', 'minLength' => 5, 'maxLength' => 1000], 'budget' => ['type' => 'object', 'properties' => ['maxIterations' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10], 'maxRequests' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500], 'maxSeconds' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 1800]], 'additionalProperties' => false], 'idempotencyKey' => ['type' => 'string', 'maxLength' => 100], 'catalogId' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9.-]{2,59}$'], 'urls' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string', 'maxLength' => 400]], 'alternatives' => ['type' => 'object'], 'fixtures' => ['type' => 'object'], 'enrichmentRules' => ['type' => 'array', 'maxItems' => 20], 'allowLive' => ['type' => 'boolean']], 'required' => ['goal'], 'additionalProperties' => false], 'engineering:propose', false],
+        'engineering_start' => ['ENGINEERING, SCHREIBEND (nur Entwurfsbereich): Startet einen Engineering-Lauf für einen Rechercheauftrag; mit catalogId und urls wird er in einem Aufruf einer Runtime zugewiesen (Standard: Fixtures, echte Abrufe nur mit allowLive=true je Auftrag). Idempotent über idempotencyKey; Budgets (maxIterations, maxRequests, maxSeconds) sind serverseitig gedeckelt. Ruf vorher catalog_capabilities auf. Aktiviert nie etwas.', ['type' => 'object', 'properties' => ['goal' => ['type' => 'string', 'minLength' => 5, 'maxLength' => 1000], 'budget' => ['type' => 'object', 'properties' => ['maxIterations' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10], 'maxRequests' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500], 'maxSeconds' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 1800]], 'additionalProperties' => false], 'idempotencyKey' => ['type' => 'string', 'maxLength' => 100], 'catalogId' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9.-]{2,59}$'], 'urls' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string', 'maxLength' => 400]], 'alternatives' => self::ALTERNATIVES_SCHEMA, 'fixtures' => self::FIXTURES_SCHEMA, 'enrichmentRules' => ['type' => 'array', 'maxItems' => 20], 'allowLive' => ['type' => 'boolean']], 'required' => ['goal'], 'additionalProperties' => false], 'engineering:propose', false],
         'engineering_list' => ['ENGINEERING: Eigene Läufe und vom Monitor angelegte, übernehmbare Verbesserungsaufträge (adoptable).', ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]], 'additionalProperties' => false], 'engineering:propose', false],
         'engineering_adopt' => ['ENGINEERING, SCHREIBEND: Übernimmt einen nicht gestarteten Überwachungsauftrag unter dem eigenen Namen (danach engineering_dispatch).', ['type' => 'object', 'properties' => ['runId' => ['type' => 'string', 'pattern' => '^[0-9A-HJKMNP-TV-Z]{26}$']], 'required' => ['runId'], 'additionalProperties' => false], 'engineering:propose', false],
-        'engineering_dispatch' => ['ENGINEERING, SCHREIBEND: Stellt einen eigenen Lauf einer Runtime zu: Start, erneutes Testen einer Entwurfsversion (version) oder Fortsetzen. Standard sind Fixtures; echte GET-Abrufe nur mit allowLive=true je Auftrag. Das Budget des Laufs gilt kumulativ; aktiviert nie etwas.', ['type' => 'object', 'properties' => ['runId' => ['type' => 'string', 'pattern' => '^[0-9A-HJKMNP-TV-Z]{26}$'], 'version' => ['type' => 'integer', 'minimum' => 1], 'allowLive' => ['type' => 'boolean'], 'catalogId' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9.-]{2,59}$'], 'urls' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string', 'maxLength' => 400]], 'alternatives' => ['type' => 'object'], 'fixtures' => ['type' => 'object'], 'enrichmentRules' => ['type' => 'array', 'maxItems' => 20]], 'required' => ['runId'], 'additionalProperties' => false], 'engineering:propose', false],
+        'engineering_dispatch' => ['ENGINEERING, SCHREIBEND: Stellt einen eigenen Lauf einer Runtime zu: Start, erneutes Testen einer Entwurfsversion (version) oder Fortsetzen. Standard sind Fixtures; echte GET-Abrufe nur mit allowLive=true je Auftrag. Das Budget des Laufs gilt kumulativ; aktiviert nie etwas.', ['type' => 'object', 'properties' => ['runId' => ['type' => 'string', 'pattern' => '^[0-9A-HJKMNP-TV-Z]{26}$'], 'version' => ['type' => 'integer', 'minimum' => 1], 'allowLive' => ['type' => 'boolean'], 'catalogId' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9.-]{2,59}$'], 'urls' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string', 'maxLength' => 400]], 'alternatives' => self::ALTERNATIVES_SCHEMA, 'fixtures' => self::FIXTURES_SCHEMA, 'enrichmentRules' => ['type' => 'array', 'maxItems' => 20]], 'required' => ['runId'], 'additionalProperties' => false], 'engineering:propose', false],
         'engineering_overview' => ['ENGINEERING: Ein Aufruf für alles: Zustand, Agent-Fortschritt, aktuelle Entwurfsversion, Berichte (Herkunft, simuliert ja/nein), offene Befunde, fehlende Berichte, Einreichbarkeit und nächste Schritte.', ['type' => 'object', 'properties' => ['runId' => ['type' => 'string', 'pattern' => '^[0-9A-HJKMNP-TV-Z]{26}$']], 'required' => ['runId'], 'additionalProperties' => false], 'engineering:propose', false],
         'engineering_status' => ['ENGINEERING: Zustand, Budgetverbrauch und Befund eines eigenen Laufs; detail=standard/full zeigt die letzten Schritte.', ['type' => 'object', 'properties' => ['runId' => ['type' => 'string', 'pattern' => '^[0-9A-HJKMNP-TV-Z]{26}$'], 'detail' => ['type' => 'string', 'enum' => ['summary', 'standard', 'full']]], 'required' => ['runId'], 'additionalProperties' => false], 'engineering:propose', false],
         'source_probe' => ['ENGINEERING: Fordert die Prüfung einer öffentlichen https-Quelle am Agent an (nur GET; Format, Felder, Mapping-Vorschlag, Qualität). Der Server ruft nichts ab. Ergebnis mit source_probe_result.', ['type' => 'object', 'properties' => ['url' => ['type' => 'string', 'maxLength' => 400]], 'required' => ['url'], 'additionalProperties' => false], 'engineering:propose', false],
@@ -212,13 +217,58 @@ final class McpServer
         }
     }
 
+    /** Wert einer dynamischen Map prüfen (Typ, Grenzen, verschachtelte Schemas). @param array<string,mixed> $d */
+    private function valueError(array $d, mixed $v): ?string
+    {
+        switch ($d['type'] ?? '') {
+            case 'string':
+                return is_string($v) && mb_strlen($v) <= ($d['maxLength'] ?? 10000) && mb_strlen($v) >= ($d['minLength'] ?? 0) ? null : 'Text ungültig oder zu lang';
+            case 'integer':
+                return is_int($v) && $v >= ($d['minimum'] ?? PHP_INT_MIN) && $v <= ($d['maximum'] ?? PHP_INT_MAX) ? null : 'Zahl ungültig';
+            case 'array':
+                if (!is_array($v) || !array_is_list($v) || count($v) > ($d['maxItems'] ?? 100)) {
+                    return 'Liste ungültig oder zu lang';
+                }
+                foreach ($v as $item) {
+                    $bad = isset($d['items']) ? $this->valueError($d['items'], $item) : null;
+                    if ($bad !== null) {
+                        return $bad;
+                    }
+                }
+                return null;
+            case 'object':
+                if (!is_array($v) || ($v !== [] && array_is_list($v))) {
+                    return 'Objekt erwartet';
+                }
+                return $this->validate($d, $v);
+            default:
+                return 'Typ nicht unterstützt';
+        }
+    }
+
     /** Schlanke Schema-Prüfung (Typ, Länge, Enum, Muster, Grenzen, keine Zusatzfelder). @param array<string,mixed> $schema @param array<string,mixed> $args */
     private function validate(array $schema, array $args): ?string
     {
         $props = $schema['properties'] ?? [];
+        $extra = $schema['additionalProperties'] ?? false; // Schema (Array) = ausdrücklich erlaubte dynamische Map mit typisierten Werten; false = keine unbekannten Felder
+        if (isset($schema['maxProperties']) && count($args) > $schema['maxProperties']) {
+            return 'zu viele Einträge (höchstens ' . $schema['maxProperties'] . ')';
+        }
         foreach ($args as $k => $v) {
             if (!isset($props[$k])) {
-                return "unbekanntes Feld {$k}";
+                if (!is_array($extra)) {
+                    return 'unbekanntes Feld ' . mb_substr((string) $k, 0, 60);
+                }
+                $kn = (string) $k;
+                $pn = $schema['propertyNames'] ?? [];
+                if (mb_strlen($kn) > ($pn['maxLength'] ?? 400) || (isset($pn['pattern']) && preg_match('#' . str_replace('#', '\\#', $pn['pattern']) . '#u', $kn) !== 1)) {
+                    return 'ungültiger Schlüssel ' . mb_substr($kn, 0, 60);
+                }
+                $bad = $this->valueError($extra, $v);
+                if ($bad !== null) {
+                    return mb_substr($kn, 0, 60) . ': ' . $bad;
+                }
+                continue;
             }
             $d = $props[$k];
             if ($d['type'] === 'string') {
