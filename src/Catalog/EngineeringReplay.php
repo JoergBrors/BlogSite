@@ -192,7 +192,19 @@ final class EngineeringReplay
         $rows->execute([(int) $cat['id']]);
         $stored = (int) $rows->fetchColumn(); // Rücklesen innerhalb der Transaktion
         $bad = array_sum($rej);
-        return ['status' => $bad === 0 && $stored > 0 ? 'ok' : 'failed', 'submitted' => $n] + $tot + ['stored' => $stored, 'rejected' => $rej];
+        $read = $this->mcpFacts($key, $stored);
+        return ['status' => $bad === 0 && $stored > 0 ? 'ok' : 'failed', 'submitted' => $n] + $tot + ['stored' => $stored, 'rejected' => $rej, 'mcp' => $read];
+    }
+
+    /** Abruf der gespeicherten Fakten über das echte öffentliche MCP-Werkzeug catalog_get_facts (JSON-RPC-Pfad, Scope articles:read). @return array<string,mixed> */
+    private function mcpFacts(string $key, int $stored): array
+    {
+        $srv = new McpServer(new ArticleRepository($this->pdo), new Jobs($this->pdo, $this->now), fn() => true, fn() => null, null, new ResearchTools($this->pdo, $this->now(...)));
+        $auth = ['oid' => 'engineering-replay', 'scopes' => ['articles:read'], 'kind' => 'personal'];
+        $r = $srv->handle((string) json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'catalog_get_facts', 'arguments' => ['catalog' => $key, 'limit' => 5]]]), $auth)[1]['result'] ?? [];
+        $sc = $r['structuredContent'] ?? null;
+        $ok = !($r['isError'] ?? true) && is_array($sc) && (int) ($sc['total'] ?? 0) === $stored && ($sc['returned'] ?? 0) > 0;
+        return ['status' => $ok ? 'ok' : 'failed', 'tool' => 'catalog_get_facts', 'total' => (int) ($sc['total'] ?? 0), 'returned' => (int) ($sc['returned'] ?? 0)];
     }
 
     /** @param list<string> $urls @return array<string,mixed> */

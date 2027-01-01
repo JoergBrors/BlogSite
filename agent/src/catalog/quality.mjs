@@ -31,10 +31,10 @@ function check(c) {
 export function factChecks(def, dl) {
   const schemas = (def?.factSchemas ?? []).filter((s) => s.extract); const base = { scope: 'component' };
   const none = (id, why) => check({ id, ...base, na: true, value: null, why });
-  if (!schemas.length) return ['facts_extracted', 'facts_rows_valid', 'facts_required_fields', 'facts_conflicts', 'facts_freshness', 'facts_server_replay'].map((id) => none(id, 'Catalog hat keine Faktenschemas (factSchemas)'));
+  if (!schemas.length) return ['facts_extracted', 'facts_rows_valid', 'facts_required_fields', 'facts_conflicts', 'facts_freshness', 'facts_mcp_readable', 'facts_server_replay'].map((id) => none(id, 'Catalog hat keine Faktenschemas (factSchemas)'));
   const f = dl?.out?.facts; const ran = !!dl && dl.status !== 'skipped' && !!f;
   const unknown = (id, why) => check({ id, ...base, value: null, why });
-  if (!ran) return ['facts_extracted', 'facts_rows_valid', 'facts_required_fields', 'facts_conflicts', 'facts_freshness', 'facts_server_replay'].map((id) => unknown(id, dl?.na ?? 'Fakten nicht geprüft: Deep-Link-Stufe nicht ausgeführt (kein Nachweis, kein PASS)'));
+  if (!ran) return ['facts_extracted', 'facts_rows_valid', 'facts_required_fields', 'facts_conflicts', 'facts_freshness', 'facts_mcp_readable', 'facts_server_replay'].map((id) => unknown(id, dl?.na ?? 'Fakten nicht geprüft: Deep-Link-Stufe nicht ausgeführt (kein Nachweis, kein PASS)'));
   const total = f.extracted + f.rejectedRows; const types = schemas.map((s) => s.type); const matched = Object.keys(f.matched ?? {}); const missingTypes = matched.filter((t) => !(f.byType?.[t] > 0)); const unmatched = types.filter((t) => !matched.includes(t)); // nur Schemas mit passendem abgerufenem Dokument zählen; nicht zugeordnete werden ausgewiesen
   const withValidity = schemas.some((s) => s.validity?.untilField); const rp = f.replay;
   return [
@@ -43,6 +43,7 @@ export function factChecks(def, dl) {
     check({ id: 'facts_required_fields', ...base, value: f.missingRequired, threshold: 0, op: 'max', why: 'Zeilen ohne Pflichtfeld werden verworfen und hier gezählt' }),
     check({ id: 'facts_conflicts', ...base, value: f.conflicts + (rp?.conflicts ?? 0), threshold: 0, op: 'max', why: 'gleicher natürlicher Schlüssel mit abweichendem Inhalt (im Lauf bzw. gegen anderen Quelle)' }),
     check({ id: 'facts_freshness', ...base, na: !withValidity, value: withValidity ? f.expired : null, threshold: 0, op: 'max', why: withValidity ? `${f.expired} Fakt(en) mit abgelaufener Gültigkeit (validity.untilField < heute); Reglement-Fakten gelten nie automatisch als aktuell` : 'Kein Schema mit Gültigkeitsfeld: Aktualität der Fakten wird nicht bewertet' }),
+    check({ id: 'facts_mcp_readable', ...base, value: rp ? (rp.mcp ? rp.mcp.status === 'ok' : null) : null, why: rp?.mcp ? `MCP ${rp.mcp.tool}: ${rp.mcp.returned} von ${rp.mcp.total} Fakten abrufbar (Rollback-Replay)` : 'kein MCP-Abruf der Fakten nachgewiesen (Server-Replay fehlt)' }),
     check({ id: 'facts_server_replay', ...base, value: rp ? rp.status === 'ok' && (rp.stored ?? 0) > 0 : null, why: rp ? `Server-Replay: ${rp.inserted} neu, ${rp.unchanged} unverändert, ${rp.conflicts} Konflikte, ${Object.values(rp.rejected ?? {}).reduce((a, b) => a + b, 0)} abgelehnt; Rücklesen ${rp.stored}` : 'Server-Replay nicht ausgeführt (nicht verifiziert)' }),
   ];
 }

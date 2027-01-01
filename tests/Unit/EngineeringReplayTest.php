@@ -107,6 +107,7 @@ final class EngineeringReplayTest extends TestCase
         self::assertSame(2, $s['inserted'], json_encode($s));
         self::assertSame(2, $s['stored'], 'Rücklesen aus der Datenbank');
         self::assertSame(['type:n' => 1, 'host_not_allowed' => 1], $s['rejected']);
+        self::assertSame(['ok', 'catalog_get_facts', 2], [$s['mcp']['status'], $s['mcp']['tool'], $s['mcp']['total']], 'Abruf über das öffentliche MCP-Werkzeug: ' . json_encode($s['mcp']));
         self::assertSame('failed', $s['status'], 'abgelehnte Fakten machen die Stufe nicht grün');
         self::assertSame(0, $r['leftover']);
         self::assertSame($before, $this->cnt('SELECT COUNT(*) FROM catalog_facts'), 'Rollback: keine Fakten bleiben zurück');

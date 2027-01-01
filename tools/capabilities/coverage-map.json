@@ -683,6 +683,54 @@
     "tests/Unit/McpFullCoverageTest.php"
    ]
   },
+  "mcp.tool.catalog_get_enrichments": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_list_documents": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_get_document": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_search_documents": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_get_facts": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_search_facts": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_get_delta": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_get_statistics": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
   "mcp.tool.catalog_capabilities": {
    "files": [
     "tests/Unit/CatalogCapabilitiesTest.php",

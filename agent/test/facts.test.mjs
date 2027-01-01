@@ -45,7 +45,8 @@ test('F05 Dry-Run: Fakten aus dem abgerufenen Dokument, Zähler und Stichprobe; 
 });
 test('F06 Server-Replay belegt (stored/Rücklesen) ⇒ pass; abgelehnte Fakten ⇒ fail; Konflikte ⇒ fail', async () => {
   const c = cat(); const sink = (rf) => ({ kind: 'server-replay', simulated: false, replay: { stages: { facts: rf, documents: { status: 'ok', stored: 1, sections: 3, rejected: {}, mcp: { status: 'ok', checked: 1, ok: 1 } } } }, store: async (recs) => ({ stored: recs.length, rejected: [] }) });
-  const ok = await runDryRun(c, { fixtures: FX, sink: sink({ status: 'ok', submitted: 36, inserted: 36, updated: 0, unchanged: 0, conflicts: 0, stored: 36, rejected: {} }) }); assert.equal(chk(ok, c, 'facts_server_replay').verdict, 'pass'); assert.equal(stage(ok).out.facts.replay.stored, 36);
+  const ok = await runDryRun(c, { fixtures: FX, sink: sink({ status: 'ok', submitted: 36, inserted: 36, updated: 0, unchanged: 0, conflicts: 0, stored: 36, rejected: {} }) }); assert.equal(chk(ok, c, 'facts_server_replay').verdict, 'pass'); assert.equal(stage(ok).out.facts.replay.stored, 36); assert.equal(chk(ok, c, 'facts_mcp_readable').verdict, 'unknown', 'ohne MCP-Nachweis kein PASS');
+  const okm = await runDryRun(c, { fixtures: FX, sink: sink({ status: 'ok', submitted: 36, inserted: 36, updated: 0, unchanged: 0, conflicts: 0, stored: 36, rejected: {}, mcp: { status: 'ok', tool: 'catalog_get_facts', total: 36, returned: 5 } }) }); assert.equal(chk(okm, c, 'facts_mcp_readable').verdict, 'pass');
   const bad = await runDryRun(c, { fixtures: FX, sink: sink({ status: 'failed', submitted: 36, inserted: 30, conflicts: 2, stored: 30, rejected: { 'type:points': 6 } }) }); assert.equal(chk(bad, c, 'facts_server_replay').verdict, 'fail'); assert.equal(chk(bad, c, 'facts_conflicts').verdict, 'fail');
 });
 test('F07 Richtlinie aktiv, Tabelle fehlt auf der Seite ⇒ facts_extracted fail (kritisch); Catalog ohne Schemas ⇒ alle Fakten-Gates not_applicable', async () => {
