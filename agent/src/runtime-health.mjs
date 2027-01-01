@@ -1,6 +1,7 @@
 // Runtime Health Protocol V2 (ADR-CONNECT-021): Fähigkeiten und Komponentenzustand des Agents, rein deterministisch (keine KI, keine Provider-Aufrufe, keine Kosten).
 // Serverantworten dienen nur der Anzeige und dem Sync-Takt; sie erweitern nie lokale Berechtigungen.
 import { createHash } from 'node:crypto';
+import { adapterSnapshot } from './adapters/snapshot.mjs';
 
 export const PROTOCOL = 2;
 export const STATES = ['ready', 'degraded', 'unavailable', 'unknown', 'not_applicable'];
@@ -54,7 +55,7 @@ export class HealthReporter {
     this.pendingCaps = undefined;
     if (this.capsSent !== capsKey) { out.capabilities = input.caps; this.pendingCaps = capsKey; }
     this.pendingRev = null;
-    if (due) { out.health = { components }; this.pendingRev = rev; }
+    if (due) { out.health = { components }; this.pendingRev = rev; try { out.adapters = adapterSnapshot(); } catch { /* Adapter-Meldung ist optional */ } }
     this.current = { components, rev };
     return out;
   }
