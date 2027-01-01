@@ -70,6 +70,36 @@ final class EngineeringReplayTest extends TestCase
         self::assertSame($before, [$this->cnt('SELECT COUNT(*) FROM catalogs'), $this->cnt('SELECT COUNT(*) FROM catalog_records'), $this->cnt('SELECT COUNT(*) FROM catalog_versions')], 'keine produktiven Schreibzugriffe');
     }
 
+    public function testDeepLinkDocumentsAreStoredIndexedAndReadableViaMcpThenRolledBack(): void
+    {
+        $def = $this->def(true);
+        $def['linkPolicy'] = ['enabled' => true, 'hosts' => ['docs.example.org'], 'paths' => ['/docs'], 'types' => ['html'], 'maxLinks' => 2, 'maxBytes' => 500000];
+        $docs = [
+            ['url' => 'https://docs.example.org/docs/notes-1', 'title' => 'Backupdienst Release Notes', 'type' => 'html', 'hash' => str_repeat('a', 64), 'source' => 's1', 'sections' => [['h' => 'Backupdienst Änderungen', 't' => 'Der Backupdienst verbessert die Wiederherstellung deutlich und behebt mehrere Fehler.'], ['h' => 'Bekannte Probleme', 't' => 'Keine bekannten Einschränkungen.']], 'facts' => []],
+            ['url' => 'https://docs.example.org/blog/off', 'title' => 'Außerhalb', 'type' => 'html', 'hash' => str_repeat('b', 64), 'source' => 's1', 'sections' => [['h' => 'x', 't' => 'Text außerhalb des Pfadpräfixes.']]],
+            ['url' => 'https://evil.example.net/docs/x', 'title' => 'Fremd', 'type' => 'html', 'hash' => str_repeat('c', 64), 'source' => 's1', 'sections' => [['h' => 'x', 't' => 'Fremder Host.']]],
+        ];
+        $beforeDocs = $this->cnt('SELECT COUNT(*) FROM technical_documents');
+        $r = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($def, $this->records(), [], $docs, [['url' => 'https://docs.example.org/docs/missing', 'status' => 'http_404', 'source' => 's1']]);
+        $d = $r['stages']['documents'];
+        self::assertSame(1, $d['stored'], json_encode($d));
+        self::assertSame(['path_not_allowed' => 1, 'host_not_allowed' => 1], $d['rejected'], 'dieselbe Richtlinienprüfung wie bei der produktiven Annahme');
+        self::assertSame(1, $d['gaps'], 'fehlgeschlagener Abruf wird als Wissenslücke abgelegt');
+        self::assertSame('knowledge_get_document', $d['mcp']['tool']);
+        self::assertSame(1, $d['mcp']['ok'], json_encode($d['mcp']));
+        self::assertSame(2, $d['sections'], 'Abschnitte (Indexzeilen) gespeichert');
+        self::assertSame('not_verifiable_in_rollback', $d['mcp']['search'], 'Volltextsuche im Rollback nicht belegbar: ehrlich ausgewiesen, nicht als PASS');
+        self::assertSame('failed', $d['status'], 'abgelehnte Dokumente machen die Stufe nicht grün');
+        self::assertSame(0, $r['leftover']);
+        self::assertSame($beforeDocs, $this->cnt('SELECT COUNT(*) FROM technical_documents'), 'Rollback: keine Dokumente bleiben zurück');
+    }
+
+    public function testDocumentsStageIsSkippedWithoutLinkPolicy(): void
+    {
+        $r = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($this->def(true), $this->records(), [], [['url' => 'https://docs.example.org/docs/a', 'sections' => [['h' => 'a', 't' => 'b']]]]);
+        self::assertSame('skipped', $r['stages']['documents']['status']);
+    }
+
     public function testEnrichmentOfUnknownRecordIsRejectedAndReportedAsFailedPersistence(): void
     {
         $bad = [['source' => 's1', 'external_id' => 'gibt-es-nicht', 'rule' => 'art', 'status' => 'ok', 'code' => 'ok', 'schema' => 2, 'key' => str_repeat('b', 32), 'data' => ['url' => 'https://example.org/x'], 'identifiers' => [], 'references' => [], 'provenance' => []]];

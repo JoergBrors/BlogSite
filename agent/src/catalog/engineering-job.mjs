@@ -30,7 +30,7 @@ export function remoteSink({ call, token, draft }) {
       const fail = (code) => { sink.simulated = true; sink.replay = null; sink.reason = code; return { stored: 0, rejected: [] }; };
       const d = await call({ op: 'draft', token, target: draft.id, config: draft }); if (!d.ok) return fail('draft_upload_failed');
       const items = (extra.results ?? []).map((x) => ({ key: sha([x.source, x.externalId, x.ruleId]).slice(0, 32), source: x.source, external_id: x.externalId, rule: x.ruleId, status: x.status, code: x.code, schema: 2, data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance }));
-      const r = await call({ op: 'replay', token, version: d.body.version, records, enrichment: items }); if (!r.ok) return fail('replay_unreachable');
+      const r = await call({ op: 'replay', token, version: d.body.version, records, enrichment: items, documents: (extra.documents ?? []).slice(0, 20), documentFailures: (extra.documentFailures ?? []).slice(0, 40) }); if (!r.ok) return fail('replay_unreachable');
       if (r.body.status === 'blocked') return fail(r.body.code ?? 'blocked');
       sink.replay = r.body; const p = r.body.stages?.persistence ?? {}; const n = p.records ?? {};
       const byKey = new Map(items.map((i) => [i.key, i])); const safe = (v) => String(v ?? '').replace(/[^\x20-\x7E]/g, '?').slice(0, 60);

@@ -477,11 +477,7 @@ final class AgentPush
             case 'document': // Deep-Link-Dokument oder Wissenslücke ablegen; nur für freigegebene Hosts/Pfade des Catalogs
                 $g = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $ckey) === 1 ? $repo->get($ckey) : null;
                 $lp = $g['definition']['linkPolicy'] ?? null;
-                $u = parse_url((string) ($in['url'] ?? ''));
-                $host = strtolower((string) ($u['host'] ?? ''));
-                $path = (string) ($u['path'] ?? '/');
-                $pathOk = !$lp || !$lp['paths'] || array_filter($lp['paths'], static fn($x) => str_starts_with($path, $x));
-                if (!$g || !$g['enabled'] || ($g['definition']['visibility'] ?? '') !== 'public' || !is_array($lp) || !$lp['enabled'] || !in_array($host, $lp['hosts'], true) || !$pathOk) {
+                if (!$g || !$g['enabled'] || ($g['definition']['visibility'] ?? '') !== 'public' || \BlogSite\Catalog\LinkPolicy::check($lp, (string) ($in['url'] ?? '')) !== null) {
                     throw new \InvalidArgumentException('host_not_allowed');
                 }
                 return ['result' => $kq->storeDocument((int) $g['id'], (string) ($in['source'] ?? ''), $in)];
@@ -571,7 +567,7 @@ final class AgentPush
                 return $j->report($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), (string) self::str($in['configHash'] ?? null, '/^[0-9a-f]{64}$/'), (string) ($in['kind'] ?? ''),
                     is_array($in['metrics'] ?? null) ? $in['metrics'] : [], is_array($in['findings'] ?? null) && array_is_list($in['findings']) ? $in['findings'] : [], ($in['simulated'] ?? true) !== false, (string) ($in['idempotencyKey'] ?? ''));
             case 'replay': // isolierter Server-Replay des Entwurfs (AP12): nichts wird gespeichert
-                return $j->replay($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), is_array($in['records'] ?? null) && array_is_list($in['records']) ? $in['records'] : [], is_array($in['enrichment'] ?? null) && array_is_list($in['enrichment']) ? $in['enrichment'] : []);
+                return $j->replay($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), is_array($in['records'] ?? null) && array_is_list($in['records']) ? $in['records'] : [], is_array($in['enrichment'] ?? null) && array_is_list($in['enrichment']) ? $in['enrichment'] : [], is_array($in['documents'] ?? null) && array_is_list($in['documents']) ? $in['documents'] : [], is_array($in['documentFailures'] ?? null) && array_is_list($in['documentFailures']) ? $in['documentFailures'] : []);
             case 'finish':
                 return $j->finish($conn, $run, $tok(), (string) ($in['state'] ?? ''), is_string($in['finding'] ?? null) ? $in['finding'] : null, is_array($in['used'] ?? null) ? $in['used'] : null, is_array($in['progress'] ?? null) ? $in['progress'] : null, is_array($in['steps'] ?? null) && array_is_list($in['steps']) ? $in['steps'] : null);
             default:

@@ -19,6 +19,7 @@ final class EngineeringReplay
 {
     public const MAX_RECORDS = 100;
     public const MAX_ENRICH = 400;
+    public const MAX_DOCS = 20;
 
     /** @param callable():\DateTimeImmutable $now */
     public function __construct(private \PDO $pdo, private $now)
@@ -29,7 +30,7 @@ final class EngineeringReplay
      * @param array<string,mixed> $definition @param list<array<string,mixed>> $records je Datensatz mit `_src` (Quellen-ID) @param list<array<string,mixed>> $enrich Upload-Elemente wie am Agent
      * @return array<string,mixed>
      */
-    public function run(array $definition, array $records, array $enrich): array
+    public function run(array $definition, array $records, array $enrich, array $documents = [], array $documentFailures = []): array
     {
         if (($definition['visibility'] ?? 'public') !== 'public') {
             return ['status' => 'blocked', 'code' => 'private_not_replayed', 'note' => 'Private Catalogs werden nicht zentral wiedergegeben.'];
@@ -77,6 +78,7 @@ final class EngineeringReplay
             $items = (new KnowledgeQuery($this->pdo, $this->now))->select([$key], '', min(200, max(1, count($records))), 'full');
             $out['stages']['knowledge'] = ['status' => count($items) > 0 || $records === [] ? 'ok' : 'failed', 'items' => count($items), 'withIdentifiers' => count(array_filter($items, static fn($i) => !empty($i['identifiers']))), 'withReferences' => count(array_filter($items, static fn($i) => !empty($i['references'])))];
             $out['items'] = array_map(static fn($i) => array_intersect_key($i, array_flip(['id', 'title', 'summary', 'url', 'published_at', 'updated_at', 'source', 'source_id', 'vendor', 'classification', 'trust_level', 'identifiers', 'references', 'facts', 'knowledge', 'enrichmentHash', 'enrich', 'attributes', 'relevance_score', 'evidence_count'])), array_slice($items, 0, self::MAX_RECORDS));
+            $out['stages']['documents'] = $this->documents($repo, $key, $definition, $documents, $documentFailures);
             // MCP: über das echte Werkzeug (JSON-RPC-Pfad von McpServer) für den ersten Eintrag
             $out['stages']['mcp'] = $this->mcp($items);
         } catch (\Throwable $e) {
@@ -89,6 +91,81 @@ final class EngineeringReplay
         $left->execute([$key]);
         $out['leftover'] = (int) $left->fetchColumn(); // Beweis: 0 nach Rollback
         return $out;
+    }
+
+    /**
+     * Deep-Link-Dokumente des Dry-Runs durch den echten Server-Pfad: Richtlinienprüfung wie bei op document, Speicherung (storeDocument),
+     * Indexierung (Abschnitte, Suche) und Abruf über die MCP-Werkzeuge knowledge_search_documents / knowledge_get_document. Alles im Rollback.
+     * @param list<array<string,mixed>> $docs @param list<array<string,mixed>> $fails @return array<string,mixed>
+     */
+    private function documents(CatalogRepository $repo, string $key, array $definition, array $docs, array $fails): array
+    {
+        $lp = $definition['linkPolicy'] ?? null;
+        if (!is_array($lp) || empty($lp['enabled'])) {
+            return ['status' => 'skipped', 'note' => 'linkPolicy nicht aktiviert', 'submitted' => count($docs)];
+        }
+        $docs = array_slice($docs, 0, self::MAX_DOCS);
+        $cat = $repo->get($key);
+        $kq = new KnowledgeQuery($this->pdo, $this->now);
+        $stored = 0;
+        $sections = 0;
+        $rejected = [];
+        $urls = [];
+        foreach ($docs as $d) {
+            $url = (string) ($d['url'] ?? '');
+            $why = LinkPolicy::check($lp, $url);
+            if ($why !== null || !$cat) {
+                $rejected[$why ?? 'no_catalog'] = ($rejected[$why ?? 'no_catalog'] ?? 0) + 1;
+                continue;
+            }
+            try {
+                $r = $kq->storeDocument((int) $cat['id'], (string) ($d['source'] ?? ''), ['status' => 'ok'] + $d);
+                if ((int) $r['sections'] > 0) {
+                    $stored++;
+                    $sections += (int) $r['sections'];
+                    $urls[] = $url;
+                } else {
+                    $rejected['no_sections'] = ($rejected['no_sections'] ?? 0) + 1;
+                }
+            } catch (\InvalidArgumentException) {
+                $rejected['invalid'] = ($rejected['invalid'] ?? 0) + 1;
+            }
+        }
+        $gaps = 0;
+        foreach (array_slice($fails, 0, 40) as $f) {
+            $url = (string) ($f['url'] ?? '');
+            if ($cat && LinkPolicy::check($lp, $url) === null) {
+                try {
+                    $kq->storeDocument((int) $cat['id'], (string) ($f['source'] ?? ''), ['url' => $url, 'status' => (string) ($f['status'] ?? 'error')]);
+                    $gaps++;
+                } catch (\InvalidArgumentException) {
+                }
+            }
+        }
+        $mcp = $this->mcpDocuments($urls, $key);
+        $n = count($docs);
+        return ['status' => $n === 0 ? 'skipped' : ($stored === $n && ($mcp['status'] ?? '') === 'ok' ? 'ok' : 'failed'), 'submitted' => $n, 'stored' => $stored, 'sections' => $sections, 'gaps' => $gaps, 'rejected' => $rejected, 'mcp' => $mcp];
+    }
+
+    /** @param list<string> $urls @return array<string,mixed> */
+    private function mcpDocuments(array $urls, string $key): array
+    {
+        if ($urls === []) {
+            return ['status' => 'skipped', 'note' => 'keine gespeicherten Dokumente'];
+        }
+        $srv = new McpServer(new ArticleRepository($this->pdo), new Jobs($this->pdo, $this->now), fn() => true, fn() => null, null, new ResearchTools($this->pdo, $this->now(...)));
+        $auth = ['oid' => 'engineering-replay', 'scopes' => ['articles:read'], 'kind' => 'personal'];
+        $call = static fn(string $tool, array $args) => $srv->handle((string) json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $tool, 'arguments' => $args]]), $auth)[1]['result'] ?? [];
+        $ok = 0;
+        foreach (array_slice($urls, 0, 5) as $u) {
+            $r = $call('knowledge_get_document', ['url' => $u]);
+            $sc = $r['structuredContent'] ?? null;
+            if (!($r['isError'] ?? true) && is_array($sc) && !empty($sc['document']['sections'])) {
+                $ok++;
+            }
+        }
+        $checked = min(5, count($urls));
+        return ['status' => $ok === $checked ? 'ok' : 'failed', 'tool' => 'knowledge_get_document', 'checked' => $checked, 'ok' => $ok, 'search' => 'not_verifiable_in_rollback', 'searchNote' => 'Der Volltextindex (InnoDB FULLTEXT) sieht nur festgeschriebene Zeilen; knowledge_search_documents kann im zurückgerollten Replay nicht belegt werden. Belegt sind Speicherung der Abschnitte und knowledge_get_document.'];
     }
 
     /** @param list<array<string,mixed>> $items @return array<string,mixed> */
