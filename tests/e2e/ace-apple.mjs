@@ -99,10 +99,30 @@ try {
   ok(reps.dryrun && reps.quality && reps.dryrun.currentConfig && reps.quality.currentConfig, 'Berichte dryrun und quality liegen vor und sind an die aktuelle Entwurfsversion (Hash) gebunden');
   ok(dm.config_hash === dm.draft_hash && qm.config_hash === dm.draft_hash && dm.version === dg.data?.version, `Berichts-Hash = Entwurfs-Hash (Version ${dm.version})`);
   ok(dm.origin === 'agent' && qm.origin === 'agent' && qm.simulated === 0, 'Berichte stammen vom Agent und wurden an den Server übertragen (Herkunft agent, nicht simuliert)');
-  const unknownIn = (r) => (r.findings ?? []).filter((x) => x.verdict !== 'pass').length;
+  const unknownIn = (r) => (r.findings ?? []).filter((x) => x.verdict !== 'pass' && x.verdict !== 'not_applicable').length;
   ok((q.data?.reports ?? []).every((r) => r.verdict !== 'pass' || unknownIn(r) === 0), 'Kein Bericht mit PASS, solange Befunde nicht bestanden sind (unbekannt bleibt unbekannt)', { verdicts: Object.fromEntries((q.data?.reports ?? []).map((r) => [r.kind, r.verdict])) });
   ok(JSON.stringify(q.data?.missing) === '["config"]' && /nicht nachgewiesen/.test(q.data?.note ?? ''), 'Fehlender Konfigurationsbericht wird als „nicht nachgewiesen“ gemeldet, nicht als bestanden');
   ok(JSON.stringify(ov.data?.missingReports) === '[]' && ov.data?.submittable === true, 'Überblick: Agent-Berichte (dryrun, quality) vollständig; Einreichbarkeit hängt nicht an einem Bericht mit PASS');
+
+  // 3b) ACE-04..08 über dieselben MCP-Antworten
+  const us = ov.data?.run?.used ?? {}; const bud = ov.data?.run?.budget ?? {};
+  ok(us.requests === 0 && us.fixtureHits > 0 && us.wallMs > 0 && us.cycles >= 1 && us.iterations >= 0 && us.requests <= bud.maxRequests, `ACE-04: Verbrauch getrennt – ${us.requests} externe Requests, ${us.fixtureHits} Fixture-Zugriffe, Laufzeit ${us.wallMs} ms, ${us.cycles} Prüfdurchläufe, ${us.iterations} Nachbesserungsrunden`, { us });
+  ok(metrics.dataSource?.mode === 'fixture' && metrics.dataSource.externalRequests === 0 && metrics.dataSource.fixtureHits > 0 && metrics.usage.externalRequests === 0, 'ACE-04: Fixture-Modus ausgewiesen (keine externen Requests, Fixture-Zugriffe getrennt)');
+  ok((metrics.simulation?.simulatedStages ?? []).length === 0 && (metrics.simulation?.executedStages ?? []).length >= 10 && metrics.simulation.skippedStages.includes('lookup'), 'Fixture-Modus und Simulation getrennt: Datenquelle Fixtures, aber keine simulierte Stufe; ausgeführte und übersprungene Stufen benannt');
+  ok(ov.data?.run?.state === 'done' && ov.data?.agent?.progress?.status === 'done' && ov.data.agent.progress.final === true, 'ACE-05: abgeschlossener Auftrag zeigt Fortschritt „done“, nie „running“', { state: ov.data?.run?.state, progress: ov.data?.agent?.progress });
+  const lk = (reps0) => reps0.dryrun?.findings?.find((x) => x.id === 'stage:lookup');
+  const reps0 = Object.fromEntries((q.data?.reports ?? []).map((r) => [r.kind, r]));
+  ok(lk(reps0)?.verdict === 'not_applicable' && /Lookup/.test(lk(reps0).detail), 'ACE-06: Lookup-Stufe ohne Lookup-Regel ist NOT_APPLICABLE (mit Begründung), nicht UNKNOWN');
+  const qf = (id) => reps0.quality?.findings?.find((x) => x.id === id);
+  ok(qf('component:mcp_availability')?.verdict === 'pass' && /\d+\/\d+/.test(qf('component:mcp_availability').detail ?? '') && qf('component:server_replay_consistent')?.verdict === 'pass', 'ACE-06: MCP-Verfügbarkeit und Server-Replay-Konsistenz über den echten Pfad nachgewiesen');
+  const sc = qf('component:source_consistency'); ok(['pass', 'not_applicable'].includes(sc?.verdict) && (sc.verdict !== 'not_applicable' || /nichts zu vergleichen/.test(sc.detail)), `ACE-06: Quellenkonsistenz ${sc?.verdict}: ${sc?.detail}`);
+  const pq = reps0.quality; ok(pq.counts.total > 20 && pq.counts.sourceTotal === pq.counts.total && pq.counts.truncatedAtSource === false && pq.findingsPage.total === pq.counts.total, `ACE-07: Bericht nennt Gesamtzahl (${pq.counts.total}), Abschneide-Kennzeichen (keines) und Seitenangaben`);
+  ok(pq.findings.some((x) => typeof x.value === 'number' && typeof x.threshold === 'number' && x.op) && pq.findings.some((x) => (x.evidence ?? []).length > 0) && !!pq.thresholds?.source, 'ACE-07: Befunde mit Messwert, Grenzwert, Vergleich und konkreten Belegen; Grenzwerte im Bericht');
+  const pg = await call('quality_report_get', { runId, detail: 'standard', kind: 'quality', limit: 5, offset: 5 }); const pr = pg.data?.reports?.[0];
+  ok(pr?.findingsPage?.returned === 5 && pr.findingsPage.offset === 5 && pr.findingsPage.hasMore === true && pr.findings.length === 5, 'ACE-07: Pagination (limit/offset/hasMore) über MCP');
+  const asg = q.data?.assessment;
+  ok(asg && typeof asg.submittable === 'boolean' && typeof asg.reviewComplete === 'boolean' && ['not_ready', 'conditional', 'ready'].includes(asg.activationReadiness) && asg.requiresAdmin === true, 'ACE-08: Einreichbarkeit, Prüfvollständigkeit und Aktivierungsbereitschaft getrennt ausgewiesen', { asg });
+  ok(asg.submittable === true && asg.reviewComplete === false && asg.reviewGaps.includes('missing:config') && asg.activationReadiness === 'conditional', 'ACE-08: fehlender Konfigurationsbericht ⇒ einreichbar, aber Prüfung unvollständig und nur bedingt aktivierungsbereit (nie uneingeschränkt)', { asg });
 
   // 4) Bindung an die Entwurfsversion: neue Version ⇒ alte Berichte gelten nicht; serverseitige Validierung erzeugt den Konfigurationsbericht
   const V = Number(dg.data?.version); const N = V + 1;

@@ -691,7 +691,8 @@
   "mcp.tool.draft_submit": {
    "files": [
     "tests/Unit/EngineeringToolsTest.php",
-    "tests/Unit/McpFullCoverageTest.php"
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/EngineeringQualityGateTest.php"
    ]
   },
   "mcp.tool.engineering_resume": {
@@ -709,7 +710,9 @@
   "mcp.tool.quality_report_get": {
    "files": [
     "tests/Unit/EngineeringToolsTest.php",
-    "tests/Unit/McpFullCoverageTest.php"
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/EngineeringQualityGateTest.php",
+    "tests/e2e/ace-apple.mjs"
    ]
   },
   "mcp.tool.engineering_list": {
@@ -734,7 +737,9 @@
   "mcp.tool.engineering_overview": {
    "files": [
     "tests/Unit/EngineeringWorkflowTest.php",
-    "tests/Unit/McpFullCoverageTest.php"
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/EngineeringQualityGateTest.php",
+    "tests/e2e/ace-apple.mjs"
    ]
   },
   "mcp.tool.mcp_diagnose": {

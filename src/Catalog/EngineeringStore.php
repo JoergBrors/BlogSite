@@ -13,7 +13,7 @@ final class EngineeringStore
     public const STATES = ['queued', 'running', 'paused', 'done', 'failed', 'cancelled', 'exhausted'];
     public const STEPS = ['analyze', 'discover', 'probe', 'draft', 'validate', 'dryrun', 'score', 'diagnose', 'revise', 'compare', 'propose'];
     public const LIMITS = ['maxIterations' => 10, 'maxRequests' => 500, 'maxSeconds' => 1800];
-    private const VERDICTS = ['pass', 'fail', 'unknown'];
+    private const VERDICTS = ['pass', 'fail', 'unknown', 'not_applicable']; // not_applicable: Prüfung wird nicht benötigt (mit Begründung), weder bestanden noch unbekannt
 
     /** @param callable():\DateTimeImmutable $now */
     public function __construct(private \PDO $pdo, private $now)
@@ -187,17 +187,18 @@ final class EngineeringStore
     public function submit(int $draftId): array
     {
         $d = $this->draftById($draftId);
-        $st = $this->pdo->prepare('SELECT verdict FROM eng_reports WHERE draft_id = ? AND config_hash = ? ORDER BY id DESC LIMIT 1');
-        $st->execute([$draftId, $d['config_hash']]);
-        $v = $st->fetchColumn();
-        if ($v === false) {
+        $a = (new EngineeringReadiness($this->pdo))->assess($draftId, (string) $d['config_hash']);
+        if (in_array('missing_report', $a['submitBlockers'], true)) {
             throw new \InvalidArgumentException('missing_report: Ohne Qualitätsbericht zur aktuellen Konfiguration kein Freigabeantrag.');
         }
-        if ($v === 'fail') {
-            throw new \InvalidArgumentException('quality_gate_failed: Kritische Befunde blockieren den Freigabeantrag.');
+        if ($a['submitBlockers'] !== []) { // ein fehlgeschlagener Bericht JEDER Art blockiert, nicht nur der zuletzt gespeicherte
+            throw new \InvalidArgumentException('quality_gate_failed: Kritische Befunde blockieren den Freigabeantrag (' . implode(', ', $a['submitBlockers']) . ').');
         }
+        $st = $this->pdo->prepare('SELECT verdict FROM eng_reports WHERE draft_id = ? AND config_hash = ? ORDER BY id DESC LIMIT 1');
+        $st->execute([$draftId, $d['config_hash']]);
+        $v = (string) $st->fetchColumn();
         $this->pdo->prepare("UPDATE eng_drafts SET status = 'submitted' WHERE id = ?")->execute([$draftId]);
-        return ['draftId' => $draftId, 'status' => 'submitted', 'verdict' => $v, 'configHash' => $d['config_hash']];
+        return ['draftId' => $draftId, 'status' => 'submitted', 'verdict' => $v, 'configHash' => $d['config_hash'], 'assessment' => $a];
     }
 
     /** Entscheidung des Administrators, gebunden an den geprüften Hash. */

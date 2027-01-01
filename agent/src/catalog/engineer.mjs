@@ -35,9 +35,9 @@ export function lightValidate(def) {
  */
 export async function runEngineering(o) {
   const now = o.now ?? Date.now; const b = Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, Math.max(1, Math.min(v, Number(o.budget?.[k] ?? v)))]));
-  const st = o.state ?? { goal: o.goal, status: 'running', iteration: o.used0?.iterations ?? 0, used: { requests: o.used0?.requests ?? 0, seconds: o.used0?.seconds ?? 0, iterations: o.used0?.iterations ?? 0 }, cache: {}, probes: {}, draft: null, base: o.seed ?? null, history: [], steps: [], fixes: [], urls: {}, finding: null, recommendation: null, startedAt: now() };
-  const t0 = now(); const prior = st.used.seconds; st.status = 'running';
-  const persist = () => { st.used.seconds = prior + Math.round((now() - t0) / 1000); try { o.persist?.(st); } catch { /* Sicherung darf den Lauf nie beenden */ } };
+  const st = o.state ?? { goal: o.goal, status: 'running', iteration: o.used0?.iterations ?? 0, used: { requests: o.used0?.requests ?? 0, fixtureHits: o.used0?.fixtureHits ?? 0, cacheHits: o.used0?.cacheHits ?? 0, seconds: o.used0?.seconds ?? 0, wallMs: o.used0?.wallMs ?? (o.used0?.seconds ?? 0) * 1000, iterations: o.used0?.iterations ?? 0 }, cache: {}, probes: {}, draft: null, base: o.seed ?? null, history: [], steps: [], fixes: [], urls: {}, finding: null, recommendation: null, startedAt: now() };
+  const t0 = now(); st.used.fixtureHits ??= 0; st.used.cacheHits ??= 0; const priorMs = st.used.wallMs ?? (st.used.seconds ?? 0) * 1000; st.status = 'running'; // requests = nur externe Abrufe (Budget); Fixture-Zugriffe und Cache-Treffer getrennt; Laufzeit aus der Uhr, nicht geschätzt
+  const persist = () => { st.used.wallMs = priorMs + Math.max(0, now() - t0); st.used.seconds = Math.round(st.used.wallMs / 1000); st.used.cycles = st.history.length; try { o.persist?.(st); } catch { /* Sicherung darf den Lauf nie beenden */ } };
   const fx = o.mode === 'live' ? { fetchImpl: o.fetchImpl, resolve: o.resolve } : { fetchImpl: fixtureFetch(o.fixtures), resolve: async () => [{ address: '93.184.216.34', family: 4 }] };
   const validate = o.validate ?? lightValidate;
   const end = (status, finding, recommendation) => { st.status = status; st.finding = finding ?? st.finding; st.recommendation = recommendation ?? st.recommendation; persist(); return result(); };
@@ -64,7 +64,7 @@ export async function runEngineering(o) {
     const ids = Object.keys(st.urls);
     for (const id of ids) {
       const url = st.urls[id];
-      const pr = await step('probe', { url }, async () => { const r = await probeSource(url, { ...fx }); st.used.requests += 1; return { code: r.code, verdict: r.verdict, runtimeType: r.runtimeType ?? null, itemsPath: r.itemsPath ?? null, mapping: r.mapping ?? null, fields: (r.fields ?? []).slice(0, 60), items: r.items ?? null, findings: (r.findings ?? []).map((f) => f.id) }; });
+      const pr = await step('probe', { url }, async () => { const r = await probeSource(url, { ...fx }); if (o.mode === 'live') st.used.requests += 1; else st.used.fixtureHits += 1; return { code: r.code, verdict: r.verdict, runtimeType: r.runtimeType ?? null, itemsPath: r.itemsPath ?? null, mapping: r.mapping ?? null, fields: (r.fields ?? []).slice(0, 60), items: r.items ?? null, findings: (r.findings ?? []).map((f) => f.id) }; });
       st.probes[id] = pr;
     }
     const gate = guard(); if (gate) return gate;
@@ -93,7 +93,7 @@ export async function runEngineering(o) {
     }
     const errs = validate(st.draft); if (errs.length) return end('failed', `Entwurf ungültig: ${errs.slice(0, 3).join('; ')}`, 'Quelle/Typ prüfen: nur rss, atom, json, csv sind laufzeitfähig.');
     // dryrun + score
-    const dry = await step('dryrun', { def: sha(st.draft), fx: o.mode === 'live' ? 'live' : sha(Object.keys(o.fixtures ?? {})), sink: !!o.makeSink }, async () => { const d = await runDryRun({ key: o.catalogId, visibility: 'public', definition: st.draft }, { mode: o.mode ?? 'fixture', allowLive: o.allowLive, fixtures: o.fixtures, fetchImpl: o.fetchImpl, resolve: o.resolve, limits: { maxRequests: Math.max(1, b.maxRequests - st.used.requests) }, ...(o.makeSink ? { sink: o.makeSink(st.draft) } : {}) }); st.used.requests += d.usage?.requests ?? 0; return d; });
+    const dry = await step('dryrun', { def: sha(st.draft), fx: o.mode === 'live' ? 'live' : sha(Object.keys(o.fixtures ?? {})), sink: !!o.makeSink }, async () => { const d = await runDryRun({ key: o.catalogId, visibility: 'public', definition: st.draft }, { mode: o.mode ?? 'fixture', allowLive: o.allowLive, fixtures: o.fixtures, fetchImpl: o.fetchImpl, resolve: o.resolve, limits: { maxRequests: o.mode === 'live' ? Math.max(1, b.maxRequests - st.used.requests) : (o.fixtureLimit ?? 500) }, ...(o.makeSink ? { sink: o.makeSink(st.draft) } : {}) }); st.used.requests += d.usage?.externalRequests ?? 0; st.used.fixtureHits += d.usage?.fixtureHits ?? 0; st.used.cacheHits += d.usage?.cacheHits ?? 0; return d; });
     const q = await step('score', { dry: sha(dry), p: sha(o.quality ?? null) }, async () => evaluate(dry, st.draft, o.quality, { now: now() }));
     const prev = st.last; st.last = { dry, quality: q }; st.history.push({ iteration: st.iteration, verdict: q.verdict, blocking: q.blocking, unknown: q.unknown.length, failed: q.summary.failed });
     if (prev) st.compare = { ...compareRuns(prev.dry, dry), verdictFrom: prev.quality.verdict, verdictTo: q.verdict };

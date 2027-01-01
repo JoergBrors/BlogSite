@@ -459,6 +459,83 @@
       "cause": "Befunde nur im Fließtext",
       "fix": "tools/capabilities/findings.json (diese Datei)",
       "evidence": "agent/test/findings-registry.test.mjs"
+    },
+    {
+      "id": "F-41",
+      "title": "ACE-01: fixtures/alternatives in engineering_start/dispatch wurden abgelehnt",
+      "priority": "P1",
+      "status": "fixed",
+      "kind": "defect",
+      "capability": "mcp.tool.engineering_start",
+      "cause": "Schema `type: object` ohne Eigenschaften lehnte dynamische URL-Schlüssel ab",
+      "fix": "Typisierte dynamische Maps (Schlüsselmuster, Größen- und Anzahlgrenzen, SSRF-Regeln unverändert); Migration 069 (MEDIUMTEXT)",
+      "evidence": "tests/Unit/EngineeringWorkflowTest.php; tests/e2e/ace-apple.mjs (lokal; kein Produktivnachweis)"
+    },
+    {
+      "id": "F-42",
+      "title": "ACE-02: Catalog-Diff nicht semantisch und in MCP und Cockpit unterschiedlich",
+      "priority": "P2",
+      "status": "fixed",
+      "kind": "defect",
+      "capability": "mcp.tool.draft_diff",
+      "cause": "Textuelle Gegenüberstellung statt Feldvergleich",
+      "fix": "CatalogDiff (Bereich, Art, vorher/nachher, Sicherheitsflag, Geheimnisse maskiert) in MCP, Aktivierung und Cockpit",
+      "evidence": "tests/Unit/CatalogDiffTest.php; tests/e2e/freigaben-page.mjs"
+    },
+    {
+      "id": "F-43",
+      "title": "ACE-04: Fixture-Zugriffe verbrauchten das Request-Budget; Laufzeit nicht getrennt erfasst",
+      "priority": "P2",
+      "status": "fixed",
+      "kind": "defect",
+      "capability": "mcp.tool.engineering_overview",
+      "cause": "Dry-Run zählte jeden Fetch-Zugriff (auch Fixtures) als Request; Cache-Treffer und Laufzeit fehlten",
+      "fix": "Externe Requests, Fixture-Zugriffe, Cache-Treffer, Prüfdurchläufe, Iterationen und Laufzeit getrennt erfasst (Agent, Heartbeat, Server, Cockpit); Budget zählt nur externe Requests",
+      "evidence": "agent/test/ace-quality.test.mjs; agent/test/engineer.test.mjs; tests/Unit/EngineeringQualityGateTest.php"
+    },
+    {
+      "id": "F-44",
+      "title": "ACE-05: Fortschritt blieb „running“ bei abgeschlossenem Auftrag",
+      "priority": "P2",
+      "status": "fixed",
+      "kind": "defect",
+      "capability": "mcp.tool.engineering_overview",
+      "cause": "Finaler Fortschritt wurde nicht mit dem Abschluss geschrieben",
+      "fix": "finish schreibt Zustand, Verbrauch und finalen Fortschritt in einer Anweisung; Lesen normalisiert ältere Zeilen",
+      "evidence": "tests/Unit/EngineeringQualityGateTest.php; tests/e2e/ace-apple.mjs"
+    },
+    {
+      "id": "F-45",
+      "title": "ACE-06: MCP-Verfügbarkeit und Quellenkonsistenz nicht nachgewiesen; nicht benötigte Prüfungen als UNKNOWN",
+      "priority": "P2",
+      "status": "fixed",
+      "kind": "gap",
+      "capability": "mcp.tool.quality_report_get",
+      "cause": "MCP-Prüfung war fest `unknown`; fehlende Vergleichbarkeit wurde als unbekannt gezählt",
+      "fix": "MCP-Verfügbarkeit aus dem Server-Replay (echter MCP-Pfad), Replay-Konsistenz, Quellenkonsistenz mit Begründung; Urteil NOT_APPLICABLE für nicht benötigte Prüfungen",
+      "evidence": "agent/test/ace-quality.test.mjs; agent/test/quality.test.mjs; tests/e2e/ace-apple.mjs"
+    },
+    {
+      "id": "F-46",
+      "title": "ACE-07: Quality Report unvollständig (60 Befunde, keine Gesamtzahl, keine Messwerte)",
+      "priority": "P2",
+      "status": "fixed",
+      "kind": "gap",
+      "capability": "mcp.tool.quality_report_get",
+      "cause": "Befunde auf 60/20 gekürzt ohne Kennzeichnung; Messwert, Grenzwert und Belege gingen verloren",
+      "fix": "Bis zu 500 Befunde mit Messwert, Grenzwert, Vergleich und Belegen; Gesamtzahl, Urteilsverteilung, Abschneide-Kennzeichen, Pagination (offset/limit/Filter) und Grenzwerte im Bericht",
+      "evidence": "tests/Unit/EngineeringQualityGateTest.php; tests/e2e/ace-apple.mjs"
+    },
+    {
+      "id": "F-47",
+      "title": "ACE-08: Einreichbarkeit, Prüfvollständigkeit und Aktivierungsbereitschaft nicht getrennt",
+      "priority": "P2",
+      "status": "fixed",
+      "kind": "design",
+      "capability": "mcp.tool.draft_submit",
+      "cause": "Ein einziger Bericht entschied; fehlende Pflichtnachweise änderten die Bereitschaft nicht",
+      "fix": "EngineeringReadiness: drei getrennte Aussagen; ein fehlgeschlagener Bericht jeder Art blockiert das Einreichen; fehlende oder simulierte Nachweise ergeben höchstens „bedingt“",
+      "evidence": "tests/Unit/EngineeringQualityGateTest.php; tests/e2e/ace-apple.mjs; tests/e2e/freigaben-page.mjs"
     }
   ]
 }

@@ -25,6 +25,38 @@ final class EngineeringJobs
         $this->store = new EngineeringStore($pdo, $now);
     }
 
+    /** Zusätzliche Telemetrie des Agents (getrennt vom Budget): nur wachsend, begrenzt. */
+    public const MAX_FINDINGS = 500;
+    public const TELEMETRY = ['fixtureHits', 'cacheHits', 'wallMs', 'cycles'];
+
+    /**
+     * Fortschritt passend zum Auftragszustand: ein abgeschlossener oder pausierter Auftrag zeigt nie „running“ (auch bei älteren Zeilen und verspäteten Heartbeats).
+     * @param array<string,mixed>|null $progress @return array<string,mixed>|null
+     */
+    public static function progressFor(?array $progress, string $state): ?array
+    {
+        if ($progress === null) {
+            return null;
+        }
+        if (in_array($state, ['done', 'failed', 'cancelled', 'exhausted', 'paused'], true) && ($progress['status'] ?? null) !== $state) {
+            $progress['status'] = $state;
+            $progress['final'] = true;
+        }
+        return $progress;
+    }
+
+    /** @param array<string,mixed> $u @param array<string,mixed> $in @return array<string,mixed> */
+    private function mergeUsed(array $u, array $in): array
+    {
+        foreach (['requests', 'seconds', 'iterations'] as $k) {
+            $u[$k] = max((int) ($u[$k] ?? 0), min(10000000, max(0, (int) ($in[$k] ?? 0)))); // nur wachsend: keine Rückstellung des Budgets
+        }
+        foreach (self::TELEMETRY as $k) {
+            $u[$k] = max((int) ($u[$k] ?? 0), min(1000000000, max(0, (int) ($in[$k] ?? 0))));
+        }
+        return $u;
+    }
+
     private function ts(?\DateTimeImmutable $t = null): string
     {
         return ($t ?? ($this->now)())->format('Y-m-d H:i:s');
@@ -134,9 +166,7 @@ final class EngineeringJobs
         }
         $b = json_decode((string) $r['budget'], true);
         $u = json_decode((string) $r['used'], true);
-        foreach (['requests', 'seconds', 'iterations'] as $k) {
-            $u[$k] = max((int) ($u[$k] ?? 0), min(10000000, max(0, (int) ($in['used'][$k] ?? 0)))); // nur wachsend: keine Rückstellung des Budgets
-        }
+        $u = $this->mergeUsed($u, (array) ($in['used'] ?? []));
         $prog = isset($in['progress']) && is_array($in['progress']) ? mb_substr((string) json_encode($in['progress']), 0, 4000) : $r['progress'];
         $now = ($this->now)();
         $this->pdo->prepare('UPDATE eng_runs SET used = ?, iteration = ?, progress = ?, heartbeat_at = ?, lease_until = ?, updated_at = ? WHERE id = ?')
@@ -187,9 +217,27 @@ final class EngineeringJobs
             return ['stored' => true, 'duplicate' => true, 'reportHash' => $row['report_hash'], 'verdict' => $row['verdict']];
         }
         $clean = [];
-        foreach (array_slice($findings, 0, 200) as $f) {
-            $clean[] = ['id' => mb_substr((string) ($f['id'] ?? ''), 0, 80), 'verdict' => (string) ($f['verdict'] ?? ''), 'critical' => !empty($f['critical']), 'detail' => mb_substr((string) ($f['detail'] ?? ''), 0, 300)];
+        foreach (array_slice($findings, 0, self::MAX_FINDINGS) as $f) {
+            $row = ['id' => mb_substr((string) ($f['id'] ?? ''), 0, 80), 'verdict' => (string) ($f['verdict'] ?? ''), 'critical' => !empty($f['critical']), 'detail' => mb_substr((string) ($f['detail'] ?? ''), 0, 300)];
+            if (isset($f['scope']) && is_string($f['scope'])) {
+                $row['scope'] = mb_substr($f['scope'], 0, 80);
+            }
+            foreach (['value', 'threshold'] as $k) { // Messwert und Grenzwert: nur Skalare
+                if (isset($f[$k]) && (is_int($f[$k]) || is_float($f[$k]) || is_bool($f[$k]))) {
+                    $row[$k] = $f[$k];
+                } elseif (isset($f[$k]) && is_string($f[$k])) {
+                    $row[$k] = mb_substr($f[$k], 0, 80);
+                }
+            }
+            if (in_array($f['op'] ?? null, ['min', 'max', 'zero'], true)) {
+                $row['op'] = $f['op'];
+            }
+            if (isset($f['evidence']) && is_array($f['evidence'])) { // konkrete Belege: höchstens 3, je Beleg begrenzt
+                $row['evidence'] = array_map(static fn($e) => mb_substr((string) json_encode($e, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 300), array_slice(array_values($f['evidence']), 0, 3));
+            }
+            $clean[] = $row;
         }
+        $metrics += ['findingsReceived' => count($findings), 'findingsStored' => count($clean), 'findingsTruncatedServer' => count($findings) > count($clean)];
         $rep = $this->store->saveReport((int) $d['id'], $kind, $metrics + ['simulated' => $simulated], $clean);
         $this->pdo->prepare("UPDATE eng_reports SET origin = 'agent', simulated = ?, idem_key = ? WHERE draft_id = ? AND report_hash = ? AND idem_key IS NULL ORDER BY id DESC LIMIT 1")->execute([$simulated ? 1 : 0, $key, (int) $d['id'], $rep['reportHash']]);
         return ['stored' => true, 'duplicate' => false, 'reportHash' => $rep['reportHash'], 'verdict' => $rep['verdict']];
@@ -207,7 +255,7 @@ final class EngineeringJobs
     }
 
     /** Abschluss: done/failed/exhausted/paused/cancelled; Lease wird freigegeben. @return array<string,mixed> */
-    public function finish(int $conn, string $runId, string $token, string $state, ?string $finding): array
+    public function finish(int $conn, string $runId, string $token, string $state, ?string $finding, ?array $used = null, ?array $progress = null): array
     {
         $r = $this->row($runId, $conn);
         if (!$this->holds($r, $token)) {
@@ -219,8 +267,13 @@ final class EngineeringJobs
         if ($r['cancel_flag']) {
             $state = 'cancelled';
         }
-        $this->pdo->prepare("UPDATE eng_runs SET state = ?, finding = ?, claim_token = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND state IN ('running','queued','paused')")
-            ->execute([$state, $finding !== null ? mb_substr($finding, 0, 500) : null, $this->ts(), $runId]);
+        // Zustand, Verbrauch und finaler Fortschritt in EINER Anweisung: nie „running“ bei abgeschlossenem Auftrag.
+        $u = $this->mergeUsed((array) json_decode((string) $r['used'], true), $used ?? []);
+        $p = self::progressFor($progress ?? (json_decode((string) ($r['progress'] ?? 'null'), true) ?: ['status' => $state]), $state) ?? ['status' => $state];
+        $p['status'] = $state;
+        $p['final'] = true;
+        $this->pdo->prepare("UPDATE eng_runs SET state = ?, finding = ?, used = ?, iteration = ?, progress = ?, claim_token = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND state IN ('running','queued','paused')")
+            ->execute([$state, $finding !== null ? mb_substr($finding, 0, 500) : null, json_encode($u), (int) ($u['iterations'] ?? 0), mb_substr((string) json_encode($p), 0, 4000), $this->ts(), $runId]);
         return ['applied' => true, 'state' => $state];
     }
 

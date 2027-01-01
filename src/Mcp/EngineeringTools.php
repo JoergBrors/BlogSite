@@ -64,7 +64,7 @@ final class EngineeringTools
             'engineering_overview' => $this->overview((string) $a['runId'], $oid),
             'engineering_resume' => $this->resume((string) $a['runId'], $oid),
             'engineering_cancel' => $this->cancel((string) $a['runId'], $oid),
-            'quality_report_get' => $this->reports((string) $a['runId'], $oid, (int) ($a['version'] ?? 0), (string) ($a['detail'] ?? 'summary')),
+            'quality_report_get' => $this->reports((string) $a['runId'], $oid, (int) ($a['version'] ?? 0), (string) ($a['detail'] ?? 'summary'), (string) ($a['kind'] ?? ''), (string) ($a['verdict'] ?? ''), (int) ($a['offset'] ?? 0), (int) ($a['limit'] ?? 0)),
             'draft_submit' => $this->submit((string) $a['runId'], $oid, (int) ($a['version'] ?? 0)),
             default => throw new \InvalidArgumentException('Werkzeug unbekannt.'),
         };
@@ -197,7 +197,7 @@ final class EngineeringTools
         $x = $st->fetch(PDO::FETCH_ASSOC);
         $in = json_decode((string) ($x['input'] ?? '{}'), true) ?: [];
         $v = $this->latest($runId);
-        $out = ['run' => $run, 'agent' => ['dispatched' => $x['dispatch_conn'] !== null, 'attempts' => (int) $x['attempts'], 'heartbeatAt' => $x['heartbeat_at'], 'leaseActive' => $x['lease_until'] !== null && $x['lease_until'] > ($this->now)()->format('Y-m-d H:i:s'), 'progress' => json_decode((string) ($x['progress'] ?? 'null'), true), 'mode' => $in['mode'] ?? null, 'needs' => $in['needs'] ?? null], 'draft' => null, 'reports' => [], 'openFindings' => [], 'next' => []];
+        $out = ['run' => $run, 'agent' => ['dispatched' => $x['dispatch_conn'] !== null, 'attempts' => (int) $x['attempts'], 'heartbeatAt' => $x['heartbeat_at'], 'leaseActive' => $x['lease_until'] !== null && $x['lease_until'] > ($this->now)()->format('Y-m-d H:i:s'), 'progress' => \BlogSite\Catalog\EngineeringJobs::progressFor(json_decode((string) ($x['progress'] ?? 'null'), true), (string) $run['state']), 'mode' => $in['mode'] ?? null, 'needs' => $in['needs'] ?? null], 'draft' => null, 'reports' => [], 'openFindings' => [], 'next' => []];
         if ($v > 0) {
             $d = $this->store->draftBy($runId, $v);
             $out['draft'] = ['version' => (int) $d['version'], 'status' => $d['status'], 'configHash' => $d['config_hash'], 'sources' => count((array) ($d['config']['sources'] ?? []))];
@@ -372,22 +372,40 @@ final class EngineeringTools
     }
 
     /** Berichte zu einer Entwurfsversion (unveränderlich). Berichtsart config = serverseitige Konfigurationsprüfung; Qualitäts-/Dry-Run-Berichte stammen nur vom BlogSite-Agent. @return array<string,mixed> */
-    private function reports(string $runId, string $oid, int $version, string $detail): array
+    private function reports(string $runId, string $oid, int $version, string $detail, string $kind = '', string $verdict = '', int $offset = 0, int $limit = 0): array
     {
         $this->store->run($runId, $oid);
         $d = $this->store->draftBy($runId, $version > 0 ? $version : $this->latest($runId));
-        $st = $this->pdo->prepare('SELECT kind, verdict, config_hash, report_hash, created_at, metrics, findings FROM eng_reports WHERE draft_id = ? ORDER BY id DESC LIMIT 20');
+        $st = $this->pdo->prepare('SELECT kind, verdict, config_hash, report_hash, created_at, metrics, findings, origin, simulated FROM eng_reports WHERE draft_id = ? ORDER BY id DESC LIMIT 20');
         $st->execute([(int) $d['id']]);
+        $limit = $limit > 0 ? min(200, $limit) : ($detail === 'full' ? 100 : 20);
+        $offset = max(0, $offset);
         $out = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $row = ['kind' => $r['kind'], 'verdict' => $r['verdict'], 'currentConfig' => hash_equals((string) $d['config_hash'], (string) $r['config_hash']), 'reportHash' => $r['report_hash'], 'createdAt' => $r['created_at']];
+            if ($kind !== '' && $r['kind'] !== $kind) {
+                continue;
+            }
+            $all = array_values(array_filter((array) json_decode((string) $r['findings'], true), static fn($f) => is_array($f)));
+            $by = ['pass' => 0, 'fail' => 0, 'unknown' => 0, 'not_applicable' => 0];
+            foreach ($all as $f) {
+                $by[(string) ($f['verdict'] ?? '')] = ($by[(string) ($f['verdict'] ?? '')] ?? 0) + 1;
+            }
+            $m = (array) json_decode((string) $r['metrics'], true);
+            $row = ['kind' => $r['kind'], 'verdict' => $r['verdict'], 'currentConfig' => hash_equals((string) $d['config_hash'], (string) $r['config_hash']), 'reportHash' => $r['report_hash'], 'createdAt' => $r['created_at'], 'origin' => $r['origin'] ?? null, 'simulated' => (bool) ($r['simulated'] ?? false),
+                'counts' => ['total' => count($all), 'byVerdict' => $by, 'sourceTotal' => (int) ($m['findingsTotal'] ?? count($all)), 'truncatedAtSource' => !empty($m['findingsTruncated']) || !empty($m['findingsTruncatedServer'])]];
             if ($detail !== 'summary') {
-                $row['findings'] = array_slice((array) json_decode((string) $r['findings'], true), 0, $detail === 'full' ? 100 : 20);
+                $sel = $verdict !== '' ? array_values(array_filter($all, static fn($f) => ($f['verdict'] ?? '') === $verdict)) : $all;
+                $page = array_slice($sel, $offset, $limit);
+                $row['findings'] = $page;
+                $row['findingsPage'] = ['total' => count($sel), 'returned' => count($page), 'offset' => $offset, 'limit' => $limit, 'hasMore' => $offset + count($page) < count($sel), 'filter' => $verdict !== '' ? $verdict : null];
+                $row['metrics'] = array_diff_key($m, array_flip(['thresholds']));
+                $row['thresholds'] = $m['thresholds'] ?? null;
             }
             $out[] = $row;
         }
         $kinds = array_column($out, 'kind');
-        return ['draftId' => (int) $d['id'], 'version' => (int) $d['version'], 'reports' => $out, 'missing' => array_values(array_diff(['config', 'dryrun', 'quality'], $kinds)), 'note' => 'Fehlende Berichte gelten als nicht nachgewiesen, nicht als bestanden.'];
+        $assess = (new \BlogSite\Catalog\EngineeringReadiness($this->pdo))->assess((int) $d['id'], (string) $d['config_hash']);
+        return ['draftId' => (int) $d['id'], 'version' => (int) $d['version'], 'reports' => $out, 'missing' => array_values(array_diff(['config', 'dryrun', 'quality'], $kinds)), 'assessment' => $assess, 'note' => 'Fehlende Berichte gelten als nicht nachgewiesen, nicht als bestanden. Einreichbarkeit, Prüfvollständigkeit und Aktivierungsbereitschaft sind getrennte Aussagen; aktiviert wird nur durch einen Administrator.'];
     }
 
     /** @return array<string,mixed> */

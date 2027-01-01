@@ -48,7 +48,10 @@ test('Selbsttest: Regelfehler (fehlende Seiten) und Budgetüberschreitung', asyn
   assert.equal(chk(miss.q, 'failed_rate', 'art').verdict, 'fail'); assert.ok(chk(miss.q, 'failed_rate', 'art').evidence.length);
   assert.equal(miss.q.verdict, 'fail');
   const tight = await run(mk([S('f')]), FX({ 'https://feeds.example/f': feed(item(1), item(2)) }), { profile: { component: { maxRequests: 1 } } });
-  assert.equal(chk(tight.q, 'requests_within_budget').verdict, 'fail');
+  assert.equal(chk(tight.q, 'requests_within_budget').verdict, 'pass', 'Fixture-Zugriffe sind keine externen Requests');
+  assert.ok(tight.d.usage.fixtureHits > 1 && tight.d.usage.externalRequests === 0);
+  const live = evaluate({ ...tight.d, usage: { ...tight.d.usage, externalRequests: 5 } }, mk([S('f')]).definition, { component: { maxRequests: 1 } }, { now: NOW });
+  assert.equal(chk(live, 'requests_within_budget').verdict, 'fail');
 });
 
 test('Konfigurierbar: strengeres Profil ändert das Urteil, Standardprofil bleibt unverändert', async () => {
@@ -66,7 +69,7 @@ test('Konsistenz zwischen Quellen: gleiche eigene Kennung mit stark abweichendem
   const same = await run(mk([J('a'), J('b')], []), { 'https://feeds.example/a': js('2026-12-01T10:00:00Z'), 'https://feeds.example/b': js('2026-12-01T20:00:00Z') });
   assert.equal(chk(same.q, 'source_consistency').verdict, 'pass');
   const mention = await run(mk([S('a'), S('b')], []), { 'https://feeds.example/a': feed(item(1, 'Mon, 01 Dec 2026 10:00:00 GMT')), 'https://feeds.example/b': feed(item(1, 'Mon, 15 Dec 2026 10:00:00 GMT')) });
-  assert.equal(chk(mention.q, 'source_consistency').verdict, 'unknown', 'Titel-Erwähnungen sind keine vergleichbaren Datensätze');
+  assert.equal(chk(mention.q, 'source_consistency').verdict, 'not_applicable', 'Titel-Erwähnungen sind keine vergleichbaren Datensätze: nichts zu vergleichen'); assert.match(chk(mention.q, 'source_consistency').why, /nichts zu vergleichen/);
 });
 
 test('Sicherheitsprüfung: private Hosts, IPs, Platzhalter, http, Zugangsdaten in der Adresse', () => {

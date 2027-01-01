@@ -483,7 +483,7 @@ final class AgentPush
             case 'replay': // isolierter Server-Replay des Entwurfs (AP12): nichts wird gespeichert
                 return $j->replay($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), is_array($in['records'] ?? null) && array_is_list($in['records']) ? $in['records'] : [], is_array($in['enrichment'] ?? null) && array_is_list($in['enrichment']) ? $in['enrichment'] : []);
             case 'finish':
-                return $j->finish($conn, $run, $tok(), (string) ($in['state'] ?? ''), is_string($in['finding'] ?? null) ? $in['finding'] : null);
+                return $j->finish($conn, $run, $tok(), (string) ($in['state'] ?? ''), is_string($in['finding'] ?? null) ? $in['finding'] : null, is_array($in['used'] ?? null) ? $in['used'] : null, is_array($in['progress'] ?? null) ? $in['progress'] : null);
             default:
                 throw new \InvalidArgumentException('op');
         }

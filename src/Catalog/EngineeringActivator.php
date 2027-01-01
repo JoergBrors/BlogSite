@@ -32,7 +32,7 @@ final class EngineeringActivator
         $out = [];
         foreach (array_slice($st->fetchAll(PDO::FETCH_ASSOC), 0, max(1, min(50, $limit))) as $r) {
             $in = json_decode((string) ($r['input'] ?? '{}'), true) ?: [];
-            $out[] = ['id' => $r['id'], 'owner' => $r['owner'], 'goal' => $r['goal'], 'state' => $r['state'], 'iteration' => (int) $r['iteration'], 'updatedAt' => $r['updated_at'], 'heartbeatAt' => $r['heartbeat_at'], 'progress' => json_decode((string) ($r['progress'] ?? 'null'), true), 'dispatched' => $r['dispatch_conn'] !== null, 'mode' => $in['mode'] ?? null, 'needs' => $in['needs'] ?? null, 'drafts' => (int) $r['drafts'], 'lastDraft' => $r['last_draft'] !== null ? (int) $r['last_draft'] : null];
+            $out[] = ['id' => $r['id'], 'owner' => $r['owner'], 'goal' => $r['goal'], 'state' => $r['state'], 'iteration' => (int) $r['iteration'], 'updatedAt' => $r['updated_at'], 'heartbeatAt' => $r['heartbeat_at'], 'progress' => EngineeringJobs::progressFor(json_decode((string) ($r['progress'] ?? 'null'), true), (string) $r['state']), 'dispatched' => $r['dispatch_conn'] !== null, 'mode' => $in['mode'] ?? null, 'needs' => $in['needs'] ?? null, 'drafts' => (int) $r['drafts'], 'lastDraft' => $r['last_draft'] !== null ? (int) $r['last_draft'] : null];
         }
         return $out;
     }
@@ -54,7 +54,7 @@ final class EngineeringActivator
         $reports = [];
         foreach ($rep->fetchAll(PDO::FETCH_ASSOC) as $x) {
             $mx = (array) json_decode((string) $x['metrics'], true);
-            $reports[$x['kind']] ??= ['origin' => $x['origin'], 'simulated' => (bool) $x['simulated'], 'probes' => is_array($mx['probes'] ?? null) ? array_slice($mx['probes'], 0, 20, true) : null, 'stages' => is_array($mx['stages'] ?? null) ? array_slice($mx['stages'], 0, 20) : null, 'verdict' => $x['verdict'], 'current' => hash_equals((string) $d['config_hash'], (string) $x['config_hash']), 'createdAt' => $x['created_at'], 'findings' => array_slice((array) json_decode((string) $x['findings'], true), 0, 40), 'reportHash' => $x['report_hash']];
+            $reports[$x['kind']] ??= ['origin' => $x['origin'], 'simulated' => (bool) $x['simulated'], 'probes' => is_array($mx['probes'] ?? null) ? array_slice($mx['probes'], 0, 20, true) : null, 'stages' => is_array($mx['stages'] ?? null) ? array_slice($mx['stages'], 0, 20) : null, 'verdict' => $x['verdict'], 'current' => hash_equals((string) $d['config_hash'], (string) $x['config_hash']), 'createdAt' => $x['created_at'], 'findings' => array_slice((array) json_decode((string) $x['findings'], true), 0, 200), 'findingsTotal' => count((array) json_decode((string) $x['findings'], true)), 'truncated' => !empty($mx['findingsTruncated']) || !empty($mx['findingsTruncatedServer']), 'dataSource' => is_array($mx['dataSource'] ?? null) ? $mx['dataSource'] : null, 'simulatedStages' => array_values(array_map('strval', (array) ($mx['simulatedStages'] ?? []))), 'reportHash' => $x['report_hash']];
         }
         $steps = $this->pdo->prepare('SELECT step, iteration, state, error_code, ms, requests FROM eng_steps WHERE run_id = ? ORDER BY id DESC LIMIT 100');
         $steps->execute([$d['run_id']]);
@@ -77,10 +77,10 @@ final class EngineeringActivator
             'run' => ['goal' => $r['goal'] ?? '', 'owner' => $r['owner'] ?? '', 'state' => $r['state'] ?? '', 'finding' => $r['finding'] ?? null, 'budget' => json_decode((string) ($r['budget'] ?? '[]'), true), 'used' => json_decode((string) ($r['used'] ?? '[]'), true)],
             'config' => $cfg, 'configSize' => strlen($cfgText), 'activeVersion' => $active['version_no'] ?? null, 'changes' => $changes, 'diff' => $diff,
             'sources' => array_map(static fn($s) => ['id' => $s['id'] ?? '', 'type' => $s['type'] ?? '', 'url' => $s['url'] ?? '', 'enabled' => (bool) ($s['enabled'] ?? false)], (array) ($cfg['sources'] ?? [])),
-            'job' => ['state' => $jr['state'] ?? '', 'progress' => json_decode((string) ($jr['progress'] ?? 'null'), true), 'heartbeatAt' => $jr['heartbeat_at'] ?? null, 'attempts' => (int) ($jr['attempts'] ?? 0), 'dispatched' => ($jr['dispatch_conn'] ?? null) !== null, 'mode' => $jin['mode'] ?? null, 'urls' => array_slice((array) ($jin['urls'] ?? []), 0, 10)],
+            'job' => ['used' => json_decode((string) ($r['used'] ?? '[]'), true), 'state' => $jr['state'] ?? '', 'progress' => EngineeringJobs::progressFor(json_decode((string) ($jr['progress'] ?? 'null'), true), (string) ($jr['state'] ?? '')), 'heartbeatAt' => $jr['heartbeat_at'] ?? null, 'attempts' => (int) ($jr['attempts'] ?? 0), 'dispatched' => ($jr['dispatch_conn'] ?? null) !== null, 'mode' => $jin['mode'] ?? null, 'urls' => array_slice((array) ($jin['urls'] ?? []), 0, 10)],
             'versions' => $ver->fetchAll(PDO::FETCH_ASSOC),
             'reports' => $reports, 'missingReports' => $missing,
-            'findingsOpen' => $this->openFindings($reports),
+            'findingsOpen' => $this->openFindings($reports), 'findingsOpenTotal' => $this->openTotal($reports), 'readiness' => (new EngineeringReadiness($this->pdo))->assess($draftId, (string) $d['config_hash']),
             'cost' => ['estimated' => null, 'measured' => ['requests' => array_sum(array_column($stepRows, 'requests')), 'ms' => array_sum(array_column($stepRows, 'ms'))], 'note' => 'Geldkosten unbekannt (nicht als 0 gewertet); gemessen sind Requests und Laufzeit der Schritte.'],
             'steps' => $stepRows, 'siblings' => $sibRows, 'siblingHashes' => array_column($sibRows, 'config_hash', 'id'), 'approvals' => $ap->fetchAll(PDO::FETCH_ASSOC),
             'affected' => ['catalogs' => $d['target_kind'] === 'catalog' ? [$d['target_key']] : [], 'profiles' => $d['target_kind'] === 'profile' ? [$d['target_key']] : [], 'components' => []],
@@ -239,13 +239,25 @@ final class EngineeringActivator
     }
 
     /** @param array<string,array<string,mixed>> $reports @return list<array<string,mixed>> */
+    /** Gesamtzahl der offenen (fail/unknown) Befunde, damit die gekürzte Anzeige nie wie eine vollständige Liste wirkt. @param array<string,array<string,mixed>> $reports */
+    private function openTotal(array $reports): int
+    {
+        $n = 0;
+        foreach ($reports as $r) {
+            foreach ($r['findings'] as $f) {
+                $n += in_array($f['verdict'] ?? '', ['fail', 'unknown'], true) ? 1 : 0;
+            }
+        }
+        return $n;
+    }
+
     private function openFindings(array $reports): array
     {
         $o = [];
         foreach ($reports as $kind => $r) {
             foreach ($r['findings'] as $f) {
                 if (in_array($f['verdict'] ?? '', ['fail', 'unknown'], true)) {
-                    $o[] = ['report' => $kind, 'id' => (string) ($f['id'] ?? ''), 'verdict' => $f['verdict'], 'msg' => (string) ($f['msg'] ?? '')];
+                    $o[] = ['report' => $kind, 'id' => (string) ($f['id'] ?? ''), 'verdict' => $f['verdict'], 'msg' => (string) (($f['msg'] ?? '') !== '' ? $f['msg'] : ($f['detail'] ?? '')), 'value' => $f['value'] ?? null, 'threshold' => $f['threshold'] ?? null, 'op' => $f['op'] ?? null];
                 }
             }
         }
