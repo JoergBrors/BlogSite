@@ -1,6 +1,9 @@
 // Gemeinsamer Transport-Diagnosekern (P0 Transport & Quality): deterministisch, keine KI, keine Geheimnisse.
 // Klassifiziert Netzwerkfehler in strukturierte Codes mit Stufe, Wiederholbarkeit, bereinigter Ursachenkette und Handlungsempfehlung.
 
+/** Revision des gemeinsamen Transports (Berichte nennen sie als Adapterversion). */
+export const TRANSPORT_REV = '2027-01-01-1';
+
 /** Code → Stufe, Wiederholbarkeit, Empfehlung. Sicherheitsverletzungen sind nie wiederholbar. */
 export const TRANSPORT_CODES = Object.freeze({
   dns_failure: { stage: 'dns', retryable: true, hint: 'DNS-Auflösung des Hosts prüfen (Resolver der Runtime, Schreibweise des Hosts).' },

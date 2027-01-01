@@ -22,3 +22,9 @@ Der Live-Dry-Run benutzte eine Wrapper-Funktion, die nur zählte und an `o.fetch
 - Isolierter GMM-Live-Dry-Run, article_url-Anreicherung/Persistierung/Knowledge/MCP gegen echte Quellen: **nicht ausgeführt** (braucht Freigabe für Live-Abrufe).
 - Cockpit-Darstellung der Transportdiagnose: Belege erscheinen in den Quality-Befunden (Code, Stufe, Wiederholbarkeit, Bytes, Zeit, Versuche, Empfehlung); eine eigene Cockpit-Ansicht ist nicht gebaut.
 - Lokal schlägt `EnrichmentMasterTest::testMigrationSharesIdenticalRulesAndLinksCatalogs` fehl (Umgebung, unabhängig von dieser Änderung; CI war grün).
+
+## Nachtrag: verbleibender Fehler im DEV-Retest (Execution a791a40a8ee61e16)
+**Root Cause:** Der Engineering-Lauf speichert seinen Zustand je Lauf-ID und Eingabe (`.dev/agent-data/eng-<runId>-<hash>.json`) und nimmt Schritte mit gleicher Eingabe aus dem Zwischenspeicher („cached“). Der fehlgeschlagene Live-Dry-Run aus dem Lauf vor dem Transport-Fix (292 ms, 0 Byte, `network`) wurde beim Retest unverändert wiederverwendet: der neue Transport wurde nie ausgeführt. Belegt durch den lokalen Zustand: Schritte `dryrun`/`score`/`diagnose` = `cached`, identische 292 ms und Ursache `source_data` (Stand vor dem Fix). Report-Zeitstempel und executionId stimmten, weil der Upload neu lief, nicht die Abrufe.
+**Fix:** Live-Schritte werden nur innerhalb derselben Ausführung (`executionId`) wiederverwendet; `ENGINE_REV` entwertet Zwischenspeicher älterer Programmstände. Berichte nennen `build` (Agent-Commit nur aus `AGENT_BUILD_COMMIT` bzw. `build-info.json`, sonst `null`, `engineRev`, `transportRev`). Transportfehler erscheinen auch in der Parsing-Stufe als `fetch:<quelle>:<code>`.
+**Tests:** GMM-Parität (beide Original-URLs über Probe, Catalog-Fetch, Dry-Run mit identischem Aufruf), Regression „alter Fehlschlag wird nicht wiederverwendet“.
+**Nicht nachgewiesen:** Live-Dry-Run der GMM-Quellen, Anreicherung, Knowledge-Persistierung, MCP-Übergabe (nicht ausgeführt).

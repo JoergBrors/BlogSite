@@ -121,3 +121,30 @@ test('Zwei Ausführungen derselben Entwurfsversion: getrennte executionIds und I
   const dry = keys.filter((x) => x.e); assert.ok(dry.length >= 2);
   assert.equal(new Set(keys.map((x) => x.k)).size, keys.length, 'alle Schlüssel verschieden'); assert.ok(new Set(keys.map((x) => x.e)).size >= 2);
 });
+
+const GMM = ['https://www.german-moto-masters.de/wp-json/wp/v2/posts?per_page=20&_fields=id,link,title,excerpt,date_gmt,modified_gmt', 'https://www.german-moto-masters.de/wp-json/wp/v2/pages?slug=ergebnisse_600ccm,rookie-of-the-year-600ccm,rennberichte,reglement&_fields=id,link,title,content,date_gmt,modified_gmt'];
+const gmmBody = (n) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ id: i + 1, link: `https://www.german-moto-masters.de/p${i + 1}`, title: { rendered: `T${i + 1}` }, excerpt: { rendered: 'x' }, content: { rendered: 'y' }, date_gmt: '2026-12-20T10:00:00', modified_gmt: '2026-12-21T10:00:00' })));
+const gmmDef = () => ({ schemaVersion: 2, id: 'tst-gmm', visibility: 'public', sources: GMM.map((url, i) => ({ id: i ? 'gmm-results' : 'gmm-news', type: 'json', url, enabled: true, rules: { map: { external_id: 'id', title: 'title.rendered', canonical_url: 'link', published_at: 'date_gmt', updated_at: 'modified_gmt' } } })) });
+
+test('GMM-Parität: beide Original-URLs über Probe, Catalog-Fetch und Dry-Run mit identischen Transportparametern', async () => {
+  const seen = []; const f = async (u, init) => { seen.push({ u, redirect: init?.redirect ?? null, method: init?.method ?? 'GET' }); return new Response(gmmBody(u === GMM[0] ? 3 : 4), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  const res = async () => [{ address: '93.184.216.34', family: 4 }];
+  for (const u of GMM) assert.equal((await probeSource(u, { fetchImpl: f, resolve: res })).code, 'ok');
+  const def = gmmDef(); for (const s of def.sources) assert.ok((await runSource(s, { fetchOpts: { fetchImpl: f, resolve: res }, retries: 0 })).records.length > 0);
+  const d = await runDryRun({ key: 'tst-gmm', visibility: 'public', definition: def }, { mode: 'live', allowLive: true, fetchImpl: f, resolve: res });
+  assert.deepEqual(d.sources.map((s) => [s.code, s.kept]), [['ok', 3], ['ok', 4]]);
+  for (const u of GMM) { const mine = seen.filter((x) => x.u === u); assert.ok(mine.length >= 3, 'alle drei Pfade rufen die URL unverändert ab'); assert.ok(mine.every((x) => x.method === 'GET' && x.redirect === 'manual')); }
+});
+
+test('Live-Schritte werden nie aus einer früheren Ausführung wiederverwendet (alter Fehlschlag blockiert keinen neuen Lauf)', async () => {
+  const { runEngineering } = await import('../src/catalog/engineer.mjs');
+  const res = async () => [{ address: '93.184.216.34', family: 4 }]; let state = null; const saved = []; const persist = (s) => { state = JSON.parse(JSON.stringify(s)); saved.push(1); };
+  const base = { goal: 'GMM', catalogId: 'tst-gmm', urls: GMM, mode: 'live', allowLive: true, resolve: res, state: null, persist, now: () => Date.now() };
+  const bad = async () => { throw err('ECONNRESET'); };
+  const r1 = await runEngineering({ ...base, executionId: 'a1', fetchImpl: bad });
+  assert.notEqual(r1.status, 'done');
+  const good = async (u) => new Response(gmmBody(u === GMM[0] ? 3 : 4), { status: 200, headers: { 'content-type': 'application/json' } });
+  const r2 = await runEngineering({ ...base, executionId: 'a2', fetchImpl: good, state });
+  const fresh = r2.stepLog.slice(r1.stepLog.length); assert.equal(fresh.find((s) => s.step === 'dryrun')?.state, 'ok', 'erster Dry-Run der neuen Ausführung wird wirklich ausgeführt');
+  assert.ok(r2.lastDry.sources.every((s) => s.code !== 'network'), 'kein alter Netzwerkfehler: ' + JSON.stringify(r2.lastDry.sources.map((s) => s.code)));
+});
