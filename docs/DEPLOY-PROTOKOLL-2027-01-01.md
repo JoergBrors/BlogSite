@@ -1,0 +1,37 @@
+# Deploy-Protokoll Produktion: Stand `main` 20d4094
+
+Nichts davon ist ausgeführt. Ergänzt `docs/DEPLOY-CHECKLISTE-2027-01-01.md`. Jede Phase wird einzeln freigegeben. Belege aus den Trockenläufen (`deploy-strato`, `dry_run=true`): Lauf 53152866585 (ohne Agent-Pakete) und 53153088741 (mit Agent-Paketen), beide Stand `20d4094`, Paket-Prüfsumme OK, keine `.env`/Schlüssel/`router.php` im Paket.
+
+## Phase A: Vor dem Start (Betreiber, auf dem Webspace)
+1. Datenbank sichern (`tools/backup.php`) und Lesbarkeit der Sicherung prüfen – Pflicht, weil Migrationen beim ersten Seitenaufruf automatisch laufen.
+2. Ausgangsstand notieren: Anzahl `schema_migrations`, angewendete Agent-Version je Runtime (Cockpit), aktuelle `VERSION.txt`.
+3. `config/.env`: `APP_SECRET` gesetzt (≥ 32 Zeichen). Bewusst entscheiden, ob `PUBLIC_MCP=1` und `PUBLIC_MCP_TOOLS` die öffentlichen Lesewerkzeuge freischalten.
+4. Ruhiges Zeitfenster wählen (während der Übertragung antwortet die App mit 503).
+
+## Phase B: Deploy
+1. Workflow `deploy-strato`: `confirm=DEPLOY`, `dry_run=false`, `agent_packages=false` (Agent-Release ist Phase D).
+2. Freigabe in der Umgebung `strato-production`; erst danach wird übertragen.
+3. Ablauf des Workflows: Prüfsumme prüfen, `config/deploy.lock` setzen (503), ohne `config/` und ohne Löschen übertragen, Sperre entfernen. Bei Abbruch bleibt die Sperre (gemischter Stand) und verfällt nach 45 Minuten – erst das Log lesen, nicht blind neu starten.
+
+## Phase C: Direkt danach prüfen
+1. Eine normale Seite aufrufen (löst die Migrationen aus); `schema_migrations` hat 69 Einträge (064–069 eingeschlossen); Server-Log enthält kein `BlogSite migrate:`.
+2. `VERSION.txt` nennt `20d4094`.
+3. `bash tools/check-webroot.sh` (nur lesend).
+4. Admin: MCP-Plattform (Tabs, Einrichtungsassistent, Zustimmungsseite), Toast-Meldungen (Desktop/Mobil), Abhängigkeitshinweis beim Aktivieren eines Catalogs.
+5. Artikelabruf: `…/version`, `…/content` (Seiten und Gesamt-Hash), bedingter Abruf mit ETag (304), Entwurf → 404; bei `PUBLIC_MCP=1` zeigt `/mcp/public` nur die sechs Lesewerkzeuge.
+6. Revisionsschutz: falscher `expectedContentHash` → `version_conflict`.
+7. Engineering: nichts aktivieren (nur im Cockpit durch den Betreiber).
+
+## Phase D: Agent 0.2.7 (später, getrennt, erst nach sauberer Phase C)
+1. Runtimes im Cockpit prüfen.
+2. Tag `agent-v0.2.7`, `release-docker` (Freigabe `RELEASE`), `deploy-strato` mit `agent_packages=true`; jeder Schritt einzeln freigegeben.
+3. Gebaute Pakete (Trockenlauf 53153088741), SHA-256 geprüft: `blogsite-agent-0.2.7-x64.msi` `29d0e874ad84bf6a3a091eb7cc599a634a2d27f935407daac4afd449b59cb39b`, `blogsite-agent_0.2.7_amd64.deb` `e0d0c79863e599970fda02f885d19f8bbce60b645ba8b7b14b1963073865b8fb`. Nach dem echten Bau die Werte erneut vergleichen.
+4. Nicht getestet: Windows-Update und `.deb`-Installation auf echten Systemen. Die Dev-Runtime „Testdocker“ nicht mit Testbefehlen belasten.
+
+## Abbruch und Rückweg
+- Workflow bricht ab: Log lesen; die Sperre verfällt nach 45 Minuten.
+- Fehler nach dem Deploy: vorherigen Stand über denselben Workflow erneut deployen (Migrationen sind additiv, alte Spalten bleiben ungenutzt).
+- Migration fehlgeschlagen oder unklar: nicht wiederholen, aus der Sicherung (Phase A) zurückspielen – besonders bei Abbruch mitten in einer DDL-Anweisung.
+
+## Offen
+Echte MCP-Clients (ChatGPT, Claude, Entra) und Dev-Cloud-Abnahme des Artikelabrufs nicht getestet; Last und HTTP-Kompression auf STRATO; F-02 und F-14 (Produktiv-Catalogs) gehören nicht zu diesem Deploy.
