@@ -109,7 +109,8 @@ export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllo
     let buf; try { buf = Buffer.from(await res.arrayBuffer()); } catch (e) { e.tcode = classifyError(e).code; obs({ url, hop, error: e, ms: Date.now() - t0 }); throw e; }
     if (buf.length > maxBytes) { const e = Object.assign(new Error('Antwort zu groß'), { tcode: 'too_large' }); obs({ url, hop, error: e, status: res.status, bytes: buf.length, ms: Date.now() - t0 }); throw e; }
     obs({ url, hop, status: res.status, bytes: buf.length, ms: Date.now() - t0, headers: res.headers, text: decodeBody(buf, res.headers) });
-    return { status: res.status, headers: res.headers, text: decodeBody(buf, res.headers), url };
+    const pdf = /application\/pdf/i.test(res.headers?.get?.('content-type') ?? ''); // Rohbytes nur für PDF (Adapter pdf.text); sonst wie bisher nur Text
+    return { status: res.status, headers: res.headers, text: pdf ? '' : decodeBody(buf, res.headers), url, ...(pdf ? { body: buf } : {}) };
   }
   throw Object.assign(new Error('Zu viele Umleitungen'), { tcode: 'too_many_redirects' });
 }

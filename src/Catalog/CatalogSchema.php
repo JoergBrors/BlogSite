@@ -100,7 +100,7 @@ final class CatalogSchema
             + (isset($d['linkPolicy']) ? ['linkPolicy' => self::linkPolicy((array) $d['linkPolicy'])] : []);
     }
 
-    public const LINK_TYPES = ['html', 'json', 'text', 'markdown'];
+    public const LINK_TYPES = ['html', 'json', 'text', 'markdown', 'pdf'];
 
     /**
      * Link-Richtlinie für den Deep Link Fetcher (ADR-CATALOG-015): nur ausdrücklich freigegebene Hosts/Pfade/Typen. Standard: aus.
@@ -124,16 +124,46 @@ final class CatalogSchema
             }
             $paths[$x] = $x;
         }
+        // ADR-CATALOG-031 (M3): exakte Pfade, Ausschlüsse und Budgets – nur gesetzt, wenn angegeben (alte Richtlinien und ihre Hashes bleiben unverändert)
+        $lists = [];
+        foreach (['exactPaths', 'exclude'] as $k) {
+            if (!isset($p[$k])) {
+                continue;
+            }
+            $l = [];
+            foreach ((array) $p[$k] as $x) {
+                $x = trim((string) $x);
+                if (preg_match('#^/[A-Za-z0-9._~/-]{0,99}$#', $x) !== 1) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: ' . $k . ' ungültig.');
+                }
+                $l[$x] = $x;
+            }
+            if (count($l) > 20) {
+                throw new \InvalidArgumentException('Link-Richtlinie: höchstens 20 Einträge in ' . $k . '.');
+            }
+            $lists[$k] = array_values($l);
+        }
+        $budgets = [];
+        foreach (['maxDepth' => [1, 2], 'maxRequests' => [1, 100], 'maxTotalBytes' => [100_000, 20_000_000], 'maxRunSeconds' => [5, 300]] as $k => [$lo, $hi]) {
+            if (!isset($p[$k])) {
+                continue;
+            }
+            $v = filter_var($p[$k], FILTER_VALIDATE_INT);
+            if ($v === false || $v < $lo || $v > $hi) {
+                throw new \InvalidArgumentException('Link-Richtlinie: ' . $k . ' muss zwischen ' . $lo . ' und ' . $hi . ' liegen.');
+            }
+            $budgets[$k] = $v;
+        }
         $types = array_values(array_unique(array_map('strval', (array) ($p['types'] ?? ['html', 'json', 'text']))));
         if (!$types || array_diff($types, self::LINK_TYPES)) {
-            throw new \InvalidArgumentException('Link-Richtlinie: Dokumenttypen nur html, json, text, markdown.');
+            throw new \InvalidArgumentException('Link-Richtlinie: Dokumenttypen nur html, json, text, markdown, pdf.');
         }
         $links = (int) ($p['maxLinks'] ?? 2);
         $bytes = (int) ($p['maxBytes'] ?? 1_000_000);
         if (count($hosts) > 20 || count($paths) > 10 || $links < 1 || $links > 5 || $bytes < 50_000 || $bytes > 2_000_000) {
             throw new \InvalidArgumentException('Link-Richtlinie: höchstens 20 Hosts, 10 Pfade, 1–5 Links je Eintrag, 50 KB–2 MB je Abruf.');
         }
-        return ['enabled' => ($p['enabled'] ?? false) === true && $hosts !== [], 'hosts' => array_values($hosts), 'paths' => array_values($paths), 'types' => $types, 'maxLinks' => $links, 'maxBytes' => $bytes];
+        return ['enabled' => ($p['enabled'] ?? false) === true && $hosts !== [], 'hosts' => array_values($hosts), 'paths' => array_values($paths), 'types' => $types, 'maxLinks' => $links, 'maxBytes' => $bytes] + $lists + $budgets;
     }
 
     /** @param array<string,mixed> $s @param array<string,bool> $seen @return array<string,mixed> */

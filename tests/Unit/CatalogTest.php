@@ -605,7 +605,7 @@ final class CatalogTest extends TestCase
 
     public function testLinkPolicyValidationAndDocumentStoreEnforcesHosts(): void
     {
-        foreach ([['hosts' => ['localhost']], ['hosts' => ['10.0.0.1']], ['hosts' => ['a.example.org'], 'paths' => ['docs']], ['hosts' => ['a.example.org'], 'types' => ['pdf']], ['hosts' => ['a.example.org'], 'maxLinks' => 9]] as $bad) {
+        foreach ([['hosts' => ['localhost']], ['hosts' => ['10.0.0.1']], ['hosts' => ['a.example.org'], 'paths' => ['docs']], ['hosts' => ['a.example.org'], 'types' => ['exe']], ['hosts' => ['a.example.org'], 'maxLinks' => 9]] as $bad) {
             try {
                 \BlogSite\Catalog\CatalogSchema::linkPolicy($bad);
                 $this->fail('akzeptiert');

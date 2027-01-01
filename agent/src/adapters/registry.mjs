@@ -9,6 +9,9 @@ import { runDryRun } from '../catalog/dryrun.mjs';
 import { evaluate } from '../catalog/quality.mjs';
 import { ENGINE_REV } from '../catalog/engineer.mjs';
 import { TRANSPORT_REV } from '../gateway/transport.mjs';
+import * as htmlTable from '../catalog/adapters/html-table.mjs';
+import * as pdfMod from '../catalog/adapters/pdf.mjs';
+import { extractHtmlLinks, selectLinks } from '../catalog/deeplink.mjs';
 
 export const TEST_KINDS = Object.freeze(['fixture', 'contract', 'integration', 'live', 'parity', 'regression', 'fault']);
 export const REGISTRY_VERSION = 1;
@@ -48,7 +51,20 @@ export const ADAPTERS = [
     configSchema: {}, dependencies: ['http.transport'], note: 'Adapter vorhanden und über eigene Testdateien abgedeckt; Runner-Anbindung folgt (keine Suite).' },
   { id: 'enrichment.legacy_lookup', type: 'lookup', module: 'catalog/lookup.mjs', rev: '1', supported: true, runnerBinding: 'planned', capabilities: ['enrichment.provider.legacy_lookup'], testKinds: [], configSchema: {}, dependencies: ['http.transport'], note: 'Runner-Anbindung folgt.' },
   { id: 'llm.providers', type: 'ai_provider', module: 'provider-models.mjs, batch/openai.mjs, azure.mjs', rev: '1', supported: true, runnerBinding: 'planned', capabilities: ['llm.adapter.openai', 'llm.adapter.anthropic', 'llm.adapter.azure'], testKinds: [], configSchema: {}, dependencies: [], costBearing: true, note: 'Kostenpflichtig: nie ohne ausdrückliche Freigabe getestet; keine Suite im Kern.' },
-  { id: 'document.pdf', type: 'document', module: null, rev: null, supported: false, capabilities: [], testKinds: [], configSchema: {}, dependencies: [], note: 'PDF wird nicht unterstützt (keine Extraktion im Agent).' },
+  // ADR-CATALOG-031 (M4–M6): reine Extraktions-Adapter (kein Netz, keine KI); Eingaben als Daten (html, pdfBase64), Ergebnis nur Zähler/Struktur zum Vergleichen
+  { id: 'html.table', type: 'extraction', module: 'catalog/adapters/html-table.mjs', rev: htmlTable.VERSION, supported: true, capabilities: ['extract.html_table'], testKinds: ['fixture', 'contract', 'regression'],
+    configSchema: { html: 'string', spec: '{select, columns[{name, from, type, required, values}], locale, skipRowIf, maxRows}' }, dependencies: [],
+    async run({ input }) { const r = htmlTable.extractTable(String(input.html ?? ''), input.spec ?? { columns: [] }); return { actual: { code: r.status, status: r.status, counts: r.counts, header: r.table?.header ?? [], first: r.rows[0]?.values ?? null, last: r.rows.at(-1)?.values ?? null, rejected: r.rejected.map((x) => ({ row: x.row, reason: x.reason })), issues: r.issues }, measures: { bytes: String(input.html ?? '').length } }; } },
+  { id: 'pdf.text', type: 'extraction', module: 'catalog/adapters/pdf.mjs', rev: pdfMod.VERSION, supported: true, capabilities: ['extract.pdf_text'], testKinds: ['fixture', 'contract', 'fault', 'regression'],
+    configSchema: { pdfBase64: 'base64', limits: 'optional: maxBytes, maxStreamBytes, maxRunMs' }, dependencies: [], note: 'Eigener Minimal-Parser; gescannte/verschlüsselte PDFs ⇒ eindeutiger Status, kein OCR.',
+    async run({ input }) { const b = Buffer.from(String(input.pdfBase64 ?? ''), 'base64'); const r = pdfMod.parsePdf(b, input.limits ?? {}); return { actual: { code: r.status, status: r.status, pages: r.pages.length, title: r.meta.title, firstLine: r.text.split('\n')[0] ?? '', chars: r.text.length, warnings: r.warnings }, measures: { bytes: b.length } }; } },
+  { id: 'pdf.table', type: 'extraction', module: 'catalog/adapters/pdf.mjs', rev: pdfMod.VERSION, supported: true, capabilities: ['extract.pdf_table'], testKinds: ['fixture', 'contract', 'regression'],
+    configSchema: { pdfBase64: 'base64', headerStart: 'string', page: 'integer' }, dependencies: ['pdf.text'], note: 'Tabellen best effort aus Textpositionen; nicht ausgerichtete Zeilen werden verworfen, nie geraten.',
+    async run({ input }) { const b = Buffer.from(String(input.pdfBase64 ?? ''), 'base64'); const p = pdfMod.parsePdf(b); const pg = p.pages[(input.page ?? 1) - 1]; const t = pg ? pdfMod.pdfTable(pg, { headerStart: input.headerStart ?? null }) : { status: p.status, header: [], rows: [], rejected: [] }; return { actual: { code: t.status, status: t.status, header: t.header, rows: t.rows.length, first: t.rows[0] ?? null, rejected: t.rejected.length }, measures: { bytes: b.length } }; } },
+  { id: 'reference.links', type: 'extraction', module: 'catalog/deeplink.mjs', rev: '2', supported: true, capabilities: ['extract.reference_links'], testKinds: ['fixture', 'contract', 'regression'],
+    configSchema: { html: 'string', pageUrl: 'https-URL', policy: 'Link-Richtlinie' }, dependencies: [],
+    async run({ input }) { const c = extractHtmlLinks(String(input.html ?? ''), input.pageUrl); const s = selectLinks(input.policy ?? { enabled: false }, c); return { actual: { code: 'ok', candidates: c.length, eligible: s.eligible.length, first: s.eligible[0] ?? null, skipped: s.skipped }, measures: { bytes: String(input.html ?? '').length } }; } },
+  { id: 'document.ocr', type: 'document', module: null, rev: null, supported: false, capabilities: [], testKinds: [], configSchema: {}, dependencies: [], note: 'OCR für gescannte PDFs wird nicht unterstützt (nur deaktivierter Platzhalter; kein Text wird erfunden).' },
 ];
 
 const dependents = (a) => a.dependencies ?? [];

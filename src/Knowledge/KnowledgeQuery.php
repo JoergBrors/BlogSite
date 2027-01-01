@@ -11,7 +11,7 @@ use PDO;
  */
 final class KnowledgeQuery
 {
-    public const DOC_TYPES = ['html', 'json', 'text', 'markdown'];
+    public const DOC_TYPES = ['html', 'json', 'text', 'markdown', 'pdf'];
 
     /** @param \Closure():\DateTimeImmutable $now */
     public function __construct(private readonly PDO $pdo, private readonly \Closure $now)

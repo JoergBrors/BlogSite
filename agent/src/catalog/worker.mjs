@@ -79,19 +79,23 @@ export class CatalogWorker {
    * Gespeicherte Ergebnisse gelten nur für dieselbe Richtlinie (Hash); eine geänderte Richtlinie ruft neu ab. Messwerte je Zyklus in out.deeplinks (Zähler, nie Inhalte).
    */
   async #deepLinks(c, s, records, st, out, refsOf = () => []) {
-    const pol = c.definition.linkPolicy; st.docs ??= {}; let budget = 20 - (out.docs ?? 0); const ph = linkPolicyHash(pol);
+    const pol = c.definition.linkPolicy; st.docs ??= {}; let budget = (pol.maxRequests ?? 20) - (out.docs ?? 0); const ph = linkPolicyHash(pol); let usedBytes = 0; const byteCap = pol.maxTotalBytes ?? Infinity; const t0 = this.now(); const timeCap = (pol.maxRunSeconds ?? Infinity) * 1000;
     const m = (out.deeplinks ??= { candidates: 0, eligible: 0, requested: 0, ok: 0, failed: 0, cached: 0, persisted: 0, persistFailed: 0, skipped: {}, byCode: {} });
     for (const rec of records) {
       const sel = selectLinks(pol, [rec.canonical_url, ...(rec.evidence ?? []), ...refsOf(rec)]); m.candidates += sel.candidates; m.eligible += sel.eligible.length;
       for (const [k, n] of Object.entries(sel.skipped)) m.skipped[k] = (m.skipped[k] ?? 0) + n;
-      for (const url of sel.eligible) {
+      const queue = sel.eligible.map((url) => ({ url, depth: 1 })); const queued = new Set(sel.eligible);
+      while (queue.length) {
+        const { url, depth } = queue.shift();
         const seen = st.docs[url]; const age = this.now() - (seen?.at ?? 0);
         if (seen && seen.ph === ph && (seen.ok ? age < 7 * 86_400_000 : age < 86_400_000)) { m.cached++; continue; }
         if (budget <= 0) { m.skipped.budget = (m.skipped.budget ?? 0) + 1; continue; }
+        if (usedBytes >= byteCap) { m.skipped.bytes_budget = (m.skipped.bytes_budget ?? 0) + 1; continue; }
+        if (this.now() - t0 > timeCap) { m.skipped.time_budget = (m.skipped.time_budget ?? 0) + 1; continue; }
         budget--; out.docs = (out.docs ?? 0) + 1; m.requested++;
-        const r = await fetchReference(url, pol, this.fetchOpts);
+        const r = await fetchReference(url, pol, this.fetchOpts); usedBytes += r.bytes ?? 0; m.bytes = (m.bytes ?? 0) + (r.bytes ?? 0);
         st.docs[url] = { at: this.now(), ok: r.code === 'ok', ph };
-        if (r.code === 'ok') m.ok++; else { m.failed++; m.byCode[r.code] = (m.byCode[r.code] ?? 0) + 1; }
+        if (r.code === 'ok') { m.ok++; if (depth < (pol.maxDepth ?? 1) && r.links) { const s2 = selectLinks(pol, r.links, { base: url }); for (const [k, n] of Object.entries(s2.skipped)) m.skipped[k] = (m.skipped[k] ?? 0) + n; m.candidates += s2.candidates; for (const u2 of s2.eligible) if (!queued.has(u2)) { queued.add(u2); queue.push({ url: u2, depth: depth + 1 }); m.eligible++; } } } else { m.failed++; m.byCode[r.code] = (m.byCode[r.code] ?? 0) + 1; }
         try { const a = await this.api('/api/connect/agent/catalogs', { op: 'document', catalog: c.key, source: rec._src ?? s?.id ?? '', ...(r.code === 'ok' ? { ...r.doc, status: 'ok' } : { url, status: r.code }) }); if (r.code === 'ok') { if ((a?.status ?? 200) < 300) m.persisted++; else m.persistFailed++; } } catch { delete st.docs[url]; if (r.code === 'ok') m.persistFailed++; }
       }
     }

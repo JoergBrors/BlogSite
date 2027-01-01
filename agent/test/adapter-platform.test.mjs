@@ -15,7 +15,7 @@ const cap = JSON.parse(readFileSync(join(ROOT, 'tools/capabilities/coverage-map.
 test('Registry: Discovery mit Version, Build, Capabilities, Schema, Abhängigkeiten, Testarten, Health; Nicht-Unterstütztes ausdrücklich', () => {
   const all = listAdapters(); assert.ok(all.length >= 8);
   for (const a of all) for (const k of ['id', 'type', 'version', 'agentVersion', 'build', 'capabilities', 'configSchema', 'dependencies', 'testKinds', 'health', 'supported', 'runnerBinding']) assert.ok(k in a, `${a.id}: ${k}`);
-  const pdf = getAdapter('document.pdf'); assert.equal(pdf.supported, false); assert.equal(pdf.health.status, 'unsupported'); assert.match(pdf.note, /nicht unterstützt/);
+  const pdf = getAdapter('document.ocr'); assert.equal(pdf.supported, false); assert.equal(pdf.health.status, 'unsupported'); assert.match(pdf.note, /nicht unterstützt/);
   assert.equal(getAdapter('gibt-es-nicht'), null); assert.equal(health('gibt-es-nicht').status, 'unknown');
   for (const a of all) for (const k of a.testKinds) assert.ok(TEST_KINDS.includes(k));
   assert.equal(runtimeInfo().build, all[0].build);
@@ -65,7 +65,7 @@ test('Nicht ausgeführt heißt nie PASS: live/integration = SKIPPED, nicht unter
   const s = { suite: 'skip-suite', version: '1.0.0', tests: [
     { id: 'l1', kind: 'live', adapter: 'http.transport', hosts: ['www.example.org'], input: { url: 'https://www.example.org/' }, expect: {} },
     { id: 'i1', kind: 'integration', adapter: 'http.transport', expect: {} },
-    { id: 'p1', kind: 'contract', adapter: 'document.pdf', expect: {} },
+    { id: 'p1', kind: 'contract', adapter: 'document.ocr', expect: {} },
     { id: 'e1', kind: 'contract', adapter: 'enrichment.article_url', expect: {} },
     { id: 'u1', kind: 'contract', adapter: 'gibt.es.nicht', expect: {} }] };
   const r = await runSuite(s); const st = Object.fromEntries(r.results.map((x) => [x.testId, x.status]));

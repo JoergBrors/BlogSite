@@ -916,6 +916,30 @@
     "tests/Unit/EnrichmentRunsTest.php",
     "tests/Unit/McpFullCoverageTest.php"
    ]
+  },
+  "extract.html_table": {
+   "files": [
+    "agent/test/html-table.test.mjs",
+    "agent/test/adapter-extraction.test.mjs"
+   ]
+  },
+  "extract.pdf_text": {
+   "files": [
+    "agent/test/pdf.test.mjs",
+    "agent/test/adapter-extraction.test.mjs"
+   ]
+  },
+  "extract.pdf_table": {
+   "files": [
+    "agent/test/pdf.test.mjs",
+    "agent/test/adapter-extraction.test.mjs"
+   ]
+  },
+  "extract.reference_links": {
+   "files": [
+    "agent/test/deeplink-ext.test.mjs",
+    "agent/test/adapter-extraction.test.mjs"
+   ]
   }
  }
 }

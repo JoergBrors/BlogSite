@@ -25,3 +25,20 @@ Stand 2027-01-01. Grundlage ist die Code-Analyse; die beiden Läufe (DEV `1E5MMY
 
 ## Tests (ohne KI, ohne Netz)
 `agent/test/deeplink-pipeline.test.mjs` (GMM-Muster: Normalisierung, Richtlinie, Kandidatenwahl, Hash, Dry-Run-Stufe, Gate, SSRF, Worker mit Referenzen, Cache-Invalidierung), `EngineeringReplayTest` (Dokumente, Rollback, Richtlinie), `LinkPolicyTest`. **Nicht ausgeführt:** Live-Dry-Run GMM 600 (DEV/PROD), echter MCP-Abruf gegen Produktionsdaten. Kein PASS für Deep-Link-Funktionsprüfungen ohne diesen Ausführungsnachweis.
+
+## Erweiterungen (ADR-CATALOG-031, M3)
+Alle neuen Felder sind optional; alte Richtlinien bleiben gültig und behalten ihren Richtlinien-Hash (keine Invalidierung gespeicherter Abrufe).
+
+| Feld | Bedeutung |
+|---|---|
+| `exactPaths` | Exakte Pfade (Schrägstrich am Ende egal), zusätzlich zu den Präfixen in `paths`. Sind `paths` und `exactPaths` leer, gelten alle Pfade (wie bisher). |
+| `exclude` | Pfad-Präfixe, die nie abgerufen werden; **gewinnt immer** (Code `excluded`). |
+| `types` | zusätzlich `pdf` (eigener Minimal-Parser, siehe unten). |
+| `maxDepth` | 1 (Standard) oder 2: Bei 2 werden zulässige Folge-Links einer abgerufenen HTML-Seite einmal weiterverfolgt (nie tiefer). |
+| `maxRequests` | Abrufe je Zyklus (1–100, Standard 20). |
+| `maxTotalBytes` | Gesamtbytes je Zyklus (100 KB–20 MB). |
+| `maxRunSeconds` | Laufzeit je Zyklus (5–300 s). |
+
+Kandidaten aus HTML (`extractHtmlLinks`): relative Adressen werden gegen `<base href>` bzw. die Seitenadresse aufgelöst; Tracking-Parameter und Fragmente entfallen; Links im Inhalt und PDF-Links zählen vor Navigation/Fußbereich. Jede Weiterleitung wird weiterhin gegen die Hostliste geprüft, SSRF-Schutz und Robots-Regeln gelten unverändert.
+
+**PDF** (`types` enthält `pdf`): Der Agent liest Text-PDFs mit dem eigenen Parser (`agent/src/catalog/adapters/pdf.mjs`, nur `node:zlib`). Gescannte PDFs ⇒ `not_extractable`, verschlüsselte ⇒ `encrypted`, zu groß ⇒ `too_large`, Objektströme (PDF ≥ 1.5 komprimiert) ⇒ `pdf_unsupported`; es wird nie Text erfunden und kein OCR ausgeführt. Skripte, Aktionen und eingebettete Adressen werden weder ausgeführt noch verfolgt. Die Seiten werden als Abschnitte („Seite n“) abgelegt; höchstens 40 Abschnitte je Dokument.
