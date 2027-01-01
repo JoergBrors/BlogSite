@@ -784,6 +784,48 @@
     "tests/Unit/McpSetupTest.php",
     "tests/e2e/mcp-scope-ui.mjs"
    ]
+  },
+  "mcp.tool.article_get_content": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ArticleContentServiceTest.php",
+    "tests/e2e/article-content.mjs"
+   ]
+  },
+  "mcp.tool.article_get_outline": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ArticleContentServiceTest.php",
+    "tests/e2e/article-content.mjs"
+   ]
+  },
+  "mcp.tool.article_get_section": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ArticleContentServiceTest.php",
+    "tests/e2e/article-content.mjs"
+   ]
+  },
+  "mcp.tool.article_get_sources": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ArticleContentServiceTest.php",
+    "tests/e2e/article-content.mjs"
+   ]
+  },
+  "mcp.tool.article_get_media": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ArticleContentServiceTest.php",
+    "tests/e2e/article-content.mjs"
+   ]
+  },
+  "mcp.tool.article_get_version": {
+   "files": [
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/ArticleContentServiceTest.php",
+    "tests/e2e/article-content.mjs"
+   ]
   }
  }
 }

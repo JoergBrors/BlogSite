@@ -1,40 +1,41 @@
 # Capability-Gesamtmatrix
 
-Stand: Commit `cad778f965fcc8797e108ff3a0b92dd855c12810`, Arbeitsbaum `clean`, Fixture-Version `436a174358c6c06d`. **Nur PASS zählt als bestanden. FAIL, SKIP, BLOCKED, MANUAL, READY, STALE und NOT_RUN werden getrennt ausgewiesen.** Ergebnisse, die nicht zu diesem Stand gehören, stehen als STALE.
+Stand: Commit `3c468d8cae76e53d33cf05284ee3ba3c86b79098`, Arbeitsbaum `dirty:900716e4ad259b5f`, Fixture-Version `436a174358c6c06d`. **Nur PASS zählt als bestanden. FAIL, SKIP, BLOCKED, MANUAL, READY, STALE und NOT_RUN werden getrennt ausgewiesen.** Ergebnisse, die nicht zu diesem Stand gehören, stehen als STALE.
 
 ## Zusammenfassung
 
-- Capabilities: **106** · Implementierung: implemented 102, not_implemented 1, partial 1, planned 2
-- Verifikation (aus Gruppenergebnissen): PASS 92, BLOCKED 14
-- Nachweisarten (Capabilities mit …): Unit/Integration 106, Replay 14, Browser 0, Live 0
-- Findings: 47 (offen 6, behoben 38)
+- Capabilities: **112** · Implementierung: implemented 108, not_implemented 1, partial 1, planned 2
+- Verifikation (aus Gruppenergebnissen): PASS 98, BLOCKED 14
+- Nachweisarten (Capabilities mit …): Unit/Integration 112, Replay 14, Browser 0, Live 0
+- Findings: 47 (offen 2, behoben 41)
 
 ## Testgruppen
 
 | Gruppe | Status | PASS | FAIL | SKIP | BLOCKED | Lauf-ID | Hinweis |
 |---|---|---|---|---|---|---|---|
-| Discovery Coverage (`discovery`) | PASS | 24 | 0 | 0 | 0 | aa4183f2 |  |
-| HTML Fetch (`html`) | PASS | 34 | 0 | 0 | 0 | aa4183f2 |  |
-| HTTP Fetch (`http`) | PASS | 37 | 0 | 0 | 0 | aa4183f2 |  |
-| Source Parser (`parser`) | PASS | 34 | 0 | 0 | 0 | aa4183f2 |  |
-| JSON Mapping (`mapping`) | PASS | 41 | 0 | 0 | 0 | aa4183f2 |  |
-| Enrichment Provider (`provider`) | PASS | 115 | 0 | 0 | 0 | aa4183f2 |  |
-| Deep Link Fetch (`deeplink`) | PASS | 20 | 0 | 0 | 0 | aa4183f2 |  |
-| Master Profiles (`master`) | PASS | 30 | 0 | 0 | 0 | aa4183f2 |  |
-| Knowledge Store (`knowledge`) | PASS | 54 | 0 | 0 | 0 | aa4183f2 |  |
-| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 | 0 | aa4183f2 |  |
-| LLM Payload (`llm`) | PASS | 104 | 0 | 0 | 0 | aa4183f2 |  |
-| Security Regression (`security`) | PASS | 41 | 0 | 0 | 0 | aa4183f2 |  |
-| Migration (`migration`) | PASS | 16 | 0 | 0 | 0 | aa4183f2 |  |
-| Fault Injection (`faults`) | PASS | 25 | 0 | 0 | 0 | aa4183f2 |  |
-| Production Replay (`replay`) | BLOCKED | 527 | 0 | 0 | 5 | aa4183f2 | node tools/capabilities/run-chains.mjs: 5 Prüfungen blockiert (Voraussetzung fehlt, zählen nicht als bestanden) |
-| Autonomous Catalog Engineering (`engineering`) | PASS | 130 | 0 | 0 | 0 | aa4183f2 |  |
-| Engineering E2E (lokaler MCP-Transport, Cockpit-Browser) (`engineering-e2e`) | PASS | 83 | 0 | 0 | 0 | aa4183f2 |  |
-| MCP Scope Management (Profile, OAuth, Setup, Diagnose, Browser-E2E) (`mcp-scope`) | PASS | 176 | 0 | 0 | 0 | aa4183f2 |  |
-| Testauswertung (Selbsttest) (`evaluation`) | PASS | 17 | 0 | 0 | 0 | aa4183f2 |  |
-| Local E2E (`e2e`) | MANUAL | 0 | 0 | 0 | 0 | aa4183f2 |  |
-| Cloud/Staging E2E (`cloud`) | BLOCKED | 0 | 0 | 0 | 1 | aa4183f2 | node tools/capabilities/staging-readiness.mjs: Voraussetzung fehlt |
-| Full Regression (`full`) | PASS | 1619 | 0 | 0 | 0 | aa4183f2 |  |
+| Discovery Coverage (`discovery`) | PASS | 24 | 0 | 0 | 0 | 2014beca |  |
+| HTML Fetch (`html`) | PASS | 34 | 0 | 0 | 0 | 2014beca |  |
+| HTTP Fetch (`http`) | PASS | 37 | 0 | 0 | 0 | 2014beca |  |
+| Source Parser (`parser`) | PASS | 34 | 0 | 0 | 0 | 2014beca |  |
+| JSON Mapping (`mapping`) | PASS | 41 | 0 | 0 | 0 | 2014beca |  |
+| Enrichment Provider (`provider`) | PASS | 115 | 0 | 0 | 0 | 2014beca |  |
+| Deep Link Fetch (`deeplink`) | PASS | 20 | 0 | 0 | 0 | 2014beca |  |
+| Master Profiles (`master`) | PASS | 30 | 0 | 0 | 0 | 2014beca |  |
+| Knowledge Store (`knowledge`) | PASS | 54 | 0 | 0 | 0 | 2014beca |  |
+| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 | 0 | 2014beca |  |
+| LLM Payload (`llm`) | PASS | 104 | 0 | 0 | 0 | 2014beca |  |
+| Security Regression (`security`) | PASS | 41 | 0 | 0 | 0 | 2014beca |  |
+| Migration (`migration`) | PASS | 16 | 0 | 0 | 0 | 2014beca |  |
+| Fault Injection (`faults`) | PASS | 25 | 0 | 0 | 0 | 2014beca |  |
+| Production Replay (`replay`) | BLOCKED | 527 | 0 | 0 | 5 | 2014beca | node tools/capabilities/run-chains.mjs: 5 Prüfungen blockiert (Voraussetzung fehlt, zählen nicht als bestanden) |
+| Autonomous Catalog Engineering (`engineering`) | PASS | 130 | 0 | 0 | 0 | 2014beca |  |
+| Engineering E2E (lokaler MCP-Transport, Cockpit-Browser) (`engineering-e2e`) | PASS | 83 | 0 | 0 | 0 | 2014beca |  |
+| MCP Scope Management (Profile, OAuth, Setup, Diagnose, Browser-E2E) (`mcp-scope`) | PASS | 176 | 0 | 0 | 0 | 2014beca |  |
+| Testauswertung (Selbsttest) (`evaluation`) | PASS | 17 | 0 | 0 | 0 | 2014beca |  |
+| Verlustfreier Artikelabruf (Public MCP, Public REST, geschützter MCP; lokal simuliert) (`article-content`) | PASS | 27 | 0 | 0 | 0 | 2014beca |  |
+| Local E2E (`e2e`) | MANUAL | 0 | 0 | 0 | 0 | 2014beca |  |
+| Cloud/Staging E2E (`cloud`) | BLOCKED | 0 | 0 | 0 | 1 | 2014beca | node tools/capabilities/staging-readiness.mjs: Voraussetzung fehlt |
+| Full Regression (`full`) | PASS | 1625 | 0 | 0 | 0 | 2014beca |  |
 
 Hinweis: „Full Regression“ und „Production Replay“ überlappen thematische Gruppen; ihre Zähler dürfen **nicht** mit den Gruppenzählern addiert werden.
 
@@ -59,7 +60,7 @@ Hinweis: „Full Regression“ und „Production Replay“ überlappen thematisc
 | enrichment.provider.article_url | implemented | BLOCKED | unit_integration, replay | F-14 |
 | enrichment.provider.reference_url | implemented | PASS | unit_integration | – |
 | enrichment.provider.json_api | implemented | PASS | unit_integration | – |
-| enrichment.provider.legacy_lookup | implemented | BLOCKED | unit_integration, replay | F-13 |
+| enrichment.provider.legacy_lookup | implemented | BLOCKED | unit_integration, replay | – |
 | enrichment.profile.apple-updates | implemented | BLOCKED | unit_integration, replay | – |
 | enrichment.profile.article-reader | implemented | PASS | unit_integration | – |
 | enrichment.profile.cve-intelligence | implemented | PASS | unit_integration | – |
@@ -68,7 +69,7 @@ Hinweis: „Full Regression“ und „Production Replay“ überlappen thematisc
 | enrichment.profile.microsoft-cloud | implemented | PASS | unit_integration | – |
 | enrichment.profile.research-papers | planned | PASS | unit_integration | – |
 | enrichment.profile.threat-research | implemented | PASS | unit_integration | – |
-| lookup.keytype.cve | implemented | BLOCKED | unit_integration, replay | F-12 |
+| lookup.keytype.cve | implemented | BLOCKED | unit_integration, replay | – |
 | lookup.keytype.ghsa | implemented | PASS | unit_integration | – |
 | lookup.keytype.adv | implemented | PASS | unit_integration | – |
 | filter.op.contains | implemented | PASS | unit_integration | – |
@@ -81,6 +82,12 @@ Hinweis: „Full Regression“ und „Production Replay“ überlappen thematisc
 | deeplink.type.markdown | implemented | PASS | unit_integration | – |
 | mcp.tool.article_search | implemented | PASS | unit_integration | – |
 | mcp.tool.article_get_public | implemented | PASS | unit_integration | – |
+| mcp.tool.article_get_content | implemented | PASS | unit_integration | – |
+| mcp.tool.article_get_outline | implemented | PASS | unit_integration | – |
+| mcp.tool.article_get_section | implemented | PASS | unit_integration | – |
+| mcp.tool.article_get_sources | implemented | PASS | unit_integration | – |
+| mcp.tool.article_get_media | implemented | PASS | unit_integration | – |
+| mcp.tool.article_get_version | implemented | PASS | unit_integration | – |
 | mcp.tool.article_list_topics | implemented | PASS | unit_integration | – |
 | mcp.tool.job_get_status | implemented | PASS | unit_integration | – |
 | mcp.tool.job_get_result | implemented | PASS | unit_integration | – |
@@ -124,7 +131,7 @@ Hinweis: „Full Regression“ und „Production Replay“ überlappen thematisc
 | mcp.tool.engineering_resume | implemented | PASS | unit_integration | – |
 | mcp.tool.engineering_cancel | implemented | PASS | unit_integration | – |
 | mcp.tool.quality_report_get | implemented | PASS | unit_integration | – |
-| mcp.tool.catalog_list | implemented | BLOCKED | unit_integration, replay | F-01 |
+| mcp.tool.catalog_list | implemented | BLOCKED | unit_integration, replay | – |
 | mcp.tool.catalog_get | implemented | BLOCKED | unit_integration, replay | – |
 | mcp.tool.enrichment_propose_profile | implemented | PASS | unit_integration | – |
 | mcp.tool.catalog_propose_change | implemented | PASS | unit_integration | – |
@@ -149,7 +156,7 @@ Hinweis: „Full Regression“ und „Production Replay“ überlappen thematisc
 | llm.adapter.google | implemented | PASS | unit_integration | – |
 | llm.adapter.mock | implemented | PASS | unit_integration | – |
 | llm.adapter.openai | implemented | BLOCKED | unit_integration, replay | – |
-| platform.migrations | implemented | BLOCKED | unit_integration, replay | F-16 |
+| platform.migrations | implemented | BLOCKED | unit_integration, replay | – |
 | platform.mcp.profiles | implemented | PASS | unit_integration | – |
 | platform.mcp.oauth-engineering | implemented | PASS | unit_integration | – |
 | platform.mcp.setup | implemented | PASS | unit_integration | – |

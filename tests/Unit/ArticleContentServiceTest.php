@@ -109,7 +109,7 @@ final class ArticleContentServiceTest extends TestCase
     {
         $r = $this->row();
         $c = (string) $this->svc->content($r, 'markdown', '', 1000)['nextCursor'];
-        foreach ([$c . 'x', substr($c, 0, -2) . 'ab', 'abc.def', str_replace('.', 'X', $c)] as $bad) {
+        foreach ([$c . 'x', substr($c, 0, -1) . (substr($c, -1) === '0' ? '1' : '0'), 'abc.def', str_replace('.', 'X', $c)] as $bad) {
             try {
                 $this->svc->content($r, 'markdown', $bad, 1000);
                 self::fail('manipulierter Cursor');
