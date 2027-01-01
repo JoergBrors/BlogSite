@@ -135,6 +135,52 @@ trait CatalogRoutes
     }
 
     /** GET /admin/anreicherung (zentrale Verwaltung und Monitoring) und /admin/anreicherung/verwenden (Vorlage in einen Catalog übernehmen). */
+    /** Knowledge Browser (M12): nur lesend, nur öffentliche aktivierte Catalogs, Recht control.view. */
+    private function knowledgeAdmin(bool $adapters = false): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('control.view')) {
+            $this->audit()->log('access.knowledge', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+            return;
+        }
+        $pdo = Db::pdo();
+        if ($adapters) { // Adapter-Gesundheit: nur lesende Selbstauskunft der Runtimes
+            $ac = new \BlogSite\Connect\AdapterCatalog($pdo, $this->clock());
+            $health = [];
+            foreach ($ac->health()['runtimes'] as $h) {
+                $health[$h['runtime']] = $h;
+            }
+            $this->render('adapter-gesundheit', 'Adapter-Gesundheit', ['identity' => $id, 'csrf' => Session::csrfToken(), 'health' => $health, 'list' => $ac->list()['runtimes'], 'info' => $ac->runtimeInfo()['runtimes']]);
+            return;
+        }
+        $cats = $pdo->query("SELECT catalog_key AS `key`, name FROM catalogs WHERE visibility = 'public' AND enabled = 1 ORDER BY name")->fetchAll();
+        $sel = (string) ($_GET['catalog'] ?? '');
+        if (!in_array($sel, array_column($cats, 'key'), true)) {
+            $sel = '';
+        }
+        $tab = in_array($_GET['tab'] ?? '', ['uebersicht', 'fakten', 'dokumente', 'anreicherung', 'aenderungen'], true) ? (string) $_GET['tab'] : 'uebersicht';
+        $data = [];
+        if ($sel !== '') {
+            $tools = new \BlogSite\Mcp\KnowledgeReadTools($pdo, $this->clock());
+            $a = ['catalog' => $sel, 'limit' => 25, 'offset' => max(0, (int) ($_GET['offset'] ?? 0)), 'maxChars' => 40000];
+            $data = match ($tab) {
+                'fakten' => $tools->run('catalog_get_facts', $a),
+                'dokumente' => $tools->run('catalog_list_documents', $a),
+                'anreicherung' => $tools->run('catalog_get_enrichments', $a),
+                'aenderungen' => $tools->run('catalog_get_delta', $a + ['since' => gmdate('c', ($this->clock())()->getTimestamp() - 7 * 86400)]),
+                default => $tools->run('catalog_get_statistics', ['catalog' => $sel]),
+            };
+            $data['tab'] = $tab;
+        }
+        $this->render('wissen', 'Wissensbestand', ['identity' => $id, 'csrf' => Session::csrfToken(), 'cats' => $cats, 'sel' => $sel, 'tab' => $tab, 'data' => $data]);
+    }
+
     private function enrichmentAdmin(string $verb): void
     {
         $this->session();

@@ -118,6 +118,8 @@ final class ProtectedRoutes
             $path === '/oauth/revoke' && $method === 'POST' => $this->oauthRevoke(),
             $path === '/admin/catalogs' && $method === 'GET' => $this->catalogsAdmin('', '', $method),
             $path === '/admin/anreicherung' && $method === 'GET' => $this->enrichmentAdmin(''),
+            $path === '/admin/wissen' && $method === 'GET' => $this->knowledgeAdmin(),
+            $path === '/admin/adapter' && $method === 'GET' => $this->knowledgeAdmin(true),
             $path === '/admin/anreicherung/verwenden' && $method === 'GET' => $this->enrichmentAdmin('verwenden'),
             $path === '/admin/anreicherung/vorschlag' && $method === 'GET' => $this->enrichmentAdmin('vorschlag'),
             (bool) preg_match('#^/admin/catalogs/(import|vorlage|aktiv|quelle|frist|bereinigen|rollback|pruefen|vorschau|regel-felder|regel-vorschau|regel-speichern|linkrichtlinie|ausfuehren|backfill|v2-kopie|loeschen|anr-vorschau|anr-speichern|anr-schalter|anr-umschalten|anr-loeschen|anr-duplizieren|anr-hoch|anr-runter|anr-test|profil-speichern|profil-loeschen|vorschlag-uebernehmen|vorschlag-ablehnen|master-migrieren)$#', $path, $m) && $method === 'POST' => $this->catalogsAdmin('', $m[1], $method),
