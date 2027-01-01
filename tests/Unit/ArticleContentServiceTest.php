@@ -105,6 +105,21 @@ final class ArticleContentServiceTest extends TestCase
         $this->svc->content($r, 'markdown', '', 1000, 'gibt-es-nicht');
     }
 
+    public function testSectionIdsWithUmlautsAreValidUtf8AndStable(): void
+    {
+        $long = 'Änderungen und Prüfergebnisse für Behörden, Größenordnungen und Qualitätssicherung im Überblick';
+        $md = "# Titel\n\n## Änderungen seit dem letzten Stand\nText A.\n\n## $long\nText B.\n\n## Änderungen seit dem letzten Stand\nText C.\n";
+        $ids = array_column($this->svc->sections($md), 'id');
+        self::assertContains('änderungen-seit-dem-letzten-stand', $ids);
+        self::assertContains('änderungen-seit-dem-letzten-stand-2', $ids, 'Duplikate werden nummeriert');
+        foreach ($ids as $id) {
+            self::assertTrue(mb_check_encoding($id, 'UTF-8'), 'gültiges UTF-8: ' . bin2hex($id));
+            self::assertMatchesRegularExpression('/^[\p{L}\p{N}_-]{1,80}$/u', $id);
+            self::assertLessThanOrEqual(62, mb_strlen($id, 'UTF-8'));
+        }
+        self::assertSame($ids, array_column($this->svc->sections($md), 'id'), 'stabil');
+    }
+
     public function testCursorIsSignedBoundAndRejectedOnChangeOrWithdrawal(): void
     {
         $r = $this->row();

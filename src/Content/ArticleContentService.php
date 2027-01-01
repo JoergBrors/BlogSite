@@ -158,7 +158,7 @@ final class ArticleContentService
     private static function slug(string $t): string
     {
         $s = trim((string) preg_replace('/[^\p{L}\p{N}]+/u', '-', mb_strtolower($t, 'UTF-8')), '-');
-        $s = substr($s, 0, 60);
+        $s = trim(mb_substr($s, 0, 60, 'UTF-8'), '-'); // Zeichen, nicht Bytes: nie mitten in einem Mehrbyte-Zeichen schneiden
         return $s === '' ? 'abschnitt' : $s;
     }
 

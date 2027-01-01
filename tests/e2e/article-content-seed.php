@@ -9,7 +9,7 @@ if ($cmd === 'clean' || $cmd === 'seed') {
     $pdo->exec("DELETE FROM articles WHERE slug LIKE 'tst-e2e-acs-%'");
 }
 if ($cmd === 'seed') {
-    $md = "Vorspann 🚀 e\u{0301}\r\n\r\n# Titel\r\n\r\n## Einleitung\r\n" . str_repeat('Größe ☃ 日本語 🚀. ', 400) . "\r\n\r\n## Ende\r\nSchluss";
+    $md = "Vorspann 🚀 e\u{0301}\r\n\r\n# Titel\r\n\r\n## Einleitung\r\n" . str_repeat('Größe ☃ 日本語 🚀. ', 400) . "\r\n\r\n## Änderungen seit dem letzten Stand\r\nText mit Umlaut-Kennung.\r\n\r\n## Ende\r\nSchluss";
     $ins = $pdo->prepare("INSERT INTO articles (slug, lang, kind, title, summary, category, body_md, body_html, body_text, ai_assisted, checked_at, published_at, status, is_test_data, owner_oid) VALUES (?,?,?,?,?,'',?,?,?,0,NULL,UTC_TIMESTAMP(),?,0,'tst-e2e')");
     $ins->execute(['tst-e2e-acs-pub', 'de', 'blog', 'E2E Inhaltsabruf', 'Kurz', $md, '<p>Inhalt 🚀</p>', 'Inhalt', 'published']);
     $ins->execute(['tst-e2e-acs-draft', 'de', 'blog', 'Entwurf', '', 'geheim', '<p>geheim</p>', 'geheim', 'draft']);

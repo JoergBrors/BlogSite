@@ -828,8 +828,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^[a-z0-9_-]{1,80}$"
-      }
+       "pattern": "^[\\p{L}\\p{N}_-]{1,80}$"
+      },
+      "description": "Abschnittskennung aus /outline (Unicode-Buchstaben und Ziffern, „-“, „_“; im Pfad prozentkodiert, z. B. %C3%A4 für ä)"
      },
      {
       "name": "cursor",

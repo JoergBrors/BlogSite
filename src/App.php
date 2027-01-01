@@ -215,7 +215,7 @@ final class App
                 $path === '/api/public/ping' => $this->apiPing(),
                 $path === '/api/public/posts' => $this->apiPosts(),
                 (bool) preg_match('#^/api/public/posts/(blog|recherche|outside)/([a-z0-9][a-z0-9-]{0,118})$#', $path, $m) => $this->apiPost($m[1], $m[2]),
-                (bool) preg_match('#^/api/public/posts/(blog|recherche|outside)/([a-z0-9][a-z0-9-]{0,118})/(content|outline|sources|media|version|section/[a-z0-9_-]{1,80})$#', $path, $m) => $this->apiPostContent($m[1], $m[2], $m[3]),
+                (bool) preg_match('#^/api/public/posts/(blog|recherche|outside)/([a-z0-9][a-z0-9-]{0,118})/(content|outline|sources|media|version|section/[^/]{1,400})$#', $path, $m) => $this->apiPostContent($m[1], $m[2], $m[3]),
                 $path === '/api/public/catalogs' || (bool) preg_match('#^/api/public/catalogs/([a-z0-9][a-z0-9._-]{0,59})/items(?:/([0-9]{1,12}))?$#', $path, $m) => $this->apiCatalogs($path, $m[1] ?? '', $m[2] ?? ''),
                 $path === '/api/public/openapi.json' => $this->apiOpenApi(),
                 $path === '/api/shortlinks' || (bool) preg_match('#^/api/shortlinks/[a-z0-9]{4,16}$#', $path) => $this->apiShortLinks($path, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
@@ -636,6 +636,14 @@ final class App
             $this->apiJson(['error' => 'not_found'], 404);
             return;
         }
+        $sectionId = '';
+        if (str_starts_with($what, 'section/')) { // Kennungen können Umlaute enthalten (Unicode-Buchstaben/Ziffern, „-“, „_“); der Pfad kommt prozentkodiert
+            $sectionId = rawurldecode(substr($what, 8));
+            if (preg_match('/^[\p{L}\p{N}_-]{1,80}$/u', $sectionId) !== 1) {
+                $this->apiJson(['error' => 'section_not_found'], 404);
+                return;
+            }
+        }
         $ver = $svc->version($r);
         $etag = $ver['etag'];
         if ($what === 'version' || $what === 'outline' || $what === 'sources' || $what === 'media' || ($g('cursor') === '' && in_array($what, ['content'], true))) {
@@ -657,7 +665,7 @@ final class App
                 $what === 'sources' => ['slug' => $r['slug'], 'sources' => $svc->sources($r)],
                 $what === 'media' => ['slug' => $r['slug'], 'media' => $svc->media($r)],
                 $what === 'content' => $svc->content($r, $g('format') ?: 'markdown', $g('cursor'), (int) ($g('limit') ?: Content\ArticleContentService::DEFAULT_LIMIT)),
-                default => $svc->content($r, 'markdown', $g('cursor'), (int) ($g('limit') ?: Content\ArticleContentService::DEFAULT_LIMIT), substr($what, 8)),
+                default => $svc->content($r, 'markdown', $g('cursor'), (int) ($g('limit') ?: Content\ArticleContentService::DEFAULT_LIMIT), $sectionId),
             };
         } catch (\InvalidArgumentException $e) {
             $this->apiJson(['error' => $e->getMessage()], $e->getMessage() === 'section_not_found' ? 404 : ($e->getMessage() === 'cursor_stale' ? 409 : 400));
