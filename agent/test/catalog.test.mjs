@@ -45,6 +45,16 @@ test('Engine: normalisiert, entfernt Markup, dedupliziert, filtert', async () =>
   const all = await runSource({ ...src, rules: {} }, { fetchOpts: fo(RSS) }); assert.equal(all.records.length, 2); assert.equal(all.records[0].title, 'Zweiter'); // neueste zuerst, Duplikat entfernt
 });
 
+test('Engine: maxRecords hebt die Obergrenze je Quelle an (höchstens 500), sonst 200', async () => {
+  const items = (n) => JSON.stringify({ v: Array.from({ length: n }, (_, i) => ({ id: 'id' + i, name: 'Eintrag ' + i })) });
+  const src = { id: 'j', type: 'json', url: 'https://example.org/a.json', rules: { items: 'v', map: { external_id: 'id', title: 'name' } } };
+  assert.equal((await runSource(src, { fetchOpts: fo(items(451)) })).records.length, 200, 'Standard bleibt 200');
+  assert.equal((await runSource({ ...src, maxRecords: 500 }, { fetchOpts: fo(items(451)) })).records.length, 451, 'alle 451 Treffer');
+  assert.equal((await runSource({ ...src, maxRecords: 100 }, { fetchOpts: fo(items(451)) })).records.length, 100, 'auch absenkbar');
+  assert.equal((await runSource({ ...src, maxRecords: 5000 }, { fetchOpts: fo(items(800)) })).records.length, 500, 'harte Grenze 500');
+  assert.equal((await runSource({ ...src, maxRecords: 'viele' }, { fetchOpts: fo(items(300)) })).records.length, 200, 'ungültiger Wert: Standard');
+});
+
 test('Engine: Fehlercodes, Schema-Drift, leere Zuordnung', async () => {
   const j = { id: 'j', type: 'json', url: 'https://example.org/a.json', rules: { items: 'v', map: { external_id: 'id', title: 'name' } } };
   const body = JSON.stringify({ v: [{ id: '1', name: 'Eins' }] });
