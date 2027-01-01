@@ -14,7 +14,7 @@ use BlogSite\View as V;
   <thead><tr><th>Kennung</th><th>Rollen</th><th>Erste Anmeldung</th><th>Letzte Anmeldung</th><th>Anmeldungen</th><th>Hinweise</th></tr></thead>
   <tbody>
   <?php foreach ($users as $u): ?>
-    <tr><td><code><?= V::e($u['oid']) ?></code></td>
+    <tr><td><?php if (($identity->oid ?? '') === $u['oid'] && $identity->name !== ''): ?><strong><?= V::e($identity->name) ?> (du)</strong><br><?php endif; ?><code><?= V::e($u['oid']) ?></code></td>
       <td><?= $u['roles'] ? V::e(implode(', ', array_map(static fn($r) => preg_replace('/^BlogSite\./', '', $r), $u['roles']))) : '–' ?></td>
       <td><?= V::e(V::dateTime($u['first_seen'])) ?></td><td><?= V::e(V::dateTime($u['last_login'])) ?></td><td><?= (int) $u['logins'] ?></td>
       <td class="user-hints"><?php if ($u['conflict']): ?><p class="notice" role="alert">Erstellen und Prüfen/Veröffentlichen in einer Person (Vier-Augen-Prinzip prüfen)</p><?php endif; ?>

@@ -8,6 +8,8 @@ $roles = IamConfig::grantable();
 $perms = Authorization::permissions();
 $labels = ['personal.area' => 'Persönlicher Bereich', 'draft.create' => 'Entwürfe anlegen', 'content.edit' => 'Inhalte bearbeiten', 'review.perform' => 'Prüfen', 'editorial.all' => 'Redaktionelle Aufsicht', 'publish' => 'Veröffentlichen', 'admin' => 'Administration', 'audit.read' => 'Audit lesen', 'agent.submit' => 'Agent-Einreichung', 'agent.results.read' => 'Agent-Ergebnisse lesen', 'freigabe.view' => 'Freigaben ansehen', 'control.view' => 'Control Plane ansehen', 'runtime.manage' => 'Runtimes verwalten', 'workload.manage' => 'Workloads, Catalogs und Anreicherung verwalten', 'workload.operate' => 'Workloads betreiben', 'mcp.manage' => 'MCP-Clients und Werkzeuge verwalten', 'security.manage' => 'Sicherheitseinstellungen', 'agentusers.manage' => 'Agent-Benutzer verwalten', 'iam.manage' => 'Identity und Access ändern'];
 $cfgRoles = static fn(string $p): array => IamConfig::effectiveRoles($p, $cfg);
+$me = $identity->oid; // Namen werden nicht gespeichert; nur die eigene Person zeigt den Namen aus der Sitzung
+$who = static fn(string $oid): string => $oid === $me && $identity->name !== '' ? $identity->name . ' (du)' : '';
 ?>
 <h1>Identity und Access</h1>
 <p class="meta lead">Rollenzuordnung, Berechtigungen und Client-Rechte an einer Stelle</p>
@@ -92,11 +94,11 @@ if ($rest) { $groups['Weitere'] = $rest; }
 <?php if ($tab === 'benutzer'): ?>
 <section aria-labelledby="iam-user">
 <h2 id="iam-user" class="section-title">Benutzer und effektive Berechtigungen</h2>
-<p class="meta">Stand der letzten Anmeldung. Die Berechtigungen werden mit der aktuellen Matrix berechnet.</p>
+<p class="meta">Stand der letzten Anmeldung. Die Berechtigungen werden mit der aktuellen Matrix berechnet. Dieser Server speichert keine Namen; nur deine eigene Zeile zeigt den Namen aus deiner Sitzung.</p>
 <?php if (!$users): ?><p class="meta">Keine Benutzer bekannt.</p><?php else: ?>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Benutzer"><table class="checks"><thead><tr><th>Kennung</th><th>Rollen</th><th>Effektive Berechtigungen</th></tr></thead><tbody>
 <?php foreach ($users as $x): $has = array_values(array_filter($perms, static fn($p) => Authorization::can($x['roles'], $p))); ?>
-  <tr><td><code><?= V::e($x['oid']) ?></code></td><td><?= $x['roles'] ? V::e(implode(', ', array_map($short, $x['roles']))) : '–' ?></td><td><?= V::e(implode(', ', $has) ?: '–') ?></td></tr>
+  <tr><td><?php if ($who($x['oid']) !== ''): ?><strong><?= V::e($who($x['oid'])) ?></strong><br><?php endif; ?><code><?= V::e($x['oid']) ?></code></td><td><?= $x['roles'] ? V::e(implode(', ', array_map($short, $x['roles']))) : '–' ?></td><td><?= V::e(implode(', ', $has) ?: '–') ?></td></tr>
 <?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
 <?php endif; ?>
@@ -118,7 +120,7 @@ if ($rest) { $groups['Weitere'] = $rest; }
 <p class="meta">Rein lesend: Es wird nichts geändert und kein Zugang erzeugt. Wähle eine bekannte Person oder direkt Rollen, dazu eine Berechtigung und/oder einen MCP-Client.</p>
 <form method="get" action="/admin/identity-access" class="iam-form">
   <input type="hidden" name="tab" value="simulator"><input type="hidden" name="sim" value="1">
-  <label>Person (bekannt aus Anmeldungen) <select class="field" name="user"><option value="">– Rollen unten direkt wählen –</option><?php foreach ($users as $x): ?><option value="<?= V::e($x['oid']) ?>"<?= $sim && $sim['user'] === $x['oid'] ? ' selected' : '' ?>><?= V::e(substr($x['oid'], 0, 8) . '… · ' . ($x['roles'] ? implode(', ', array_map($short, $x['roles'])) : 'keine Rollen')) ?></option><?php endforeach; ?></select></label>
+  <label>Person (bekannt aus Anmeldungen) <select class="field" name="user"><option value="">– Rollen unten direkt wählen –</option><?php foreach ($users as $x): ?><option value="<?= V::e($x['oid']) ?>"<?= $sim && $sim['user'] === $x['oid'] ? ' selected' : '' ?>><?= V::e(($who($x['oid']) !== '' ? $who($x['oid']) : substr($x['oid'], 0, 8) . '…') . ' · ' . ($x['roles'] ? implode(', ', array_map($short, $x['roles'])) : 'keine Rollen')) ?></option><?php endforeach; ?></select></label>
   <fieldset><legend>oder Rollen direkt wählen</legend><div class="iam-checks"><?php foreach ($roles as $r): ?><label><input type="checkbox" name="roles[]" value="<?= V::e($r) ?>"<?= $sim && in_array($r, $sim['roles'], true) && $sim['user'] === '' ? ' checked' : '' ?>> <?= V::e($short($r)) ?></label><?php endforeach; ?></div></fieldset>
   <label>Berechtigung prüfen <select class="field" name="perm"><option value="">– keine –</option><?php foreach ($perms as $p): ?><option value="<?= V::e($p) ?>"<?= $sim && $sim['perm'] === $p ? ' selected' : '' ?>><?= V::e(($labels[$p] ?? $p) . ' (' . $p . ')') ?></option><?php endforeach; ?></select></label>
   <label>MCP-Client prüfen <select class="field" name="client"><option value="">– keiner –</option><?php foreach ($clients as $c): ?><option value="<?= V::e($c['client_id']) ?>"<?= $sim && $sim['client'] === $c['client_id'] ? ' selected' : '' ?>><?= V::e($c['name']) ?></option><?php endforeach; ?></select></label>
