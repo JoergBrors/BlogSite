@@ -99,6 +99,22 @@ try {
     for (const [w, h, n] of [[1280, 900, 'desktop'], [820, 1100, 'tablet'], [390, 844, 'mobil']]) { const [c2, q2] = await mk(sidA, w, h);
       for (const t of ['uebersicht', 'clients', 'tokens']) { await q2.goto(`${WS}/admin/mcp-plattform?tab=${t}`); ok(await noOverflow(q2), `${n}/${t}: kein horizontaler Überlauf`); await q2.screenshot({ path: `out/cockpit-${n}-${t}.png`, fullPage: false }); }
       await q2.goto(`${WS}/admin/mcp-plattform?tab=clients`); await q2.keyboard.press('Tab'); ok(await q2.evaluate(() => !!document.activeElement && document.activeElement !== document.body), `${n}: Tastaturfokus erreichbar`); await c2.close(); } }
+  // Sammelwiderruf und Bereinigung je Client (ohne Token-Werte; ausdrückliche Bestätigung)
+  { const ccid = php('mcp-scope-seed.php', 'clienttokens'); const cnt = () => JSON.parse(php('mcp-scope-seed.php', 'ctcounts'));
+    const c0 = cnt(); ok(c0.active === 2 && c0.revoked === 2 && c0.expired === 1, `Seed: Client hat ${c0.active} aktive, ${c0.expired} abgelaufene, ${c0.revoked} widerrufene Zugänge`);
+    await p.goto(`${WS}/admin/mcp-plattform?tab=clients`); await p.locator('article.mc-client', { hasText: 'Tst E2E Client' }).getByRole('link', { name: 'Zugänge verwalten' }).click();
+    ok(/tab=tokens/.test(p.url()) && p.url().includes('client=') && /Sammelaktionen für Tst E2E Client/.test(await p.locator('main').innerText()), 'Client-Karte verlinkt auf den Token-Bereich mit Sammelaktionen dieses Clients');
+    const pt = await p.locator('main').innerText(); ok(/2\s+aktiv/.test(pt) && /1\s+abgelaufen/.test(pt) && /2\s+widerrufen/.test(pt) && !/[0-9a-f]{64}/.test(pt), 'Sammelaktionen zeigen nur Zähler, keine Token-Werte');
+    ok(await p.locator('form[action$="token-client-bereinigen"] input[name=confirm][required]').count() === 1 && await p.locator('form[action$="token-client-widerruf"] input[name=confirm][required]').count() === 1, 'Beide Sammelaktionen verlangen eine ausdrückliche Bestätigung');
+    ok(await noOverflow(p), 'Sammelaktionen: kein horizontaler Überlauf'); await p.screenshot({ path: 'out/cockpit-client-tokens.png', fullPage: true });
+    // Bereinigung: nur alte abgelaufene/widerrufene (60 Tage) bei Frist 30; aktive bleiben
+    await p.locator('form[action$="token-client-bereinigen"] input[name=confirm]').check(); await p.locator('form[action$="token-client-bereinigen"] select[name=days]').selectOption('30'); await p.locator('form[action$="token-client-bereinigen"] button').click();
+    const c1 = cnt(); ok(c1.total === 2 && c1.active === 2 && /client=/.test(p.url()) && /tab=tokens/.test(p.url()), `Bereinigung löscht 3 alte Einträge, aktive bleiben (${JSON.stringify(c1)}); Bereich und Client-Filter bleiben`);
+    const fl = await p.locator('body').innerText(); ok(/3 abgelaufene oder widerrufene Zugänge gelöscht/.test(fl), 'Rückmeldung nennt die Anzahl der gelöschten Einträge');
+    // Sammelwiderruf
+    await p.locator('form[action$="token-client-widerruf"] input[name=confirm]').check(); await p.locator('form[action$="token-client-widerruf"] button').click();
+    const c2 = cnt(); ok(c2.active === 0 && c2.revoked === 2 && /2 Zugänge des Clients widerrufen/.test(await p.locator('body').innerText()), `Sammelwiderruf: alle aktiven Zugänge widerrufen (${JSON.stringify(c2)}); Client bleibt aktiv`);
+    ok(php('mcp-scope-seed.php', 'clientenabled') === '1', 'Client bleibt nach dem Sammelwiderruf aktiviert (nur Neuautorisierung nötig)'); }
   // OAuth: nur Basis-Scopes angefordert, Client freigegeben → Engineering wird nur per ausdrücklichem Opt-in erteilt
   { await p.goto(`${WS}/oauth/authorize?${q('articles:read drafts:write')}`);
     ok(await p.locator('input[name=extra_engineering]').count() === 1 && /nicht angefordert/.test(await p.locator('main').innerText()), 'Zustimmung: freigegebener, nicht angeforderter Scope wird ausdrücklich angeboten');

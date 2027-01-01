@@ -91,6 +91,7 @@ $reauth = count(array_filter($clients, static fn($c) => $c['reauth']));
     <?php if ($canEngineering && !$approved): ?><form method="post" action="/admin/mcp-plattform/client-engineering" class="inline"><?= $hid ?><input type="hidden" name="client" value="<?= V::e($cid) ?>"><input type="hidden" name="on" value="1"><button class="btn btn-primary" type="submit">Engineering freigeben</button></form><?php endif; ?>
     <?php if ($c['connected']): ?><form method="post" action="/admin/mcp-plattform/client-neu" class="inline"><?= $hid ?><input type="hidden" name="client" value="<?= V::e($cid) ?>"><button class="btn" type="submit">Neu autorisieren lassen</button></form><?php endif; ?>
     <a class="btn" href="<?= V::e($u('diagnose')) ?>#d-<?= V::e(substr($cid, 0, 12)) ?>">Verbindung prüfen</a>
+    <a class="btn" href="<?= V::e($u('tokens', ['client' => $cid])) ?>">Zugänge verwalten</a>
   </div>
   <details class="mc-menu"><summary>Weitere Aktionen (Sicherheit)</summary>
     <?php if ($canEngineering && $approved): ?><form method="post" action="/admin/mcp-plattform/client-engineering" class="mc-confirm"><?= $hid ?><input type="hidden" name="client" value="<?= V::e($cid) ?>"><input type="hidden" name="on" value="0"><label class="mc-check"><input type="checkbox" name="confirm" value="1" required> Ja, Engineering entziehen (Zugänge mit diesem Scope werden sofort widerrufen)</label><button class="btn" type="submit">Engineering entziehen</button></form><?php endif; ?>
@@ -195,6 +196,21 @@ $reauth = count(array_filter($clients, static fn($c) => $c['reauth']));
   <div class="fld"><button class="btn" type="submit">Filtern</button> <a class="btn" href="<?= V::e($u('tokens')) ?>">Zurücksetzen</a></div>
 </form>
 <?php $pages = max(1, (int) ceil($tokenTotal / $tokenPer)); $keepQ = array_filter($tf, static fn($v) => $v !== ''); ?>
+<?php if (!empty($clientPanel)): $cp = $clientPanel; ?>
+<section class="mc-panel" aria-labelledby="cp-t">
+  <h3 id="cp-t">Sammelaktionen für <?= V::e($cp['name'] ?? 'diesen Client') ?></h3>
+  <p class="meta">Client <code><?= V::e($cp['id']) ?></code>: <strong><?= (int) $cp['counts']['active'] ?></strong> aktiv, <strong><?= (int) $cp['counts']['expired'] ?></strong> abgelaufen, <strong><?= (int) $cp['counts']['revoked'] ?></strong> widerrufen (<?= (int) $cp['counts']['total'] ?> gesamt). Token-Werte werden nie angezeigt. <a href="<?= V::e($u('tokens')) ?>">Filter aufheben</a></p>
+  <form method="post" action="/admin/mcp-plattform/token-client-widerruf" class="mc-confirm"><?= $hid ?><input type="hidden" name="client" value="<?= V::e($cp['id']) ?>">
+    <p class="meta">Widerruft alle aktiven Zugänge dieses Clients sofort. Der Client bleibt aktiviert und muss sich neu autorisieren.</p>
+    <label class="mc-check"><input type="checkbox" name="confirm" value="1" required> Ich bestätige den Widerruf aller <?= (int) $cp['counts']['active'] ?> aktiven Zugänge dieses Clients.</label>
+    <button class="btn" type="submit"<?= $cp['counts']['active'] === 0 ? ' disabled' : '' ?>>Alle Zugänge widerrufen</button></form>
+  <form method="post" action="/admin/mcp-plattform/token-client-bereinigen" class="mc-confirm"><?= $hid ?><input type="hidden" name="client" value="<?= V::e($cp['id']) ?>">
+    <p class="meta">Löscht abgelaufene und widerrufene Zugänge, deren Ende länger als die gewählte Frist zurückliegt. Aktive Zugänge bleiben unberührt; gelöschte Einträge sind aus der Historie weg.</p>
+    <div class="fld"><label for="cp-days">Älter als</label><select class="field" id="cp-days" name="days"><?php foreach ($cp['purgeable'] as $d => $n): ?><option value="<?= (int) $d ?>"<?= (int) $d === 30 ? ' selected' : '' ?>><?= (int) $d ?> Tage (<?= (int) $n ?> Einträge)</option><?php endforeach; ?></select></div>
+    <label class="mc-check"><input type="checkbox" name="confirm" value="1" required> Ich bestätige das endgültige Löschen dieser Einträge.</label>
+    <button class="btn" type="submit">Abgelaufene bereinigen</button></form>
+</section>
+<?php endif; ?>
 <p class="meta"><?= (int) $tokenTotal ?> Einträge<?= $pages > 1 ? ', Seite ' . $tokenPage . ' von ' . $pages : '' ?></p>
 <?php if (!$tokens): ?><p class="mc-empty">Keine Zugänge für diese Auswahl.</p><?php else: ?>
 <div class="table-scroll"><table class="checks"><caption class="sr-only">Zugänge und Zugangshistorie</caption><thead><tr><th scope="col">Art</th><th scope="col">Bezeichnung / Client</th><?php if ($manage): ?><th scope="col">Besitzer</th><?php endif; ?><th scope="col">Rechte (erteilt / wirksam)</th><th scope="col">Ablauf</th><th scope="col">Zuletzt</th><th scope="col">Status</th></tr></thead><tbody>
