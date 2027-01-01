@@ -154,6 +154,9 @@ form[data-dirty] { max-width: none; }
 /* Kurzlink-Verwaltung */
 .kl-row { display: flex; gap: var(--space-2); align-items: flex-end; flex-wrap: wrap; margin: var(--space-3) 0; }
 .kl-grow { flex: 1 1 18rem; }
+.checks td.user-hints { min-width: 16rem; }
+.checks td.user-hints p + p { margin-top: var(--space-2); }
+.section-title { margin-top: var(--space-6); margin-bottom: var(--space-3); }
 .checks td.actions { white-space: nowrap; display: flex; gap: var(--space-1); flex-wrap: wrap; }
 
 /* Einstellungen: Karten je Gruppe, Auswahl statt Freitext, feste Speicherleiste (ADR-UX-012) */
