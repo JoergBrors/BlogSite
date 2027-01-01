@@ -150,6 +150,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/workspace/agenten/(\d{1,18})/chiffrat$#', $path, $m) && $method === 'GET' => $this->agentResults((int) $m[1]),
             $path === '/admin' && $method === 'GET' => $this->adminHome(),
             $path === '/admin/cockpit/zuruecksetzen' && $method === 'POST' => $this->cockpitReset(),
+            $path === '/admin/cockpit/diagnose.json' && $method === 'GET' => $this->cockpitDiagnosis(),
             $path === '/admin/kostenmatrix' && $method === 'GET' => $this->costMatrixAdmin('', $method),
             $path === '/admin/kostenmatrix/download' && $method === 'GET' => $this->costMatrixAdmin('download', $method),
             (bool) preg_match('#^/admin/kostenmatrix/(hochladen|aktivieren)$#', $path, $m) && $method === 'POST' => $this->costMatrixAdmin($m[1], $method),
@@ -165,6 +166,28 @@ final class ProtectedRoutes
     }
 
     /* ---------------- Admin und Audit ---------------- */
+
+    /** GET /admin/cockpit/diagnose.json: bereinigter Diagnoseexport der Runtime-Bewertung (ADR-CONNECT-021). Nur Bewertungsfelder, keine Zugangsdaten, Schl¸ssel oder Umgebungswerte. */
+    private function cockpitDiagnosis(): void
+    {
+        $this->session();
+        $id = Session::identity();
+        if (!$id) {
+            $this->redirect('/auth/login');
+            return;
+        }
+        if (!$id->can('control.view')) {
+            $this->audit()->log('cockpit.diagnosis', 'denied', $id->oid, null, 'no_role');
+            $this->plain(403, 'Daf¸r fehlt dir eine Rolle.');
+            return;
+        }
+        $data = (new \BlogSite\Connect\Cockpit(Db::pdo(), $this->clock()))->data('24h');
+        $rt = array_map(static fn($r) => ['assessment' => $r['assessment'], 'health' => $r['health'], 'version' => $r['version'], 'reportedAt' => $r['reported_at']], $data['runtimes']);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Disposition: attachment; filename="blogsite-runtime-diagnose.json"');
+        header('Cache-Control: no-store');
+        echo json_encode(['schemaVersion' => 2, 'generatedAt' => $data['generated_at'], 'runtimes' => $rt], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    }
 
     /** POST /admin/cockpit/zuruecksetzen: aktuellen Stand gemeldeter Fehler quittieren (ADR-UX-002); l√∂scht nichts, neue Fehler erscheinen wieder. */
     private function cockpitReset(): void

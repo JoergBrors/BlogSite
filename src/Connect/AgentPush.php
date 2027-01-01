@@ -144,11 +144,71 @@ final class AgentPush
         } catch (\Throwable) {
         }
         $out = ['api' => ConnectApi::SERVER_API, 'server_time' => gmdate('Y-m-d\TH:i:s\Z'), 'grant' => ['valid_until' => str_replace(' ', 'T', $grantUntil) . 'Z'], 'commands' => $this->deliverCommands($conn)];
+        $out += $this->healthV2($conn, $in, $now); // Runtime Health Protocol V2 (ADR-CONNECT-021): rückwärtskompatibel, alte Agents ignorieren die Zusatzfelder
         $desired = $this->config()->onSync($conn, $in); // Control Plane (ADR-PLATFORM-004): nur bei Abweichung
         if ($desired !== null) {
             $out['desired'] = $desired;
         }
         return $out;
+    }
+
+    /**
+     * Health V2: Angaben des Agents validiert speichern und die Bewertung dieser einen Runtime zurückgeben. Nie ein Fehler für die Synchronisation;
+     * unbekannte oder fehlerhafte Angaben werden ignoriert (nie als „bereit“ gewertet).
+     * @param array<string,mixed> $in @return array<string,mixed>
+     */
+    private function healthV2(int $conn, array $in, \DateTimeImmutable $now): array
+    {
+        try {
+            $proto = isset($in['protocol']) && is_int($in['protocol']) && $in['protocol'] >= 1 && $in['protocol'] <= 99 ? $in['protocol'] : null;
+            $build = self::str($in['build'] ?? null, '/^[A-Za-z0-9._+-]{1,40}$/', true);
+            $caps = array_key_exists('capabilities', $in) ? implode(',', Capabilities::normalize($in['capabilities'])) : null;
+            $agentTime = null;
+            $skew = null;
+            if (isset($in['time_utc'])) {
+                $agentTime = self::utc($in['time_utc']);
+                $skew = (int) (new \DateTimeImmutable($agentTime, new \DateTimeZone('UTC')))->getTimestamp() - $now->getTimestamp();
+            }
+            $health = null;
+            $rev = null;
+            if (is_array($in['health'] ?? null) && is_array($in['health']['components'] ?? null)) {
+                $comp = [];
+                foreach ($in['health']['components'] as $k => $v) {
+                    if (count($comp) < 30 && is_string($k) && preg_match('/^[a-z_]{2,30}$/', $k) === 1 && is_string($v) && in_array($v, ['ready', 'degraded', 'unavailable', 'unknown', 'not_applicable'], true)) {
+                        $comp[$k] = $v;
+                    }
+                }
+                if ($comp !== []) {
+                    ksort($comp);
+                    $health = json_encode(['components' => $comp], JSON_THROW_ON_ERROR);
+                    $rev = substr(hash('sha256', $health), 0, 16);
+                }
+            }
+            $t = $this->ts($now);
+            $this->pdo->prepare('UPDATE connect_runtime SET protocol_version = ?, build = ?, runtime_caps = COALESCE(?, runtime_caps), agent_time_utc = COALESCE(?, agent_time_utc), clock_skew_s = COALESCE(?, clock_skew_s),
+                health_json = COALESCE(?, health_json), health_rev = COALESCE(?, health_rev), health_at = IF(? IS NULL, health_at, ?) WHERE connection_id = ?')
+                ->execute([$proto, $build, $caps, $agentTime, $skew, $health, $rev, $rev, $t, $conn]);
+            $row = null;
+            foreach ($this->overview($conn) as $r) {
+                if ((int) $r['id'] === $conn) {
+                    $row = $r;
+                }
+            }
+            $assess = $row === null ? null : (new RuntimeAssessment($this->now))->assess($row, 'engineering');
+            $same = isset($in['health_rev']) && is_string($in['health_rev']) && $row !== null && hash_equals((string) ($row['health_rev'] ?? ''), $in['health_rev']);
+            $lock = is_file(dirname(__DIR__, 2) . '/config/deploy.lock');
+            return [
+                'server' => ['schemaVersion' => 2, 'protocolVersion' => RuntimeAssessment::PROTOCOL, 'timeUtc' => gmdate('Y-m-d\TH:i:s\Z'), 'status' => $lock ? 'maintenance' : 'operational', 'maintenance' => $lock,
+                    'capabilityRegister' => Capabilities::VERSION],
+                'runtimeAssessment' => $assess === null ? null : [
+                    'unchanged' => $same, 'eligible' => $assess['eligible'], 'ready' => $assess['ready'], 'reasonCodes' => $assess['reasonCodes'],
+                    'missingCapabilities' => $assess['missingCapabilities'], 'recommendation' => $assess['recommendation'], 'healthRev' => $row['health_rev'] ?? null,
+                ],
+                'polling' => ['nextSyncSeconds' => $lock ? 60 : 20],
+            ];
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     private function config(): ConfigService
@@ -549,14 +609,17 @@ final class AgentPush
      * Gemeldete Laufzeitsicht (nur Tatsachen). Zustände: online, offline, paused, error, unsynced, cert_expired.
      * @return list<array<string,mixed>>
      */
-    public function overview(): array
+    public function overview(?int $only = null): array
     {
         $now = ($this->now)();
         $out = [];
-        $rows = $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.last_seen_at, rt.reported_at, rt.agent_version, rt.commands_supported, rt.scheduler_state, rt.outbox_pending, rt.outbox_failed, rt.grant_valid_until, (SELECT MAX(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current') AS cert_not_after FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id WHERE c.type != 'author_app' AND c.status IN ('active','pending','disabled') ORDER BY c.name")->fetchAll();
+        $rows = $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.last_seen_at, rt.reported_at, rt.agent_version, rt.commands_supported, rt.protocol_version, rt.build, rt.runtime_caps, rt.health_json, rt.health_rev, rt.health_at, rt.clock_skew_s, rt.scheduler_state, rt.outbox_pending, rt.outbox_failed, rt.grant_valid_until, (SELECT MAX(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current') AS cert_not_after FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id WHERE c.type != 'author_app' AND c.status IN ('active','pending','disabled') ORDER BY c.name")->fetchAll();
         $ackr = new CockpitAck($this->pdo, $this->now);
         $acks = $ackr->all();
         foreach ($rows as $c) {
+            if ($only !== null && (int) $c['id'] !== $only) {
+                continue; // nur die angefragte Verbindung aufbereiten (Sync bleibt klein)
+            }
             $cid = (int) $c['id'];
             $c['outbox_failed_raw'] = (int) ($c['outbox_failed'] ?? 0); // Cockpit zurücksetzen: quittierter Stand zählt nicht mit
             $c['outbox_failed'] = $ackr->effective('outbox_failed:' . $cid, $c['outbox_failed_raw'], $acks);

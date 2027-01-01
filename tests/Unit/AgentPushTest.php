@@ -103,6 +103,50 @@ final class AgentPushTest extends TestCase
         return (int) $st->fetchColumn();
     }
 
+    public function testSyncV2StoresValidatedHealthAndAnswersWithAssessmentAndPolling(): void
+    {
+        $c = $this->connection();
+        $body = $this->syncBody() + ['protocol' => 2, 'build' => 'dev-1', 'capabilities' => ['engineering.run', 'catalog.probe', 'BAD CAP'], 'time_utc' => gmdate('Y-m-d\TH:i:s\Z', $this->t + 30),
+            'health' => ['components' => ['scheduler' => 'ready', 'storage' => 'degraded', 'evil' => 'root', 'Bad!' => 'ready']]];
+        $body['agent_version'] = '0.2.7';
+        [$s, $r] = $this->call($c, 'sync', $body);
+        $this->assertSame(200, $s);
+        $this->assertSame(2, $r['server']['schemaVersion']);
+        $this->assertSame(2, $r['server']['protocolVersion']);
+        $this->assertSame(20, $r['polling']['nextSyncSeconds']);
+        $this->assertTrue($r['runtimeAssessment']['eligible']);
+        $this->assertSame([], $r['runtimeAssessment']['missingCapabilities']);
+        $ov = array_values(array_filter($this->push->overview(), fn($x) => (int) $x['id'] === $c['id']))[0];
+        $this->assertSame('engineering.run,catalog.probe', $ov['runtime_caps']);
+        $this->assertSame(30, (int) $ov['clock_skew_s']);
+        $comp = json_decode((string) $ov['health_json'], true)['components'];
+        $this->assertSame(['scheduler' => 'ready', 'storage' => 'degraded'], $comp, 'Unbekannte/ungültige Komponenten werden verworfen.');
+        $this->assertSame(16, strlen((string) $ov['health_rev']));
+        // Delta: gleicher Stand ⇒ unchanged, ohne erneute Health-Übertragung
+        [, $r2] = $this->call($c, 'sync', $this->syncBody() + ['agent_version' => '0.2.7', 'health_rev' => $ov['health_rev']]);
+        $this->assertTrue($r2['runtimeAssessment']['unchanged']);
+        $this->assertSame($ov['health_rev'], $r2['runtimeAssessment']['healthRev']);
+        // Health wird ohne neue Angabe nicht gelöscht
+        $ov2 = array_values(array_filter($this->push->overview(), fn($x) => (int) $x['id'] === $c['id']))[0];
+        $this->assertSame($ov['health_rev'], $ov2['health_rev']);
+    }
+
+    public function testSyncV2IsBackwardCompatibleAndGarbageDoesNotBreakSync(): void
+    {
+        $c = $this->connection();
+        [$s, $r] = $this->call($c, 'sync', $this->syncBody()); // alter Agent: kein V2-Feld
+        $this->assertSame(200, $s);
+        $this->assertArrayHasKey('grant', $r);
+        $ov = array_values(array_filter($this->push->overview(), fn($x) => (int) $x['id'] === $c['id']))[0];
+        $this->assertNull($ov['runtime_caps']);
+        $this->assertNull($ov['health_json']);
+        [$s2, $r2] = $this->call($c, 'sync', $this->syncBody() + ['protocol' => 'x', 'build' => str_repeat('a', 99), 'capabilities' => 'nope', 'time_utc' => 'gestern', 'health' => 'kaputt']);
+        $this->assertSame(200, $s2, 'Fehlerhafte V2-Angaben stören die Synchronisation nicht.');
+        $this->assertArrayHasKey('grant', $r2);
+        $ov2 = array_values(array_filter($this->push->overview(), fn($x) => (int) $x['id'] === $c['id']))[0];
+        $this->assertNull($ov2['health_json']);
+    }
+
     public function testSyncRegistersMirrorAndReportsOnlyFacts(): void
     {
         $c = $this->connection();

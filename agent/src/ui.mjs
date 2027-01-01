@@ -30,7 +30,18 @@ function runtimeRows(rt, row, esc) {
   const sync = h.blocked ? 'abgelehnt (widerrufen oder nicht bestätigt)' : (h.lastSyncOk ? when(h.lastSyncOk) : 'noch nicht synchronisiert');
   return row('Scheduler', esc(h.ok ? 'läuft' + (rt.sched.reason ? ` (${rt.sched.reason})` : '') : 'steht (Schleife hängt)')) + row('Letzte Synchronisation', sync)
     + row('Ausführungsfreigabe', g ? (rt.sched.grantValid() ? 'gültig bis ' + when(new Date(g.validUntil).toISOString()) : '<strong>abgelaufen</strong> – keine neuen kostenpflichtigen Läufe') : 'noch nicht erteilt')
-    + row('Ausstehende Übertragungen', `${o.pending} wartend, ${o.failed} fehlgeschlagen`);
+    + row('Ausstehende Übertragungen', `${o.pending} wartend, ${o.failed} fehlgeschlagen`) + healthRows(rt, row, esc);
+}
+const STATE_DE = { ready: 'bereit', degraded: 'eingeschränkt', unavailable: 'nicht verfügbar', unknown: 'unbekannt', not_applicable: 'nicht zutreffend' };
+/** Health-Matrix (ADR-CONNECT-021): dieselben Zustände und Gründe wie im Cockpit der Zentrale; nur Anzeige. */
+export function healthRows(rt, row, esc) {
+  const v = rt.push?.healthReporter?.view?.(); if (!v) return '';
+  const comps = Object.entries(v.components ?? {}).map(([k, s]) => `${esc(k)}: ${esc(STATE_DE[s] ?? s)}`).join(', ');
+  const a = v.assessment, srv = v.server;
+  return row('Komponenten (Agent)', comps || 'noch nicht ermittelt')
+    + row('Server', srv ? esc(srv.status === 'maintenance' ? 'Wartung' : srv.status === 'operational' ? 'in Betrieb' : 'unbekannt') + ` (Protokoll ${esc(String(srv.protocolVersion ?? '?'))})` : 'noch keine Antwort')
+    + row('Bewertung durch BlogSite', a ? (a.ready ? 'ausführungsbereit' : 'nicht ausführungsbereit') + (a.reasonCodes.length ? ' – ' + esc(a.reasonCodes.join(', ')) : '') + (a.recommendation ? '<br>' + esc(a.recommendation) : '') : 'noch keine Antwort')
+    + (v.failures > 0 ? row('Verbindungsversuche', `${v.failures} fehlgeschlagen, nächster Versuch mit Wartezeit`) : '');
 }
 
 export function createUi({ conn, gateway = null, definitions = null, fetchImpl: ui_fetch, resolve: ui_resolve, profile, version, port, bind = '127.0.0.1', env = process.env, log = () => {}, runtime = null, auth = null, now = Date.now }) {

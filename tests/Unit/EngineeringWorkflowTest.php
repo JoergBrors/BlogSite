@@ -35,6 +35,8 @@ final class EngineeringWorkflowTest extends TestCase
         // Testverbindung, die vor echten Runtimes sortiert („0…“): Befehle dieses Tests gehen nie an eine echte Runtime
         $this->pdo->prepare("INSERT INTO connect_connections (name, type, status, scopes, created_by, created_at) VALUES (?, 'docker', 'active', 'agent.sync', 'x', NOW())")->execute(['0test-engwf-' . bin2hex(random_bytes(2))]);
         $this->conn = (int) $this->pdo->lastInsertId();
+        // Bereite Testruntime (ADR-CONNECT-021): Heartbeat leicht in der Zukunft, damit sie bei Gleichstand vor einer echten Runtime gewählt wird
+        $this->pdo->prepare("INSERT INTO connect_runtime (connection_id, reported_at, agent_version, commands_supported, scheduler_state, outbox_pending, outbox_failed) VALUES (?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), '0.2.7', 'engineering.run,catalog.probe', 'running', 0, 0)")->execute([$this->conn]);
     }
 
     protected function tearDown(): void
