@@ -1,6 +1,6 @@
 // Catalog-Worker (ADR-CATALOG-011): holt aktive Catalogs vom Server, ruft aktive Quellen ab und liefert Datensätze öffentlicher Catalogs.
 // Private Catalogs werden nie hochgeladen (nur lokal gezählt). Zustand (Schema-Form, letzter Lauf) liegt lokal im Datenordner.
-import { fetchReference } from './deeplink.mjs';
+import { fetchReference, selectLinks, linkPolicyHash } from './deeplink.mjs';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { LocalStore, sourceHash } from './local-store.mjs';
@@ -71,17 +71,25 @@ export class CatalogWorker {
   }
 
   /** Referenzen neuer Einträge gemäß Link-Richtlinie abrufen und ablegen (höchstens 20 je Zyklus); Fehler werden als Wissenslücke gemeldet. */
-  async #deepLinks(c, s, records, st, out) {
-    const pol = c.definition.linkPolicy; st.docs ??= {}; let budget = 20 - (out.docs ?? 0);
+  /**
+   * Kandidaten: canonical_url, Belege und – sobald die Anreicherung lief – deren extrahierte Referenzen (refsOf). Erst normalisieren und gegen die Richtlinie prüfen, dann begrenzen.
+   * Gespeicherte Ergebnisse gelten nur für dieselbe Richtlinie (Hash); eine geänderte Richtlinie ruft neu ab. Messwerte je Zyklus in out.deeplinks (Zähler, nie Inhalte).
+   */
+  async #deepLinks(c, s, records, st, out, refsOf = () => []) {
+    const pol = c.definition.linkPolicy; st.docs ??= {}; let budget = 20 - (out.docs ?? 0); const ph = linkPolicyHash(pol);
+    const m = (out.deeplinks ??= { candidates: 0, eligible: 0, requested: 0, ok: 0, failed: 0, cached: 0, persisted: 0, persistFailed: 0, skipped: {}, byCode: {} });
     for (const rec of records) {
-      const links = [...new Set([rec.canonical_url, ...(rec.evidence ?? [])].filter((x) => typeof x === 'string' && x.startsWith('https://')))].slice(0, pol.maxLinks ?? 2);
-      for (const url of links) {
+      const sel = selectLinks(pol, [rec.canonical_url, ...(rec.evidence ?? []), ...refsOf(rec)]); m.candidates += sel.candidates; m.eligible += sel.eligible.length;
+      for (const [k, n] of Object.entries(sel.skipped)) m.skipped[k] = (m.skipped[k] ?? 0) + n;
+      for (const url of sel.eligible) {
         const seen = st.docs[url]; const age = this.now() - (seen?.at ?? 0);
-        if (budget <= 0 || (seen && (seen.ok ? age < 7 * 86_400_000 : age < 86_400_000))) continue;
-        budget--; out.docs = (out.docs ?? 0) + 1;
+        if (seen && seen.ph === ph && (seen.ok ? age < 7 * 86_400_000 : age < 86_400_000)) { m.cached++; continue; }
+        if (budget <= 0) { m.skipped.budget = (m.skipped.budget ?? 0) + 1; continue; }
+        budget--; out.docs = (out.docs ?? 0) + 1; m.requested++;
         const r = await fetchReference(url, pol, this.fetchOpts);
-        st.docs[url] = { at: this.now(), ok: r.code === 'ok' };
-        try { await this.api('/api/connect/agent/catalogs', { op: 'document', catalog: c.key, source: s.id, ...(r.code === 'ok' ? { ...r.doc, status: 'ok' } : { url, status: r.code }) }); } catch { delete st.docs[url]; }
+        st.docs[url] = { at: this.now(), ok: r.code === 'ok', ph };
+        if (r.code === 'ok') m.ok++; else { m.failed++; m.byCode[r.code] = (m.byCode[r.code] ?? 0) + 1; }
+        try { const a = await this.api('/api/connect/agent/catalogs', { op: 'document', catalog: c.key, source: rec._src ?? s?.id ?? '', ...(r.code === 'ok' ? { ...r.doc, status: 'ok' } : { url, status: r.code }) }); if (r.code === 'ok') { if ((a?.status ?? 200) < 300) m.persisted++; else m.persistFailed++; } } catch { delete st.docs[url]; if (r.code === 'ok') m.persistFailed++; }
       }
     }
   }
@@ -193,6 +201,7 @@ export class CatalogWorker {
     let res;
     (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(c, batch, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, ...(this.sleep ? { sleep: this.sleep } : {}), onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
     this.lastEnrich = res;
+    if (pub && c.definition?.linkPolicy?.enabled) { const refs = new Map(); for (const x of res.results ?? []) if (x.status === 'ok' && Array.isArray(x.references)) refs.set(`${x.source}|${x.externalId}`, [...(refs.get(`${x.source}|${x.externalId}`) ?? []), ...x.references.map((u) => (typeof u === 'string' ? u : u?.url)).filter(Boolean)]); const keep = (st.refs ??= {}); for (const [k, v] of refs) { delete keep[k]; keep[k] = [...new Set(v)].slice(0, 10); } for (const k of Object.keys(keep).slice(0, Math.max(0, Object.keys(keep).length - 500))) delete keep[k]; await this.#deepLinks(c, null, batch, st, out, (rec) => refs.get(`${rec._src}|${rec.external_id}`) ?? []); } // extrahierte Referenzen der Anreicherung sind Deep-Link-Kandidaten
     const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = [];
     for (const x of res.results) {
       const rule = byRule.get(x.ruleId); if (!rule) continue;
@@ -278,7 +287,7 @@ export class CatalogWorker {
         else { this.store.touch(c.key, s.id, 'error', { now: this.now() }); if (!this.cache.get(k)) { const old = this.#fromStore(c, s); if (!old) this.cache.set(k, { at: this.now(), records: [], code: res.code }); } } // Fehler verdrängen nie einen Bestand
         const { up, sent } = await this.#upload(c, s, res, out);
         await this.#mark(c, s, false);
-        if (c.visibility === 'public' && c.definition?.linkPolicy?.enabled && res.records.length) await this.#deepLinks(c, s, res.records, st, out);
+        if (c.visibility === 'public' && c.definition?.linkPolicy?.enabled && res.records.length) await this.#deepLinks(c, s, res.records, st, out, (rec) => st.refs?.[`${s.id}|${rec.external_id}`] ?? []);
         if (sent && ['ok', 'not_modified'].includes(res.code) && (res.etag || res.lm)) (st.http ??= {})[k] = { etag: res.etag, lm: res.lm, dh }; // Bedingte Abrufe erst nach erfolgreicher Übertragung
         this.log(`Catalog ${k}: ${res.code}, ${res.records.length} Datensätze${res.drift ? ', Schemaänderung' : ''}${c.visibility === 'public' ? `, ${up} übertragen` : ', privat (nicht übertragen)'}`);
       }
