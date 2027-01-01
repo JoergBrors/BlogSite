@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Mcp;
 
-use BlogSite\Catalog\{CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EnrichmentMonitor, ProfileRepository};
+use BlogSite\Catalog\{CatalogDiff, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EnrichmentMonitor, ProfileRepository};
 use BlogSite\Connect\{ConfigService, Probes};
 use BlogSite\Knowledge\KnowledgeQuery;
 use PDO;
@@ -93,7 +93,8 @@ final class CatalogAdminTools
         foreach (array_unique(array_merge(array_keys($ra), array_keys($rb))) as $id) {
             $rules[] = $id . ': ' . (!isset($ra[$id]) ? 'neu' : (!isset($rb[$id]) ? 'entfernt' : ($ra[$id] === $rb[$id] ? 'unverändert' : 'geändert')));
         }
-        return ['currentVersion' => $cur['version_no'], 'changes' => CatalogImport::diff($a, $b), 'rules' => $rules];
+        $sem = CatalogDiff::compare($a, $b);
+        return ['currentVersion' => $cur['version_no'], 'changes' => $sem['lines'], 'entries' => $sem['entries'], 'summary' => $sem['summary'], 'rules' => $rules];
     }
 
     /** @return array<string,mixed> */

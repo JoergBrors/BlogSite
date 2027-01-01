@@ -47,7 +47,8 @@ final class EngineeringActivator
         $cfg = json_decode((string) $d['config'], true) ?: [];
         $repo = new CatalogRepository($this->pdo, $this->now);
         $active = $d['target_kind'] === 'catalog' ? $repo->get((string) $d['target_key']) : null;
-        $changes = $d['target_kind'] === 'catalog' ? ($active ? CatalogImport::diff((array) $active['definition'], $cfg) : ['Neuer Catalog: ' . $d['target_key']]) : ['Profil: ' . $d['target_key']];
+        $diff = $d['target_kind'] === 'catalog' ? CatalogDiff::compare($active ? (array) $active['definition'] : [], $cfg) : null; // dieselbe semantische Darstellung wie in MCP draft_diff
+        $changes = $d['target_kind'] === 'catalog' ? ($active ? $diff['lines'] : array_merge(['Neuer Catalog: ' . $d['target_key']], $diff['lines'])) : ['Profil: ' . $d['target_key']];
         $rep = $this->pdo->prepare('SELECT kind, verdict, config_hash, report_hash, metrics, findings, created_at, origin, simulated FROM eng_reports WHERE draft_id = ? ORDER BY id DESC LIMIT 30');
         $rep->execute([$draftId]);
         $reports = [];
@@ -74,7 +75,7 @@ final class EngineeringActivator
         return [
             'draft' => ['id' => (int) $d['id'], 'runId' => $d['run_id'], 'version' => (int) $d['version'], 'kind' => $d['target_kind'], 'target' => $d['target_key'], 'status' => $d['status'], 'configHash' => $d['config_hash']],
             'run' => ['goal' => $r['goal'] ?? '', 'owner' => $r['owner'] ?? '', 'state' => $r['state'] ?? '', 'finding' => $r['finding'] ?? null, 'budget' => json_decode((string) ($r['budget'] ?? '[]'), true), 'used' => json_decode((string) ($r['used'] ?? '[]'), true)],
-            'config' => $cfg, 'configSize' => strlen($cfgText), 'activeVersion' => $active['version_no'] ?? null, 'changes' => $changes,
+            'config' => $cfg, 'configSize' => strlen($cfgText), 'activeVersion' => $active['version_no'] ?? null, 'changes' => $changes, 'diff' => $diff,
             'sources' => array_map(static fn($s) => ['id' => $s['id'] ?? '', 'type' => $s['type'] ?? '', 'url' => $s['url'] ?? '', 'enabled' => (bool) ($s['enabled'] ?? false)], (array) ($cfg['sources'] ?? [])),
             'job' => ['state' => $jr['state'] ?? '', 'progress' => json_decode((string) ($jr['progress'] ?? 'null'), true), 'heartbeatAt' => $jr['heartbeat_at'] ?? null, 'attempts' => (int) ($jr['attempts'] ?? 0), 'dispatched' => ($jr['dispatch_conn'] ?? null) !== null, 'mode' => $jin['mode'] ?? null, 'urls' => array_slice((array) ($jin['urls'] ?? []), 0, 10)],
             'versions' => $ver->fetchAll(PDO::FETCH_ASSOC),
