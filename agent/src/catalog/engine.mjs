@@ -2,6 +2,7 @@
 import { retryAfterOf, MAX_INLINE_WAIT_MS, withJitter } from '../gateway/retry-after.mjs';
 import { extractFacts } from './facts.mjs';
 import { createHash } from 'node:crypto';
+import { classifyError, diagnose, httpCode, TRANSPORT_CODES } from '../gateway/transport.mjs';
 import { governedFetch } from '../gateway/fetch-governor.mjs';
 import { parseSource, normalizeItem, applyFilters } from './adapters.mjs';
 
@@ -26,13 +27,14 @@ export async function runSource(source, { fetchOpts: fo = {}, prevShape = null, 
     const backoff = (i) => Math.round(500 * 2 ** i * (0.5 + Math.random())); // Backoff mit Jitter
     const call = async () => { for (let i = 0; ; i++) { try { const x = await once(); if ((x.status === 429 ? retry429 : x.status >= 500) && i < retries) { const ra = retryAfterOf(x); if (ra !== null && ra > MAX_INLINE_WAIT_MS) return x; /* zu lang: nicht im Lauf warten, Sperrzeit wird gespeichert */ await sleep(ra !== null ? withJitter(ra) : backoff(i)); continue; } return x; } catch (e) { if (i >= retries || e?.code === 'robots_disallowed' || /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten|zu groß|too large|maxBytes/i.test(String(e.message))) throw e; await sleep(backoff(i)); } } };
     if (memo) { if (!memo.has(mk)) memo.set(mk, call()); r = await memo.get(mk); } else r = await call(); }
-  catch (e) { return { ...res, code: e?.code === 'robots_disallowed' ? 'robots_disallowed' : /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß|too large|maxBytes/i.test(String(e.message)) ? 'too_large' : 'network' }; }
+  catch (e) { const c = classifyError(e); return { ...res, code: e?.code === 'robots_disallowed' ? 'robots_disallowed' : /Erlaubnisliste|gesperrt|Nur HTTPS|Zugangsdaten/.test(String(e.message)) ? 'blocked' : /zu groß|too large|maxBytes/i.test(String(e.message)) ? 'too_large' : 'network', transport: diagnose({ url: source.url, classified: c, ms: Date.now() - t0 }) }; }
   const hv = (n) => { try { return r.headers?.get?.(n) ?? null; } catch { return null; } };
   res.etag = hv('etag'); res.lm = hv('last-modified');
   if (r.status === 304) return { ...res, code: 'not_modified', ms: Date.now() - t0 };
   const ra = retryAfterOf(r); const raf = ra !== null ? { retryAfterMs: ra } : {}; // F-19: Wartezeit des Servers für die gespeicherte Wiederholung
   if (r.status === 429) return { ...res, code: 'rate_limited', ...raf };
-  if (r.status >= 400) return { ...res, code: `http_${r.status}`, ...raf };
+  if (r.status >= 400) return { ...res, code: `http_${r.status}`, ...raf, transport: diagnose({ url: source.url, classified: { code: httpCode(r.status), ...(TRANSPORT_CODES[httpCode(r.status)] ?? {}), causes: [] }, status: r.status, ms: Date.now() - t0 }) };
+  if (!String(r.text ?? '').trim()) return { ...res, code: 'empty_response', transport: diagnose({ url: source.url, classified: { code: 'empty_response', ...TRANSPORT_CODES.empty_response, causes: [] }, status: r.status, bytes: 0, ms: Date.now() - t0 }) };
   let parsed;
   try { parsed = parseSource(source.type, r.text, source.lookup ? { ...(source.rules ?? {}), single: true } : (source.rules ?? {})); } catch (e) { return { ...res, code: e.code ?? 'format' }; }
   res.total = parsed.items.length; const shape = sha(parsed.shape.join('|')); res.shape = shape; res.drift = prevShape != null && prevShape !== shape;

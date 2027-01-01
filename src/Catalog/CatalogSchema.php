@@ -177,6 +177,21 @@ final class CatalogSchema
         if ($days !== null) {
             $out['retention_days'] = $days;
         }
+        if (isset($s['freshness']) && is_array($s['freshness'])) { // quellenspezifische Aktualitätsgrenze (news, historical, events, reglements)
+            $kind = (string) ($s['freshness']['kind'] ?? 'news');
+            if (!in_array($kind, ['news', 'historical', 'events', 'reglements'], true)) {
+                throw new \InvalidArgumentException('Aktualitätsart ungültig: ' . $id);
+            }
+            $f = ['kind' => $kind];
+            if (isset($s['freshness']['maxAgeDays'])) {
+                $m = (int) $s['freshness']['maxAgeDays'];
+                if ($m < 1 || $m > 3650) {
+                    throw new \InvalidArgumentException('Aktualitätsgrenze 1–3650 Tage: ' . $id);
+                }
+                $f['maxAgeDays'] = $m;
+            }
+            $out['freshness'] = $f;
+        }
         if ($lookup !== null) {
             $out['lookup'] = $lookup;
         }

@@ -42,7 +42,7 @@ export function securityChecks(def) {
 /** Ursachenklassen eines Befunds: unterscheiden Konfiguration, echte Quelldaten, unvollständige/fehlende Fixtures und Laufzeitfehler. */
 export const CAUSES = ['config_mapping_missing', 'source_data', 'fixture_incomplete', 'fixture_missing', 'runtime', 'not_applicable_identifier_source'];
 /** Pipeline-Stufe je Prüfung (für Belege). */
-const STAGE_OF = { reachable: 'parsing', records: 'parsing', freshness_days: 'normalization', date_coverage: 'normalization', url_coverage: 'normalization', duplicate_rate: 'deduplication', mapping_complete: 'mapping', failed_rate: 'enrichment', provenance: 'enrichment' };
+const STAGE_OF = { reachable: 'fetch', records: 'parsing', freshness_days: 'normalization', date_coverage: 'normalization', url_coverage: 'normalization', duplicate_rate: 'deduplication', mapping_complete: 'mapping', failed_rate: 'enrichment', provenance: 'enrichment' };
 const FIELD_OF = { url_coverage: 'canonical_url', date_coverage: 'published_at', freshness_days: 'published_at', duplicate_rate: 'external_id', mapping_complete: 'mapping', records: 'records' };
 const PRIMARY_ID = /^(CVE-\d{4}-\d{4,7}|GHSA(?:-[2-9cfghjmpqrvwx]{4}){3})$/i;
 
@@ -56,9 +56,13 @@ export function evaluate(d, def, p = {}, o = {}) {
     const hasMap = (f) => ['rss', 'atom'].includes(s.type) || Boolean(sd?.rules?.map?.[f]); // rss/atom liefern Adresse und Datum nativ; json/csv nur über das Mapping
     const identifierOnly = n > 0 && rs.every((r) => PRIMARY_ID.test(String(r.id ?? '').trim())); // Kennungsquelle (NVD, KEV, EPSS, CVE Program): Datensätze werden über die Kennung referenziert
     /** Ursache eines nicht bestandenen Datenqualitätschecks bestimmen und das Urteil ehrlich einordnen (Fixture ≠ reale Quelle, Konfiguration ≠ Daten). */
+    const fr = sd?.freshness ?? null; const FRESH_DEFAULT = { news: prof.freshness.maxAgeDays, events: 365, reglements: 730 }; // historical: keine Aktualitätsgrenze
+    const maxAge = fr?.maxAgeDays ?? FRESH_DEFAULT[fr?.kind] ?? prof.freshness.maxAgeDays;
     const classify = (c) => {
+      if (c.id === 'freshness_days' && fr?.kind === 'historical') return { ...c, verdict: 'not_applicable', cause: 'historical_source', why: 'Historische Quelle: keine Aktualitätsgrenze (quellenspezifisch konfiguriert).' };
       if (c.verdict !== 'fail') return c;
       const field = FIELD_OF[c.id] ?? null;
+      if (c.id === 'reachable' && s.transport && !s.fixtureMissing) return { ...c, cause: 'transport', field: null, why: `Transportfehler (${s.transport.code}, Stufe ${s.transport.stage}, ${s.transport.retryable ? 'wiederholbar' : 'nicht wiederholbar'}): ${s.transport.hint} Laufzeit-/Transportbefund, kein Datenqualitätsfehler der Quelle.`, transport: s.transport };
       if (s.fixtureMissing) return { ...c, verdict: 'unknown', cause: 'fixture_missing', why: 'Für diese Quelle fehlt der Fixture-Eintrag: nicht geprüft, kein Befund zur realen Quelle.' };
       if (['url_coverage', 'date_coverage'].includes(c.id) && field && !hasMap(field)) {
         if (c.id === 'url_coverage' && identifierOnly) return { ...c, verdict: 'not_applicable', cause: 'not_applicable_identifier_source', why: 'Kennungsquelle: Die Datensätze werden über ihre Kennung (z. B. CVE) referenziert; die Quelle liefert keine eigene Adresse.' };
@@ -67,9 +71,9 @@ export function evaluate(d, def, p = {}, o = {}) {
       return { ...c, cause: 'source_data', field };
     };
     const checks = [
-      check({ id: 'reachable', scope: s.id, value: !/^(network|blocked|robots_disallowed|too_large|invalid|rate_limited|lookup_needs_key|http_\d+)$/.test(s.code), critical: true, evidence: s.code === 'ok' || ['schema', 'format'].includes(s.code) ? [] : [{ src: s.id, code: s.code }] }),
+      check({ id: 'reachable', scope: s.id, value: !/^(network|blocked|robots_disallowed|too_large|invalid|rate_limited|empty_response|lookup_needs_key|http_\d+)$/.test(s.code), critical: true, evidence: s.code === 'ok' || ['schema', 'format'].includes(s.code) ? [] : [{ src: s.id, code: s.code, ...(s.transport ? { transport: { code: s.transport.code, stage: s.transport.stage, retryable: s.transport.retryable, status: s.transport.status, bytes: s.transport.bytes, ms: s.transport.ms, attempts: s.transport.attempts, cause: s.transport.causes?.[0]?.code ?? null } } : {}) }] }),
       check({ id: 'records', scope: s.id, value: ['ok', 'schema'].includes(s.code) ? s.kept : null, threshold: prof.source.minRecords, op: 'min' }),
-      check({ id: 'freshness_days', scope: s.id, value: age, threshold: prof.freshness.maxAgeDays, op: 'max', evidence: ev(rs.slice(0, 1)) }),
+      check({ id: 'freshness_days', scope: s.id, value: age, threshold: maxAge, op: 'max', evidence: ev(rs.slice(0, 1)) }),
       check({ id: 'date_coverage', scope: s.id, value: n ? rate(rs.filter((r) => r.published || r.updated).length, n) : null, threshold: prof.source.minDateCoverage, op: 'min', evidence: ev(rs.filter((r) => !r.published && !r.updated)) }),
       check({ id: 'url_coverage', scope: s.id, value: n ? rate(rs.filter((r) => r.url).length, n) : null, threshold: prof.source.minUrlCoverage, op: 'min', evidence: ev(rs.filter((r) => !r.url)) }),
       check({ id: 'duplicate_rate', scope: s.id, value: s.total ? rate(s.dups, s.total) : null, threshold: prof.source.maxDuplicateRate, op: 'max' }),

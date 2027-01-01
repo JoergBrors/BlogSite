@@ -1,6 +1,7 @@
 // SSRF-Schutz für ausgehende MCP-/HTTP-Aufrufe (ADR-CONNECT-005 Nr. 3): Host-Erlaubnisliste, Sperre privater,
 // Loopback-, Link-Local- und Metadaten-Adressen nach DNS-Auflösung und bei jeder Umleitung.
 import { lookup } from 'node:dns/promises';
+import { classifyError } from './transport.mjs';
 import { isIP } from 'node:net';
 import http from 'node:http';
 import https from 'node:https';
@@ -87,18 +88,28 @@ export function decodeBody(buf, headers) {
 }
 
 /** fetch mit Prüfung jedes Umleitungsschritts (max. 3), Zeit- und Größenlimit. */
-export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllow, fetchImpl, timeoutMs = 15000, maxBytes = 1_000_000, maxRedirects = 3, ...init } = {}) {
-  let url = raw;
+export async function safeFetch(raw, { allowHosts, resolve, allowHttp, localAllow, fetchImpl, observe, gate, timeoutMs = 15000, maxBytes = 1_000_000, maxRedirects = 3, ...init } = {}) {
+  let url = raw; const obs = (o) => { try { observe?.(o); } catch { /* Beobachter dürfen den Abruf nie stören */ } };
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const chk = await assertUrlAllowed(url, { allowHosts, resolve, allowHttp, localAllow });
+    const t0 = Date.now(); let chk;
+    try { chk = await assertUrlAllowed(url, { allowHosts, resolve, allowHttp, localAllow }); } catch (e) { e.tcode = classifyError(e).code; obs({ url, hop, error: e, ms: Date.now() - t0 }); throw e; }
+    if (gate) { try { gate({ url, hop }); } catch (e) { e.tcode = e.tcode ?? 'budget_exhausted'; obs({ url, hop, error: e, ms: 0 }); throw e; } }
     const signal = AbortSignal.timeout(timeoutMs);
     if (hop > 0 && (init.headers?.apiKey || init.headers?.['X-API-Key']) && new URL(url).hostname !== new URL(raw).hostname) { const { apiKey, 'X-API-Key': xk, ...rest } = init.headers; init = { ...init, headers: rest }; } // Host-Schlüssel folgen keiner Umleitung auf einen anderen Host
     // Ohne eingespeiste fetch-Funktion (Produktion) wird an die geprüfte IP gepinnt; Tests dürfen fetchImpl setzen.
-    const res = fetchImpl ? await fetchImpl(url, { ...init, redirect: 'manual', signal }) : await pinnedFetch(url, { ...init, address: chk.addresses[0], signal });
+    let res; let lastErr;
+    // Ohne eingespeiste Funktion: geprüfte Adressen der Reihe nach (IPv4 vor IPv6), Fallback nur bei Verbindungsfehlern – jede Adresse wurde vorher gegen SSRF geprüft.
+    const order = [...chk.addresses].sort((a, b) => (isIP(a) === 4 ? 0 : 1) - (isIP(b) === 4 ? 0 : 1));
+    for (const addr of fetchImpl ? [null] : order) {
+      try { res = fetchImpl ? await fetchImpl(url, { ...init, redirect: 'manual', signal }) : await pinnedFetch(url, { ...init, address: addr, signal }); lastErr = null; break; }
+      catch (e) { lastErr = e; if (fetchImpl || signal.aborted || !/^(ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|ETIMEDOUT)$/.test(String(e?.code ?? e?.cause?.code ?? ''))) break; }
+    }
+    if (lastErr) { lastErr.tcode = classifyError(lastErr).code; obs({ url, hop, error: lastErr, ms: Date.now() - t0 }); throw lastErr; }
     if (res.status >= 300 && res.status < 400 && res.headers?.get?.('location')) { url = new URL(res.headers.get('location'), url).href; continue; }
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > maxBytes) throw new Error('Antwort zu groß');
+    let buf; try { buf = Buffer.from(await res.arrayBuffer()); } catch (e) { e.tcode = classifyError(e).code; obs({ url, hop, error: e, ms: Date.now() - t0 }); throw e; }
+    if (buf.length > maxBytes) { const e = Object.assign(new Error('Antwort zu groß'), { tcode: 'too_large' }); obs({ url, hop, error: e, status: res.status, bytes: buf.length, ms: Date.now() - t0 }); throw e; }
+    obs({ url, hop, status: res.status, bytes: buf.length, ms: Date.now() - t0, headers: res.headers, text: decodeBody(buf, res.headers) });
     return { status: res.status, headers: res.headers, text: decodeBody(buf, res.headers), url };
   }
-  throw new Error('Zu viele Umleitungen');
+  throw Object.assign(new Error('Zu viele Umleitungen'), { tcode: 'too_many_redirects' });
 }
