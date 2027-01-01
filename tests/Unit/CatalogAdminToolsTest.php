@@ -194,7 +194,12 @@ final class CatalogAdminToolsTest extends TestCase
         $this->assertArrayHasKey('error', $call(['articles:read']));
         $this->assertArrayNotHasKey('error', $call(['catalog:admin']));
         $this->assertArrayHasKey('catalog:admin', \BlogSite\Mcp\Tokens::SCOPES);
-        foreach (['catalog_validate', 'catalog_diff', 'catalog_update', 'catalog_rollback', 'catalog_lookup', 'catalog_search', 'enrichment_validate', 'enrichment_update_profile', 'enrichment_test', 'enrichment_status'] as $t) {
+        foreach (['catalog_validate', 'catalog_diff', 'catalog_lookup', 'catalog_search', 'enrichment_validate', 'enrichment_status'] as $t) {
+            $this->assertSame('catalog:review', McpServer::catalog()[$t][2], $t);
+            $this->assertFalse(McpServer::catalog()[$t][3], $t);
+        }
+        $this->assertSame('enrichment:propose', McpServer::catalog()['enrichment_rule_propose'][2]);
+        foreach (['catalog_update', 'catalog_rollback', 'enrichment_update_profile', 'enrichment_test'] as $t) {
             $this->assertSame('catalog:admin', McpServer::catalog()[$t][2], $t);
             $this->assertFalse(McpServer::catalog()[$t][3], $t . ' ist standardmäßig aus');
         }

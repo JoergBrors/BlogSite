@@ -89,6 +89,14 @@ $reauth = count(array_filter($clients, static fn($c) => $c['reauth']));
   <?php if ($c['reauth']): ?><p class="mc-next"><strong>Nächster Schritt:</strong> Der Client muss neu autorisieren; die Zustimmungsseite bietet Engineering ausdrücklich an.</p><?php elseif (!$approved && $canEngineering): ?><p class="mc-next"><strong>Nächster Schritt (optional):</strong> Engineering freigeben, wenn dieser Client Catalog-Entwürfe erstellen soll.</p><?php endif; ?>
   <div class="mc-actions">
     <?php if ($canEngineering && !$approved): ?><form method="post" action="/admin/mcp-plattform/client-engineering" class="inline"><?= $hid ?><input type="hidden" name="client" value="<?= V::e($cid) ?>"><input type="hidden" name="on" value="1"><button class="btn btn-primary" type="submit">Engineering freigeben</button></form><?php endif; ?>
+    <?php if ($canEngineering): $adm = array_filter(explode(',', (string) ($c['admin_scopes'] ?? ''))); ?>
+    <form method="post" action="/admin/mcp-plattform/client-admin-scopes" class="stack mc-admin-scopes"><?= $hid ?><input type="hidden" name="client" value="<?= V::e($cid) ?>">
+      <fieldset><legend>Administrative Scopes freigeben (je Client, nie pauschal)</legend>
+        <?php foreach (Profiles::ADMIN_CLIENT_SCOPES as $as): ?><label class="mc-check"><input type="checkbox" name="admin_scope[]" value="<?= V::e($as) ?>"<?= in_array($as, $adm, true) ? ' checked' : '' ?>> <?= V::e($as) ?> – <?= V::e(Profiles::SCOPE_PLAIN[$as][0]) ?></label><?php endforeach; ?>
+      </fieldset>
+      <button class="btn" type="submit">Freigaben speichern</button>
+    </form>
+    <?php endif; ?>
     <?php if ($c['connected']): ?><form method="post" action="/admin/mcp-plattform/client-neu" class="inline"><?= $hid ?><input type="hidden" name="client" value="<?= V::e($cid) ?>"><button class="btn" type="submit">Neu autorisieren lassen</button></form><?php endif; ?>
     <a class="btn" href="<?= V::e($u('diagnose')) ?>#d-<?= V::e(substr($cid, 0, 12)) ?>">Verbindung prüfen</a>
     <a class="btn" href="<?= V::e($u('tokens', ['client' => $cid])) ?>">Zugänge verwalten</a>

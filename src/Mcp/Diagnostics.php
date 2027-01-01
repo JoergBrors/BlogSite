@@ -152,18 +152,27 @@ final class Diagnostics
         $lostByRole = array_values(array_diff($tokenScopes, $effective));
         $missing = array_values(array_diff($p['scopes'], $tokenScopes));
         $clientApproved = null;
+        $approvedForClient = [];
         if ($auth['client_id'] !== null) {
-            $st = $this->pdo->prepare('SELECT engineering_approved FROM mcp_clients WHERE client_id = ?');
+            $st = $this->pdo->prepare('SELECT engineering_approved, admin_scopes FROM mcp_clients WHERE client_id = ?');
             $st->execute([$auth['client_id']]);
-            $clientApproved = (int) $st->fetchColumn() === 1;
+            $row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+            $approvedForClient = OAuthServer::approvedScopes($row);
+            $clientApproved = (int) ($row['engineering_approved'] ?? 0) === 1;
         }
         $checks[] = self::check('auth', 'Authentifizierung', 'READY', ($auth['kind'] === 'personal' ? 'persönliches Token' : 'OAuth-Zugriff') . ' gültig');
         if ($lostByRole) {
-            $checks[] = self::check('roles', 'App-Rollen', 'ROLE_MISSING', 'Rolle fehlt für: ' . implode(', ', $lostByRole), 'Administrator bitten, in Entra die passende App-Rolle zuzuweisen; danach neu anmelden.');
+            $need = [];
+            foreach (Profiles::rolesByScope(['scopes' => $lostByRole]) as $sc => $roles) {
+                $need[] = $sc . ' → eine der App-Rollen ' . implode(', ', $roles);
+            }
+            $checks[] = self::check('roles', 'App-Rollen', 'ROLE_MISSING', 'Rolle fehlt für: ' . implode('; ', $need), 'Administrator bitten, in Entra die genannte App-Rolle zuzuweisen; danach neu anmelden.');
         }
         foreach ($missing as $s) {
             if ($s === 'engineering:propose' && $clientApproved === false) {
                 $checks[] = self::check('scope.' . $s, 'Scope ' . $s, 'CLIENT_APPROVAL_REQUIRED', 'Dieser OAuth-Client ist nicht für Engineering freigegeben.', 'Administrator: MCP-Plattform → OAuth-Clients → Engineering freigeben; danach Verbindung neu autorisieren.');
+            } elseif ($auth['client_id'] !== null && in_array($s, Profiles::ADMIN_CLIENT_SCOPES, true) && !in_array($s, $approvedForClient, true)) {
+                $checks[] = self::check('scope.' . $s, 'Scope ' . $s, 'CLIENT_APPROVAL_REQUIRED', 'Dieser OAuth-Client ist nicht für ' . $s . ' freigegeben.', 'Administrator: MCP-Plattform → OAuth-Clients → „Administrative Scopes freigeben“ (' . $s . '); danach Verbindung neu autorisieren und den Scope bei der Zustimmung ausdrücklich erteilen.');
             } elseif ($auth['client_id'] !== null && !in_array($s, Profiles::PERSONAL_ONLY, true)) {
                 $checks[] = self::check('scope.' . $s, 'Scope ' . $s, 'REAUTH_REQUIRED', 'Scope nicht im aktuellen Zugriff.', 'Verbindung im Client trennen und neu autorisieren (bestehende Zugriffe werden nie erweitert).');
             } else {
@@ -249,7 +258,7 @@ final class Diagnostics
     {
         $now = $this->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $out = [];
-        $rows = $this->pdo->query('SELECT client_id, name, redirect_uris, source, enabled, created_at, engineering_approved FROM mcp_clients ORDER BY created_at DESC LIMIT 50')->fetchAll();
+        $rows = $this->pdo->query('SELECT client_id, name, redirect_uris, source, enabled, created_at, engineering_approved, admin_scopes FROM mcp_clients ORDER BY created_at DESC LIMIT 50')->fetchAll();
         $tk = $this->pdo->prepare("SELECT kind, scopes, expires_at, last_used_at FROM mcp_tokens WHERE client_id = ? AND revoked_at IS NULL AND expires_at > ? AND kind IN ('access','refresh')");
         foreach ($rows as $c) {
             $tk->execute([$c['client_id'], $now]);
@@ -265,8 +274,8 @@ final class Diagnostics
             }
             $granted_ = array_values(array_unique($granted_));
             sort($granted_);
-            $approved = (int) $c['engineering_approved'] === 1;
-            $wanted = array_values(array_unique(array_merge(Tokens::oauthScopes(), $approved ? Profiles::CLIENT_APPROVED : [])));
+            $approved = OAuthServer::approvedScopes($c) !== [];
+            $wanted = array_values(array_unique(array_merge(Tokens::oauthScopes(), OAuthServer::approvedScopes($c))));
             $missing = $connected ? array_values(array_diff($wanted, $granted_)) : [];
             $tools = array_values(array_filter(array_keys(McpServer::catalog()), static fn(string $t) => in_array(McpServer::catalog()[$t][2], $granted_, true) || (McpServer::catalog()[$t][2] === '*' && $granted_ !== [])));
             $enabled = array_values(array_filter($tools, $granted));
@@ -278,7 +287,7 @@ final class Diagnostics
             $c['toolsEffective'] = (int) $c['enabled'] === 1 ? count($enabled) : 0;
             $c['lastUsed'] = $last;
             $c['expires'] = $expires;
-            $c['reauth'] = $connected && (int) $c['enabled'] === 1 && in_array('engineering:propose', $missing, true);
+            $c['reauth'] = $connected && (int) $c['enabled'] === 1 && array_intersect($missing, Profiles::CLIENT_APPROVED) !== [];
             $out[] = $c;
         }
         return $out;

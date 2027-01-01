@@ -14,7 +14,7 @@ use BlogSite\Auth\{Authorization, Identity};
 final class Profiles
 {
     /** Werkzeug → Gruppe (Anzeige und Sammelschalter). */
-    public const THEME_OF = ['mcp_diagnose' => 'Verbindung und Diagnose', 'research_list_components' => 'Recherche', 'research_get_knowledge' => 'Recherche', 'knowledge_get_item' => 'Recherche', 'knowledge_search_documents' => 'Recherche', 'catalog_capabilities' => 'Anreicherung lesen', 'engineering_start' => 'Engineering', 'engineering_status' => 'Engineering', 'engineering_list' => 'Engineering', 'engineering_adopt' => 'Engineering', 'engineering_dispatch' => 'Engineering', 'engineering_overview' => 'Engineering', 'source_probe' => 'Engineering', 'source_probe_result' => 'Engineering', 'draft_save' => 'Engineering', 'draft_get' => 'Engineering', 'draft_list' => 'Engineering', 'draft_validate' => 'Engineering', 'draft_diff' => 'Engineering', 'draft_submit' => 'Engineering', 'engineering_resume' => 'Engineering', 'engineering_cancel' => 'Engineering', 'quality_report_get' => 'Engineering', 'knowledge_get_document' => 'Recherche', 'research_request_run' => 'Recherche', 'catalog_validate' => 'Catalog-Verwaltung (Admin)', 'catalog_diff' => 'Catalog-Verwaltung (Admin)', 'catalog_update' => 'Catalog-Verwaltung (Admin)', 'catalog_rollback' => 'Catalog-Verwaltung (Admin)', 'catalog_lookup' => 'Catalog-Verwaltung (Admin)', 'catalog_search' => 'Catalog-Verwaltung (Admin)', 'enrichment_validate' => 'Catalog-Verwaltung (Admin)', 'enrichment_update_profile' => 'Catalog-Verwaltung (Admin)', 'enrichment_test' => 'Catalog-Verwaltung (Admin)', 'enrichment_status' => 'Catalog-Verwaltung (Admin)', 'research_admin_list_articles' => 'Recherche-Verwaltung (Admin)', 'research_admin_get_article' => 'Recherche-Verwaltung (Admin)', 'research_admin_get_component' => 'Recherche-Verwaltung (Admin)', 'research_admin_update_component' => 'Recherche-Verwaltung (Admin)', 'enrichment_list_profiles' => 'Anreicherung lesen', 'enrichment_get_profile' => 'Anreicherung lesen', 'catalog_list' => 'Anreicherung lesen', 'catalog_get' => 'Anreicherung lesen', 'enrichment_propose_profile' => 'Anreicherung vorschlagen', 'catalog_propose_change' => 'Anreicherung vorschlagen', 'article_search' => 'Artikel lesen', 'article_get_public' => 'Artikel lesen', 'article_get_content' => 'Artikel lesen', 'article_get_outline' => 'Artikel lesen', 'article_get_section' => 'Artikel lesen', 'article_get_sources' => 'Artikel lesen', 'article_get_media' => 'Artikel lesen', 'article_get_version' => 'Artikel lesen', 'article_list_topics' => 'Artikel lesen', 'article_list_categories' => 'Artikel lesen',
+    public const THEME_OF = ['mcp_diagnose' => 'Verbindung und Diagnose', 'research_list_components' => 'Recherche', 'research_get_knowledge' => 'Recherche', 'knowledge_get_item' => 'Recherche', 'knowledge_search_documents' => 'Recherche', 'catalog_capabilities' => 'Anreicherung lesen', 'engineering_start' => 'Engineering', 'engineering_status' => 'Engineering', 'engineering_list' => 'Engineering', 'engineering_adopt' => 'Engineering', 'engineering_dispatch' => 'Engineering', 'engineering_overview' => 'Engineering', 'source_probe' => 'Engineering', 'source_probe_result' => 'Engineering', 'draft_save' => 'Engineering', 'draft_get' => 'Engineering', 'draft_list' => 'Engineering', 'draft_validate' => 'Engineering', 'draft_diff' => 'Engineering', 'draft_submit' => 'Engineering', 'engineering_resume' => 'Engineering', 'engineering_cancel' => 'Engineering', 'quality_report_get' => 'Engineering', 'knowledge_get_document' => 'Recherche', 'research_request_run' => 'Recherche', 'catalog_validate' => 'Catalog-Verwaltung (Admin)', 'catalog_diff' => 'Catalog-Verwaltung (Admin)', 'catalog_update' => 'Catalog-Verwaltung (Admin)', 'catalog_rollback' => 'Catalog-Verwaltung (Admin)', 'catalog_lookup' => 'Catalog-Verwaltung (Admin)', 'catalog_search' => 'Catalog-Verwaltung (Admin)', 'enrichment_validate' => 'Catalog-Verwaltung (Admin)', 'enrichment_rule_propose' => 'Catalog-Verwaltung (Admin)', 'enrichment_update_profile' => 'Catalog-Verwaltung (Admin)', 'enrichment_test' => 'Catalog-Verwaltung (Admin)', 'enrichment_status' => 'Catalog-Verwaltung (Admin)', 'research_admin_list_articles' => 'Recherche-Verwaltung (Admin)', 'research_admin_get_article' => 'Recherche-Verwaltung (Admin)', 'research_admin_get_component' => 'Recherche-Verwaltung (Admin)', 'research_admin_update_component' => 'Recherche-Verwaltung (Admin)', 'enrichment_list_profiles' => 'Anreicherung lesen', 'enrichment_get_profile' => 'Anreicherung lesen', 'catalog_list' => 'Anreicherung lesen', 'catalog_get' => 'Anreicherung lesen', 'enrichment_propose_profile' => 'Anreicherung vorschlagen', 'catalog_propose_change' => 'Anreicherung vorschlagen', 'article_search' => 'Artikel lesen', 'article_get_public' => 'Artikel lesen', 'article_get_content' => 'Artikel lesen', 'article_get_outline' => 'Artikel lesen', 'article_get_section' => 'Artikel lesen', 'article_get_sources' => 'Artikel lesen', 'article_get_media' => 'Artikel lesen', 'article_get_version' => 'Artikel lesen', 'article_list_topics' => 'Artikel lesen', 'article_list_categories' => 'Artikel lesen',
 
     'article_create_draft' => 'Entwürfe und Überarbeitung', 'article_request_revision' => 'Entwürfe und Überarbeitung', 'article_request_review' => 'Review (Prüfhinweise)',
 
@@ -31,6 +31,8 @@ final class Profiles
         'drafts:write' => ['Entwürfe beauftragen', 'Entwurfsaufträge anlegen und Überarbeitungen anfordern. Eingaben gelten als öffentlich.', 'Veröffentlicht nie; ein Mensch prüft jeden Entwurf.'],
         'engineering:propose' => ['Catalog-Entwürfe erstellen', 'Catalog-Entwürfe erstellen, testen lassen und zur Freigabe einreichen.', 'Aktiviert nie; die Freigabe erfolgt durch einen Administrator im Cockpit.'],
         'catalog:admin' => ['Catalogs verwalten', 'Catalogs und Anreicherung verwalten.', 'Nur mit persönlichem Token, nie über OAuth.'],
+        'catalog:review' => ['Catalogs prüfen', 'Catalogs und Anreicherungsregeln lesend prüfen: validieren, vergleichen, Kennungen und Inhalte nachschlagen, Monitoring ansehen.', 'Ändert nichts und ruft nichts ab. Nur für einzeln freigegebene Clients.'],
+        'enrichment:propose' => ['Regeländerungen beantragen', 'Änderungen an einzelnen Anreicherungsregeln vorschlagen: optimieren, aktivieren, deaktivieren oder zurücksetzen.', 'Aktiviert nie selbst: jede Änderung wird ein Antrag, den ein Administrator im Cockpit prüft und freigibt. Nur für einzeln freigegebene Clients.'],
     ];
 
     /** Name des Profils, dessen Scopes genau den übergebenen entsprechen (für die Anzeige), sonst null. @param list<string> $scopes */
@@ -48,16 +50,22 @@ final class Profiles
     }
 
     /** Scope → Anwendungsberechtigung, die der Besitzer zusätzlich haben muss. */
-    public const SCOPE_PERMISSION = ['articles:read' => 'personal.area', 'drafts:write' => 'draft.create', 'catalog:admin' => 'workload.manage', 'engineering:propose' => 'workload.manage'];
+    public const SCOPE_PERMISSION = ['articles:read' => 'personal.area', 'drafts:write' => 'draft.create', 'catalog:admin' => 'workload.manage', 'engineering:propose' => 'workload.manage', 'catalog:review' => 'workload.manage', 'enrichment:propose' => 'workload.manage'];
 
     /** Scopes mit erhöhten Rechten: kurze Laufzeit, Standard aus. */
-    public const PRIVILEGED = ['catalog:admin', 'engineering:propose'];
+    public const PRIVILEGED = ['catalog:admin', 'engineering:propose', 'catalog:review', 'enrichment:propose'];
 
     /** Scopes, die über OAuth nie vergeben werden (nur persönliche Tokens). */
     public const PERSONAL_ONLY = ['catalog:admin'];
 
     /** Scopes, die über OAuth nur für ausdrücklich freigegebene Clients vergeben werden. */
-    public const CLIENT_APPROVED = ['engineering:propose'];
+    public const CLIENT_APPROVED = ['engineering:propose', 'catalog:review', 'enrichment:propose'];
+
+    /** Administrative Teil-Scopes für OAuth: je Client einzeln freigegeben (mcp_clients.admin_scopes), nie pauschal. */
+    public const ADMIN_CLIENT_SCOPES = ['catalog:review', 'enrichment:propose'];
+
+    /** Ein persönliches Administrator-Token (catalog:admin) deckt die feineren Scopes ab; umgekehrt nie. */
+    public const SCOPE_IMPLIES = ['catalog:admin' => ['catalog:review', 'enrichment:propose']];
 
     private const ENGINEERING_GROUPS = ['Verbindung und Diagnose', 'Engineering', 'Anreicherung lesen', 'Artikel lesen', 'Recherche'];
 

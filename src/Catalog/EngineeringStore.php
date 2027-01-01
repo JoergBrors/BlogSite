@@ -111,7 +111,7 @@ final class EngineeringStore
     }
 
     /** Neue Entwurfsversion; Kanon-Hash über die validierte Konfiguration. @param array<string,mixed> $config @return array<string,mixed> */
-    public function saveDraft(string $runId, string $owner, string $kind, string $target, array $config): array
+    public function saveDraft(string $runId, string $owner, string $kind, string $target, array $config, ?int $baseVersion = null, ?array $proposal = null): array
     {
         $this->run($runId, $owner);
         if ($kind === 'catalog') {
@@ -137,8 +137,8 @@ final class EngineeringStore
         }
         $v = $last ? (int) $last['version'] + 1 : 1;
         $this->pdo->prepare("UPDATE eng_drafts SET status = 'superseded' WHERE run_id = ? AND target_kind = ? AND target_key = ? AND status IN ('draft','tested','submitted')")->execute([$runId, $kind, mb_substr($target, 0, 60)]); // eine neue Version ersetzt frühere, auch bereits eingereichte
-        $this->pdo->prepare('INSERT INTO eng_drafts (run_id, version, target_kind, target_key, config, config_hash, parent_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
-            ->execute([$runId, $v, $kind, mb_substr($target, 0, 60), $json, $hash, $last['config_hash'] ?? null, ($this->now)()->format('Y-m-d H:i:s')]);
+        $this->pdo->prepare('INSERT INTO eng_drafts (run_id, version, target_kind, target_key, config, config_hash, parent_hash, created_at, base_version, proposal) VALUES (?,?,?,?,?,?,?,?,?,?)') // base_version/proposal: Bindung eines Regelantrags an die Catalog-Revision (ADR-CONNECT-022)
+            ->execute([$runId, $v, $kind, mb_substr($target, 0, 60), $json, $hash, $last['config_hash'] ?? null, ($this->now)()->format('Y-m-d H:i:s'), $baseVersion, $proposal === null ? null : (string) json_encode($proposal, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
         return $this->draftBy($runId, $v);
     }
 

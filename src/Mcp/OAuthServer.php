@@ -81,6 +81,35 @@ final class OAuthServer
         return $cid;
     }
 
+    /** Für diesen Client freigegebene erhöhte Scopes (Engineering-Flag plus einzeln freigegebene administrative Teil-Scopes). @param array<string,mixed> $client @return list<string> */
+    public static function approvedScopes(array $client): array
+    {
+        $out = (int) ($client['engineering_approved'] ?? 0) === 1 ? ['engineering:propose'] : [];
+        foreach (explode(',', (string) ($client['admin_scopes'] ?? '')) as $s) {
+            if (in_array($s, Profiles::ADMIN_CLIENT_SCOPES, true)) {
+                $out[] = $s;
+            }
+        }
+        return array_values(array_unique($out));
+    }
+
+    /** Administrative Teil-Scopes eines Clients festlegen (ersetzt die Liste). Entzogene Scopes widerrufen sofort alle Tokens des Clients mit diesem Scope. @param list<string> $scopes */
+    public function setAdminScopes(string $clientId, array $scopes, string $byOid): bool
+    {
+        $st = $this->pdo->prepare('SELECT admin_scopes FROM mcp_clients WHERE client_id = ?');
+        $st->execute([$clientId]);
+        $old = $st->fetchColumn();
+        if ($old === false) {
+            return false;
+        }
+        $new = array_values(array_intersect(Profiles::ADMIN_CLIENT_SCOPES, $scopes));
+        $this->pdo->prepare('UPDATE mcp_clients SET admin_scopes = ? WHERE client_id = ?')->execute([$new === [] ? null : implode(',', $new), $clientId]);
+        foreach (array_diff(array_filter(explode(',', (string) $old)), $new) as $gone) {
+            $this->tokens->revokeClientScope($clientId, $gone);
+        }
+        return true;
+    }
+
     /** Engineering-Freigabe eines Clients setzen/entziehen. Entzug widerruft sofort alle Tokens des Clients mit diesem Scope. */
     public function setEngineeringApproval(string $clientId, bool $on, string $byOid): bool
     {
@@ -146,19 +175,21 @@ final class OAuthServer
         if (isset($q['resource']) && $q['resource'] !== $this->resource()) {
             throw new OAuthException('invalid_target', 'resource muss ' . $this->resource() . ' sein.');
         }
-        $approved = (int) ($client['engineering_approved'] ?? 0) === 1;
+        $approvedList = self::approvedScopes($client);
+        $approved = $approvedList !== [];
         $given = is_string($q['scope'] ?? null) && trim($q['scope']) !== '';
         // Ohne scope-Angabe: Basis-Scopes plus die für diesen Client administrativ freigegebenen anbieten; die Zustimmung kürzt auf die Rechte des Benutzers.
-        $scopes = $given ? preg_split('/\s+/', trim($q['scope'])) : array_merge(Tokens::oauthScopes(), $approved ? Profiles::CLIENT_APPROVED : []);
+        $scopes = $given ? preg_split('/\s+/', trim($q['scope'])) : array_merge(Tokens::oauthScopes(), $approvedList);
         if (array_diff($scopes, Tokens::oauthKnownScopes())) {
             throw new OAuthException('invalid_scope');
         }
-        if (array_intersect($scopes, Profiles::CLIENT_APPROVED) && (int) ($client['engineering_approved'] ?? 0) !== 1) {
-            throw new OAuthException('invalid_scope', 'Dieser Client ist für engineering:propose nicht freigegeben (Administrator: MCP-Plattform → OAuth-Clients).'); // nie stillschweigend erweitern oder kürzen
+        $notApproved = array_values(array_diff(array_intersect($scopes, Profiles::CLIENT_APPROVED), $approvedList));
+        if ($notApproved !== []) {
+            throw new OAuthException('invalid_scope', 'Dieser Client ist für ' . implode(', ', $notApproved) . ' nicht freigegeben (Administrator: MCP-Plattform → OAuth-Clients).'); // nie stillschweigend erweitern oder kürzen
         }
         $scopes = array_values(array_unique($scopes));
         // Freigegeben, aber nicht angefordert: wird nie still ergänzt, sondern auf der Zustimmungsseite ausdrücklich angeboten (Opt-in des Benutzers).
-        $offerable = $approved ? array_values(array_diff(Profiles::CLIENT_APPROVED, $scopes)) : [];
+        $offerable = array_values(array_diff($approvedList, $scopes));
         return ['client' => $client, 'redirect' => $redirect, 'scopes' => $scopes, 'state' => $state, 'challenge' => $ch, 'offerable' => $offerable, 'requested' => $given];
     }
 
@@ -207,7 +238,7 @@ final class OAuthServer
         }
         $scopes = explode(' ', (string) $row['scopes']);
         $cl = $this->client($cid);
-        if (array_intersect($scopes, Profiles::CLIENT_APPROVED) && (int) ($cl['engineering_approved'] ?? 0) !== 1) {
+        if (array_diff(array_intersect($scopes, Profiles::CLIENT_APPROVED), self::approvedScopes($cl ?? []))) {
             throw new OAuthException('invalid_grant'); // Freigabe zwischen Zustimmung und Einlösung entzogen
         }
         $family = strtoupper(substr(bin2hex(random_bytes(13)), 0, 26));

@@ -44,10 +44,12 @@ $priv = !empty($privileged) || $offerList !== [];
 
 <form method="post" action="/oauth/authorize" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <?php if (!empty($privileged)): ?><p class="notice" role="alert"><strong>Erhöhte Rechte:</strong> <?= V::e(implode(', ', $privileged)) ?> erlaubt dem Client, in deinem Namen Catalog-Entwürfe zu erstellen, zu testen und zur Freigabe einzureichen. Aktiviert wird nie etwas; die Freigabe erfolgt durch einen Administrator im Cockpit.</p>
+  <?php if (!empty($privileged)): ?><p class="notice" role="alert"><strong>Erhöhte Rechte:</strong> <?= V::e(implode(', ', $privileged)) ?> erlaubt dem Client in deinem Namen: <?= V::e(implode(' ', array_map(static fn($s) => (\BlogSite\Mcp\Profiles::SCOPE_PLAIN[$s][0] ?? $s) . ' – ' . (\BlogSite\Mcp\Profiles::SCOPE_PLAIN[$s][1] ?? ''), $privileged))) ?> Aktiviert wird nie etwas; die Freigabe erfolgt durch einen Administrator im Cockpit.</p>
   <label class="mc-check"><input type="checkbox" name="confirm_privileged" value="1" required> Ich bestätige die erhöhten Rechte ausdrücklich.</label><?php endif; ?>
-  <?php if ($offerList): ?><p class="notice" role="status"><strong>Zusätzlich möglich:</strong> Ein Administrator hat diesen Client für <?= V::e(implode(', ', $offerList)) ?> freigegeben, der Client hat den Scope aber nicht angefordert. Er wird nur erteilt, wenn du ihn unten ausdrücklich ankreuzt.</p>
-  <label class="mc-check"><input type="checkbox" name="extra_engineering" value="1"> <?= V::e(implode(', ', $offerList)) ?> zusätzlich erteilen (erhöhte Rechte, ausdrücklich bestätigt)</label><?php endif; ?>
+  <?php if ($offerList): ?><p class="notice" role="status"><strong>Zusätzlich möglich:</strong> Ein Administrator hat diesen Client für <?= V::e(implode(', ', $offerList)) ?> freigegeben, der Client hat den Scope aber nicht angefordert. Jeder Scope wird nur erteilt, wenn du ihn unten einzeln und ausdrücklich ankreuzt.</p>
+  <?php foreach ($offerList as $os): $plain = \BlogSite\Mcp\Profiles::SCOPE_PLAIN[$os] ?? [$os, '', '']; ?>
+  <label class="mc-check"><input type="checkbox" name="<?= $os === 'engineering:propose' ? 'extra_engineering' : 'extra_admin[]' ?>" value="<?= $os === 'engineering:propose' ? '1' : V::e($os) ?>"> <?= V::e($os) ?> zusätzlich erteilen – <?= V::e($plain[0]) ?>: <?= V::e($plain[1]) ?> <?= V::e($plain[2]) ?> (erhöhte Rechte, ausdrücklich bestätigt)</label>
+  <?php endforeach; endif; ?>
   <?php foreach ($query as $k => $v): ?><input type="hidden" name="<?= V::e((string) $k) ?>" value="<?= V::e((string) $v) ?>"><?php endforeach; ?>
   <p><button class="btn btn-primary" type="submit" name="decision" value="allow"<?= $scopes ? '' : ' disabled' ?>>Erlauben</button>
      <button class="btn" type="submit" name="decision" value="deny" formnovalidate>Ablehnen</button></p>
