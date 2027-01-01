@@ -2,19 +2,19 @@
 
 Neben dem Docker-Image ([Docker Desktop](/support/docker-desktop)) gibt es den BlogSite Agent als Installationspaket. Die Pakete enthalten die Laufzeit (Node.js) und keinerlei Zugangsdaten oder Schlüssel; diese entstehen erst beim Koppeln im lokalen Datenordner.
 
-**Download:** direkt von dieser Seite (Vorabversion) – [Windows (.msi)](/downloads/agent/blogsite-agent-0.2.6-x64.msi), [Debian/Ubuntu (.deb)](/downloads/agent/blogsite-agent_0.2.6_amd64.deb); Prüfsummen: [msi](/downloads/agent/blogsite-agent-0.2.6-x64.msi.sha256), [deb](/downloads/agent/blogsite-agent_0.2.6_amd64.deb.sha256).
+**Download:** direkt von dieser Seite (Vorabversion) – [Windows (.msi)](/downloads/agent/blogsite-agent-0.2.7-x64.msi), [Debian/Ubuntu (.deb)](/downloads/agent/blogsite-agent_0.2.7_amd64.deb); Prüfsummen: [msi](/downloads/agent/blogsite-agent-0.2.7-x64.msi.sha256), [deb](/downloads/agent/blogsite-agent_0.2.7_amd64.deb.sha256).
 
-**Hinweis:** Beide Pakete sind Version 0.2.6 (neu: höhere Ausgabelimits mit Batch-Wiederholung, Messung der Token je Lauf, kompakter Kontext und kapitelweise Artikel, optionales Teil-Update großer Artikel – standardmäßig aus).
+**Hinweis:** Beide Pakete sind Version 0.2.7 (neu: Engineering-Aufträge und Quellenprüfung über MCP, dauerhafte Anreicherungs-Warteschlange, einheitliche Abrufregeln, Meldung der ausführbaren Befehlsarten an die Zentrale).
 
 | System | Datei |
 |---|---|
-| Windows 64 Bit | `blogsite-agent-0.2.6-x64.msi` |
-| Debian, Ubuntu (amd64) | `blogsite-agent_0.2.6_amd64.deb` |
+| Windows 64 Bit | `blogsite-agent-0.2.7-x64.msi` |
+| Debian, Ubuntu (amd64) | `blogsite-agent_0.2.7_amd64.deb` |
 
 ## Vor der Installation: Datei prüfen
 Zu jeder Datei gibt es eine `.sha256`-Datei. Die Prüfsumme muss mit der Datei übereinstimmen; vergleiche sie im Zweifel mit der Prüfsumme im GitHub-Release.
-- Windows (PowerShell): `Get-FileHash .\blogsite-agent-0.2.6-x64.msi -Algorithm SHA256`
-- Linux: `sha256sum -c blogsite-agent_0.2.6_amd64.deb.sha256`
+- Windows (PowerShell): `Get-FileHash .\blogsite-agent-0.2.7-x64.msi -Algorithm SHA256`
+- Linux: `sha256sum -c blogsite-agent_0.2.7_amd64.deb.sha256`
 
 ## Windows
 1. MSI doppelklicken und die Rückfrage nach Administratorrechten bestätigen. **Der Installer ist nicht signiert:** Windows zeigt eine SmartScreen-Warnung („Weitere Informationen“ → „Trotzdem ausführen“). Bitte vorher die Prüfsumme kontrollieren.
@@ -28,7 +28,7 @@ Daten, Konfiguration (`agent.env`) und Protokoll liegen unter `C:\ProgramData\Bl
 
 ## Debian / Ubuntu
 ```
-sudo apt install ./blogsite-agent_0.2.6_amd64.deb
+sudo apt install ./blogsite-agent_0.2.7_amd64.deb
 sudo blogsite-agent-url
 ```
 Die Installation gibt eine Zusammenfassung aus (Port, Pfade, Befehle); ist der Port belegt, wählt sie automatisch den nächsten freien. Der zweite Befehl zeigt die Einrichtungs-Adresse mit Token. Der Dienst `blogsite-agent` läuft gehärtet unter einem eigenen Benutzer; Daten liegen in `/var/lib/blogsite-agent`, die Konfiguration in `/etc/blogsite-agent/agent.env` (nach Änderung `sudo systemctl restart blogsite-agent`).

@@ -53,6 +53,14 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
 - Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
 
+## Agent 0.2.7 – Engineering-Aufträge, Anreicherungs-Warteschlange, Befehlsmeldung (ADR-CONNECT-020, ADR-CATALOG-029)
+
+- Version in `agent/package.json` und Lockfile: **0.2.7** (Tag `agent-v0.2.7` und Pakete erst nach Freigabe). Vorbereitung auf Branch `release/agent-0.2.7`; nichts ist getaggt, gebaut, gepusht oder ausgerollt. Die Support-Seiten nennen ab diesem Stand 0.2.7 – **vor dem Release kein Server-Deploy ohne Pakete**, sonst zeigen die Download-Links auf noch nicht vorhandene Dateien.
+- Enthalten (seit `agent-v0.2.6`): Engineering-Aufträge (`engineering.run`) und Quellenprüfung (`catalog.probe`) mit Lease, Heartbeat und Abbruch; einheitliche Abrufregeln (Fetch Policy, Retry-After, robots.txt); dauerhafte Catalog-Datenbasis und Anreicherungs-Warteschlange mit Quittung; Anreicherung im LLM-Kontext mit deterministischer Priorisierung; **Meldung der ausführbaren Befehlsarten** (`commands`) im Sync. Die Zentrale beurteilt die Engineering-Fähigkeit daran statt an der Versionsnummer (Migration 068).
+- Reihenfolge: Server zuerst (Migrationen bis 068 laufen automatisch, additiv), danach Pakete/Image. Ein älterer Agent bleibt kompatibel; er meldet keine Befehlsarten, die Diagnose fällt dann auf die Mindestversion 0.2.7 zurück (Annahme, nicht live geprüft).
+- Prüfen nach dem Rollout: im Cockpit zeigt die Laufzeit „Engineering bereit“ ohne Versionshinweis; ein lokal aus dem Quellstand gestarteter Agent muss dafür neu gestartet werden, da er sonst weiter die alte Meldung sendet.
+- Offen vor dem Release: Trockenlauf des Paketbaus (`deploy-strato` mit `dry_run=true`, `agent_packages=true`) und `release-docker` mit `dry_run=true`; noch nicht ausgeführt.
+
 ## Agent 0.2.6 – Teil-Update großer Artikel, Protokollkorrekturen (ADR-AI-011)
 
 - Version in `agent/package.json` und Lockfile: **0.2.6** (Tag `agent-v0.2.6` und Pakete erst nach Freigabe). Der Server ist bereits auf dem passenden Stand (Deploy von `main` vom 2026-12-30); die Support-Seite „Agent installieren“ nennt ab diesem Stand 0.2.6 – **vor dem Release kein weiterer Server-Deploy ohne Pakete**, sonst zeigen die Download-Links auf noch nicht vorhandene Dateien. Der Release-Deploy (mit Paketen) liefert beides zusammen.
