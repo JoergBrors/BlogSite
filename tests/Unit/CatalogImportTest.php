@@ -115,4 +115,19 @@ final class CatalogImportTest extends TestCase
         $round = CatalogImport::parse($csv, 'csv', ['id' => 'imp-rt', 'name' => 'RT']);
         $this->assertCount(2, $round[0]['sources']);
     }
+
+    public function testSourceSpecificFreshnessIsValidatedAndKept(): void
+    {
+        $src = static fn(array $f) => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/a.xml', 'trust' => 'official', 'enabled' => true, 'freshness' => $f]];
+        $out = CatalogSchema::validate($this->def('imp-fr', $src(['kind' => 'reglements', 'maxAgeDays' => 900])));
+        $this->assertSame(['kind' => 'reglements', 'maxAgeDays' => 900], $out['sources'][0]['freshness']);
+        foreach ([['kind' => 'wetter'], ['kind' => 'news', 'maxAgeDays' => 0], ['kind' => 'news', 'maxAgeDays' => 9999]] as $bad) {
+            try {
+                CatalogSchema::validate($this->def('imp-fr', $src($bad)));
+                $this->fail('ungültige Aktualitätsgrenze akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

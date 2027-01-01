@@ -42,20 +42,24 @@ export async function runDryRun(cat, o = {}) {
     try { const c = typeof r.clone === 'function' ? r.clone() : r; const buf = Buffer.from(await c.arrayBuffer()); used.bytes += buf.length; if (!bodies.has(u)) bodies.set(u, { status: r.status, headers: Object.fromEntries([...(r.headers?.entries?.() ?? [])]), body: buf.toString('utf8') }); } catch { /* Aufzeichnung ist optional */ }
     return r;
   };
-  const fo = { fetchImpl, resolve: o.resolve ?? PUB, purpose: 'dryrun' };
+  // Live: derselbe sichere Transport wie Probe und Catalog-Abruf (SSRF-Prüfung, DNS-Pinning, TLS, Weiterleitungsprüfung); nur beobachtet und gezählt, nie ersetzt.
+  // Eine eingespeiste fetchImpl (Tests) bleibt möglich. Ohne sie gab es vorher keine Transportfunktion → jeder Abruf scheiterte als „network“ mit 0 Byte (Root Cause P0).
+  const observe = (ev) => { if (ev.error) return; used.bytes += ev.bytes ?? 0; if (!bodies.has(ev.url)) bodies.set(ev.url, { status: ev.status, headers: Object.fromEntries([...(ev.headers?.entries?.() ?? [])]), body: String(ev.text ?? '') }); };
+  const gate = ({ url }) => { if (used.requests >= lim.maxRequests) { used.refused++; throw Object.assign(new Error('Request-Limit des Dry-Runs erreicht'), { tcode: 'budget_exhausted' }); } used.requests++; used.external++; used.methods.add('GET'); used.byUrl[url] = (used.byUrl[url] ?? 0) + 1; };
+  const fo = mode === 'live' && !o.fetchImpl ? { observe, gate, ...(o.resolve ? { resolve: o.resolve } : {}), purpose: 'dryrun' } : { fetchImpl, resolve: o.resolve ?? PUB, purpose: 'dryrun' };
   const stages = Object.fromEntries(STAGES.map((s) => [s, { stage: s, status: 'skipped', ms: 0, in: null, out: null, errors: [], gaps: [], requests: 0, cacheHits: 0 }]));
   const timed = async (name, fn) => { const t0 = now(); try { await fn(stages[name]); } catch (e) { stages[name].status = 'failed'; stages[name].errors.push(String(e?.code ?? e?.message ?? e).slice(0, 60)); } stages[name].ms = now() - t0; };
   const srcs = (def.sources ?? []).filter((s) => !s.lookup && (!o.sources || o.sources.includes(s.id)));
   const all = []; const perSource = [];
   for (const s of srcs) {
-    const before = used.requests; const r = await runSource(s, { fetchOpts: fo, retries: 0 });
-    perSource.push({ id: s.id, type: s.type, code: r.code, total: r.total, invalid: r.invalid, filtered: r.filtered, dups: r.dups, kept: r.records.length, requests: used.requests - before, ...(mode !== 'live' && used.missingFixtures.has(String(s.url)) ? { fixtureMissing: true } : {}) });
+    const before = used.requests; const r = await runSource(s, { fetchOpts: fo, retries: mode === 'live' && !o.fetchImpl ? 2 : 0 });
+    perSource.push({ id: s.id, type: s.type, code: r.code, total: r.total, invalid: r.invalid, filtered: r.filtered, dups: r.dups, kept: r.records.length, requests: used.requests - before, ...(r.transport ? { transport: r.transport } : {}), ...(mode !== 'live' && used.missingFixtures.has(String(s.url)) ? { fixtureMissing: true } : {}) });
     for (const rec of r.records) all.push({ ...rec, _src: s.id });
   }
   const sum = (k) => perSource.reduce((a, x) => a + (x[k] ?? 0), 0); const failedSrc = perSource.filter((x) => x.code !== 'ok');
   const recs = all.slice(0, lim.maxRecords);
   await timed('discovery', (st) => { st.in = srcs.length; const out = []; for (const s of srcs) { const b = bodies.get(s.url); if (!b) { st.gaps.push(`no_body:${s.id}`); continue; } const a = analyzeBody({ url: s.url, status: b.status, contentType: b.headers?.['content-type'] ?? '', body: b.body, now: now() }); out.push({ id: s.id, format: a.format, verdict: a.verdict, gaps: a.gaps }); for (const g of a.gaps) st.gaps.push(`mapping:${s.id}:${g}`); if (a.verdict === 'unsuitable' || a.verdict === 'unreachable') st.errors.push(`${s.id}:${a.verdict}`); } st.out = out; st.status = st.errors.length ? 'failed' : srcs.length ? 'ok' : 'skipped'; });
-  await timed('parsing', (st) => { st.in = srcs.length; st.out = sum('total'); st.errors = failedSrc.map((x) => `${x.id}:${x.code}`); st.status = srcs.length ? (failedSrc.length ? 'failed' : 'ok') : 'skipped'; if (!st.errors.length && srcs.length && st.out === 0) st.gaps.push('no_items'); });
+  await timed('parsing', (st) => { st.in = srcs.length; st.out = sum('total'); st.errors = failedSrc.map((x) => (x.transport ? `fetch:${x.id}:${x.transport.code}` : `${x.id}:${x.code}`)); st.status = srcs.length ? (failedSrc.length ? 'failed' : 'ok') : 'skipped'; if (!st.errors.length && srcs.length && st.out === 0) st.gaps.push('no_items'); });
   await timed('mapping', (st) => { st.in = sum('total'); st.out = sum('total') - sum('invalid'); st.status = srcs.length ? 'ok' : 'skipped'; if (sum('invalid')) st.gaps.push(`unmappable:${sum('invalid')}`); });
   await timed('filtering', (st) => { st.in = sum('total') - sum('invalid'); st.out = st.in - sum('filtered'); st.status = srcs.length ? 'ok' : 'skipped'; });
   await timed('normalization', (st) => { st.in = recs.length; st.out = recs.length; st.status = srcs.length ? 'ok' : 'skipped'; const nd = recs.filter((r) => !r.published_at && !r.updated_at).length, nu = recs.filter((r) => !r.canonical_url).length; if (nd) st.gaps.push(`no_date:${nd}`); if (nu) st.gaps.push(`no_url:${nu}`); st.out = { records: recs.length, noDate: nd, noUrl: nu }; });
@@ -67,10 +71,19 @@ export async function runDryRun(cat, o = {}) {
     const own = (cid, sid) => { if (cid !== def.id) return null; const s = (def.sources ?? []).find((x) => x.id === sid); return s ? { source: s, catalogEnabled: true } : null; };
     try { en = await runEnrichment(catalog, recs, { ...fo, now, cacheStore: {}, findSource: own, lookupDone: () => ({}), sleep: async () => {}, fetchOpts: fo }); } catch (e) { en.errors.push(String(e?.message ?? e).slice(0, 80)); }
   }
+  // Begründung jeder nicht ausgeführten Anreicherungsstufe: globale/individuelle Aktivierung, Quellbindung, fehlende Eingangsdaten (nie still „übersprungen“).
+  const cfgRules = Number(def.schemaVersion) === 2 ? (enr?.rules ?? []) : []; const offRules = cfgRules.filter((r) => r.enabled === false).map((r) => r.id);
+  const skipReason = (name, list) => {
+    const kind = name === 'lookup' ? 'Lookup' : 'Anreicherung';
+    if (Number(def.schemaVersion) !== 2 || !cfgRules.length) return name === 'lookup' ? 'keine Lookup-Regel konfiguriert' : 'keine Anreicherung konfiguriert';
+    if (enr?.enabled === false) return `${kind} übersprungen: global ausgeschaltet (enrichment.enabled=false)`;
+    if (!recs.length) return `${kind} übersprungen: keine Datensätze aus den Quellen (Eingangsdaten fehlen; Abruf/Parsing prüfen) – ${cfgRules.length} Regel(n) konfiguriert${offRules.length ? `, davon einzeln deaktiviert: ${offRules.join(', ')} (im Dry-Run trotzdem erprobt)` : ''}`;
+    return `keine ${kind}sregel dieser Art konfiguriert oder keine passende Quellbindung (sourceIds) für die Datensätze`;
+  };
   const byType = (lookup) => en.results.filter((r) => (r.type === 'legacy_lookup') === lookup);
   const summarize = (list) => { const o2 = { results: list.length, ok: 0, failed: 0, skipped: 0, other: 0, codes: {}, requests: 0, cacheHits: 0 }; for (const r of list) { o2[['ok', 'failed', 'skipped'].includes(r.status) ? r.status : 'other']++; o2.codes[r.code] = (o2.codes[r.code] ?? 0) + 1; o2.requests += r.requests ?? 0; o2.cacheHits += r.cacheHits ?? 0; } return o2; };
   for (const [name, list] of [['lookup', byType(true)], ['enrichment', byType(false)]]) {
-    await timed(name, (st) => { st.in = recs.length; if (!hasEnr || !list.length) { st.status = 'skipped'; st.out = null; st.na = name === 'lookup' ? 'keine Lookup-Regel konfiguriert' : (!hasEnr ? 'keine Anreicherung konfiguriert' : 'keine Anreicherungsregel dieser Art konfiguriert'); return; } const s = summarize(list); st.out = s; st.requests = s.requests; st.cacheHits = s.cacheHits; st.status = s.failed ? 'failed' : 'ok'; for (const [c, n] of Object.entries(s.codes)) if (c !== 'ok') st.gaps.push(`${c}:${n}`); if (s.failed) st.errors.push(...Object.keys(s.codes).filter((c) => !['ok', 'condition_false', 'no_input'].includes(c))); });
+    await timed(name, (st) => { st.in = recs.length; if (!hasEnr || !list.length) { st.status = 'skipped'; st.out = null; st.na = skipReason(name, list); return; } const s = summarize(list); st.out = s; st.requests = s.requests; st.cacheHits = s.cacheHits; st.status = s.failed ? 'failed' : 'ok'; for (const [c, n] of Object.entries(s.codes)) if (c !== 'ok') st.gaps.push(`${c}:${n}`); if (s.failed) st.errors.push(...Object.keys(s.codes).filter((c) => !['ok', 'condition_false', 'no_input'].includes(c))); });
   }
   const keyed = recs.map((r) => ({ ...r, _key: r._src ? `${r._src}|${r.external_id}` : String(r.external_id) }));
   const sink = o.sink ?? memorySink();

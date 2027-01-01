@@ -40,6 +40,8 @@ export function lightValidate(def) {
  * @param {{goal:string, catalogId:string, urls:string[], alternatives?:Record<string,string[]>, seed?:object, enrichmentRules?:object[], fixtures?:object, fetchImpl?:Function, resolve?:Function, mode?:'fixture'|'live', allowLive?:boolean,
  *   budget?:object, profile?:object, state?:object|null, persist?:(st:object)=>void, shouldStop?:(st:object)=>('pause'|'cancel'|null), validate?:(def:object)=>string[], now?:()=>number, quality?:object}} o
  */
+/** Revision der Auswertungslogik: erhöhen, wenn sich Ergebnisse gleicher Eingaben ändern können (entwertet Zwischenspeicher alter Stände). */
+export const ENGINE_REV = '2027-01-01-transport-1';
 export async function runEngineering(o) {
   const now = o.now ?? Date.now; const b = Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, Math.max(1, Math.min(v, Number(o.budget?.[k] ?? v)))]));
   const st = o.state ?? { goal: o.goal, status: 'running', iteration: o.used0?.iterations ?? 0, used: { requests: o.used0?.requests ?? 0, fixtureHits: o.used0?.fixtureHits ?? 0, cacheHits: o.used0?.cacheHits ?? 0, seconds: o.used0?.seconds ?? 0, wallMs: o.used0?.wallMs ?? (o.used0?.seconds ?? 0) * 1000, iterations: o.used0?.iterations ?? 0 }, cache: {}, probes: {}, draft: null, base: o.seed ?? null, history: [], steps: [], fixes: [], urls: {}, finding: null, recommendation: null, startedAt: now() };
@@ -51,7 +53,8 @@ export async function runEngineering(o) {
   const result = () => ({ status: st.status, iteration: st.iteration, used: st.used, budget: b, draft: st.draft, probes: st.probes, terms: termsReport(st.draft), lastDry: st.last?.dry ?? null, mode: o.mode ?? 'fixture', quality: st.last?.quality ?? null, verdict: st.last?.quality?.verdict ?? null, history: st.history, fixes: st.fixes, steps: st.steps.length, stepLog: st.steps.slice(-200), stopReason: st.stop ?? null, sourceSummary: sourceSummary(st), finding: st.finding, recommendation: st.recommendation, compare: st.compare ?? null, activation: 'nur durch einen Administrator (Vorschlag, keine Aktivierung)' });
   /** Schritt mit Zwischenspeicher: gleiche Eingabe ⇒ keine Wiederholung (Fortsetzen, gezieltes Wiederholen). */
   const step = async (name, input, fn) => {
-    const key = `${name}:${sha(input)}`; if (key in st.cache) { st.steps.push({ step: name, iteration: st.iteration, state: 'cached' }); return st.cache[key]; }
+    // Live-Schritte hängen von Netzdaten ab: ihr Zwischenspeicher gilt nur innerhalb derselben Ausführung (executionId). Sonst würde ein alter, fehlgeschlagener Abruf (z. B. vor einem Transport-Fix) bei jedem Lauf als „cached“ wiederverwendet (Root Cause P0 Retest). ENGINE_REV trennt außerdem Ergebnisse alter Programmstände.
+    const key = `${name}:${sha([input, ENGINE_REV, o.mode === 'live' ? (o.executionId ?? 'none') : ''])}`; if (key in st.cache) { st.steps.push({ step: name, iteration: st.iteration, state: 'cached' }); return st.cache[key]; }
     const r0 = st.used.requests; const t = now(); let out; try { out = await fn(); } catch (e) { st.steps.push({ step: name, iteration: st.iteration, state: 'failed', ms: now() - t, error: String(e?.code ?? e?.message ?? 'error').toLowerCase().replace(/[^a-z0-9_:.-]/g, '_').slice(0, 40) }); persist(); throw e; } st.cache[key] = out; st.steps.push({ step: name, iteration: st.iteration, state: 'ok', ms: now() - t, requests: st.used.requests - r0 }); persist(); return out;
   };
   const guard = () => {
