@@ -99,6 +99,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-CONNECT-018 – Token-Lebenszyklus, Bildzuordnung und Härtung](ADR-CONNECT-018-token-lebenszyklus-medien.md)
 - [ADR-CONNECT-019 – MCP-Auftragslebenszyklus](ADR-CONNECT-019-job-lifecycle.md)
 - [ADR-CONNECT-020 – MCP-Berechtigungsprofile, Engineering über OAuth, Einrichtung und Diagnose](ADR-CONNECT-020-mcp-scope-management.md)
+- [ADR-CONNECT-021 – Runtime Health Protocol V2 (Bewertung, Fähigkeiten, Bereitschaft)](ADR-CONNECT-021-runtime-health-protocol-v2.md)
 - [ADR-INFRA-008 – Azure Queue Storage](ADR-INFRA-008-azure-queue-storage.md)
 - [ADR-INFRA-009 – Verarbeitungsgruppen](ADR-INFRA-009-processing-groups.md)
 - [ADR-PLATFORM-011 – Typabhängige Komponenten und Discovery](ADR-PLATFORM-011-component-types.md)

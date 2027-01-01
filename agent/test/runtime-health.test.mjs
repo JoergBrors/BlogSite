@@ -76,3 +76,15 @@ test('PushClient sendet V2-Felder, übernimmt die Antwort, puffert bei Serveraus
   mode = 'ok'; assert.equal((await c.sync()).ok, true); assert.equal(c.healthReporter.failures, 0);
   assert.ok(sent[2].health, 'nach Ausfall wird die Health-Matrix erneut gesendet, solange der Server keine Revision bestätigt hat');
 });
+
+test('Lokales Agent-Cockpit zeigt dieselbe Matrix und maskiert Markup', async () => {
+  const { healthRows } = await import('../src/ui.mjs');
+  const r = new HealthReporter();
+  r.part(inp({ dbOk: false }));
+  r.accept({ server: { protocolVersion: 2, status: 'operational' }, runtimeAssessment: { ready: false, reasonCodes: ['STORAGE_UNAVAILABLE'], recommendation: '<b>x</b>' } });
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const html = healthRows({ push: { healthReporter: r } }, (k, v) => `<tr><th>${k}</th><td>${v}</td></tr>`, esc);
+  assert.match(html, /storage: nicht verfügbar/); assert.match(html, /STORAGE_UNAVAILABLE/); assert.match(html, /in Betrieb/);
+  assert.ok(!html.includes('<b>x</b>'), 'Empfehlung wird maskiert'); assert.match(html, /&lt;b&gt;/);
+  assert.equal(healthRows({}, () => 'x', esc), '');
+});

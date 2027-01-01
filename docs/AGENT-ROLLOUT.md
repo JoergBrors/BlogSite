@@ -53,6 +53,10 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
 - Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
 
+## Agent 0.2.8 (vorgesehen) – Runtime Health Protocol V2 (ADR-CONNECT-021)
+
+- Noch nicht versioniert, getaggt oder veröffentlicht. Der Agent-Teil (`agent/src/runtime-health.mjs`) meldet Fähigkeiten, Komponentenzustand und Zeit, wertet die Antwort des Servers nur zur Anzeige und zum Sync-Takt aus und zeigt die Matrix im lokalen Cockpit. Reihenfolge: Server zuerst (Migration 070 läuft automatisch), danach Agent. Ein Agent 0.2.7 bleibt kompatibel; er meldet nur `commands`. Bericht: [RUNTIME-HEALTH-V2](RUNTIME-HEALTH-V2.md).
+
 ## Agent 0.2.7 – Engineering-Aufträge, Anreicherungs-Warteschlange, Befehlsmeldung (ADR-CONNECT-020, ADR-CATALOG-029)
 
 - Version in `agent/package.json` und Lockfile: **0.2.7** (Tag `agent-v0.2.7` und Pakete erst nach Freigabe). Vorbereitung auf Branch `release/agent-0.2.7`; nichts ist getaggt, gebaut, gepusht oder ausgerollt. Die Support-Seiten nennen ab diesem Stand 0.2.7 – **vor dem Release kein Server-Deploy ohne Pakete**, sonst zeigen die Download-Links auf noch nicht vorhandene Dateien.
