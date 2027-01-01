@@ -26,7 +26,9 @@ Stand 2027-01-01. Umsetzung nur DEV (`feature/unified-knowledge`). ADR: [ADR-CAT
 | M | Implementiert | Automatisiert getestet | Manuell getestet | In DEV bereitgestellt | Nicht verifiziert / Einschränkungen |
 |---|---|---|---|---|---|
 | M0 | ADR, Matrix, Fixtures | – | – | – | Fixtures sind synthetisch |
-| M1–M14 | offen | – | – | – | – |
+| M1 | Auswertungs-Hash je Paar (Regel, Link-Richtlinie, Faktenschema, Adapterversion), `stale_config`/`stale_adapter`/`stale_content`, Migration 076 | Agent A01–A09, PHPUnit Store | – | Migration 076 nur auf der lokalen Dev-DB | Altzeilen ohne Hash gelten als aktuell (kein Abruf-Sturm); Adapterversion nur für Regeltypen mit Registry-Eintrag, sonst `unknown`; Roh-Inhalts-Cache (`from_cache` über Agent-Cache, begrenzt auf Cache-Lebensdauer) |
+| M2 | Reenrichment-Läufe: Modi `dry_run`/`stale_only`/`from_cache`/`force_fetch`/`retry_failed`/`full`, Scope Quelle/Regel/Datensatz/Adapter/Konfigurationsstand, Budget ≤500, idempotent, Befehl `enrichment.run`, MCP `enrichment_plan`/`request_run`/`run_status`/`run_report`/`cancel`, Migration 077 | Agent A10–A15, PHPUnit `EnrichmentRunsTest` | – | Migration 077 nur auf der lokalen Dev-DB; Befehl erst mit einem Agent, der `enrichment.run` meldet | Scope „Dokument“ folgt mit M3/M7 (Dokumente im Lauf); Abbruch stoppt einen bereits gestarteten, begrenzten Durchgang am Agent nicht; Cockpit-Panel folgt in M12; kein Live-Lauf |
+| M3–M14 | offen | – | – | – | – |
 
 ## Fixtures (GMM-Referenz)
 `feed.xml` (7 Datensätze), `standings-2026.html` (36 Zeilen + 1 absichtlich fehlerhafte Zeile, Gaststarter getrennt, mehrzeiliger Tabellenkopf, Dezimalkomma), `rookie-2026.html` (10), `results-2026.html` (10 Laufreferenzen, relative Links, Tracking/Fragment), `race-01..10.html`, `history.html` (Saisons 2012–2025), `regulation-2024.html` (veraltet), `superpole-2027.html`, `saisonstart-2027.html`, `text.pdf` (textbasiert, mit Tabellenpositionen), `scanned.pdf` (nur Bild). Die festen Mengen gelten nur für die Fixtures, nicht für Live-Stände.

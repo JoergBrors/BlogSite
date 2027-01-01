@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Mcp;
 
-use BlogSite\Catalog\{CatalogDiff, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringStore, EnrichmentMonitor, ProfileRepository};
+use BlogSite\Catalog\{CatalogDiff, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringStore, EnrichmentMonitor, EnrichmentRuns, ProfileRepository};
 use BlogSite\Connect\{ConfigService, Probes};
 use BlogSite\Knowledge\KnowledgeQuery;
 use PDO;
@@ -17,7 +17,7 @@ use PDO;
  */
 final class CatalogAdminTools
 {
-    public const WRITE = ['catalog_update', 'catalog_rollback', 'enrichment_update_profile', 'enrichment_test'];
+    public const WRITE = ['catalog_update', 'catalog_rollback', 'enrichment_update_profile', 'enrichment_test', 'enrichment_plan', 'enrichment_request_run', 'enrichment_cancel'];
 
     /** Antragswerkzeuge: dürfen auch OAuth-Clients nutzen (Scope enrichment:propose), ändern aber nichts Aktives – nur ein Freigabeantrag entsteht. */
     public const PROPOSE = ['enrichment_rule_propose'];
@@ -52,6 +52,11 @@ final class CatalogAdminTools
             'enrichment_test' => $this->test((string) $a['key'], (string) $a['rule'], (string) ($a['url'] ?? ''), $by),
             'enrichment_status' => $this->status((int) ($a['days'] ?? 7), (string) ($a['key'] ?? ''), (string) ($a['rule'] ?? '')),
             'enrichment_rule_propose' => $this->ruleProposal($a, $oid),
+            'enrichment_plan' => $this->runRequest($a, 'dry_run', $by),
+            'enrichment_request_run' => $this->runRequest($a, (string) $a['mode'], $by),
+            'enrichment_run_status' => isset($a['runId']) ? (new EnrichmentRuns($this->pdo, $this->now))->status((string) $a['runId']) : ['runs' => (new EnrichmentRuns($this->pdo, $this->now))->recent((string) ($a['key'] ?? ''), 10)],
+            'enrichment_run_report' => $this->runReport((string) $a['runId']),
+            'enrichment_cancel' => (new EnrichmentRuns($this->pdo, $this->now))->cancel((string) $a['runId'], $by),
             default => throw new \InvalidArgumentException('Werkzeug unbekannt.'),
         };
         if (in_array($tool, self::WRITE, true)) {
@@ -316,6 +321,24 @@ final class CatalogAdminTools
         }
         (new Probes($this->pdo, $this->now))->request($rt, 'catalog', ['catalog' => $key, 'mode' => 'enrich_test', 'rule' => $rule, 'url' => $url], $by);
         return ['state' => 'queued', 'note' => 'Testlauf am Agent angefordert (speichert nichts). Ergebnis später mit enrichment_status (key und rule).'];
+    }
+
+    /** Plan (dry_run) oder Lauf beauftragen; der Server sagt nur, was er sicher weiß – Auswahl und Ausführung am Agent. @param array<string,mixed> $a @return array<string,mixed> */
+    private function runRequest(array $a, string $mode, string $by): array
+    {
+        $runs = new EnrichmentRuns($this->pdo, $this->now);
+        $r = $runs->request((string) $a['key'], $mode, (array) ($a['scope'] ?? []), (int) ($a['limit'] ?? 100), $by, isset($a['idempotencyKey']) ? (string) $a['idempotencyKey'] : null);
+        return $r + ['server' => $runs->serverView((string) $a['key']), 'note' => $mode === 'dry_run' ? 'Plan am Agent angefordert (ändert und ruft nichts ab). Ergebnis mit enrichment_run_status/enrichment_run_report.' : 'Lauf am Agent angefordert (begrenzt, nie automatisch). Ergebnis mit enrichment_run_status/enrichment_run_report.'];
+    }
+
+    /** @return array<string,mixed> */
+    private function runReport(string $runId): array
+    {
+        $r = (new EnrichmentRuns($this->pdo, $this->now))->status($runId);
+        $c = $r['counters'];
+        $r['verdict'] = $r['state'] === 'completed' ? ($c !== null && ($c['dryRun'] ?? false) ? 'PLAN' : 'COMPLETED') : ($r['state'] === 'queued' ? 'PENDING' : strtoupper((string) $r['state']));
+        $r['unknown'] = $c === null ? ['counters' => 'noch nicht gemeldet'] : new \stdClass();
+        return $r;
     }
 
     /** @return array<string,mixed> */

@@ -886,6 +886,36 @@
     "tests/Unit/ArticleContentServiceTest.php",
     "tests/e2e/article-content.mjs"
    ]
+  },
+  "mcp.tool.enrichment_plan": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_request_run": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_run_status": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_run_report": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_cancel": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
   }
  }
 }

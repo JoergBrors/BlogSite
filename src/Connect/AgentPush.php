@@ -15,7 +15,7 @@ final class AgentPush
 {
     public const GRANT_HOURS = 72;
     public const MAX_RESULT_BYTES = 8 * 1024 * 1024;
-    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'provider.models', 'azure.cert', 'probe', 'catalog.fetch', 'catalog.backfill', 'catalog.probe', 'engineering.run', 'adapter.test'];
+    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'provider.models', 'azure.cert', 'probe', 'catalog.fetch', 'catalog.backfill', 'enrichment.run', 'catalog.probe', 'engineering.run', 'adapter.test'];
     public const COMMAND_TTL = 86400;
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,27}$/';
     private const SCHEDULES = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
@@ -484,6 +484,9 @@ final class AgentPush
         }
         if (($in['op'] ?? '') === 'enrich') { // Anreicherungsergebnisse eines öffentlichen V2-Catalogs ablegen (ADR-CATALOG-024); private nie
             return ['result' => (new \BlogSite\Catalog\EnrichmentStore($this->pdo, $this->now))->store($repo, $in)];
+        }
+        if (($in['op'] ?? '') === 'enrich_run') { // Zähler eines administrativen Reenrichment-Laufs (ADR-CATALOG-031): nur auf dem zugewiesenen, offenen Lauf
+            return ['result' => (new \BlogSite\Catalog\EnrichmentRuns($this->pdo, $this->now))->agentReport($conn, $in)];
         }
         if (($in['op'] ?? '') === 'enrich_cached') { // frisches öffentliches Ergebnis zur selben Adresse und Regelkonfiguration
             return ['cached' => (new \BlogSite\Catalog\EnrichmentStore($this->pdo, $this->now))->cached((string) ($in['url'] ?? ''), (string) ($in['configHash'] ?? ''), (int) ($in['maxAgeDays'] ?? 7))];
