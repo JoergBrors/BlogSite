@@ -93,15 +93,16 @@ final class AgentPush
             throw new \InvalidArgumentException('state');
         }
         $ver = self::str($in['agent_version'] ?? null, '/^[A-Za-z0-9._+-]{1,40}$/', true);
+        $caps = is_array($in['commands'] ?? null) ? implode(',', array_slice(array_values(array_filter($in['commands'], static fn($x) => is_string($x) && preg_match('/^[a-z_.]{2,30}$/', $x) === 1)), 0, 30)) : null; // Fähigkeiten: nur bekannte Form, höchstens 30
         $now = ($this->now)();
         $t = $this->ts($now);
         $grantUntil = $this->ts($now->modify("+{$this->grantHours} hours"));
         $seen = [];
         $this->pdo->beginTransaction();
         try {
-            $this->pdo->prepare('INSERT INTO connect_runtime (connection_id, reported_at, agent_version, scheduler_state, outbox_pending, outbox_failed, grant_valid_until) VALUES (?,?,?,?,?,?,?)
-                ON DUPLICATE KEY UPDATE reported_at = VALUES(reported_at), agent_version = VALUES(agent_version), scheduler_state = VALUES(scheduler_state), outbox_pending = VALUES(outbox_pending), outbox_failed = VALUES(outbox_failed), grant_valid_until = VALUES(grant_valid_until)')
-                ->execute([$conn, $t, $ver, $state, self::int($sch['outbox_pending'] ?? 0, 1000000), self::int($sch['outbox_failed'] ?? 0, 1000000), $grantUntil]);
+            $this->pdo->prepare('INSERT INTO connect_runtime (connection_id, reported_at, agent_version, commands_supported, scheduler_state, outbox_pending, outbox_failed, grant_valid_until) VALUES (?,?,?,?,?,?,?,?)
+                ON DUPLICATE KEY UPDATE reported_at = VALUES(reported_at), agent_version = VALUES(agent_version), commands_supported = VALUES(commands_supported), scheduler_state = VALUES(scheduler_state), outbox_pending = VALUES(outbox_pending), outbox_failed = VALUES(outbox_failed), grant_valid_until = VALUES(grant_valid_until)')
+                ->execute([$conn, $t, $ver, $caps, $state, self::int($sch['outbox_pending'] ?? 0, 1000000), self::int($sch['outbox_failed'] ?? 0, 1000000), $grantUntil]);
             foreach ($agents as $a) {
                 if (!is_array($a)) {
                     throw new \InvalidArgumentException('agent');
@@ -552,7 +553,7 @@ final class AgentPush
     {
         $now = ($this->now)();
         $out = [];
-        $rows = $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.last_seen_at, rt.reported_at, rt.agent_version, rt.scheduler_state, rt.outbox_pending, rt.outbox_failed, rt.grant_valid_until, (SELECT MAX(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current') AS cert_not_after FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id WHERE c.type != 'author_app' AND c.status IN ('active','pending','disabled') ORDER BY c.name")->fetchAll();
+        $rows = $this->pdo->query("SELECT c.id, c.name, c.type, c.status, c.last_seen_at, rt.reported_at, rt.agent_version, rt.commands_supported, rt.scheduler_state, rt.outbox_pending, rt.outbox_failed, rt.grant_valid_until, (SELECT MAX(k.not_after) FROM connect_certs k WHERE k.connection_id = c.id AND k.status = 'current') AS cert_not_after FROM connect_connections c LEFT JOIN connect_runtime rt ON rt.connection_id = c.id WHERE c.type != 'author_app' AND c.status IN ('active','pending','disabled') ORDER BY c.name")->fetchAll();
         $ackr = new CockpitAck($this->pdo, $this->now);
         $acks = $ackr->all();
         foreach ($rows as $c) {

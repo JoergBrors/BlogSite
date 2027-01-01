@@ -45,7 +45,7 @@ MCP-Werkzeug `mcp_diagnose` (jeder authentifizierte Zugang, nur lesend, nur der 
 | Catalog-Abruf, Anreicherung | siehe [AGENT-ROLLOUT](AGENT-ROLLOUT.md) |
 | Engineering-Aufträge (`engineering.run`, `catalog.probe`) | 0.2.7 (erste Version nach 0.2.6; noch nicht veröffentlicht) |
 
-Ältere Agents melden in der Diagnose VERSION_MISMATCH; Engineering-Aufträge werden dort nicht ausgeführt.
+Maßgeblich ist die **gemeldete Fähigkeit**: Der Agent meldet bei jeder Synchronisierung die Befehlsarten, die er ausführt (`commands`, Spalte `connect_runtime.commands_supported`, Migration 068). Die Diagnose prüft `engineering.run`; nur Agents ohne Meldung (ältere Releases) werden nach Version beurteilt (mindestens 0.2.7). Ein Entwicklungsstand (z. B. aus VS Code) trägt die Nummer des letzten Releases, meldet aber seine tatsächlichen Fähigkeiten; er muss dazu aus dem aktuellen Stand neu gestartet werden. Fehlt die Fähigkeit, meldet die Diagnose VERSION_MISMATCH und Engineering-Aufträge werden dort nicht ausgeführt.
 
 ## Fehlerbehebung
 

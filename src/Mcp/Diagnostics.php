@@ -117,15 +117,18 @@ final class Diagnostics
         $agents = (new AgentPush($this->pdo, $this->now))->overview();
         $runtimes = array_values(array_filter($agents, static fn($a) => ($a['status'] ?? '') === 'active'));
         $online = array_values(array_filter($runtimes, static fn($a) => ($a['health'] ?? '') === 'online'));
-        $versionOk = array_values(array_filter($online, static fn($a) => version_compare((string) ($a['agent_version'] ?? '0'), self::MIN_ENGINEERING_AGENT, '>=')));
+        // Maßgeblich ist die gemeldete Fähigkeit (engineering.run); nur Agents ohne Fähigkeitsmeldung (ältere Releases) werden nach Version beurteilt.
+        $versionOk = array_values(array_filter($online, static fn($a) => ($a['commands_supported'] ?? null) !== null && $a['commands_supported'] !== ''
+            ? in_array('engineering.run', explode(',', (string) $a['commands_supported']), true)
+            : version_compare((string) ($a['agent_version'] ?? '0'), self::MIN_ENGINEERING_AGENT, '>=')));
         if ($runtimes === []) {
             $c[] = self::check('eng.runtime', 'Agent-Runtime', 'RUNTIME_UNAVAILABLE', 'keine aktive Runtime gekoppelt', 'Administration → Verbindungen: Runtime koppeln und bestätigen (Funktion agent.sync).');
         } elseif ($online === []) {
             $c[] = self::check('eng.runtime', 'Agent-Runtime', 'RUNTIME_UNAVAILABLE', count($runtimes) . ' gekoppelt, keine erreichbar', 'Agent auf dem Betreiber-Host starten und Verbindung prüfen.');
         } elseif ($versionOk === []) {
-            $c[] = self::check('eng.runtime', 'Agent-Version', 'VERSION_MISMATCH', 'Erreichbar, aber älter als ' . self::MIN_ENGINEERING_AGENT, 'Agent auf mindestens ' . self::MIN_ENGINEERING_AGENT . ' aktualisieren (Befehl engineering.run fehlt in älteren Versionen).');
+            $c[] = self::check('eng.runtime', 'Agent-Version', 'VERSION_MISMATCH', 'Erreichbar, aber ohne Fähigkeit engineering.run (Version ' . ($online[0]['agent_version'] ?? '?') . ').', 'Agent aus dem aktuellen Stand neu starten bzw. auf ein Release mit engineering.run aktualisieren (frühestens ' . self::MIN_ENGINEERING_AGENT . '). Ein Entwicklungsstand meldet die Nummer des letzten Releases, aber seine Fähigkeiten.');
         } else {
-            $c[] = self::check('eng.runtime', 'Agent-Runtime und Version', 'READY', count($versionOk) . ' erreichbar mit Version ≥ ' . self::MIN_ENGINEERING_AGENT);
+            $c[] = self::check('eng.runtime', 'Agent-Runtime und Version', 'READY', count($versionOk) . ' erreichbar mit Fähigkeit engineering.run');
         }
         return $c;
     }

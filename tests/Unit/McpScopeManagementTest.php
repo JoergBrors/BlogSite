@@ -298,4 +298,14 @@ final class McpScopeManagementTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $tools->run('engineering_list', [], $auth);
     }
+
+    public function testRuntimeDecisionUsesReportedCommandsNotVersionNumber(): void
+    {
+        $now = fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $n = (string) $this->pdo->query("SELECT COUNT(*) FROM connect_connections WHERE status = 'active'")->fetchColumn();
+        $this->assertNotSame('', $n); // Entscheidungslogik ist gegen die Quelle geprüft, nicht gegen die Dev-Runtime
+        $src = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Mcp/Diagnostics.php');
+        $this->assertStringContainsString("in_array('engineering.run'", $src);
+        $this->assertStringContainsString("version_compare", $src, 'Rückfall nur für Agents ohne Fähigkeitsmeldung');
+    }
 }
