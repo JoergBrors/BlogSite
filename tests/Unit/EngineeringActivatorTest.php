@@ -69,6 +69,31 @@ final class EngineeringActivatorTest extends TestCase
         return ['run' => $r['id'], 'draft' => $d];
     }
 
+    /** @return array<string,mixed> */
+    private function v2(string $id, array $states): array
+    {
+        $rule = static fn(string $rid, bool $on): array => ['id' => $rid, 'name' => 'R ' . $rid, 'type' => 'article_url', 'enabled' => $on, 'input' => ['field' => 'canonical_url'],
+            'http' => ['method' => 'GET', 'allowedHosts' => ['example.org'], 'allowedContentTypes' => ['text/html'], 'maxBytes' => 500000, 'timeoutSeconds' => 20, 'maxRedirects' => 2],
+            'limits' => ['maxPerRun' => 10, 'cacheDays' => 7, 'minIntervalMs' => 2000], 'extract' => ['title' => true, 'identifiers' => ['cve']],
+            'output' => ['target' => 'enrichment.' . str_replace('-', '_', $rid), 'includeProvenance' => true, 'persistRawBody' => false]];
+        return ['schemaVersion' => 2, 'id' => $id, 'name' => 'V2', 'category' => 'other', 'visibility' => 'public',
+            'sources' => [['id' => 'feed', 'name' => 'F', 'type' => 'rss', 'url' => 'https://example.org/feed', 'enabled' => false]], 'processing' => [['type' => 'normalize']],
+            'enrichment' => ['enabled' => true, 'rules' => array_map(static fn($k, $v) => $rule($k, $v), array_keys($states), array_values($states))]];
+    }
+
+    /** Die ausdrücklich freigegebenen Aktivierungszustände der Regeln werden mit der Freigabe atomar übernommen (nicht verworfen, nicht vertauscht). */
+    public function testApprovalTakesOverExplicitRuleActivationStatesAtomically(): void
+    {
+        $r = $this->s->startRun(self::OWNER, 'Regeln', [], 'k-rules');
+        $d = $this->s->saveDraft($r['id'], self::OWNER, 'catalog', 'tst-eng-rules', $this->v2('tst-eng-rules', ['art-a' => true, 'art-b' => false, 'art-c' => true]));
+        $this->s->saveReport((int) $d['id'], 'config', [], [['id' => 'schema', 'verdict' => 'pass']]);
+        $this->s->submit((int) $d['id']);
+        $this->a->approve($r['id'], [(int) $d['id'] => $d['config_hash']], 'admin', null, true);
+        $def = $this->repo->get('tst-eng-rules')['definition'];
+        self::assertTrue($def['enrichment']['enabled']);
+        self::assertSame(['art-a' => true, 'art-b' => false, 'art-c' => true], array_column($def['enrichment']['rules'], 'enabled', 'id'));
+    }
+
     public function testDetailShowsEverythingTheAdminNeedsAndMarksMissingEvidence(): void
     {
         $x = $this->submitted('k1', 'tst-eng-c1');

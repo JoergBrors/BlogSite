@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Mcp;
 
-use BlogSite\Catalog\{CatalogDiff, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EnrichmentMonitor, ProfileRepository};
+use BlogSite\Catalog\{CatalogDiff, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringStore, EnrichmentMonitor, ProfileRepository};
 use BlogSite\Connect\{ConfigService, Probes};
 use BlogSite\Knowledge\KnowledgeQuery;
 use PDO;
@@ -18,6 +18,9 @@ use PDO;
 final class CatalogAdminTools
 {
     public const WRITE = ['catalog_update', 'catalog_rollback', 'enrichment_update_profile', 'enrichment_test'];
+
+    /** Antragswerkzeuge: dürfen auch OAuth-Clients nutzen (Scope enrichment:propose), ändern aber nichts Aktives – nur ein Freigabeantrag entsteht. */
+    public const PROPOSE = ['enrichment_rule_propose'];
 
     private CatalogRepository $repo;
     private ProfileRepository $profiles;
@@ -48,12 +51,101 @@ final class CatalogAdminTools
             'enrichment_update_profile' => $this->newProfile((string) $a['newId'], self::json($a['json']), (string) ($a['basedOn'] ?? ''), $by),
             'enrichment_test' => $this->test((string) $a['key'], (string) $a['rule'], (string) ($a['url'] ?? ''), $by),
             'enrichment_status' => $this->status((int) ($a['days'] ?? 7), (string) ($a['key'] ?? ''), (string) ($a['rule'] ?? '')),
+            'enrichment_rule_propose' => $this->ruleProposal($a, $oid),
             default => throw new \InvalidArgumentException('Werkzeug unbekannt.'),
         };
         if (in_array($tool, self::WRITE, true)) {
             ($this->audit)('mcp.write.' . $tool, 'success', $oid, substr((string) ($a['key'] ?? $a['newId'] ?? ''), 0, 60), isset($r['version']) ? 'v' . $r['version'] : null);
         }
         return $r;
+    }
+
+    /**
+     * Regelantrag (ADR-CONNECT-022): baut aus der aktuellen Revision eine Kandidaten-Definition mit genau EINER geänderten Regel, prüft sie,
+     * legt einen Entwurf an (gebunden an Catalog, baseVersion und Konfigurations-Hash) und reicht ihn ein. Aktiviert nie: Freigabe nur im Cockpit.
+     * @param array<string,mixed> $a @return array<string,mixed>
+     */
+    private function ruleProposal(array $a, string $oid): array
+    {
+        $key = (string) $a['key'];
+        $base = (int) $a['baseVersion'];
+        $rid = (string) $a['ruleId'];
+        $action = (string) $a['action'];
+        $reason = trim((string) ($a['reason'] ?? ''));
+        if (!in_array($action, ['optimize', 'activate', 'deactivate', 'rollback'], true) || mb_strlen($reason) < 5 || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $reason) === 1) {
+            throw new \InvalidArgumentException('action und reason (5 bis 500 Zeichen ohne Steuerzeichen) sind Pflicht.');
+        }
+        $cur = $this->repo->get($key);
+        if (!$cur) {
+            throw new \InvalidArgumentException('Catalog unbekannt.');
+        }
+        if ($base !== (int) $cur['version_no']) {
+            throw new \InvalidArgumentException('Versionskonflikt: aktuell ist Version ' . $cur['version_no'] . ' (baseVersion ' . $base . '). Lies den Catalog neu und stelle den Antrag erneut.');
+        }
+        $def = (array) $cur['definition'];
+        if ((int) ($def['schemaVersion'] ?? 1) !== 2) {
+            throw new \InvalidArgumentException('Nur Catalogs mit Schema V2 haben Anreicherungsregeln.');
+        }
+        $rules = array_values((array) ($def['enrichment']['rules'] ?? []));
+        $i = null;
+        foreach ($rules as $n => $r) {
+            if (($r['id'] ?? null) === $rid) {
+                $i = $n;
+            }
+        }
+        if ($i === null) {
+            throw new \InvalidArgumentException('Regel "' . $rid . '" existiert in diesem Catalog nicht (neue Regeln legt ein Administrator an).');
+        }
+        $was = (bool) ($rules[$i]['enabled'] ?? false);
+        if ($action === 'activate' || $action === 'deactivate') {
+            $rules[$i]['enabled'] = $action === 'activate';
+        } elseif ($action === 'optimize') {
+            $new = self::json($a['rule'] ?? '');
+            if (($new['id'] ?? null) !== $rid) {
+                throw new \InvalidArgumentException('Die ID der neuen Regel muss "' . $rid . '" sein.');
+            }
+            $new['enabled'] = $was; // Optimieren ändert die Konfiguration, nie den Aktivstatus
+            $rules[$i] = $new;
+        } else {
+            $to = (int) ($a['toVersion'] ?? 0);
+            $old = $to > 0 ? $this->repo->get($key, $to) : null;
+            $prev = null;
+            foreach ((array) ($old['definition']['enrichment']['rules'] ?? []) as $r) {
+                if (($r['id'] ?? null) === $rid) {
+                    $prev = $r;
+                }
+            }
+            if ($prev === null) {
+                throw new \InvalidArgumentException('Version ' . $to . ' enthält die Regel "' . $rid . '" nicht.');
+            }
+            $prev['enabled'] = $was; // Zurücksetzen stellt die Konfiguration wieder her, nicht den Aktivstatus
+            $rules[$i] = $prev;
+        }
+        $def['enrichment']['rules'] = $rules;
+        $def = CatalogSchema::validate($def);
+        foreach ((array) ($def['enrichment']['rules'] ?? []) as $r) {
+            if (isset($r['profile']) && $this->profiles->get((string) $r['profile']['id'], (int) $r['profile']['version']) === null) {
+                throw new \InvalidArgumentException('Regel ' . $r['id'] . ': Profil ' . $r['profile']['id'] . ' Version ' . $r['profile']['version'] . ' existiert nicht.');
+            }
+        }
+        $warn = CatalogSchemaV2::referenceWarnings($def, fn(string $id): ?array => ($g = $this->repo->get($id)) ? ['enabled' => $g['enabled'], 'definition' => $g['definition']] : null);
+        $store = new EngineeringStore($this->pdo, $this->now);
+        $run = $store->startRun($oid, mb_substr('Regel ' . $rid . ' (' . $action . ') in ' . $key . ': ' . $reason, 0, 1000), [], (string) ($a['idempotencyKey'] ?? ''));
+        if (!empty($run['reused'])) {
+            return ['runId' => $run['id'], 'reused' => true, 'note' => 'Derselbe Antrag (idempotencyKey) liegt bereits vor; es wurde nichts Neues angelegt.'];
+        }
+        $proposal = ['action' => $action, 'ruleId' => $rid, 'reason' => mb_substr($reason, 0, 500), 'toVersion' => $action === 'rollback' ? (int) $a['toVersion'] : null, 'requested' => ['enabled' => (bool) ($rules[$i]['enabled'] ?? false), 'was' => $was]];
+        $d = $store->saveDraft($run['id'], $oid, 'catalog', $key, $def, $base, $proposal);
+        $findings = [['id' => 'schema', 'verdict' => 'pass'], ['id' => 'rule_change:' . $rid, 'verdict' => 'unknown', 'msg' => 'Beantragt: ' . $action . ' (Aktivierung vorher ' . ($was ? 'an' : 'aus') . ', nachher ' . (($rules[$i]['enabled'] ?? false) ? 'an' : 'aus') . '). Die Entscheidung trifft ein Administrator.']];
+        foreach ($warn as $n => $m) {
+            $findings[] = ['id' => 'reference_warning:' . $n, 'verdict' => 'unknown', 'msg' => (string) $m];
+        }
+        $store->saveReport((int) $d['id'], 'config', [], $findings);
+        $store->submit((int) $d['id']);
+        ($this->audit)('mcp.rule_propose', 'success', $oid, substr($key . '/' . $rid, 0, 60), $action . ' v' . $base . ' ' . substr((string) $d['config_hash'], 0, 12));
+        return ['runId' => $run['id'], 'draftId' => (int) $d['id'], 'catalog' => $key, 'baseVersion' => $base, 'configHash' => $d['config_hash'], 'ruleId' => $rid, 'action' => $action,
+            'requestedEnabled' => (bool) ($rules[$i]['enabled'] ?? false), 'status' => 'submitted', 'warnings' => $warn,
+            'note' => 'Antrag eingereicht. Aktiv wird erst etwas, wenn ein Administrator im Cockpit (Freigaben) ausdrücklich zustimmt; die Freigabe gilt nur für Catalog ' . $key . ', Version ' . $base . ' und diesen Konfigurations-Hash.'];
     }
 
     /** @return array<string,mixed> */
@@ -118,11 +210,17 @@ final class CatalogAdminTools
             }
         }
         $old = array_column((array) ($cur['definition']['enrichment']['rules'] ?? []), null, 'id');
+        $notApplied = [];
         foreach ((array) ($def['enrichment']['rules'] ?? []) as $i => $r) { // bestehende Regeln behalten ihren Aktivstatus
-            $def['enrichment']['rules'][$i]['enabled'] = isset($old[$r['id']]) ? (bool) ($old[$r['id']]['enabled'] ?? false) : false;
+            $keep = isset($old[$r['id']]) ? (bool) ($old[$r['id']]['enabled'] ?? false) : false;
+            if ((bool) ($r['enabled'] ?? false) !== $keep) {
+                $notApplied[] = ['ruleId' => (string) $r['id'], 'requested' => (bool) ($r['enabled'] ?? false), 'kept' => $keep];
+            }
+            $def['enrichment']['rules'][$i]['enabled'] = $keep;
         }
         $s = $this->repo->save($def, $by);
-        return ['key' => $key, 'version' => $s['version'], 'diff' => $plan['diff'], 'note' => 'Neue Catalog-Version gespeichert (Rollback möglich). Neue Quellen und Regeln sind deaktiviert; zentrale Profile blieben unverändert.'];
+        return ['key' => $key, 'version' => $s['version'], 'diff' => $plan['diff'], 'note' => 'Neue Catalog-Version gespeichert (Rollback möglich). Neue Quellen und Regeln sind deaktiviert; zentrale Profile blieben unverändert.'
+            . ($notApplied ? ' NICHT übernommen wurden gewünschte Aktivierungszustände (' . count($notApplied) . '): Aktivieren oder Deaktivieren geht nur über einen Antrag (enrichment_rule_propose) und die ausdrückliche Freigabe eines Administrators im Cockpit.' : ''), 'activationNotApplied' => $notApplied];
     }
 
     /** @return array<string,mixed> */

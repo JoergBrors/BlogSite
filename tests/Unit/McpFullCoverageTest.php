@@ -17,7 +17,7 @@ final class McpFullCoverageTest extends TestCase
 {
     private \PDO $pdo;
     private \DateTimeImmutable $t;
-    private const ALL_SCOPES = ['articles:read', 'drafts:write', 'catalog:admin', 'engineering:propose'];
+    private const ALL_SCOPES = ['articles:read', 'drafts:write', 'catalog:admin', 'engineering:propose', 'catalog:review', 'enrichment:propose'];
 
     /** Schreibende Werkzeuge: gültige Ausführung in eigenen, benannten Tests (Testdatenbank) bzw. nicht lokal ausführbar. */
     private const EXECUTED_ELSEWHERE = [
@@ -101,7 +101,7 @@ final class McpFullCoverageTest extends TestCase
         $cat = McpServer::catalog();
         $by = static fn(array $names): array => array_values($names);
         foreach (self::ALL_SCOPES as $sc) {
-            $want = array_keys(array_filter($cat, static fn($t) => $t[2] === $sc || $t[2] === '*')); // '*': Eigendiagnose für jeden Zugang mit Scope
+            $want = array_keys(array_filter($cat, static fn($t) => $t[2] === $sc || $t[2] === '*' || in_array($t[2], \BlogSite\Mcp\Profiles::SCOPE_IMPLIES[$sc] ?? [], true))); // '*': Eigendiagnose für jeden Zugang mit Scope
             $got = array_column($this->rpc($this->server(), 'tools/list', [], [$sc])['result']['tools'], 'name');
             $this->assertSame($by($want), $by($got), "nur Scope $sc");
         }
@@ -113,7 +113,8 @@ final class McpFullCoverageTest extends TestCase
     public function testEveryToolIsDeniedWithoutScopeOrGrantAndUnknownToolFails(): void
     {
         foreach (McpServer::catalog() as $name => $t) {
-            $others = array_values(array_diff(self::ALL_SCOPES, [$t[2]]));
+            $grantors = array_keys(array_filter(\BlogSite\Mcp\Profiles::SCOPE_IMPLIES, static fn($i) => in_array($t[2], $i, true)));
+            $others = array_values(array_diff(self::ALL_SCOPES, [$t[2]], $grantors));
             if ($t[2] !== '*') {
                 $this->assertTrue($this->rejected($this->call($this->server(), $name, [], $others)), "$name: fremder Scope");
             }
@@ -207,7 +208,7 @@ final class McpFullCoverageTest extends TestCase
             'research_list_components' => [], 'research_get_knowledge' => ['component' => 'gibt-es-nicht'], 'knowledge_get_item' => ['recordId' => 999999999], 'knowledge_search_documents' => ['query' => 'keycloak'], 'catalog_capabilities' => ['detail' => 'summary'], 'mcp_diagnose' => [], 'knowledge_get_document' => ['url' => 'https://example.invalid/gibt-es-nicht'],
             'enrichment_list_profiles' => [], 'enrichment_get_profile' => ['id' => 'article-reader'], 'catalog_list' => [], 'catalog_get' => ['key' => 'gibt-es-nicht-xyz'],
             'catalog_validate' => ['json' => '{"schemaVersion":2}'], 'catalog_diff' => ['key' => 'gibt-es-nicht-xyz'], 'catalog_lookup' => ['id' => 'CVE-2026-1234'], 'catalog_search' => ['query' => 'keycloak'],
-            'enrichment_validate' => ['json' => '{"id":"x"}'], 'enrichment_status' => [], 'research_admin_list_articles' => [], 'research_admin_get_article' => ['slug' => 'gibt-es-nicht-xyz'], 'research_admin_get_component' => ['component' => 'gibt-es-nicht'],
+            'enrichment_rule_propose' => ['key' => 'gibt-es-nicht-xyz', 'baseVersion' => 1, 'ruleId' => 'r', 'action' => 'deactivate', 'reason' => 'Abdeckungstest'], 'enrichment_validate' => ['json' => '{"id":"x"}'], 'enrichment_status' => [], 'research_admin_list_articles' => [], 'research_admin_get_article' => ['slug' => 'gibt-es-nicht-xyz'], 'research_admin_get_component' => ['component' => 'gibt-es-nicht'],
             // Ausführung mit unbekanntem Ziel/ohne Datei: erreicht den Werkzeugcode (fachlicher Fehler), ohne Nebenwirkung und ohne Netz
             'media_probe_file' => ['file' => ['download_url' => 'https://127.0.0.1/x.png', 'file_name' => 'x.png']], 'article_set_cover_image' => ['mediaId' => 999999999, 'slug' => 'gibt-es-nicht-xyz'], 'article_attach_media' => ['mediaId' => 999999999, 'slug' => 'gibt-es-nicht-xyz'],
             'research_request_run' => ['component' => 'gibt-es-nicht'],

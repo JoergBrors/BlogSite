@@ -75,6 +75,8 @@ final class EngineeringActivator
         return [
             'draft' => ['id' => (int) $d['id'], 'runId' => $d['run_id'], 'version' => (int) $d['version'], 'kind' => $d['target_kind'], 'target' => $d['target_key'], 'status' => $d['status'], 'configHash' => $d['config_hash']],
             'run' => ['goal' => $r['goal'] ?? '', 'owner' => $r['owner'] ?? '', 'state' => $r['state'] ?? '', 'finding' => $r['finding'] ?? null, 'budget' => json_decode((string) ($r['budget'] ?? '[]'), true), 'used' => json_decode((string) ($r['used'] ?? '[]'), true)],
+            'proposal' => json_decode((string) ($d['proposal'] ?? ''), true) ?: null, 'baseVersion' => $d['base_version'] ?? null,
+            'ruleStates' => $d['target_kind'] === 'catalog' ? self::ruleStates($cfg, $active ? (array) $active['definition'] : []) : [],
             'config' => $cfg, 'configSize' => strlen($cfgText), 'activeVersion' => $active['version_no'] ?? null, 'changes' => $changes, 'diff' => $diff,
             'sources' => array_map(static fn($s) => ['id' => $s['id'] ?? '', 'type' => $s['type'] ?? '', 'url' => $s['url'] ?? '', 'enabled' => (bool) ($s['enabled'] ?? false)], (array) ($cfg['sources'] ?? [])),
             'job' => ['used' => json_decode((string) ($r['used'] ?? '[]'), true), 'state' => $jr['state'] ?? '', 'progress' => EngineeringJobs::progressFor(json_decode((string) ($jr['progress'] ?? 'null'), true), (string) ($jr['state'] ?? '')), 'heartbeatAt' => $jr['heartbeat_at'] ?? null, 'attempts' => (int) ($jr['attempts'] ?? 0), 'dispatched' => ($jr['dispatch_conn'] ?? null) !== null, 'mode' => $jin['mode'] ?? null, 'urls' => array_slice((array) ($jin['urls'] ?? []), 0, 10)],
@@ -102,6 +104,12 @@ final class EngineeringActivator
             if (!hash_equals((string) $d['config_hash'], (string) $seen)) {
                 throw new \InvalidArgumentException('hash_mismatch: Die Konfiguration hat sich seit deiner Ansicht geändert; bitte erneut prüfen.');
             }
+            if ($d['target_kind'] === 'catalog' && ($d['base_version'] ?? null) !== null) { // Regelantrag: gebunden an die Revision, auf der er beruht
+                $now = (new CatalogRepository($this->pdo, $this->now))->get((string) $d['target_key']);
+                if (!$now || (int) $now['version_no'] !== (int) $d['base_version']) {
+                    throw new \InvalidArgumentException('version_conflict: Der Catalog ist inzwischen auf Version ' . ($now['version_no'] ?? '?') . ' (der Antrag beruht auf Version ' . (int) $d['base_version'] . '). Bitte einen neuen Antrag stellen.');
+                }
+            }
             $reps = $this->reportsOf((int) $d['id'], (string) $d['config_hash']);
             $b = $this->blockers($reps, [], $d);
             $lack = array_values(array_diff(['dryrun', 'quality'], array_keys(array_filter($reps, static fn($x) => $x['current']))));
@@ -125,7 +133,10 @@ final class EngineeringActivator
                     $snap['wasEnabled'] = $cur ? (bool) $cur['enabled'] : null;
                     $res = $repo->save($cfg, 'eng:' . substr($admin, 0, 30));
                     $snap['new'] = (int) $res['version'];
-                    $repo->setEnabled((string) $d['target_key'], true);
+                    $snap['rules'] = array_column((array) ($cfg['enrichment']['rules'] ?? []), 'enabled', 'id'); // freigegebene Aktivierungszustände (revisionssicher im Freigabeprotokoll)
+                    if (empty($d['proposal'])) { // ein Regelantrag ändert den Betriebszustand des Catalogs nicht
+                        $repo->setEnabled((string) $d['target_key'], true);
+                    }
                 } else {
                     (new ProfileRepository($this->pdo, $this->now))->save($cfg + ['rule' => $cfg['rule'] ?? []], $admin);
                     $snap['new'] = 0;
@@ -146,6 +157,17 @@ final class EngineeringActivator
             throw new \RuntimeException('activation_failed: ' . $e->getMessage(), 0, $e);
         }
         return ['activated' => count($applied), 'items' => $applied];
+    }
+
+    /** Aktivierungszustände der Anreicherungsregeln: gewünscht (Entwurf) gegen aktuell aktiv. @param array<string,mixed> $cfg @param array<string,mixed> $active @return list<array{id:string,before:?bool,after:bool}> */
+    public static function ruleStates(array $cfg, array $active): array
+    {
+        $before = array_column((array) ($active['enrichment']['rules'] ?? []), 'enabled', 'id');
+        $out = [];
+        foreach ((array) ($cfg['enrichment']['rules'] ?? []) as $r) {
+            $out[] = ['id' => (string) $r['id'], 'before' => array_key_exists($r['id'], $before) ? (bool) $before[$r['id']] : null, 'after' => (bool) ($r['enabled'] ?? false)];
+        }
+        return $out;
     }
 
     /** Ablehnen / Nachbearbeitung / weitere Tests: ändert nur den Entwurfsstatus (hash-gebunden). */

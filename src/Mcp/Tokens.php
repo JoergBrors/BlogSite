@@ -11,7 +11,7 @@ use PDO;
  */
 final class Tokens
 {
-    public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)', 'catalog:admin' => 'Catalogs und Anreicherung verwalten (nur Administratoren, nur persönliche Tokens)', 'engineering:propose' => 'Catalog-Entwürfe erstellen, prüfen und zur Freigabe einreichen (nur Administratoren; persönliche Tokens oder einzeln freigegebene OAuth-Clients; aktiviert nie)'];
+    public const SCOPES = ['articles:read' => 'Veröffentlichte Artikel lesen', 'drafts:write' => 'Entwurfsaufträge anlegen (öffentliche Eingaben)', 'catalog:admin' => 'Catalogs und Anreicherung verwalten (nur Administratoren, nur persönliche Tokens)', 'engineering:propose' => 'Catalog-Entwürfe erstellen, prüfen und zur Freigabe einreichen (nur Administratoren; persönliche Tokens oder einzeln freigegebene OAuth-Clients; aktiviert nie)', 'catalog:review' => 'Catalogs und Anreicherungsregeln lesend prüfen (nur Administratoren; persönliche Tokens oder einzeln freigegebene OAuth-Clients)', 'enrichment:propose' => 'Änderungen an Anreicherungsregeln beantragen (nur Administratoren; persönliche Tokens oder einzeln freigegebene OAuth-Clients; aktiviert nie)'];
     public const ACCESS_TTL = 3600;
     public const PRIVILEGED_ACCESS_TTL = 900; // Zugriffstoken mit erhöhten Rechten (engineering:propose) laufen nur 15 Minuten
     public const REFRESH_TTL = 2592000;
@@ -89,7 +89,7 @@ final class Tokens
         if (preg_match('/^bs[ma]_[A-Za-z0-9_-]{43}$/', $plain) !== 1) {
             return null;
         }
-        $st = $this->pdo->prepare("SELECT t.id, t.owner_oid, t.scopes, t.client_id, t.kind, t.last_used_at FROM mcp_tokens t LEFT JOIN mcp_clients c ON c.client_id = t.client_id WHERE t.token_hash = ? AND t.kind IN ('personal','access') AND t.revoked_at IS NULL AND t.expires_at > ? AND (t.client_id IS NULL OR (c.enabled = 1 AND (t.scopes NOT LIKE '%engineering:propose%' OR c.engineering_approved = 1)))"); // deaktivierter oder nicht (mehr) für Engineering freigegebener OAuth-Client: Access-Token sofort ungültig
+        $st = $this->pdo->prepare("SELECT t.id, t.owner_oid, t.scopes, t.client_id, t.kind, t.last_used_at FROM mcp_tokens t LEFT JOIN mcp_clients c ON c.client_id = t.client_id WHERE t.token_hash = ? AND t.kind IN ('personal','access') AND t.revoked_at IS NULL AND t.expires_at > ? AND (t.client_id IS NULL OR (c.enabled = 1 AND (t.scopes NOT LIKE '%engineering:propose%' OR c.engineering_approved = 1) AND (t.scopes NOT LIKE '%catalog:review%' OR FIND_IN_SET('catalog:review', c.admin_scopes) > 0) AND (t.scopes NOT LIKE '%enrichment:propose%' OR FIND_IN_SET('enrichment:propose', c.admin_scopes) > 0)))"); // deaktivierter oder nicht (mehr) für Engineering freigegebener OAuth-Client: Access-Token sofort ungültig
         $st->execute([self::hash($plain), $this->ts(($this->now)())]);
         $r = $st->fetch();
         if (!$r) {
@@ -130,10 +130,11 @@ final class Tokens
             return null;
         }
         $scopes = explode(' ', (string) $r['scopes']); // nie erweitert: der Refresh-Token trägt höchstens die ursprünglich erteilten Scopes
-        if (in_array('engineering:propose', $scopes, true)) {
-            $ok = $this->pdo->prepare('SELECT engineering_approved FROM mcp_clients WHERE client_id = ? AND enabled = 1');
+        if (array_intersect($scopes, Profiles::CLIENT_APPROVED)) {
+            $ok = $this->pdo->prepare('SELECT engineering_approved, admin_scopes FROM mcp_clients WHERE client_id = ? AND enabled = 1');
             $ok->execute([$clientId]);
-            if ((int) $ok->fetchColumn() !== 1) {
+            $cl = $ok->fetch(PDO::FETCH_ASSOC);
+            if (!$cl || array_diff(array_intersect($scopes, Profiles::CLIENT_APPROVED), OAuthServer::approvedScopes($cl))) {
                 $this->revokeFamily((string) $r['family']); // Freigabe entzogen: keine Erneuerung, Neuautorisierung nötig
                 return null;
             }

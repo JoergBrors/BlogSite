@@ -243,9 +243,19 @@ trait McpRoutes
                 return;
             }
             $sep = str_contains($v['redirect'], '?') ? '&' : '?';
-            $viaOffer = $offer !== [] && ($_POST['extra_engineering'] ?? '') === '1'; // ausdrückliches Opt-in für einen freigegebenen, aber nicht angeforderten Scope
+            // ausdrückliches Opt-in je Scope für einen freigegebenen, aber nicht angeforderten Scope (nie pauschal für alle)
+            $extra = [];
+            if (in_array('engineering:propose', $offer, true) && ($_POST['extra_engineering'] ?? '') === '1') {
+                $extra[] = 'engineering:propose';
+            }
+            foreach (array_filter((array) ($_POST['extra_admin'] ?? []), 'is_string') as $s) {
+                if (in_array($s, $offer, true) && in_array($s, Profiles::ADMIN_CLIENT_SCOPES, true)) {
+                    $extra[] = $s;
+                }
+            }
+            $viaOffer = $extra !== [];
             if ($viaOffer) {
-                $allowed = array_values(array_unique(array_merge($allowed, $offer)));
+                $allowed = array_values(array_unique(array_merge($allowed, $extra)));
             }
             $needsConfirm = !$viaOffer && array_intersect($allowed, Profiles::PRIVILEGED) !== []; // erhöhte Rechte nur mit ausdrücklicher Bestätigung (das Opt-in gilt als solche)
             if (($_POST['decision'] ?? '') !== 'allow' || !$allowed || ($needsConfirm && ($_POST['confirm_privileged'] ?? '') !== '1')) {
@@ -366,6 +376,14 @@ trait McpRoutes
                     $ok = $this->mcpOAuth()->setEngineeringApproval($p('client'), $on, $id->oid);
                     $this->audit()->log('mcp.client.engineering', $ok ? 'success' : 'denied', $id->oid, substr($p('client'), 0, 20), $on ? 'approved' : 'revoked');
                     $_SESSION['flash'] = ['message' => $ok ? ($on ? 'Engineering für den Client freigegeben. Er muss die Verbindung neu autorisieren.' : 'Engineering-Freigabe entzogen; betroffene Tokens sind widerrufen.') : 'Client nicht gefunden.', 'ok' => $ok] + ($ok && $on ? ['action' => ['label' => 'Einrichtung öffnen', 'href' => '/admin/mcp-plattform/einrichtung']] : []);
+                } elseif ($manage && $verb === 'client-admin-scopes') {
+                    if (!$id->can('workload.manage')) {
+                        throw new \InvalidArgumentException('Die Freigabe administrativer Scopes braucht die Berechtigung workload.manage (Administrator oder Workload Administrator).');
+                    }
+                    $picked = array_values(array_filter((array) ($_POST['admin_scope'] ?? []), 'is_string'));
+                    $ok = $this->mcpOAuth()->setAdminScopes($p('client'), $picked, $id->oid);
+                    $this->audit()->log('mcp.client.admin_scopes', $ok ? 'success' : 'denied', $id->oid, substr($p('client'), 0, 20), implode(' ', array_values(array_intersect(Profiles::ADMIN_CLIENT_SCOPES, $picked))) ?: 'none');
+                    $_SESSION['flash'] = ['message' => $ok ? 'Administrative Scopes des Clients gespeichert. Entzogene Scopes sind sofort widerrufen; neue muss der Benutzer bei der nächsten Autorisierung ausdrücklich erteilen.' : 'Client nicht gefunden.', 'ok' => $ok];
                 } elseif ($manage && $verb === 'client-neu') {
                     $tokens->revokeClient($p('client')); // erzwingt Neuautorisierung; Client bleibt aktiv
                     $this->audit()->log('mcp.client.reauth', 'success', $id->oid, substr($p('client'), 0, 20));
