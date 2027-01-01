@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace BlogSite\Catalog;
 
 use BlogSite\ArticleRepository;
-use BlogSite\Knowledge\KnowledgeQuery;
+use BlogSite\Knowledge\{FactStore, KnowledgeQuery};
 use BlogSite\Mcp\{Jobs, McpServer, ResearchTools};
 
 /**
@@ -20,6 +20,7 @@ final class EngineeringReplay
     public const MAX_RECORDS = 100;
     public const MAX_ENRICH = 400;
     public const MAX_DOCS = 20;
+    public const MAX_FACTS = 500;
 
     /** @param callable():\DateTimeImmutable $now */
     public function __construct(private \PDO $pdo, private $now)
@@ -30,7 +31,7 @@ final class EngineeringReplay
      * @param array<string,mixed> $definition @param list<array<string,mixed>> $records je Datensatz mit `_src` (Quellen-ID) @param list<array<string,mixed>> $enrich Upload-Elemente wie am Agent
      * @return array<string,mixed>
      */
-    public function run(array $definition, array $records, array $enrich, array $documents = [], array $documentFailures = []): array
+    public function run(array $definition, array $records, array $enrich, array $documents = [], array $documentFailures = [], array $facts = []): array
     {
         if (($definition['visibility'] ?? 'public') !== 'public') {
             return ['status' => 'blocked', 'code' => 'private_not_replayed', 'note' => 'Private Catalogs werden nicht zentral wiedergegeben.'];
@@ -79,6 +80,7 @@ final class EngineeringReplay
             $out['stages']['knowledge'] = ['status' => count($items) > 0 || $records === [] ? 'ok' : 'failed', 'items' => count($items), 'withIdentifiers' => count(array_filter($items, static fn($i) => !empty($i['identifiers']))), 'withReferences' => count(array_filter($items, static fn($i) => !empty($i['references'])))];
             $out['items'] = array_map(static fn($i) => array_intersect_key($i, array_flip(['id', 'title', 'summary', 'url', 'published_at', 'updated_at', 'source', 'source_id', 'vendor', 'classification', 'trust_level', 'identifiers', 'references', 'facts', 'knowledge', 'enrichmentHash', 'enrich', 'attributes', 'relevance_score', 'evidence_count'])), array_slice($items, 0, self::MAX_RECORDS));
             $out['stages']['documents'] = $this->documents($repo, $key, $definition, $documents, $documentFailures);
+            $out['stages']['facts'] = $this->facts($repo, $key, $definition, $facts);
             // MCP: über das echte Werkzeug (JSON-RPC-Pfad von McpServer) für den ersten Eintrag
             $out['stages']['mcp'] = $this->mcp($items);
         } catch (\Throwable $e) {
@@ -145,6 +147,52 @@ final class EngineeringReplay
         $mcp = $this->mcpDocuments($urls, $key);
         $n = count($docs);
         return ['status' => $n === 0 ? 'skipped' : ($stored === $n && ($mcp['status'] ?? '') === 'ok' ? 'ok' : 'failed'), 'submitted' => $n, 'stored' => $stored, 'sections' => $sections, 'gaps' => $gaps, 'rejected' => $rejected, 'mcp' => $mcp];
+    }
+
+    /**
+     * Fakten des Dry-Runs durch den echten Server-Pfad (FactStore: Schema- und Schlüsselprüfung, Revisionen, Konflikte); Nachweis der Speicherung durch Rücklesen. Alles im Rollback.
+     * @param list<array<string,mixed>> $facts je Fakt source, url, type, schemaVersion, normalized, provenance @return array<string,mixed>
+     */
+    private function facts(CatalogRepository $repo, string $key, array $definition, array $facts): array
+    {
+        if (empty($definition['factSchemas'])) {
+            return ['status' => 'skipped', 'note' => 'keine Faktenschemas', 'submitted' => count($facts)];
+        }
+        $cat = $repo->get($key);
+        if (!$cat || $facts === []) {
+            return ['status' => 'skipped', 'note' => $facts === [] ? 'keine Fakten extrahiert' : 'kein Catalog', 'submitted' => count($facts)];
+        }
+        $fs = new FactStore($this->pdo, $this->now);
+        $tot = ['inserted' => 0, 'updated' => 0, 'unchanged' => 0, 'conflicts' => 0];
+        $rej = [];
+        $groups = [];
+        foreach (array_slice($facts, 0, self::MAX_FACTS) as $f) {
+            if (is_array($f)) {
+                $groups[(string) ($f['source'] ?? '') . "
+" . (string) ($f['url'] ?? '')][] = $f;
+            }
+        }
+        foreach ($groups as $g => $list) {
+            [$src, $url] = explode("
+", $g, 2);
+            if ($url !== '' && LinkPolicy::check($definition['linkPolicy'] ?? null, $url) !== null) {
+                $rej['host_not_allowed'] = ($rej['host_not_allowed'] ?? 0) + count($list);
+                continue;
+            }
+            $r = $fs->ingest((int) $cat['id'], $definition, $list, ['source' => $src, 'url' => $url]);
+            foreach ($tot as $k => $_) {
+                $tot[$k] += $r[$k];
+            }
+            foreach ($r['rejected'] as $x) {
+                $rej[$x['reason']] = ($rej[$x['reason']] ?? 0) + 1;
+            }
+        }
+        $n = count($facts);
+        $rows = $this->pdo->prepare('SELECT COUNT(*) FROM catalog_facts WHERE catalog_id = ?');
+        $rows->execute([(int) $cat['id']]);
+        $stored = (int) $rows->fetchColumn(); // Rücklesen innerhalb der Transaktion
+        $bad = array_sum($rej);
+        return ['status' => $bad === 0 && $stored > 0 ? 'ok' : 'failed', 'submitted' => $n] + $tot + ['stored' => $stored, 'rejected' => $rej];
     }
 
     /** @param list<string> $urls @return array<string,mixed> */

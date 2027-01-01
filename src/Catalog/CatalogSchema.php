@@ -13,7 +13,7 @@ final class CatalogSchema
     /** Quelltypen, die der Agent tatsächlich verarbeitet. html und opml sind (noch) keine Laufzeit-Quelltypen: OPML dient nur dem Import/Export von Feed-Sammlungen, HTML-Discovery ist nicht umgesetzt. */
     /** CSV-Trennzeichen (Quelltyp csv): Komma, Semikolon, Tabulator oder automatische Erkennung (mehrdeutig = Fehler). */
     /** Quellenspezifische Aktualität (einzige Wahrheit für Validierung und catalog_capabilities). */
-    public const FRESHNESS_KINDS = ['news', 'historical', 'events', 'reglements'];
+    public const FRESHNESS_KINDS = ['news', 'historical', 'events', 'reglements', 'facts', 'documents'];
     public const FRESHNESS_BASES = ['published', 'updated', 'verified', 'season', 'validity', 'none'];
     public const FRESHNESS_SEVERITIES = ['critical', 'error', 'warning'];
     public const FRESHNESS_MAX_AGE = [1, 3650];
@@ -97,7 +97,8 @@ final class CatalogSchema
         return ['schemaVersion' => 1, 'id' => $id, 'name' => $name, 'version' => $version, 'category' => $category, 'visibility' => $vis,
             'description' => mb_substr(trim((string) ($d['description'] ?? '')), 0, 300), 'retention_days' => $ret, 'history_days' => $hist,
             'sources' => $sources, 'processing' => $steps, 'policy' => ['reviewRequired' => true, 'autoPublish' => false]]
-            + (isset($d['linkPolicy']) ? ['linkPolicy' => self::linkPolicy((array) $d['linkPolicy'])] : []);
+            + (isset($d['linkPolicy']) ? ['linkPolicy' => self::linkPolicy((array) $d['linkPolicy'])] : [])
+            + (isset($d['factSchemas']) ? ['factSchemas' => FactSchemas::validate($d['factSchemas'])] : []); // ADR-CATALOG-031
     }
 
     public const LINK_TYPES = ['html', 'json', 'text', 'markdown', 'pdf'];

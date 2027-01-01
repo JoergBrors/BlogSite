@@ -250,14 +250,14 @@ final class EngineeringJobs
     }
 
     /** Isolierter Replay der Daten eines Dry-Runs gegen den Entwurf dieser Version (Server-Code, Rollback; AP12). @param list<array<string,mixed>> $records @param list<array<string,mixed>> $enrich @return array<string,mixed> */
-    public function replay(int $conn, string $runId, string $token, int $version, array $records, array $enrich, array $documents = [], array $documentFailures = []): array
+    public function replay(int $conn, string $runId, string $token, int $version, array $records, array $enrich, array $documents = [], array $documentFailures = [], array $facts = []): array
     {
         $r = $this->row($runId, $conn);
         if (!$this->holds($r, $token)) {
             throw new \InvalidArgumentException('lease_lost');
         }
         $d = $this->store->draftBy($runId, $version);
-        return (new EngineeringReplay($this->pdo, $this->now))->run((array) $d['config'], $records, $enrich, $documents, $documentFailures);
+        return (new EngineeringReplay($this->pdo, $this->now))->run((array) $d['config'], $records, $enrich, $documents, $documentFailures, $facts);
     }
 
     /** Abschluss: done/failed/exhausted/paused/cancelled; Lease wird freigegeben. @return array<string,mixed> */

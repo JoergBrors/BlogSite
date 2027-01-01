@@ -4,7 +4,8 @@ import { governedFetch } from '../gateway/fetch-governor.mjs';
 import { htmlToDoc, textToDoc, jsonToDoc, contentKind } from './extract.mjs';
 import { extractFacts } from './facts.mjs';
 import { classifyPage } from './enrich/extractors.mjs';
-import { parsePdf } from './adapters/pdf.mjs';
+import { parsePdf, VERSION as PDF_V } from './adapters/pdf.mjs';
+import { parseTables, VERSION as TABLE_V } from './adapters/html-table.mjs';
 
 const TRACKING = /^(utm_[a-z]+|fbclid|gclid|mc_eid|mc_cid|ref_src)$/i;
 /** Einheitliche Normalisierung für Link-Kandidaten: nur https ohne Zugangsdaten, ohne Fragment und Tracking-Parameter. Gleiche Regel im Worker, im Dry-Run und vor dem Abruf (sonst gelten Duplikate als verschiedene Dokumente). @returns {string|null} */
@@ -69,13 +70,15 @@ export async function fetchReference(url, policy, { fetchImpl, resolve, observe,
     const p = parsePdf(r.body ?? Buffer.alloc(0), { maxBytes: policy.maxBytes ?? 1_000_000 }); const map = { not_extractable: 'not_extractable', encrypted: 'encrypted', too_large: 'too_large', not_pdf: 'format', unsupported: 'pdf_unsupported' };
     if (map[p.status]) return { code: map[p.status], bytes: r.body?.length ?? 0 };
     const sections = p.pages.filter((x) => x.text).map((x) => ({ h: `Seite ${x.n}`, t: x.text.slice(0, 20_000) })); if (!sections.length) return { code: 'not_extractable', bytes: r.body?.length ?? 0 };
-    return { code: 'ok', doc: { url: u.href, title: p.meta.title || u.pathname.split('/').pop() || u.hostname, type: 'pdf', hash: createHash('sha256').update(r.body).digest('hex'), sections, facts: [], extraction: p.status === 'partial' ? 'partial' : 'ok', pages: p.pages.length }, bytes: r.body.length };
+    return { code: 'ok', doc: { url: u.href, title: p.meta.title || u.pathname.split('/').pop() || u.hostname, type: 'pdf', hash: createHash('sha256').update(r.body).digest('hex'), sections, facts: [], extraction: p.status === 'partial' ? 'partial' : 'ok', adapterVersion: PDF_V, bytes: r.body.length, pages: p.pages.length }, bytes: r.body.length, rawPdf: r.body };
   }
   const d = type === 'html' ? htmlToDoc(r.text) : type === 'json' ? jsonToDoc(r.text) : textToDoc(r.text, type === 'markdown');
   if (!d || !d.sections.length) return { code: 'format' };
   if (type === 'html') { const cls = classifyPage(r.text, d.sections.map((x) => `${x.h} ${x.t}`).join('\n'), d.title, /"@type"\s*:\s*"(News)?Article"/i.test(r.text)); if (cls) return { code: cls }; } // JS-Hülle, Anmeldung, Challenge, Einwilligung: nie als Dokument ablegen (F-24)
   const facts = extractFacts({ title: d.title, summary: d.sections.slice(0, 8).map((s) => s.t).join('\n').slice(0, 6000), canonical_url: u.href });
-  return { code: 'ok', doc: { url: u.href, title: d.title, type, hash: createHash('sha256').update(r.text).digest('hex'), sections: d.sections, facts }, bytes: Buffer.byteLength(r.text), ...(type === 'html' ? { links: extractHtmlLinks(r.text, u.href, { max: 60 }) } : {}) };
+  const tables = type === 'html' ? parseTables(r.text, { maxTables: 10 }).map((t) => ({ heading: t.heading, header: t.header, rowCount: t.rows.length, rows: t.rows.slice(0, 20) })) : []; // Tabellenstruktur statt Fließtext (M8)
+  const bytes = Buffer.byteLength(r.text);
+  return { code: 'ok', doc: { url: u.href, title: d.title, type, hash: createHash('sha256').update(r.text).digest('hex'), sections: d.sections, facts, extraction: 'ok', adapterVersion: type === 'html' ? TABLE_V : '1', bytes, ...(tables.length ? { tables } : {}) }, bytes, ...(type === 'html' ? { links: extractHtmlLinks(r.text, u.href, { max: 60 }), raw: r.text } : {}) };
 }
 
 /**

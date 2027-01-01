@@ -24,6 +24,29 @@ function check(c) {
   return { ...c, verdict, evidence: (c.evidence ?? []).slice(0, 3) };
 }
 
+/**
+ * Gates für strukturierte Fakten (ADR-CATALOG-031, M9). Nur wirksam, wenn der Catalog Faktenschemas hat; sonst not_applicable.
+ * Nachweis nur durch tatsächlich aus abgerufenen Dokumenten gelesene Zeilen: ohne Deep-Link-Lauf bleibt alles unknown, nie pass.
+ */
+export function factChecks(def, dl) {
+  const schemas = (def?.factSchemas ?? []).filter((s) => s.extract); const base = { scope: 'component' };
+  const none = (id, why) => check({ id, ...base, na: true, value: null, why });
+  if (!schemas.length) return ['facts_extracted', 'facts_rows_valid', 'facts_required_fields', 'facts_conflicts', 'facts_freshness', 'facts_server_replay'].map((id) => none(id, 'Catalog hat keine Faktenschemas (factSchemas)'));
+  const f = dl?.out?.facts; const ran = !!dl && dl.status !== 'skipped' && !!f;
+  const unknown = (id, why) => check({ id, ...base, value: null, why });
+  if (!ran) return ['facts_extracted', 'facts_rows_valid', 'facts_required_fields', 'facts_conflicts', 'facts_freshness', 'facts_server_replay'].map((id) => unknown(id, dl?.na ?? 'Fakten nicht geprüft: Deep-Link-Stufe nicht ausgeführt (kein Nachweis, kein PASS)'));
+  const total = f.extracted + f.rejectedRows; const types = schemas.map((s) => s.type); const matched = Object.keys(f.matched ?? {}); const missingTypes = matched.filter((t) => !(f.byType?.[t] > 0)); const unmatched = types.filter((t) => !matched.includes(t)); // nur Schemas mit passendem abgerufenem Dokument zählen; nicht zugeordnete werden ausgewiesen
+  const withValidity = schemas.some((s) => s.validity?.untilField); const rp = f.replay;
+  return [
+    check({ id: 'facts_extracted', ...base, value: f.documentsWithSchema > 0 ? missingTypes.length === 0 : f.documents > 0 ? false : null, critical: true, evidence: [{ documents: f.documents, withSchema: f.documentsWithSchema, tables: f.tables, extracted: f.extracted, byType: f.byType, missingTypes, notMatchedInThisRun: unmatched, issues: f.issues.slice(0, 5) }], why: missingTypes.length ? `Kein Fakt für Schema ${missingTypes.join(', ')} extrahiert (Tabelle/URL/Spalten prüfen).` : f.documentsWithSchema ? `${f.extracted} Fakten aus ${f.documentsWithSchema} Dokument(en) gelesen${unmatched.length ? `; in diesem Lauf kein Dokument für ${unmatched.join(', ')}` : ''}.` : 'Kein abgerufenes Dokument passt zu einem Faktenschema (urlMatch/sourceIds prüfen).' }),
+    check({ id: 'facts_rows_valid', ...base, na: !total, value: total ? +(f.rejectedRows / total).toFixed(4) : null, threshold: 0.05, op: 'max', why: `${f.rejectedRows} von ${total} Zeilen verworfen (Einzelzeilenfehler)` }),
+    check({ id: 'facts_required_fields', ...base, value: f.missingRequired, threshold: 0, op: 'max', why: 'Zeilen ohne Pflichtfeld werden verworfen und hier gezählt' }),
+    check({ id: 'facts_conflicts', ...base, value: f.conflicts + (rp?.conflicts ?? 0), threshold: 0, op: 'max', why: 'gleicher natürlicher Schlüssel mit abweichendem Inhalt (im Lauf bzw. gegen anderen Quelle)' }),
+    check({ id: 'facts_freshness', ...base, na: !withValidity, value: withValidity ? f.expired : null, threshold: 0, op: 'max', why: withValidity ? `${f.expired} Fakt(en) mit abgelaufener Gültigkeit (validity.untilField < heute); Reglement-Fakten gelten nie automatisch als aktuell` : 'Kein Schema mit Gültigkeitsfeld: Aktualität der Fakten wird nicht bewertet' }),
+    check({ id: 'facts_server_replay', ...base, value: rp ? rp.status === 'ok' && (rp.stored ?? 0) > 0 : null, why: rp ? `Server-Replay: ${rp.inserted} neu, ${rp.unchanged} unverändert, ${rp.conflicts} Konflikte, ${Object.values(rp.rejected ?? {}).reduce((a, b) => a + b, 0)} abgelehnt; Rücklesen ${rp.stored}` : 'Server-Replay nicht ausgeführt (nicht verifiziert)' }),
+  ];
+}
+
 /** Sicherheits- und Berechtigungsprüfung der Konfiguration (deterministisch, immer kritisch). */
 export function securityChecks(def) {
   const out = []; const bad = [];
@@ -57,7 +80,7 @@ export function evaluate(d, def, p = {}, o = {}) {
     const hasMap = (f) => ['rss', 'atom'].includes(s.type) || Boolean(sd?.rules?.map?.[f]); // rss/atom liefern Adresse und Datum nativ; json/csv nur über das Mapping
     const identifierOnly = n > 0 && rs.every((r) => PRIMARY_ID.test(String(r.id ?? '').trim())); // Kennungsquelle (NVD, KEV, EPSS, CVE Program): Datensätze werden über die Kennung referenziert
     /** Ursache eines nicht bestandenen Datenqualitätschecks bestimmen und das Urteil ehrlich einordnen (Fixture ≠ reale Quelle, Konfiguration ≠ Daten). */
-    const fr = sd?.freshness ?? null; const FRESH_DEFAULT = { news: prof.freshness.maxAgeDays, events: 365, reglements: 730 }; // historical: keine Aktualitätsgrenze
+    const fr = sd?.freshness ?? null; const FRESH_DEFAULT = { news: prof.freshness.maxAgeDays, events: 365, reglements: 730, facts: 90, documents: 365 }; // historical: keine Aktualitätsgrenze
     const maxAge = fr?.maxAgeDays ?? FRESH_DEFAULT[fr?.kind] ?? prof.freshness.maxAgeDays;
     const basis = fr?.basis ?? (fr?.kind === 'historical' ? 'none' : 'published'); // Bezugsdatum der Aktualität; Standard wie bisher: Veröffentlichungsdatum
     const sev = fr?.severity ?? 'error'; // error (Standard, wie bisher: fail), warning (nichtkritisch, warn), critical (blockiert)
@@ -121,6 +144,7 @@ export function evaluate(d, def, p = {}, o = {}) {
       const value = dl.status === 'failed' || !fetched ? false : (rp == null ? null : persisted === fetched && mcpOk);
       return check({ id: 'deeplink_documents', scope: 'component', value, critical: true, evidence: [{ eligible: o?.eligible ?? 0, requested: o?.requested ?? 0, fetched, failed: o?.failed ?? 0, persisted, mcpRetrievable: rp ? mcpOk : null, skipped: o?.skipped ?? {}, byCode: o?.byCode ?? {} }], why: value === true ? `${fetched} Deep-Link-Dokument(e) abgerufen, ${persisted} gespeichert, über knowledge_get_document abrufbar` : value === null ? 'Dokumente abgerufen, aber Server-Replay (Speicherung/MCP) nicht belegt' : `Deep Links konfiguriert, aber kein belegtes Dokument: ${dl.errors.join(', ') || 'Replay fehlgeschlagen'}` });
     })(),
+    ...factChecks(def, d.stages?.find((s) => s.stage === 'deeplinks')),
     check({ id: 'mcp_availability', scope: 'component', value: mcpStage?.status === 'ok' && (mcpStage.out?.checked ?? 0) > 0 ? (mcpStage.out.ok === mcpStage.out.checked) : mcpStage?.status === 'failed' ? false : null, critical: false, threshold: null, why: mcpStage?.status === 'ok' ? `knowledge_get_item über den echten MCP-Pfad: ${mcpStage.out?.ok}/${mcpStage.out?.checked} Datensätze abrufbar` : mcpStage?.status === 'simulated' ? 'MCP-Stufe nur simuliert (kein Server-Replay): nicht nachgewiesen' : 'MCP-Stufe nicht ausgeführt: nicht nachgewiesen', evidence: mcpStage?.out?.checked !== undefined ? [{ tool: mcpStage.out.tool, checked: mcpStage.out.checked, ok: mcpStage.out.ok }] : [] }),
     check({ id: 'server_replay_consistent', scope: 'component', value: persStage?.status === 'simulated' || !persStage?.out ? null : persStage.out.rejected === 0 && persStage.out.stored === (d.records ?? 0), evidence: persStage?.out ? [{ stored: persStage.out.stored, rejected: persStage.out.rejected, records: d.records ?? 0 }] : [], why: 'Server-Replay hat genau die Datensätze des Dry-Runs übernommen' }),
     check({ id: 'persistence_executed', scope: 'component', value: d.stages?.find((s) => s.stage === 'persistence')?.status === 'simulated' ? null : d.stages?.find((s) => s.stage === 'persistence')?.status === 'ok', critical: false }),

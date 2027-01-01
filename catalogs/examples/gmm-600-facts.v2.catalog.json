@@ -1,0 +1,324 @@
+{
+  "schemaVersion": 2,
+  "id": "example.gmm-600-facts",
+  "name": "Beispiel: GMM 600 mit strukturierten Fakten (synthetische DEV-Testdefinition)",
+  "version": "1.0.0",
+  "category": "other",
+  "visibility": "public",
+  "retention_days": 90,
+  "history_days": 90,
+  "description": "Unified Knowledge (ADR-CATALOG-031): Deep Links, HTML-/PDF-Tabellen und Faktenschemas. Deaktiviert; Host www.gmm.example ist synthetisch (nur für Fixture-Tests, kein Abruf echter Seiten).",
+  "compatibility": {
+    "legacyLookup": false
+  },
+  "sources": [
+    {
+      "id": "gmm-feed",
+      "name": "GMM Feed (synthetisch)",
+      "type": "rss",
+      "url": "https://www.gmm.example/feed.xml",
+      "trust": "community",
+      "enabled": false,
+      "rules": {
+        "map": {},
+        "filter": [],
+        "detectLinks": false
+      },
+      "freshness": {
+        "kind": "facts",
+        "basis": "published",
+        "severity": "warning"
+      }
+    }
+  ],
+  "linkPolicy": {
+    "enabled": true,
+    "hosts": [
+      "www.gmm.example"
+    ],
+    "paths": [
+      "/"
+    ],
+    "exclude": [
+      "/impressum",
+      "/datenschutz"
+    ],
+    "types": [
+      "html",
+      "pdf"
+    ],
+    "maxLinks": 5,
+    "maxBytes": 500000,
+    "maxDepth": 2,
+    "maxRequests": 30
+  },
+  "factSchemas": [
+    {
+      "type": "standing",
+      "schemaVersion": 1,
+      "dataClass": "fact",
+      "naturalKey": [
+        "season",
+        "rank"
+      ],
+      "fields": [
+        {
+          "name": "season",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "rank",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "first_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "last_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "bike",
+          "type": "string"
+        },
+        {
+          "name": "points",
+          "type": "decimal",
+          "required": true
+        }
+      ],
+      "extract": {
+        "kind": "html.table",
+        "urlMatch": "/standings-2026$",
+        "select": {
+          "id": "championship"
+        },
+        "columns": [
+          {
+            "name": "rank",
+            "from": [
+              "Platz"
+            ]
+          },
+          {
+            "name": "first_name",
+            "from": [
+              "Fahrer Vorname"
+            ]
+          },
+          {
+            "name": "last_name",
+            "from": [
+              "Fahrer Nachname"
+            ]
+          },
+          {
+            "name": "number",
+            "from": [
+              "Startnummer"
+            ]
+          },
+          {
+            "name": "bike",
+            "from": [
+              "Motorrad"
+            ]
+          },
+          {
+            "name": "points",
+            "from": [
+              "Punkte"
+            ]
+          }
+        ],
+        "constants": {
+          "season": 2026
+        },
+        "locale": "de"
+      }
+    },
+    {
+      "type": "rookie_standing",
+      "schemaVersion": 1,
+      "dataClass": "fact",
+      "naturalKey": [
+        "season",
+        "rank"
+      ],
+      "fields": [
+        {
+          "name": "season",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "rank",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "first_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "last_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "bike",
+          "type": "string"
+        },
+        {
+          "name": "points",
+          "type": "decimal",
+          "required": true
+        }
+      ],
+      "extract": {
+        "kind": "html.table",
+        "urlMatch": "/rookie-2026$",
+        "select": {
+          "class": "rookies"
+        },
+        "columns": [
+          {
+            "name": "rank",
+            "from": [
+              "Platz"
+            ]
+          },
+          {
+            "name": "first_name",
+            "from": [
+              "Fahrer Vorname"
+            ]
+          },
+          {
+            "name": "last_name",
+            "from": [
+              "Fahrer Nachname"
+            ]
+          },
+          {
+            "name": "number",
+            "from": [
+              "Startnummer"
+            ]
+          },
+          {
+            "name": "bike",
+            "from": [
+              "Motorrad"
+            ]
+          },
+          {
+            "name": "points",
+            "from": [
+              "Punkte"
+            ]
+          }
+        ],
+        "constants": {
+          "season": 2026
+        },
+        "locale": "de"
+      }
+    },
+    {
+      "type": "race_result",
+      "schemaVersion": 1,
+      "dataClass": "event",
+      "naturalKey": [
+        "race",
+        "rank"
+      ],
+      "fields": [
+        {
+          "name": "race",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "rank",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "rider",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "time_ms",
+          "type": "duration"
+        }
+      ],
+      "extract": {
+        "kind": "pdf.table",
+        "urlMatch": "lauf-01\\.pdf$",
+        "headerStart": "Platz",
+        "columns": [
+          {
+            "name": "rank",
+            "from": [
+              "Platz"
+            ]
+          },
+          {
+            "name": "rider",
+            "from": [
+              "Fahrer"
+            ]
+          },
+          {
+            "name": "time_ms",
+            "from": [
+              "Zeit"
+            ]
+          }
+        ],
+        "constants": {
+          "race": 1
+        }
+      }
+    }
+  ],
+  "enrichment": {
+    "enabled": false,
+    "execution": {
+      "mode": "deterministic",
+      "maxRequestsPerRun": 60,
+      "maxDepth": 2,
+      "maxConcurrency": 2,
+      "maxRunSeconds": 120
+    },
+    "cache": {
+      "enabled": true,
+      "scope": "public-global",
+      "negativeCacheHours": 6,
+      "respectHttpCacheHeaders": true
+    },
+    "rules": []
+  },
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  }
+}

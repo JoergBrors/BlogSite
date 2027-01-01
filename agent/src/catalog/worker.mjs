@@ -12,6 +12,7 @@ import { runEnrichment } from './enrich/engine.mjs';
 import { configHash } from './enrich/cache.mjs';
 import { currentParts, contentHashOf } from './enrich/lifecycle.mjs';
 import { selectPairs } from './enrich/reenrich.mjs';
+import { extractFacts, uploadShape } from './facts-engine.mjs';
 import { adapterVersionOf } from '../adapters/registry.mjs';
 
 export class CatalogWorker {
@@ -96,7 +97,12 @@ export class CatalogWorker {
         const r = await fetchReference(url, pol, this.fetchOpts); usedBytes += r.bytes ?? 0; m.bytes = (m.bytes ?? 0) + (r.bytes ?? 0);
         st.docs[url] = { at: this.now(), ok: r.code === 'ok', ph };
         if (r.code === 'ok') { m.ok++; if (depth < (pol.maxDepth ?? 1) && r.links) { const s2 = selectLinks(pol, r.links, { base: url }); for (const [k, n] of Object.entries(s2.skipped)) m.skipped[k] = (m.skipped[k] ?? 0) + n; m.candidates += s2.candidates; for (const u2 of s2.eligible) if (!queued.has(u2)) { queued.add(u2); queue.push({ url: u2, depth: depth + 1 }); m.eligible++; } } } else { m.failed++; m.byCode[r.code] = (m.byCode[r.code] ?? 0) + 1; }
-        try { const a = await this.api('/api/connect/agent/catalogs', { op: 'document', catalog: c.key, source: rec._src ?? s?.id ?? '', ...(r.code === 'ok' ? { ...r.doc, status: 'ok' } : { url, status: r.code }) }); if (r.code === 'ok') { if ((a?.status ?? 200) < 300) m.persisted++; else m.persistFailed++; } } catch { delete st.docs[url]; if (r.code === 'ok') m.persistFailed++; }
+        const fx = r.code === 'ok' && c.definition.factSchemas?.length ? extractFacts(c.definition, { url, source: rec._src ?? s?.id ?? '', html: r.raw, pdf: r.rawPdf }) : null; const dc = fx?.schemas ? (c.definition.factSchemas.find((x) => x.extract && (!x.extract.urlMatch || new RegExp(x.extract.urlMatch).test(url)))?.dataClass ?? null) : null;
+        try { const a = await this.api('/api/connect/agent/catalogs', { op: 'document', catalog: c.key, source: rec._src ?? s?.id ?? '', ...(r.code === 'ok' ? { ...r.doc, status: 'ok', ...(dc ? { dataClass: dc } : {}) } : { url, status: r.code }) }); if (r.code === 'ok') { if ((a?.status ?? 200) < 300) m.persisted++; else m.persistFailed++; } } catch { delete st.docs[url]; if (r.code === 'ok') m.persistFailed++; }
+        if (fx?.schemas) { // strukturierte Fakten (ADR-CATALOG-031): Zähler je Lauf, Übertragung in Paketen zu 100, Server prüft erneut
+          const fm = (m.facts ??= { documents: 0, extracted: 0, rejectedRows: 0, conflicts: 0, duplicates: 0, inserted: 0, updated: 0, unchanged: 0, serverConflicts: 0, serverRejected: 0, failed: 0 }); fm.documents++; fm.extracted += fx.facts.length; fm.rejectedRows += fx.rejected.length; fm.conflicts += fx.conflicts.length; fm.duplicates += fx.duplicates;
+          for (let i = 0; i < fx.facts.length; i += 100) { try { const a = await this.api('/api/connect/agent/catalogs', { op: 'facts', catalog: c.key, source: rec._src ?? s?.id ?? '', url, facts: fx.facts.slice(i, i + 100).map(uploadShape) }); const x = a?.body?.result; if ((a?.status ?? 200) < 300 && x) { fm.inserted += x.inserted ?? 0; fm.updated += x.updated ?? 0; fm.unchanged += x.unchanged ?? 0; fm.serverConflicts += x.conflicts ?? 0; fm.serverRejected += x.rejected?.length ?? 0; } else fm.failed += Math.min(100, fx.facts.length - i); } catch { fm.failed += Math.min(100, fx.facts.length - i); } }
+        }
       }
     }
   }

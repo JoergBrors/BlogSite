@@ -94,6 +94,26 @@ final class EngineeringReplayTest extends TestCase
         self::assertSame($beforeDocs, $this->cnt('SELECT COUNT(*) FROM technical_documents'), 'Rollback: keine Dokumente bleiben zurück');
     }
 
+    /** ADR-CATALOG-031 (M7): Fakten laufen durch den echten FactStore, Schema/Schlüssel werden serverseitig geprüft, Rücklesen belegt, Rollback hinterlässt nichts. */
+    public function testFactsStageStoresValidatesAndRollsBack(): void
+    {
+        $def = $this->def(true);
+        $def['linkPolicy'] = ['enabled' => true, 'hosts' => ['docs.example.org'], 'paths' => ['/docs'], 'types' => ['html'], 'maxLinks' => 2, 'maxBytes' => 500000];
+        $def['factSchemas'] = [['type' => 'row', 'schemaVersion' => 1, 'naturalKey' => ['n'], 'fields' => [['name' => 'n', 'type' => 'integer', 'required' => true], ['name' => 'v', 'type' => 'string']]]];
+        $f = static fn(array $n, string $u = 'https://docs.example.org/docs/t') => ['source' => 's1', 'url' => $u, 'type' => 'row', 'schemaVersion' => 1, 'normalized' => $n, 'provenance' => ['row' => 1]];
+        $before = $this->cnt('SELECT COUNT(*) FROM catalog_facts');
+        $r = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($def, $this->records(), [], [], [], [$f(['n' => 1, 'v' => 'a']), $f(['n' => 2, 'v' => 'b']), $f(['n' => 'x']), $f(['n' => 3], 'https://evil.example.net/docs/t')]);
+        $s = $r['stages']['facts'];
+        self::assertSame(2, $s['inserted'], json_encode($s));
+        self::assertSame(2, $s['stored'], 'Rücklesen aus der Datenbank');
+        self::assertSame(['type:n' => 1, 'host_not_allowed' => 1], $s['rejected']);
+        self::assertSame('failed', $s['status'], 'abgelehnte Fakten machen die Stufe nicht grün');
+        self::assertSame(0, $r['leftover']);
+        self::assertSame($before, $this->cnt('SELECT COUNT(*) FROM catalog_facts'), 'Rollback: keine Fakten bleiben zurück');
+        $none = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($this->def(true), $this->records(), [], [], [], [$f(['n' => 1])]);
+        self::assertSame('skipped', $none['stages']['facts']['status'], 'ohne Faktenschemas nicht anwendbar');
+    }
+
     public function testDocumentsStageIsSkippedWithoutLinkPolicy(): void
     {
         $r = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($this->def(true), $this->records(), [], [['url' => 'https://docs.example.org/docs/a', 'sections' => [['h' => 'a', 't' => 'b']]]]);
