@@ -111,3 +111,13 @@ test('Quellenspezifische Freshness: historical ohne Grenze, events/reglements gr
   assert.equal((await verdict(null)).verdict, 'fail'); assert.equal((await verdict({ kind: 'historical' })).verdict, 'not_applicable');
   assert.equal((await verdict({ kind: 'events' })).verdict, 'pass'); assert.equal((await verdict({ kind: 'news', maxAgeDays: 400 })).verdict, 'pass'); assert.equal((await verdict({ kind: 'news', maxAgeDays: 100 })).verdict, 'fail');
 });
+
+test('Zwei Ausführungen derselben Entwurfsversion: getrennte executionIds und Idempotenzschlüssel (keine veralteten Berichte)', async () => {
+  const { runEngineeringJob } = await import('../src/catalog/engineering-job.mjs');
+  const keys = [];
+  const api = async (url, b) => { if (b.op === 'claim') return { status: 200, body: { status: 'claimed', token: '0123456789abcdef', budget: { maxIterations: 1, maxRequests: 10, maxSeconds: 60 }, used: {}, goal: 'T', input: { catalogId: 'tst-x', urls: ['https://example.org/f'], mode: 'fixture', fixtures: { 'https://example.org/f': { headers: { 'content-type': 'application/rss+xml' }, body: '<rss version="2.0"><channel><title>T</title><item><title>A</title><link>https://example.org/a</link><guid>a</guid></item></channel></rss>' } } } } }; if (b.op === 'draft') return { status: 200, body: { version: 1, configHash: 'a'.repeat(64) } }; if (b.op === 'report') keys.push({ k: b.idempotencyKey, e: b.metrics.executionId }); return { status: 200, body: { stored: true, applied: true, state: 'done', stop: null } }; };
+  const RUN = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+  await runEngineeringJob({ api, runId: RUN, version: '0.2.7', heartbeatMs: 0 }); await runEngineeringJob({ api, runId: RUN, version: '0.2.7', heartbeatMs: 0 });
+  const dry = keys.filter((x) => x.e); assert.ok(dry.length >= 2);
+  assert.equal(new Set(keys.map((x) => x.k)).size, keys.length, 'alle Schlüssel verschieden'); assert.ok(new Set(keys.map((x) => x.e)).size >= 2);
+});

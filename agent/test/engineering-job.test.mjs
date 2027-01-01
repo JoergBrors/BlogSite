@@ -39,8 +39,8 @@ test('vollständiger Ablauf: claim → heartbeat → draft → Berichte (idempot
   for (const x of reps) { assert.equal(x.configHash, 'a'.repeat(64)); assert.equal(x.version, 1); assert.match(x.idempotencyKey, /^[0-9a-f]{40}$/); assert.equal(x.simulated, false, 'alle Stufen real verarbeitet (Replay)'); assert.equal(x.token, '0123456789abcdef'); }
   assert.notEqual(reps[0].idempotencyKey, reps[1].idempotencyKey);
   assert.equal(s.calls.at(-1).state, 'done');
-  // Wiederholter Lauf mit gleichem Entwurf erzeugt dieselben Idempotenzschlüssel (Server erkennt Duplikate)
-  const s2 = server(); await run(s2); assert.deepEqual(s2.calls.filter((c) => c.op === 'report').map((c) => c.idempotencyKey), reps.map((c) => c.idempotencyKey));
+  // Jede Ausführung hat eine eigene executionId: dieselbe Entwurfsversion ergibt bei einer neuen Ausführung neue Schlüssel (kein Zusammenlegen mit veralteten Berichten)
+  const s2 = server(); await run(s2); const r2 = s2.calls.filter((c) => c.op === 'report'); assert.notDeepEqual(r2.map((c) => c.idempotencyKey), reps.map((c) => c.idempotencyKey)); assert.notEqual(r2[0].metrics.executionId, reps[0].metrics.executionId);
 });
 
 test('Lease gehalten/abgeschlossen/abgebrochen: es wird nichts ausgeführt oder hochgeladen', async () => {
