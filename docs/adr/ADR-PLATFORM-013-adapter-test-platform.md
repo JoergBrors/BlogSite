@@ -18,3 +18,9 @@ Persistenz der Berichte auf dem Server (Migration), Adapter Health Center (Cockp
 
 ## Folgen
 Ein Adapter gilt erst dann als „getestet“, wenn eine Suite mit `runnerBinding:available` ihn abdeckt; `planned`-Adapter sind sichtbar als Lücke markiert.
+
+## Nachtrag: lesende MCP-Tools (adapter_list/get/health/runtime_info)
+
+- Scope `catalog:review`, rein lesend. STRATO führt nichts aus: die Runtime meldet einen kompakten Adapter-Snapshot (`adapters`, max. 40 Einträge, ohne Secrets) im Health-Teil von `agent.sync`; Speicherung in `connect_runtime.adapters_json/adapters_at` (Migration 075).
+- Ohne aktuellen Snapshot (älter als 15 Minuten oder nie gemeldet) wird nie „ready“ angezeigt, sondern „unknown“ (ADR-AI-004).
+- Ausführende Tools (`adapter_test*`) sind nicht Teil dieses Schritts.

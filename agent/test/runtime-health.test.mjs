@@ -88,3 +88,13 @@ test('Lokales Agent-Cockpit zeigt dieselbe Matrix und maskiert Markup', async ()
   assert.ok(!html.includes('<b>x</b>'), 'Empfehlung wird maskiert'); assert.match(html, /&lt;b&gt;/);
   assert.equal(healthRows({}, () => 'x', esc), '');
 });
+
+test('Adapter-Snapshot: kompakt, ohne Secrets, nur beim Health-Senden', () => {
+  let t = 1_000_000; const r = new HealthReporter({ now: () => t, random: () => 0.5 });
+  const a = r.part(inp());
+  assert.ok(a.adapters && Array.isArray(a.adapters.items) && a.adapters.items.length > 0 && a.adapters.items.length <= 40);
+  assert.ok(a.adapters.items.every((i) => /^[a-z0-9._-]{2,64}$/.test(i.id)));
+  assert.doesNotMatch(JSON.stringify(a.adapters), /token|secret|password|apikey/i);
+  r.accept({ runtimeAssessment: { healthRev: r.current.rev, reasonCodes: [] }, polling: { nextSyncSeconds: 20 } });
+  t += 20_000; assert.equal(r.part(inp()).adapters, undefined);
+});

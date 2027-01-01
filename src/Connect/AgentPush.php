@@ -50,6 +50,32 @@ final class AgentPush
         return $v;
     }
 
+    /** Adapter-Meldung des Agents streng validieren und kompakt als JSON speichern (max. 40 Adapter; unbekannte Felder verworfen). Ungültig ⇒ null (ignoriert, nie „bereit“). */
+    public static function adapters(mixed $a): ?string
+    {
+        if (!is_array($a) || !is_array($a['items'] ?? null)) {
+            return null;
+        }
+        $id = static fn($v, string $re): ?string => is_string($v) && preg_match($re, $v) === 1 ? $v : null;
+        $items = [];
+        foreach (array_slice(array_values($a['items']), 0, 40) as $i) {
+            if (!is_array($i) || ($aid = $id($i['id'] ?? null, '/^[a-z][a-z0-9._-]{1,48}$/')) === null) {
+                continue;
+            }
+            $items[] = ['id' => $aid, 'type' => $id($i['type'] ?? null, '/^[a-z_]{2,20}$/') ?? 'unknown', 'version' => $id($i['version'] ?? null, '/^[A-Za-z0-9._+-]{1,40}$/'), 'supported' => ($i['supported'] ?? false) === true,
+                'health' => in_array($i['health'] ?? '', ['ready', 'degraded', 'unsupported', 'unknown'], true) ? $i['health'] : 'unknown',
+                'binding' => in_array($i['binding'] ?? '', ['available', 'planned', 'none'], true) ? $i['binding'] : 'none',
+                'kinds' => array_values(array_filter(array_slice((array) ($i['kinds'] ?? []), 0, 8), static fn($k) => in_array($k, ['fixture', 'contract', 'integration', 'live', 'parity', 'regression', 'fault'], true))),
+                'caps' => max(0, min(99, (int) ($i['caps'] ?? 0))), 'cost' => ($i['cost'] ?? false) === true];
+        }
+        if ($items === []) {
+            return null;
+        }
+        return json_encode(['v' => max(1, min(99, (int) ($a['v'] ?? 1))), 'agent' => $id($a['agent'] ?? null, '/^[A-Za-z0-9._+-]{1,40}$/'), 'build' => $id($a['build'] ?? null, '/^[A-Za-z0-9._+-]{1,40}$/'),
+            'engineRev' => $id($a['engineRev'] ?? null, '/^[A-Za-z0-9._+-]{1,40}$/'), 'transportRev' => $id($a['transportRev'] ?? null, '/^[A-Za-z0-9._+-]{1,40}$/'),
+            'testKinds' => array_values(array_filter(array_slice((array) ($a['testKinds'] ?? []), 0, 8), static fn($k) => is_string($k) && preg_match('/^[a-z]{3,12}$/', $k) === 1)), 'items' => $items], JSON_THROW_ON_ERROR);
+    }
+
     private static function str(mixed $v, string $re, bool $nullable = false): ?string
     {
         if ($v === null && $nullable) {
@@ -184,7 +210,11 @@ final class AgentPush
                     $rev = substr(hash('sha256', $health), 0, 16);
                 }
             }
+            $adapters = self::adapters($in['adapters'] ?? null);
             $t = $this->ts($now);
+            if ($adapters !== null) {
+                $this->pdo->prepare('UPDATE connect_runtime SET adapters_json = ?, adapters_at = ? WHERE connection_id = ?')->execute([$adapters, $t, $conn]);
+            }
             $this->pdo->prepare('UPDATE connect_runtime SET protocol_version = ?, build = ?, runtime_caps = COALESCE(?, runtime_caps), agent_time_utc = COALESCE(?, agent_time_utc), clock_skew_s = COALESCE(?, clock_skew_s),
                 health_json = COALESCE(?, health_json), health_rev = COALESCE(?, health_rev), health_at = IF(? IS NULL, health_at, ?) WHERE connection_id = ?')
                 ->execute([$proto, $build, $caps, $agentTime, $skew, $health, $rev, $rev, $t, $conn]);

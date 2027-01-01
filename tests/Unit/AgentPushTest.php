@@ -459,4 +459,22 @@ final class AgentPushTest extends TestCase
         preg_match_all("/'([a-z_.]+)'/", $m[1] ?? '', $k);
         $this->assertSame([], array_diff(AgentPush::KINDS, $k[1]), 'Befehlsart des Servers fehlt in den gemeldeten Fähigkeiten des Agents');
     }
+
+    public function testSyncStoresValidatedAdapterReportAndOldAgentsWithoutItStayUnknown(): void
+    {
+        $c = $this->connection();
+        $body = $this->syncBody() + ['protocol' => 2, 'agent_version' => '0.2.7', 'adapters' => ['v' => 1, 'agent' => '0.2.7', 'build' => 'abc1234', 'items' => [
+            ['id' => 'http.transport', 'type' => 'transport', 'version' => 't1', 'supported' => true, 'health' => 'ready', 'binding' => 'available', 'kinds' => ['fixture'], 'caps' => 2], ['id' => 'BAD ID', 'supported' => true]]]];
+        [$s] = $this->call($c, 'sync', $body);
+        $this->assertSame(200, $s);
+        $row = $this->pdo->prepare('SELECT adapters_json, adapters_at FROM connect_runtime WHERE connection_id = ?');
+        $row->execute([$c['id']]);
+        $r = $row->fetch(\PDO::FETCH_ASSOC);
+        $this->assertSame(['http.transport'], array_column(json_decode((string) $r['adapters_json'], true)['items'], 'id'));
+        $this->assertNotNull($r['adapters_at']);
+        [$s2] = $this->call($c, 'sync', $this->syncBody() + ['protocol' => 2, 'agent_version' => '0.2.7', 'adapters' => 'kaputt']); // ungültig ⇒ ignoriert, Sync bleibt gültig, alter Stand bleibt
+        $this->assertSame(200, $s2);
+        $row->execute([$c['id']]);
+        $this->assertNotNull($row->fetch(\PDO::FETCH_ASSOC)['adapters_json']);
+    }
 }
