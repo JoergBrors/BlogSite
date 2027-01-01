@@ -17,14 +17,14 @@ use BlogSite\View as V;
     <tr><td><code><?= V::e($u['oid']) ?></code></td>
       <td><?= $u['roles'] ? V::e(implode(', ', array_map(static fn($r) => preg_replace('/^BlogSite\./', '', $r), $u['roles']))) : '–' ?></td>
       <td><?= V::e(V::dateTime($u['first_seen'])) ?></td><td><?= V::e(V::dateTime($u['last_login'])) ?></td><td><?= (int) $u['logins'] ?></td>
-      <td><?php if ($u['conflict']): ?><span class="notice" role="alert">Erstellen und Prüfen/Veröffentlichen in einer Person (Vier-Augen-Prinzip prüfen)</span><?php endif; ?>
-          <?php if ($u['stale']): ?><span class="meta">seit über 90 Tagen nicht angemeldet – Rollen in Entra prüfen</span><?php endif; ?></td></tr>
+      <td class="user-hints"><?php if ($u['conflict']): ?><p class="notice" role="alert">Erstellen und Prüfen/Veröffentlichen in einer Person (Vier-Augen-Prinzip prüfen)</p><?php endif; ?>
+          <?php if ($u['stale']): ?><p class="meta">seit über 90 Tagen nicht angemeldet – Rollen in Entra prüfen</p><?php endif; ?></td></tr>
   <?php endforeach; ?>
   </tbody>
 </table>
 </div>
 <?php endif; ?>
-<h2>Rollen der Control Plane</h2>
+<h2 class="section-title">Rollen der Control Plane</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Rollen"><table class="checks"><thead><tr><th>Rolle</th><th>Darf</th></tr></thead><tbody>
 <?php foreach ([['Admin', 'Platform Administrator: alles in der Control Plane, ohne redaktionelle Rechte'], ['RuntimeAdmin', 'Runtimes koppeln, bestätigen, widerrufen; Zugriff auf lokale Oberflächen zuordnen'], ['WorkloadAdmin', 'Komponenten und KI-Provider anlegen, ändern, zuweisen; Definitionen übernehmen'], ['WorkloadOperator', 'Komponenten starten, pausieren, abbrechen und beobachten (nicht konfigurieren)'], ['McpAdmin', 'MCP-Server und Werkzeuge freigeben'], ['SecurityAdmin', 'Audit-Protokoll einsehen, Sicherheitsstatus'], ['Auditor', 'Audit-Protokoll lesen'], ['Viewer', 'Control Plane nur lesen']] as [$r, $d]): ?>
 <tr><td><code><?= V::e($r) ?></code></td><td><?= V::e($d) ?></td></tr><?php endforeach; ?></tbody></table></div>
