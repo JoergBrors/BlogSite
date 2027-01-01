@@ -51,24 +51,88 @@ final class Authorization
         'mcp.manage' => [self::ADMIN, self::MCP_ADMIN],
         'security.manage' => [self::ADMIN, self::SECURITY_ADMIN],
         'agentusers.manage' => [self::ADMIN, self::SECURITY_ADMIN, self::RUNTIME_ADMIN],
+        'iam.manage' => [self::ADMIN], // Identity und Access (ADR-IAM-016): fest im Code, nie konfigurierbar
     ];
 
-    /** @param list<mixed> $claim @return list<string> nur bekannte App Roles */
+    /** @var array{map:array<string,string>,grants:array<string,array{add:list<string>,remove:list<string>}>}|null */
+    private static ?array $cfg = null;
+    private static bool $loaded = false;
+
+    /** Aktive IAM-Konfiguration (einmal je Anfrage); bei jedem Fehler gelten die Standardwerte im Code. */
+    private static function cfg(): array
+    {
+        if (!self::$loaded) {
+            self::$loaded = true;
+            try {
+                self::$cfg = IamConfig::loadActive(\BlogSite\Db::pdo());
+            } catch (\Throwable) {
+                self::$cfg = null;
+            }
+        }
+        return self::$cfg ?? IamConfig::empty();
+    }
+
+    /** Konfiguration neu laden (nach Änderung) oder für Tests setzen. */
+    public static function reload(?array $cfg = null): void
+    {
+        self::$cfg = $cfg === null ? null : IamConfig::sanitize($cfg);
+        self::$loaded = $cfg !== null;
+    }
+
+    /** Aktive Konfiguration für Anzeige und Simulator. */
+    public static function config(): array
+    {
+        return self::cfg();
+    }
+
+    /** Rollenwerte aus dem Token, die weder Standardrolle noch konfiguriert zugeordnet sind (gültiges Format, höchstens 20). @param list<mixed> $claim @return list<string> */
+    public static function unmappedClaims(array $claim): array
+    {
+        $map = self::cfg()['map'];
+        $out = array_filter($claim, static fn($r) => is_string($r) && preg_match('/^[A-Za-z0-9._-]{2,64}$/', $r) === 1 && !in_array($r, self::ROLES, true) && !isset($map[$r]));
+        return array_slice(array_values(array_unique($out)), 0, 20);
+    }
+
+    /** Alle bekannten Berechtigungen. @return list<string> */
+    public static function permissions(): array
+    {
+        return array_keys(self::MATRIX);
+    }
+
+    /** Standardrollen einer Berechtigung laut Code. @return list<string> */
+    public static function defaultRolesFor(string $permission): array
+    {
+        return self::MATRIX[$permission] ?? [];
+    }
+
+    /** @param list<mixed> $claim @return list<string> nur bekannte App Roles; zusätzliche Entra-Werte nur über das konfigurierte Mapping */
     public static function filterRoles(array $claim): array
     {
-        return array_values(array_unique(array_filter($claim, static fn($r) => is_string($r) && in_array($r, self::ROLES, true))));
+        $map = self::cfg()['map'];
+        $out = [];
+        foreach ($claim as $r) {
+            if (!is_string($r)) {
+                continue;
+            }
+            if (in_array($r, self::ROLES, true)) {
+                $out[] = $r;
+            } elseif (isset($map[$r])) {
+                $out[] = $map[$r];
+            }
+        }
+        return array_values(array_unique($out));
     }
 
     /** App-Rollen, die eine Berechtigung gewähren (Deny by Default: unbekannt = keine). @return list<string> */
     public static function rolesFor(string $permission): array
     {
-        return self::MATRIX[$permission] ?? [];
+        return IamConfig::effectiveRoles($permission, self::cfg());
     }
 
     /** @param list<string> $roles */
     public static function can(array $roles, string $permission): bool
     {
-        $allowed = self::MATRIX[$permission] ?? [];
+        $allowed = IamConfig::effectiveRoles($permission, self::cfg());
         return (bool) array_intersect($roles, $allowed);
     }
 }

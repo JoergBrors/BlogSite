@@ -30,6 +30,7 @@ $groups = [
     ],
     'Sicherheit' => [
         ['benutzer', '/admin/benutzer', 'Benutzer und Rollen', '♙', 'admin'],
+        ['iam', '/admin/identity-access', 'Identity und Access', '⚿', 'admin'],
         ['agentbenutzer', '/admin/agent-benutzer', 'Agent-Benutzer', '♙', 'agentusers.manage'],
         ['sicherheit', '/audit', 'Audit-Protokoll', '▤', 'audit.read'],
         ['nutzung', '/admin/nutzung', 'Reichweite und Nutzung', '▥', 'audit.read'],

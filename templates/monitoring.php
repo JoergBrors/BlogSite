@@ -62,11 +62,12 @@ $now = V::dateTime($d['generated_at']);
 </div>
 
 <?php if ($attention): ?>
-<h2>Kritische Meldungen</h2>
+<h2 class="section-title">Kritische Meldungen</h2>
 <ul class="app-list"><?php foreach ($attention as $a): ?><li><span class="mc-status <?= V::e($a['level']) ?>"><?= $a['level'] === 'bad' ? '✕' : '!' ?></span> <?= $monitor ? V::e($a['text']) : '<a href="' . V::e($a['link']) . '">' . V::e($a['text']) . '</a>' ?></li><?php endforeach; ?></ul>
+<?php if (!$monitor): ?><form method="post" action="/admin/cockpit/zuruecksetzen" class="inline"><input type="hidden" name="csrf" value="<?= V::e($csrf) ?>"><input type="hidden" name="back" value="monitoring"><button class="btn" type="submit">Meldungen zurücksetzen</button> <span class="meta">Quittiert den aktuellen Stand; nichts wird gelöscht, neue Meldungen erscheinen wieder.</span></form><?php endif; ?>
 <?php endif; ?>
 
-<h2>Aufträge und Azure-Queue</h2>
+<h2 class="section-title">Aufträge und Azure-Queue</h2>
 <?php $queueWarn = $queue['poison'] > 0 || $queue['send_pending'] > 0 || $certs; ?>
 <div class="mc-grid">
   <div class="mc-card mc-kpi<?= $queue['open'] > 20 ? ' warn' : '' ?>"><div class="lab">Offene Aufträge</div><div class="val"><?= (int) $queue['open'] ?></div><div class="sub">gemessen<?= $queue['oldest_open_minutes'] !== null ? ', ältester seit ' . (int) $queue['oldest_open_minutes'] . ' min' : '' ?></div></div>
