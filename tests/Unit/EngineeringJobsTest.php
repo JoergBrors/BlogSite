@@ -231,4 +231,15 @@ final class EngineeringJobsTest extends TestCase
         self::assertSame(1, $after['acceptedWarnings']);
         self::assertSame([], $after['qualityWarnings']);
     }
+
+    public function testDraftKeepsSourceFreshnessLosslessAndAnswersItBackToTheAgent(): void
+    {
+        $id = $this->dispatched();
+        $c = $this->jobs()->claim($this->a, $id, 'x');
+        $cat = $this->cat();
+        $cat['sources'][0]['freshness'] = ['kind' => 'news', 'basis' => 'published', 'maxAgeDays' => 365, 'severity' => 'warning'];
+        $d = $this->jobs()->draft($this->a, $id, $c['token'], 'tst-eng-jobs', $cat);
+        $stored = (new EngineeringStore($this->pdo, fn() => $this->t))->draftBy($id, (int) $d['version']);
+        self::assertSame(['kind' => 'news', 'maxAgeDays' => 365, 'basis' => 'published', 'severity' => 'warning'], $stored['config']['sources'][0]['freshness']);
+    }
 }

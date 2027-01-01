@@ -70,6 +70,7 @@ export function evaluate(d, def, p = {}, o = {}) {
       if (basis === 'validity') { const e = ds('effective'); return { value: e.length ? (Math.max(...e) <= now ? dayAge(e) : null) : null, threshold: fr?.validityDays ?? 36500, why: `Bezug: Gültigkeit (effective_at${fr?.validityDays ? `, ${fr.validityDays} Tage` : ', unbefristet'}).` }; }
       return { value: age, threshold: maxAge, why: 'Bezug: Veröffentlichungsdatum (published_at).' };
     })();
+    const applied = { src: s.id, kind: fr?.kind ?? 'news', basis, thresholdDays: fresh.na ? null : (fresh.threshold ?? maxAge), severity: sev, configured: Boolean(fr), ...(fr?.season ? { season: fr.season } : {}), ...(fr?.validityDays ? { validityDays: fr.validityDays } : {}) }; // tatsächlich angewendete Strategie (Standardwerte sichtbar, configured=false)
     const classify = (c) => {
       if (c.id === 'freshness_days' && fresh.na) return { ...c, verdict: 'not_applicable', cause: 'historical_source', why: fresh.why };
       if (c.id === 'freshness_days' && c.verdict === 'fail' && sev !== 'error') return { ...c, verdict: sev === 'warning' ? 'warn' : 'fail', severity: sev, ...(sev === 'critical' ? { critical: true } : {}), cause: 'freshness', field: FIELD_OF.freshness_days, why: `${fresh.why} Grenze überschritten (Schweregrad ${sev}).` };
@@ -92,7 +93,7 @@ export function evaluate(d, def, p = {}, o = {}) {
       check({ id: 'duplicate_rate', scope: s.id, value: s.total ? rate(s.dups, s.total) : null, threshold: prof.source.maxDuplicateRate, op: 'max' }),
       check({ id: 'mapping_complete', scope: s.id, value: s.code === 'schema' ? false : s.code === 'ok' ? (s.total ? s.invalid === 0 : null) : null, evidence: s.invalid ? [{ src: s.id, unmappable: s.invalid }] : [] }),
     ].map(classify);
-    return { id: s.id, type: s.type, verdict: worst(checks), checks, unknown: checks.filter((c) => c.verdict === 'unknown').map((c) => c.id) };
+    return { id: s.id, type: s.type, appliedFreshness: applied, verdict: worst(checks), checks, unknown: checks.filter((c) => c.verdict === 'unknown').map((c) => c.id) };
   });
   const rules = Object.entries(d.rules ?? {}).map(([id, m]) => {
     const total = (m.ok ?? 0) + (m.failed ?? 0); const rr = (def.enrichment?.rules ?? []).find((r) => r.id === id);

@@ -12,6 +12,12 @@ final class CatalogSchema
     public const SOURCE_TYPES = ['rss', 'atom', 'json', 'csv', 'html', 'opml'];
     /** Quelltypen, die der Agent tatsächlich verarbeitet. html und opml sind (noch) keine Laufzeit-Quelltypen: OPML dient nur dem Import/Export von Feed-Sammlungen, HTML-Discovery ist nicht umgesetzt. */
     /** CSV-Trennzeichen (Quelltyp csv): Komma, Semikolon, Tabulator oder automatische Erkennung (mehrdeutig = Fehler). */
+    /** Quellenspezifische Aktualität (einzige Wahrheit für Validierung und catalog_capabilities). */
+    public const FRESHNESS_KINDS = ['news', 'historical', 'events', 'reglements'];
+    public const FRESHNESS_BASES = ['published', 'updated', 'verified', 'season', 'validity', 'none'];
+    public const FRESHNESS_SEVERITIES = ['critical', 'error', 'warning'];
+    public const FRESHNESS_MAX_AGE = [1, 3650];
+    public const FRESHNESS_VALIDITY = [1, 36500];
     public const CSV_DELIMITERS = [',', ';', 'tab', 'auto'];
     public const RUNTIME_SOURCE_TYPES = ['rss', 'atom', 'json', 'csv'];
     public const STEPS = ['fetch', 'parse', 'validate', 'map', 'filter', 'normalize', 'deduplicate', 'enrich', 'score', 'ai', 'output', 'classify'];
@@ -179,27 +185,27 @@ final class CatalogSchema
         }
         if (isset($s['freshness']) && is_array($s['freshness'])) { // quellenspezifische Aktualitätsgrenze (news, historical, events, reglements)
             $kind = (string) ($s['freshness']['kind'] ?? 'news');
-            if (!in_array($kind, ['news', 'historical', 'events', 'reglements'], true)) {
+            if (!in_array($kind, self::FRESHNESS_KINDS, true)) {
                 throw new \InvalidArgumentException('Aktualitätsart ungültig: ' . $id);
             }
             $f = ['kind' => $kind];
             if (isset($s['freshness']['maxAgeDays'])) {
                 $m = (int) $s['freshness']['maxAgeDays'];
-                if ($m < 1 || $m > 3650) {
+                if ($m < self::FRESHNESS_MAX_AGE[0] || $m > self::FRESHNESS_MAX_AGE[1]) {
                     throw new \InvalidArgumentException('Aktualitätsgrenze 1–3650 Tage: ' . $id);
                 }
                 $f['maxAgeDays'] = $m;
             }
             $basis = (string) ($s['freshness']['basis'] ?? '');
             if ($basis !== '') { // Bezugsdatum der Aktualität; verified = letzte erfolgreiche Quellenprüfung (keine inhaltliche Aktualisierung)
-                if (!in_array($basis, ['published', 'updated', 'verified', 'season', 'validity', 'none'], true)) {
+                if (!in_array($basis, self::FRESHNESS_BASES, true)) {
                     throw new \InvalidArgumentException('Aktualitätsbezug ungültig: ' . $id);
                 }
                 $f['basis'] = $basis;
             }
             $sev = (string) ($s['freshness']['severity'] ?? '');
             if ($sev !== '') {
-                if (!in_array($sev, ['critical', 'error', 'warning'], true)) {
+                if (!in_array($sev, self::FRESHNESS_SEVERITIES, true)) {
                     throw new \InvalidArgumentException('Schweregrad der Aktualität ungültig: ' . $id);
                 }
                 $f['severity'] = $sev;
@@ -213,10 +219,13 @@ final class CatalogSchema
             }
             if (isset($s['freshness']['validityDays'])) {
                 $vd = (int) $s['freshness']['validityDays'];
-                if ($vd < 1 || $vd > 36500) {
+                if ($vd < self::FRESHNESS_VALIDITY[0] || $vd > self::FRESHNESS_VALIDITY[1]) {
                     throw new \InvalidArgumentException('Gültigkeit 1–36500 Tage: ' . $id);
                 }
                 $f['validityDays'] = $vd;
+            }
+            if (($f['basis'] ?? '') === 'season' && !isset($f['season'])) {
+                throw new \InvalidArgumentException('Saisonbezug braucht season.from (MM-TT): ' . $id);
             }
             $out['freshness'] = $f;
         }

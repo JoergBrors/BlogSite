@@ -30,3 +30,7 @@ Abschnitt „Status auf einen Blick“ (technischer Status, Datenqualität, Aktu
 - Die Konfiguration ist im Catalog-Schema validiert; eine eigene Eingabemaske im Catalog-Editor und Discovery-Einträge für Freshness-Felder in der MCP-Capability-Liste sind nicht gebaut. MCP-Berichte enthalten `severity` und das Urteil `warn` über die gespeicherten Befunde.
 - Datentyp-spezifische Grenzen (neben der Quelle) sind nicht umgesetzt.
 - Lokal schlägt `EnrichmentMasterTest::testMigrationSharesIdenticalRulesAndLinksCatalogs` fehl (Umgebung, unabhängig).
+
+## Capability Discovery (Nachtrag)
+`catalog_capabilities` liefert den Block `freshness` (JSON-Schema-artig): zulässige `kind`, `basis`, `severity`, Grenzen (`maxAgeDays` 1–3650, `validityDays` 1–36500), Standardwerte (news/published/30 Tage/error), Bedeutung je Bezug und Urteile. Die Werte stammen aus denselben Konstanten wie die Validierung (`CatalogSchema::FRESHNESS_*`), es gibt keine zweite Wahrheit. `basis=season` verlangt `season.from`. Die Freshness-Konfiguration wird über `draft_save`/`draft_validate` verlustfrei gespeichert und im Seed an die Agent-Runtime übergeben; der Quality Report nennt je Quelle die tatsächlich angewendete Strategie (`appliedFreshness`: kind, basis, thresholdDays, severity, configured – `configured=false` zeigt Standardwerte).
+Nicht ausgeführt: echter Live-Dry-Run der GMM-Quellen (braucht Freigabe und eine Runtime mit dem neuen Code).

@@ -75,3 +75,28 @@ test('GMM-600 Regression: News 241 Tage (Warnung) und historische Ergebnisse 941
   assert.equal(fc('gmm-news').verdict, 'warn'); assert.equal(fc('gmm-results').verdict, 'not_applicable');
   assert.equal(q.blocking.length, 0); assert.equal(q.summary.failed, 0, 'keine Blocker durch Aktualität');
 });
+
+test('Angewendete Strategie im Quality Report: Standardwerte sichtbar (configured=false), konfigurierte Werte verlustfrei', async () => {
+  const a = (await fresh({ kind: 'news', basis: 'published', maxAgeDays: 365, severity: 'warning' }, [rec()])).q.sources[0].appliedFreshness;
+  assert.deepEqual(a, { src: 's', kind: 'news', basis: 'published', thresholdDays: 365, severity: 'warning', configured: true });
+  const d = (await fresh(null, [rec()])).q.sources[0].appliedFreshness;
+  assert.deepEqual([d.kind, d.basis, d.thresholdDays, d.severity, d.configured], ['news', 'published', 30, 'error', false]);
+  const h = (await fresh({ kind: 'historical' }, [rec()])).q.sources[0].appliedFreshness; assert.equal(h.basis, 'none'); assert.equal(h.thresholdDays, null);
+});
+
+test('GMM-600 Abnahme (offline): gmm-news published_at ≤ 365 Tage (warn), gmm-results historical; Seed-Freshness bleibt im Entwurf und im Upload erhalten', async () => {
+  const { runEngineeringJob } = await import('../src/catalog/engineering-job.mjs');
+  const U1 = 'https://www.german-moto-masters.de/wp-json/wp/v2/posts?per_page=20'; const U2 = 'https://www.german-moto-masters.de/wp-json/wp/v2/pages?slug=ergebnisse';
+  const fx = (d) => ({ headers: { 'content-type': 'application/json' }, body: JSON.stringify([{ id: 1, link: 'https://www.german-moto-masters.de/p1', title: 'T', date: d, mod: d }]) });
+  const m = { map: { external_id: 'id', title: 'title', canonical_url: 'link', published_at: 'date', updated_at: 'mod' } };
+  const seed = { schemaVersion: 2, id: 'tst-gmm', name: 'GMM', visibility: 'public', sources: [
+    { id: 'gmm-news', name: 'n', type: 'json', url: U1, enabled: false, trust: 'unknown', freshness: { kind: 'news', basis: 'published', maxAgeDays: 365, severity: 'warning' }, rules: m },
+    { id: 'gmm-results', name: 'r', type: 'json', url: U2, enabled: false, trust: 'unknown', freshness: { kind: 'historical', basis: 'none', severity: 'warning' }, rules: m }] };
+  const sent = [];
+  const api = async (url, b) => { sent.push(b); if (b.op === 'claim') return { status: 200, body: { status: 'claimed', token: '0123456789abcdef', budget: { maxIterations: 2, maxRequests: 50, maxSeconds: 60 }, used: {}, goal: 'GMM', seed, input: { catalogId: 'tst-gmm', urls: [U1, U2], mode: 'fixture', fixtures: { [U1]: fx(new Date(Date.now() - 241 * 86_400_000).toISOString()), [U2]: fx(new Date(Date.now() - 941 * 86_400_000).toISOString()) } } } }; if (b.op === 'draft') return { status: 200, body: { version: 1, configHash: 'a'.repeat(64) } }; return { status: 200, body: { stored: true, applied: true, state: b.state ?? 'done', stop: null } }; };
+  await runEngineeringJob({ api, runId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', version: '0.2.7', heartbeatMs: 0 });
+  const draft = sent.find((b) => b.op === 'draft'); assert.deepEqual(draft.config.sources.map((s) => s.freshness.kind), ['news', 'historical'], 'Freshness verlustfrei im Entwurf');
+  const q = sent.find((b) => b.op === 'report' && b.kind === 'quality');
+  assert.deepEqual(q.metrics.appliedFreshness.map((x) => [x.src, x.basis, x.thresholdDays, x.severity]), [['gmm-news', 'published', 365, 'warning'], ['gmm-results', 'none', null, 'warning']]);
+  assert.ok(!q.findings.some((f) => f.verdict === 'fail' && /freshness/.test(f.id)), 'keine Aktualitäts-Blocker');
+});

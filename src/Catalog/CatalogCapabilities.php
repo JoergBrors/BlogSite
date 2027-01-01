@@ -28,6 +28,26 @@ final class CatalogCapabilities
                 'csvDelimiters' => CatalogSchema::CSV_DELIMITERS,
                 'importFormats' => array_keys(CatalogImport::FORMATS),
             ],
+            // Quellenspezifische Aktualität: Feld `freshness` je Quelle (draft_save/draft_validate, verlustfrei gespeichert und an die Agent-Runtime übergeben).
+            'freshness' => [
+                'supported' => true,
+                'field' => 'sources[].freshness',
+                'note' => 'Optional. Ohne Angabe gilt unverändert: Bezug published_at, 30 Tage, Schweregrad error. verified_at/fetched_at gelten nie als inhaltliche Aktualisierung (nur basis=verified, ausdrücklich). Kritische Sicherheits- und Laufzeitbefunde bleiben blockierend; Warnungen blockieren nicht, brauchen aber eine begründete Administratorentscheidung.',
+                'schema' => [
+                    'type' => 'object', 'additionalProperties' => false,
+                    'properties' => [
+                        'kind' => ['type' => 'string', 'enum' => CatalogSchema::FRESHNESS_KINDS, 'default' => 'news', 'defaultMaxAgeDays' => ['news' => 30, 'historical' => null, 'events' => 365, 'reglements' => 730]],
+                        'basis' => ['type' => 'string', 'enum' => CatalogSchema::FRESHNESS_BASES, 'default' => 'published', 'meaning' => ['published' => 'published_at', 'updated' => 'updated_at, sonst published_at', 'verified' => 'letzte erfolgreiche Quellenprüfung (keine inhaltliche Aktualisierung)', 'season' => 'neuester Eintrag seit Saisonbeginn (season.from)', 'validity' => 'effective_at, optional validityDays', 'none' => 'keine Altersgrenze (historisch)']],
+                        'maxAgeDays' => ['type' => 'integer', 'minimum' => CatalogSchema::FRESHNESS_MAX_AGE[0], 'maximum' => CatalogSchema::FRESHNESS_MAX_AGE[1]],
+                        'severity' => ['type' => 'string', 'enum' => CatalogSchema::FRESHNESS_SEVERITIES, 'default' => 'error', 'meaning' => ['error' => 'Überschreitung = fail', 'warning' => 'Überschreitung = warn (nichtkritisch)', 'critical' => 'Überschreitung blockiert']],
+                        'season' => ['type' => 'object', 'properties' => ['from' => ['type' => 'string', 'pattern' => '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', 'example' => '03-01']], 'requiredWith' => 'basis=season'],
+                        'validityDays' => ['type' => 'integer', 'minimum' => CatalogSchema::FRESHNESS_VALIDITY[0], 'maximum' => CatalogSchema::FRESHNESS_VALIDITY[1], 'usedWith' => 'basis=validity'],
+                    ],
+                ],
+                'dateFields' => ['published_at', 'updated_at', 'effective_at'], 'runtimeFields' => ['fetched_at', 'verified_at'],
+                'verdicts' => ['pass', 'warn', 'fail', 'unknown', 'not_applicable'],
+                'reportFields' => ['appliedFreshness[] (pro Quelle: kind, basis, thresholdDays, severity, configured)'],
+            ],
             'mapping' => ['targets' => CatalogSchema::MAP_TARGETS, 'filterOperators' => CatalogSchema::FILTER_OPS, 'trust' => CatalogSchema::TRUST],
             'identifiers' => ['types' => array_keys(CatalogSchema::KEY_PATTERNS), 'enrichmentTypes' => CatalogSchemaV2::IDENT_TYPES],
             'enrichment' => [

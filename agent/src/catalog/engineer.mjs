@@ -90,7 +90,7 @@ export async function runEngineering(o) {
         const rules = {}; if (p.runtimeType === 'json') { if (p.itemsPath) rules.items = p.itemsPath; } if (p.runtimeType === 'csv') rules.delimiter = 'auto';
         const fixMap = st.fixes.find((f) => f.source === id && f.action === 'set_mapping'); if (p.runtimeType !== 'rss' && p.runtimeType !== 'atom') rules.map = fixMap?.map ?? p.mapping ?? {};
         if (st.fixes.some((f) => f.source === id && f.action === 'remove_filter') === false && o.filters?.[id]) rules.filter = o.filters[id];
-        def.sources.push({ id, name: id, type: p.runtimeType, url: st.urls[id], enabled: false, trust: 'unknown', rules });
+        def.sources.push({ id, name: id, type: p.runtimeType, url: st.urls[id], enabled: false, trust: 'unknown', rules, ...(o.freshness?.[id] ? { freshness: o.freshness[id] } : {}) });
       }
       if (o.enrichmentRules?.length && def.schemaVersion === 2) def.enrichment = { ...(def.enrichment ?? {}), enabled: true, execution: def.enrichment?.execution ?? { mode: 'deterministic', maxRequestsPerRun: 60, maxDepth: 2, maxConcurrency: 2, maxRunSeconds: 120 }, cache: def.enrichment?.cache ?? { enabled: true, scope: 'public-global', negativeCacheHours: 6, respectHttpCacheHeaders: true }, rules: o.enrichmentRules.filter((r) => !st.fixes.some((f) => f.action === 'disable_rule' && f.rule === r.id)) };
       return def;
