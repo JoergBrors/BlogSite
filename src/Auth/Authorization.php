@@ -85,6 +85,14 @@ final class Authorization
         return self::cfg();
     }
 
+    /** Rollenwerte aus dem Token, die weder Standardrolle noch konfiguriert zugeordnet sind (gültiges Format, höchstens 20). @param list<mixed> $claim @return list<string> */
+    public static function unmappedClaims(array $claim): array
+    {
+        $map = self::cfg()['map'];
+        $out = array_filter($claim, static fn($r) => is_string($r) && preg_match('/^[A-Za-z0-9._-]{2,64}$/', $r) === 1 && !in_array($r, self::ROLES, true) && !isset($map[$r]));
+        return array_slice(array_values(array_unique($out)), 0, 20);
+    }
+
     /** Alle bekannten Berechtigungen. @return list<string> */
     public static function permissions(): array
     {

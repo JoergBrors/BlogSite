@@ -32,6 +32,7 @@ final class UserDirectory
             $this->pdo->prepare('INSERT INTO known_users (oid, roles, first_seen, last_login) VALUES (?,?,?,?)
                 ON DUPLICATE KEY UPDATE roles = VALUES(roles)' . ($login ? ', last_login = VALUES(last_login), logins = logins + 1' : '') . '')
                 ->execute([substr($id->oid, 0, 64), $roles, $this->ts(), $this->ts()]);
+            IamConfig::recordClaims($this->pdo, $id->unmapped, $this->ts());
         } catch (\Throwable $e) {
             error_log('BlogSite user directory failed: ' . $e::class);
         }

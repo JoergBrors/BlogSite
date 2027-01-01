@@ -26,10 +26,18 @@ try {
     }
     await p.goto(`${WS}/admin/identity-access?tab=matrix`);
     ok(await p.locator('input[name="grant[mcp.manage][]"]').count() > 0 && await p.locator('tr:has(code:text-is("publish"))').locator('input[type=checkbox]').count() === 0, `${n}: Matrix editierbar nur für konfigurierbare Berechtigungen, Veröffentlichen gesperrt`);
-    await p.goto(`${WS}/admin/identity-access?tab=simulator&roles[]=BlogSite.McpAdmin&perm=workload.manage&client=`);
+    await p.goto(`${WS}/admin/identity-access?tab=simulator&sim=1&roles[]=BlogSite.McpAdmin&perm=workload.manage&client=`);
     ok(/Verweigert/.test(await p.locator('main').innerText()) && /Workload/i.test(await p.locator('main').innerText()), `${n}: Simulator erklärt Ausschlussgrund`);
-    await p.goto(`${WS}/admin/identity-access?tab=simulator&roles[]=BlogSite.Admin&perm=mcp.manage`);
+    await p.goto(`${WS}/admin/identity-access?tab=simulator&sim=1&roles[]=BlogSite.Admin&perm=mcp.manage`);
     ok(/Erlaubt/.test(await p.locator('main').innerText()), `${n}: Simulator zeigt Erlaubnis`);
+    await p.goto(`${WS}/admin/identity-access?tab=simulator&sim=1&perm=workload.manage&client=`);
+    ok(/Verweigert/.test(await p.locator('main').innerText()) && /Angenommene Rollen: keine/.test(await p.locator('main').innerText()), `${n}: Simulator rechnet auch ohne Rollen (alles verweigert)`);
+    await p.goto(`${WS}/admin/identity-access?tab=simulator`);
+    ok(await p.locator('select[name=user] option').count() >= 2, `${n}: Simulator bietet bekannte Personen zur Auswahl`);
+    await p.selectOption('select[name=user]', { index: 1 }); await p.selectOption('select[name=perm]', 'workload.manage'); await p.locator('button', { hasText: 'Simulieren' }).click();
+    ok(/Erlaubt|Verweigert/.test(await p.locator('main').innerText()) && /Angenommene Rollen/.test(await p.locator('main').innerText()), `${n}: Simulation mit ausgewählter Person liefert Ergebnis`);
+    await p.goto(`${WS}/admin/identity-access?tab=mapping`);
+    ok(await p.locator('input[type=text], input:not([type])').count() === 0 || await p.locator('input[name="claim[]"]:not([type=hidden])').count() === 0, `${n}: Mapping ohne freie Texteingabe`);
     if (n === 'desktop') {
       await p.goto(`${WS}/admin/identity-access?tab=matrix`);
       const cb = p.locator('input[name="grant[audit.read][]"][value="BlogSite.Admin"]');

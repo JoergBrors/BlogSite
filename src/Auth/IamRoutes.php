@@ -47,13 +47,18 @@ trait IamRoutes
                 $note = (string) ($_POST['note'] ?? '');
                 if ($verb === 'mapping') {
                     $tab = 'mapping';
+                    $known = array_merge(array_column(IamConfig::seenClaims($pdo), 'claim'), array_keys($cur['map'])); // nur ermittelte Werte, keine freie Eingabe
                     $map = [];
                     foreach ((array) ($_POST['claim'] ?? []) as $i => $c) {
                         $c = is_string($c) ? trim($c) : '';
                         $r = is_string($_POST['role'][$i] ?? null) ? $_POST['role'][$i] : '';
-                        if ($c !== '') {
-                            $map[$c] = $r;
+                        if ($c === '' || $r === '') {
+                            continue; // keine Zuordnung
                         }
+                        if (!in_array($c, $known, true)) {
+                            throw new \InvalidArgumentException('Der Entra-Rollenwert "' . mb_substr($c, 0, 30) . '" wurde noch nicht bei einer Anmeldung ermittelt.');
+                        }
+                        $map[$c] = $r;
                     }
                     $rev = $cfgSvc->save(['map' => $map, 'grants' => $cur['grants']], $id->oid, $id->roles, $note);
                 } elseif ($verb === 'matrix') {
@@ -89,7 +94,8 @@ trait IamRoutes
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         $cfg = Authorization::config();
-        $users = $tab === 'benutzer' || $tab === 'uebersicht' ? (new UserDirectory($pdo, $this->clock()))->list('', 100) : [];
+        $users = in_array($tab, ['benutzer', 'uebersicht', 'simulator'], true) ? (new UserDirectory($pdo, $this->clock()))->list('', 100) : [];
+        $seen = $tab === 'mapping' ? IamConfig::seenClaims($pdo) : [];
         $clients = [];
         if ($tab === 'clients' || $tab === 'simulator') {
             foreach ($pdo->query('SELECT client_id, name, enabled, engineering_approved, admin_scopes FROM mcp_clients ORDER BY name LIMIT 100')->fetchAll(\PDO::FETCH_ASSOC) as $c) {
@@ -98,14 +104,16 @@ trait IamRoutes
             }
         }
         $sim = null;
-        if ($tab === 'simulator' && is_array($_GET['roles'] ?? null)) {
-            $roles = array_values(array_intersect(Authorization::ROLES, array_filter($_GET['roles'], 'is_string')));
+        if ($tab === 'simulator' && isset($_GET['sim'])) {
+            $oid = is_string($_GET['user'] ?? null) ? $_GET['user'] : '';
+            $picked = array_values(array_filter($users, static fn($x) => $x['oid'] === $oid))[0] ?? null;
+            $roles = $picked ? $picked['roles'] : array_values(array_intersect(Authorization::ROLES, array_filter((array) ($_GET['roles'] ?? []), 'is_string')));
             $perm = is_string($_GET['perm'] ?? null) && in_array($_GET['perm'], Authorization::permissions(), true) ? $_GET['perm'] : '';
             $client = is_string($_GET['client'] ?? null) ? $_GET['client'] : '';
-            $sim = ['roles' => $roles, 'perm' => $perm, 'client' => $client, 'explain' => $perm !== '' ? IamConfig::explain($roles, $perm, $cfg) : null, 'scopes' => $client !== '' ? self::iamScopes($roles, array_values(array_filter($clients, static fn($c) => $c['client_id'] === $client))[0] ?? null) : null];
+            $sim = ['user' => $picked ? $oid : '', 'roles' => $roles, 'perm' => $perm, 'client' => $client, 'explain' => $perm !== '' ? IamConfig::explain($roles, $perm, $cfg) : null, 'scopes' => $client !== '' ? self::iamScopes($roles, array_values(array_filter($clients, static fn($c) => $c['client_id'] === $client))[0] ?? null) : null];
         }
         $this->render('iam', 'Identity und Access', ['identity' => $id, 'csrf' => Session::csrfToken(), 'tab' => $tab, 'tabs' => self::IAM_TABS, 'manage' => $manage, 'cfg' => $cfg, 'active' => $cfgSvc->active(),
-            'history' => $tab === 'historie' || $tab === 'uebersicht' ? $cfgSvc->history() : [], 'users' => $users, 'clients' => $clients, 'sim' => $sim, 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true]);
+            'history' => $tab === 'historie' || $tab === 'uebersicht' ? $cfgSvc->history() : [], 'users' => $users, 'seen' => $seen, 'clients' => $clients, 'sim' => $sim, 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true]);
     }
 
     /** Was ein Benutzer mit diesen Rollen über einen OAuth-Client bekommen könnte, je Scope mit Ausschlussgrund. @param list<string> $roles @return list<array{scope:string,ok:bool,reason:string}> */

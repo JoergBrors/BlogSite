@@ -144,6 +144,36 @@ final class IamConfig
         return $new;
     }
 
+    /** Merkt sich nicht zugeordnete Entra-Rollenwerte (nur den Wert, höchstens 100 verschiedene), damit sie im IAM auswählbar sind. Fehler verhindern nie eine Anmeldung. @param list<string> $claims */
+    public static function recordClaims(PDO $pdo, array $claims, string $at): void
+    {
+        try {
+            foreach (array_slice($claims, 0, 20) as $c) {
+                if (!is_string($c) || preg_match('/^[A-Za-z0-9._-]{2,64}$/', $c) !== 1) {
+                    continue;
+                }
+                $n = (int) $pdo->query('SELECT COUNT(*) FROM iam_seen_claim')->fetchColumn();
+                $st = $pdo->prepare('UPDATE iam_seen_claim SET last_seen = ?, logins = logins + 1 WHERE claim = ?');
+                $st->execute([$at, $c]);
+                if ($st->rowCount() === 0 && $n < 100) {
+                    $pdo->prepare('INSERT IGNORE INTO iam_seen_claim (claim, first_seen, last_seen) VALUES (?,?,?)')->execute([$c, $at, $at]);
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('BlogSite iam claims failed: ' . $e::class);
+        }
+    }
+
+    /** @return list<array{claim:string,last_seen:string,logins:int}> */
+    public static function seenClaims(PDO $pdo): array
+    {
+        try {
+            return array_map(static fn($r) => ['claim' => (string) $r['claim'], 'last_seen' => (string) $r['last_seen'], 'logins' => (int) $r['logins']], $pdo->query('SELECT claim, last_seen, logins FROM iam_seen_claim ORDER BY last_seen DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC));
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
     /** @return array{id:int,config:array<string,mixed>,created_at:string,created_by:string,note:string,hash:string}|null */
     public function active(): ?array
     {

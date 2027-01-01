@@ -126,6 +126,35 @@ final class IamConfigTest extends TestCase
         IamConfig::validate(['grants' => ['audit.read' => ['add' => [A::ADMIN]]]], [A::ADMIN], IamConfig::empty());
     }
 
+    public function testUnmappedClaimsAreDiscoveredValidatedAndRecordedWithoutAnyPersonData(): void
+    {
+        A::reload(['map' => ['Contoso.Reader' => A::VIEWER]]);
+        self::assertSame(['Contoso.New', 'Other-2'], A::unmappedClaims([A::AUTHOR, 'Contoso.Reader', 'Contoso.New', 'Bad Value!', 5, 'x', 'Other-2', 'Contoso.New']));
+        self::assertSame(20, count(A::unmappedClaims(array_map(static fn($i) => 'Role.N' . $i, range(1, 50)))));
+        $pdo = $this->pdo ?? self::markTestSkipped('Keine Datenbank mit Migration 073.');
+        try {
+            $pdo->query('SELECT 1 FROM iam_seen_claim LIMIT 1');
+        } catch (\Throwable) {
+            self::markTestSkipped('Keine Datenbank mit Migration 073.');
+        }
+        $pdo->exec('DELETE FROM iam_seen_claim');
+        IamConfig::recordClaims($pdo, ['Contoso.New', 'Bad Value!', 'Contoso.New'], '2027-01-01 10:00:00');
+        IamConfig::recordClaims($pdo, ['Contoso.New'], '2027-01-01 11:00:00');
+        $seen = IamConfig::seenClaims($pdo);
+        self::assertCount(1, $seen);
+        self::assertSame('Contoso.New', $seen[0]['claim']);
+        self::assertGreaterThanOrEqual(3, $seen[0]['logins']);
+        self::assertSame(['claim', 'last_seen', 'logins'], array_keys($seen[0]), 'nur der Wert, keine Person');
+    }
+
+    public function testMappingFormOffersOnlyDiscoveredValuesNoFreeText(): void
+    {
+        $tpl = (string) file_get_contents(dirname(__DIR__, 2) . '/templates/iam.php');
+        self::assertDoesNotMatchRegularExpression('/<input(?![^>]*type="hidden")[^>]*name="claim\[\]"/', $tpl);
+        $src = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Auth/IamRoutes.php');
+        self::assertStringContainsString('noch nicht bei einer Anmeldung ermittelt', $src);
+    }
+
     // ---- mit Datenbank ----
 
     public function testSaveActivatesVersionedRevisionAndAffectsAuthorizationImmediately(): void

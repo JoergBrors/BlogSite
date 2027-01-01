@@ -38,33 +38,49 @@ $cfgRoles = static fn(string $p): array => IamConfig::effectiveRoles($p, $cfg);
 <?php if ($tab === 'mapping'): ?>
 <section aria-labelledby="iam-map">
 <h2 id="iam-map" class="section-title">Rollen-Mapping</h2>
-<p class="meta">Die acht Standardrollen (BlogSite.*) werden unverändert übernommen. Hier ordnest du zusätzliche App-Rollenwerte aus Entra einer internen Rolle zu. Die Änderung gilt bei der nächsten Anmeldung der Person.</p>
+<p class="meta">Die Standardrollen (BlogSite.*) werden unverändert übernommen. Hier erscheinen zusätzliche App-Rollenwerte aus Entra, die bei einer Anmeldung aufgetreten sind und keiner internen Rolle zugeordnet waren. Du wählst nur aus, freie Eingabe gibt es nicht. Die Zuordnung gilt bei der nächsten Anmeldung der Person.</p>
+<?php $mrows = []; foreach ($seen as $sx) { $mrows[$sx['claim']] = $sx; } foreach ($cfg['map'] as $k => $v) { $mrows[$k] = $mrows[$k] ?? ['claim' => $k, 'last_seen' => '', 'logins' => 0]; } ?>
+<?php if (!$mrows): ?><p class="notice" role="status">Bisher ist kein zusätzlicher Entra-Rollenwert aufgetreten. Sobald sich eine Person mit einer App-Rolle anmeldet, die nicht zu den Standardrollen gehört, erscheint sie hier zur Auswahl.</p><?php else: ?>
 <form method="post" action="/admin/identity-access/mapping" class="iam-form">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Rollen-Mapping"><table class="checks"><thead><tr><th>Entra-Rollenwert</th><th>Interne Rolle</th></tr></thead><tbody>
-  <?php $rows = []; foreach ($cfg['map'] as $k => $v) { $rows[] = [$k, $v]; } for ($i = 0; $i < 3; $i++) { $rows[] = ['', '']; } foreach ($rows as $n => [$k, $v]): ?>
-    <tr><td><label><span class="sr-only">Entra-Rollenwert <?= $n + 1 ?></span><input class="field" name="claim[]" value="<?= V::e($k) ?>" maxlength="64" pattern="[A-Za-z0-9._\-]{2,64}"<?= $manage ? '' : ' disabled' ?>></label></td>
-      <td><label><span class="sr-only">Interne Rolle <?= $n + 1 ?></span><select class="field" name="role[]"<?= $manage ? '' : ' disabled' ?>><?php foreach (array_diff($roles, [Authorization::ADMIN]) as $r): ?><option value="<?= V::e($r) ?>"<?= $v === $r ? ' selected' : '' ?>><?= V::e($short($r)) ?></option><?php endforeach; ?></select></label></td></tr>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Rollen-Mapping"><table class="checks"><thead><tr><th>Entra-Rollenwert</th><th>Zuletzt gesehen</th><th>Anmeldungen</th><th>Interne Rolle</th></tr></thead><tbody>
+  <?php foreach ($mrows as $k => $m): $cur = $cfg['map'][$k] ?? ''; ?>
+    <tr><td><code><?= V::e($k) ?></code><input type="hidden" name="claim[]" value="<?= V::e($k) ?>"></td>
+      <td><?= $m['last_seen'] !== '' ? V::e(V::dateTime($m['last_seen'])) : '–' ?></td><td><?= (int) $m['logins'] ?></td>
+      <td><label><span class="sr-only">Interne Rolle für <?= V::e($k) ?></span><select class="field" name="role[]"<?= $manage ? '' : ' disabled' ?>><option value="">– nicht zuordnen –</option><?php foreach (array_diff($roles, [Authorization::ADMIN]) as $r): ?><option value="<?= V::e($r) ?>"<?= $cur === $r ? ' selected' : '' ?>><?= V::e($short($r)) ?></option><?php endforeach; ?></select></label></td></tr>
   <?php endforeach; ?>
   </tbody></table></div>
   <?php if ($manage): ?><label>Begründung (Pflicht, 5 bis 200 Zeichen) <input class="field" name="note" required minlength="5" maxlength="200"></label>
   <p><button class="btn btn-primary" type="submit">Mapping speichern</button></p><?php endif; ?>
 </form>
+<?php endif; ?>
 </section>
 <?php endif; ?>
 
 <?php if ($tab === 'matrix'): ?>
 <section aria-labelledby="iam-matrix">
 <h2 id="iam-matrix" class="section-title">Berechtigungsmatrix</h2>
-<p class="meta">Häkchen = Rolle hat die Berechtigung. Gesperrte Zeilen sind fest im Code. Markierte Zellen weichen vom Standard ab. Der Administrator behält seine Control-Plane-Rechte immer.</p>
+<p class="meta">Welche Rolle darf was. Schalter sind änderbar, ein Haken ist fest. Umrandete Zellen weichen vom Standard ab. Der Administrator behält seine Control-Plane-Rechte immer; Zeilen mit „fest“ sind im Code verankert.</p>
+<ul class="iam-legend" aria-label="Legende"><li><span class="iam-state is-on" aria-hidden="true">✓</span> erlaubt (fest)</li><li><span class="iam-state is-off" aria-hidden="true">–</span> nicht erlaubt (fest)</li><li><span class="iam-diff-sample" aria-hidden="true"></span> weicht vom Standard ab</li></ul>
+<?php
+$groups = ['Redaktion und Arbeitsbereich' => ['personal.area', 'draft.create', 'content.edit', 'review.perform', 'editorial.all', 'publish', 'freigabe.view', 'agent.results.read', 'agent.submit'],
+    'Control Plane' => ['control.view', 'runtime.manage', 'workload.manage', 'workload.operate', 'mcp.manage', 'agentusers.manage'],
+    'Sicherheit und Identität' => ['security.manage', 'audit.read', 'admin', 'iam.manage']];
+$listed = array_merge(...array_values($groups));
+$rest = array_values(array_diff($perms, $listed));
+if ($rest) { $groups['Weitere'] = $rest; }
+?>
 <form method="post" action="/admin/identity-access/matrix" class="iam-form">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Berechtigungsmatrix"><table class="checks"><thead><tr><th>Berechtigung</th><?php foreach ($roles as $r): ?><th><?= V::e($short($r)) ?></th><?php endforeach; ?></tr></thead><tbody>
-  <?php foreach ($perms as $p): $edit = in_array($p, IamConfig::EDITABLE, true); $eff = $cfgRoles($p); $base = Authorization::defaultRolesFor($p); ?>
-    <tr><td><strong><?= V::e($labels[$p] ?? $p) ?></strong><br><code><?= V::e($p) ?></code><?= $edit ? '' : ' <span class="meta">(fest im Code)</span>' ?></td>
+  <div class="table-scroll iam-scroll" tabindex="0" role="region" aria-label="Berechtigungsmatrix"><table class="checks iam-matrix"><thead><tr><th scope="col">Berechtigung</th><?php foreach ($roles as $r): ?><th scope="col"><?= V::e($short($r)) ?></th><?php endforeach; ?></tr></thead><tbody>
+  <?php foreach ($groups as $gname => $gperms): ?>
+    <tr class="iam-group"><th scope="colgroup" colspan="<?= count($roles) + 1 ?>"><?= V::e($gname) ?></th></tr>
+    <?php foreach ($gperms as $p): if (!in_array($p, $perms, true)) { continue; } $edit = in_array($p, IamConfig::EDITABLE, true); $eff = $cfgRoles($p); $base = Authorization::defaultRolesFor($p); ?>
+    <tr><th scope="row"><span class="iam-perm"><?= V::e($labels[$p] ?? $p) ?><?= $edit ? '' : ' <span class="mc-status">fest</span>' ?></span><code class="iam-code"><?= V::e($p) ?></code></th>
     <?php foreach ($roles as $r): $on = in_array($r, $eff, true); $floor = $r === Authorization::ADMIN && in_array($r, $base, true); $diff = $on !== in_array($r, $base, true); ?>
-      <td<?= $diff ? ' class="iam-diff"' : '' ?>><?php if ($edit && $manage && !$floor): ?><label><span class="sr-only"><?= V::e($short($r)) ?>: <?= V::e($labels[$p] ?? $p) ?></span><input type="checkbox" name="grant[<?= V::e($p) ?>][]" value="<?= V::e($r) ?>"<?= $on ? ' checked' : '' ?>></label><?php else: ?><span aria-label="<?= $on ? 'ja' : 'nein' ?>"><?= $on ? '✓' : '–' ?></span><?php endif; ?></td>
+      <td<?= $diff ? ' class="iam-diff"' : '' ?>><?php if ($edit && $manage && !$floor): ?><label class="iam-toggle"><input type="checkbox" name="grant[<?= V::e($p) ?>][]" value="<?= V::e($r) ?>"<?= $on ? ' checked' : '' ?>><span class="sr-only"><?= V::e($short($r)) ?>: <?= V::e($labels[$p] ?? $p) ?></span></label><?php else: ?><span class="iam-state <?= $on ? 'is-on' : 'is-off' ?>" role="img" aria-label="<?= $on ? 'erlaubt' : 'nicht erlaubt' ?>"><?= $on ? '✓' : '–' ?></span><?php endif; ?></td>
     <?php endforeach; ?></tr>
+    <?php endforeach; ?>
   <?php endforeach; ?>
   </tbody></table></div>
   <?php if ($manage): ?><label>Begründung (Pflicht, 5 bis 200 Zeichen) <input class="field" name="note" required minlength="5" maxlength="200"></label>
@@ -99,18 +115,21 @@ $cfgRoles = static fn(string $p): array => IamConfig::effectiveRoles($p, $cfg);
 <?php if ($tab === 'simulator'): ?>
 <section aria-labelledby="iam-sim">
 <h2 id="iam-sim" class="section-title">Berechtigungssimulator</h2>
-<p class="meta">Rein lesend: Es wird nichts geändert und kein Zugang erzeugt.</p>
+<p class="meta">Rein lesend: Es wird nichts geändert und kein Zugang erzeugt. Wähle eine bekannte Person oder direkt Rollen, dazu eine Berechtigung und/oder einen MCP-Client.</p>
 <form method="get" action="/admin/identity-access" class="iam-form">
-  <input type="hidden" name="tab" value="simulator">
-  <fieldset><legend>Rollen der Person</legend><?php foreach ($roles as $r): ?><label class="inline-check"><input type="checkbox" name="roles[]" value="<?= V::e($r) ?>"<?= $sim && in_array($r, $sim['roles'], true) ? ' checked' : '' ?>> <?= V::e($short($r)) ?></label> <?php endforeach; ?></fieldset>
-  <label>Berechtigung <select class="field" name="perm"><option value="">– keine –</option><?php foreach ($perms as $p): ?><option value="<?= V::e($p) ?>"<?= $sim && $sim['perm'] === $p ? ' selected' : '' ?>><?= V::e(($labels[$p] ?? $p) . ' (' . $p . ')') ?></option><?php endforeach; ?></select></label>
-  <label>MCP-Client <select class="field" name="client"><option value="">– keiner –</option><?php foreach ($clients as $c): ?><option value="<?= V::e($c['client_id']) ?>"<?= $sim && $sim['client'] === $c['client_id'] ? ' selected' : '' ?>><?= V::e($c['name']) ?></option><?php endforeach; ?></select></label>
+  <input type="hidden" name="tab" value="simulator"><input type="hidden" name="sim" value="1">
+  <label>Person (bekannt aus Anmeldungen) <select class="field" name="user"><option value="">– Rollen unten direkt wählen –</option><?php foreach ($users as $x): ?><option value="<?= V::e($x['oid']) ?>"<?= $sim && $sim['user'] === $x['oid'] ? ' selected' : '' ?>><?= V::e(substr($x['oid'], 0, 8) . '… · ' . ($x['roles'] ? implode(', ', array_map($short, $x['roles'])) : 'keine Rollen')) ?></option><?php endforeach; ?></select></label>
+  <fieldset><legend>oder Rollen direkt wählen</legend><div class="iam-checks"><?php foreach ($roles as $r): ?><label><input type="checkbox" name="roles[]" value="<?= V::e($r) ?>"<?= $sim && in_array($r, $sim['roles'], true) && $sim['user'] === '' ? ' checked' : '' ?>> <?= V::e($short($r)) ?></label><?php endforeach; ?></div></fieldset>
+  <label>Berechtigung prüfen <select class="field" name="perm"><option value="">– keine –</option><?php foreach ($perms as $p): ?><option value="<?= V::e($p) ?>"<?= $sim && $sim['perm'] === $p ? ' selected' : '' ?>><?= V::e(($labels[$p] ?? $p) . ' (' . $p . ')') ?></option><?php endforeach; ?></select></label>
+  <label>MCP-Client prüfen <select class="field" name="client"><option value="">– keiner –</option><?php foreach ($clients as $c): ?><option value="<?= V::e($c['client_id']) ?>"<?= $sim && $sim['client'] === $c['client_id'] ? ' selected' : '' ?>><?= V::e($c['name']) ?></option><?php endforeach; ?></select></label>
   <p><button class="btn btn-primary" type="submit">Simulieren</button></p>
 </form>
 <?php if ($sim): ?>
+  <p class="meta">Angenommene Rollen: <strong><?= V::e($sim['roles'] ? implode(', ', array_map($short, $sim['roles'])) : 'keine') ?></strong></p>
+  <?php if (!$sim['explain'] && $sim['scopes'] === null): ?><p class="notice" role="status">Wähle zusätzlich eine Berechtigung oder einen MCP-Client, die geprüft werden soll.</p><?php endif; ?>
   <?php if ($sim['explain']): ?><p class="<?= $sim['explain']['allowed'] ? 'meta' : 'notice' ?>" role="status"><strong><?= $sim['explain']['allowed'] ? 'Erlaubt' : 'Verweigert' ?>:</strong> <?= V::e($sim['explain']['reason']) ?><?= $sim['explain']['locked'] ? ' (fest im Code)' : '' ?></p><?php endif; ?>
   <?php if ($sim['scopes'] !== null): ?><div class="table-scroll" tabindex="0" role="region" aria-label="Scopes"><table class="checks"><thead><tr><th>Scope</th><th>Ergebnis</th><th>Grund</th></tr></thead><tbody>
-  <?php foreach ($sim['scopes'] as $s): ?><tr><td><code><?= V::e($s['scope']) ?></code></td><td><?= $s['ok'] ? 'möglich' : 'ausgeschlossen' ?></td><td><?= V::e($s['reason']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+  <?php foreach ($sim['scopes'] as $sx): ?><tr><td><code><?= V::e($sx['scope']) ?></code></td><td><span class="mc-status <?= $sx['ok'] ? 'ok' : 'bad' ?>"><?= $sx['ok'] ? 'möglich' : 'ausgeschlossen' ?></span></td><td><?= V::e($sx['reason']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 <?php endif; ?>
 </section>
 <?php endif; ?>

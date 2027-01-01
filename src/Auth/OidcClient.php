@@ -102,8 +102,9 @@ final class OidcClient
         ) {
             throw new OidcException('Token-Claims ungültig');
         }
-        $roles = Authorization::filterRoles(is_array($c['roles'] ?? null) ? $c['roles'] : []);
-        return new Identity($tid, $oid, is_string($c['name'] ?? null) ? $c['name'] : 'Benutzer', $roles);
+        $claim = is_array($c['roles'] ?? null) ? $c['roles'] : [];
+        $roles = Authorization::filterRoles($claim);
+        return new Identity($tid, $oid, is_string($c['name'] ?? null) ? $c['name'] : 'Benutzer', $roles, Authorization::unmappedClaims($claim));
     }
 
     private function clientAssertion(): string
