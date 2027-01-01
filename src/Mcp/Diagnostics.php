@@ -168,6 +168,10 @@ final class Diagnostics
             }
             $checks[] = self::check('roles', 'App-Rollen', 'ROLE_MISSING', 'Rolle fehlt für: ' . implode('; ', $need), 'Administrator bitten, in Entra die genannte App-Rolle zuzuweisen; danach neu anmelden.');
         }
+        $affected = static function (string $sc) use ($p): string {
+            $n = array_keys(array_filter(McpServer::catalog(), static fn($d, $k) => $d[2] === $sc && in_array(Profiles::THEME_OF[$k] ?? '', $p['groups'], true), ARRAY_FILTER_USE_BOTH));
+            return $n ? ' Betroffene Werkzeuge: ' . implode(', ', array_slice($n, 0, 8)) . (count($n) > 8 ? ' …' : '') . '.' : '';
+        };
         foreach ($missing as $s) {
             if ($s === 'engineering:propose' && $clientApproved === false) {
                 $checks[] = self::check('scope.' . $s, 'Scope ' . $s, 'CLIENT_APPROVAL_REQUIRED', 'Dieser OAuth-Client ist nicht für Engineering freigegeben.', 'Administrator: MCP-Plattform → OAuth-Clients → Engineering freigeben; danach Verbindung neu autorisieren.');
@@ -176,12 +180,12 @@ final class Diagnostics
             } elseif ($auth['client_id'] !== null && !in_array($s, Profiles::PERSONAL_ONLY, true)) {
                 $checks[] = self::check('scope.' . $s, 'Scope ' . $s, 'REAUTH_REQUIRED', 'Scope nicht im aktuellen Zugriff.', 'Verbindung im Client trennen und neu autorisieren (bestehende Zugriffe werden nie erweitert).');
             } else {
-                $checks[] = self::check('scope.' . $s, 'Scope ' . $s, 'SCOPE_MISSING', 'Nicht im Token enthalten.', $s === 'catalog:admin' ? 'Nur als persönliches Token (Administrator) möglich, nie über OAuth.' : 'Neues persönliches Token mit diesem Recht erzeugen.');
+                $checks[] = self::check('scope.' . $s, 'Scope ' . $s, 'SCOPE_MISSING', 'Nicht im Token enthalten.' . $affected($s), $s === 'catalog:admin' ? 'Nur als persönliches Token (Administrator) möglich, nie über OAuth.' : 'Neues persönliches Token mit diesem Recht erzeugen.');
             }
         }
         $tools = Profiles::toolsOf($profileId);
-        $avail = array_values(array_filter($tools, static fn(string $t) => (McpServer::catalog()[$t][2] === '*' || in_array(McpServer::catalog()[$t][2], $effective, true)) && $granted($t)));
-        $off = array_values(array_filter($tools, static fn(string $t) => (McpServer::catalog()[$t][2] === '*' || in_array(McpServer::catalog()[$t][2], $effective, true)) && !$granted($t)));
+        $avail = array_values(array_filter($tools, static fn(string $t) => (McpServer::catalog()[$t][2] === '*' || in_array(McpServer::catalog()[$t][2], Profiles::effectiveScopes($effective), true)) && $granted($t)));
+        $off = array_values(array_filter($tools, static fn(string $t) => (McpServer::catalog()[$t][2] === '*' || in_array(McpServer::catalog()[$t][2], Profiles::effectiveScopes($effective), true)) && !$granted($t)));
         $checks[] = self::check('tools', 'Werkzeuge', $off ? 'TOOL_DISABLED' : 'READY', count($avail) . ' nutzbar' . ($off ? ', ' . count($off) . ' nicht freigegeben' : ''), $off ? 'Administrator: MCP-Plattform → Werkzeuge: Gruppe einschalten (' . implode(', ', array_slice($off, 0, 5)) . (count($off) > 5 ? ' …' : '') . ').' : '');
         if (in_array('engineering:propose', $effective, true)) {
             $rt = array_values(array_filter($this->engineering(), static fn($x) => $x['id'] === 'eng.runtime'));
