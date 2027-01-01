@@ -17,7 +17,7 @@ $dlgHead = static function (string $id, string $title): string {
 ?>
 <h1>MCP-Plattform</h1>
 <?= V::render('_admin-nav', ['active' => 'mcp-plattform']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true, 'action' => $action ?? null]) ?>
 <?php if (!empty($newToken)): ?><p class="notice" role="status"><strong>Dein neues Token (nur jetzt sichtbar):</strong><br><code><?= V::e($newToken) ?></code></p><?php endif; ?>
 
 <?php if ($manage && !empty($setupDue)): ?><p class="notice" role="status"><strong>Neue MCP-Funktionen:</strong> Berechtigungsprofile, Engineering-Freigabe je Client und eine Verbindungsdiagnose sind verfügbar. Bestehende Clients, Tokens und Freigaben bleiben unverändert; es werden keine Rechte automatisch erweitert. <a href="/admin/mcp-plattform/einrichtung">Einrichtung ansehen</a></p><?php endif; ?>

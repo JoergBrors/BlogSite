@@ -471,3 +471,18 @@ body:has(.list-head) .refresh-fab { display: none !important; }
 @media (max-width: 640px) { .enr-act { padding-left: .5rem; } }
 .enr-prog { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .25rem 0; }
 .enr-prog progress { width: min(22rem, 100%); height: .75rem; accent-color: var(--accent); }
+
+/* Zentrale Statusmeldungen (toast.js): fixiert, unabhängig von Scrollposition; Fehler und Warnungen bleiben bis zur Bestätigung. */
+.toast-region { position: fixed; z-index: 60; inset-inline-end: max(var(--space-4), env(safe-area-inset-right, 0px)); inset-block-end: max(var(--space-4), env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: var(--space-2); width: min(26rem, calc(100vw - 2 * var(--space-4))); pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-inline-start-width: 4px; border-radius: var(--radius-m); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); transition: opacity var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease); }
+.toast-ok { border-inline-start-color: var(--ok); }
+.toast-info { border-inline-start-color: var(--research); }
+.toast-warn { border-inline-start-color: var(--warn); }
+.toast-error { border-inline-start-color: var(--bad); }
+.toast-text { flex: 1; margin: 0; overflow-wrap: anywhere; }
+.toast-action { align-self: center; font-weight: 600; white-space: nowrap; }
+.toast-close { flex: none; min-width: var(--touch-min); min-height: var(--touch-min); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0; border: 0; background: transparent; color: var(--ink-muted); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.toast-close:hover { color: var(--ink); }
+.toast.is-leaving { opacity: 0; transform: translateY(var(--space-2)); }
+@media (max-width: 40rem) { .toast-region { inset-inline: max(var(--space-3), env(safe-area-inset-left, 0px)) max(var(--space-3), env(safe-area-inset-right, 0px)); width: auto; } }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } .toast.is-leaving { transform: none; } }

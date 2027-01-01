@@ -34,12 +34,12 @@ trait McpRoutes
 
     private function mcpJson(int $status, ?array $body, array $headers = []): void
     {
-        http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         foreach ($headers as $h) {
             header($h);
         }
+        http_response_code($status); // nach den Headern: PHP setzt bei WWW-Authenticate sonst selbst 401
         if ($body !== null) {
             echo json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         }
@@ -340,7 +340,7 @@ trait McpRoutes
                     $on = $p('on') === '1';
                     $ok = $this->mcpOAuth()->setEngineeringApproval($p('client'), $on, $id->oid);
                     $this->audit()->log('mcp.client.engineering', $ok ? 'success' : 'denied', $id->oid, substr($p('client'), 0, 20), $on ? 'approved' : 'revoked');
-                    $_SESSION['flash'] = ['message' => $ok ? ($on ? 'Engineering für den Client freigegeben. Er muss die Verbindung neu autorisieren.' : 'Engineering-Freigabe entzogen; betroffene Tokens sind widerrufen.') : 'Client nicht gefunden.', 'ok' => $ok];
+                    $_SESSION['flash'] = ['message' => $ok ? ($on ? 'Engineering für den Client freigegeben. Er muss die Verbindung neu autorisieren.' : 'Engineering-Freigabe entzogen; betroffene Tokens sind widerrufen.') : 'Client nicht gefunden.', 'ok' => $ok] + ($ok && $on ? ['action' => ['label' => 'Einrichtung öffnen', 'href' => '/admin/mcp-plattform/einrichtung']] : []);
                 } elseif ($manage && $verb === 'client-neu') {
                     $tokens->revokeClient($p('client')); // erzwingt Neuautorisierung; Client bleibt aktiv
                     $this->audit()->log('mcp.client.reauth', 'success', $id->oid, substr($p('client'), 0, 20));
@@ -405,12 +405,12 @@ trait McpRoutes
             $ps = new ProfileSetup($pdo, $this->clock());
             $sel = is_string($_GET['profile'] ?? null) && Profiles::get($_GET['profile']) !== null ? $_GET['profile'] : ($ps->current()['profile'] ?? 'research_reader');
             $diag = new Diagnostics($pdo, $this->clock(), $this->mcpBase());
-            $this->render('mcp-einrichtung', 'MCP einrichten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true,
+            $this->render('mcp-einrichtung', 'MCP einrichten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'action' => $flash['action'] ?? null,
                 'profiles' => array_filter(Profiles::all(), static fn($x) => !empty($x['setup'])), 'selected' => $sel, 'plan' => $ps->plan($sel, $this->mcpBase()), 'checks' => $diag->system($sel, $ps->granted()), 'current' => $ps->current(), 'base' => $this->mcpBase(), 'canEngineering' => $id->can('workload.manage')]);
             return;
         }
         $grants = $this->mcpGranted();
-        $this->render('mcp-plattform', 'MCP-Plattform', ['components' => Db::pdo()->query('SELECT workload_key, name FROM workloads WHERE archived_at IS NULL ORDER BY name')->fetchAll(), 'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'newToken' => $flash['token'] ?? null,
+        $this->render('mcp-plattform', 'MCP-Plattform', ['components' => Db::pdo()->query('SELECT workload_key, name FROM workloads WHERE archived_at IS NULL ORDER BY name')->fetchAll(), 'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'action' => $flash['action'] ?? null, 'newToken' => $flash['token'] ?? null,
             'manage' => $manage, 'tokens' => $tokens->list($manage ? null : $id->oid), 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
             'clients' => $manage ? (new Diagnostics($pdo, $this->clock(), $this->mcpBase()))->clients($grants) : [],
             'profiles' => Profiles::all(), 'personalScopes' => Profiles::personalScopes($id), 'setupDue' => $manage ? (new ProfileSetup($pdo, $this->clock()))->needsReview() : false, 'canEngineering' => $id->can('workload.manage'),

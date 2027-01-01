@@ -15,7 +15,7 @@ const send = (path, method, headers, body) => new Promise((res, rej) => { const 
 const server = spawn('powershell', ['-NoProfile', '-File', 'tools/php.ps1', '-S', `127.0.0.1:${PORT}`, '-t', 'public', 'public/router.php'], { cwd: ROOT, env, stdio: 'ignore' });
 let browser; let blocked = false; let cid = '';
 const b64 = (b) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const rpc = async (token, method, params) => { const r = await send('/mcp', 'POST', { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, JSON.stringify({ jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) })); let body = null; try { body = JSON.parse(r.text); } catch { /* */ } return { status: r.status, body }; };
+const rpc = async (token, method, params) => { const r = await send('/mcp', 'POST', { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, JSON.stringify({ jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) })); let body = null; try { body = JSON.parse(r.text); } catch { /* */ } return { status: r.status, body, headers: r.headers }; };
 try {
   for (let i = 0; i < 40; i++) { try { await send('/', 'GET', {}); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
   cid = php('mcp-scope-seed.php', 'seed', WS); const t = Date.now();
@@ -60,6 +60,38 @@ try {
   await p.goto(`${WS}/admin/mcp-plattform`); await p.locator('tr', { hasText: 'Tst E2E Client' }).locator('form[action="/admin/mcp-plattform/client-engineering"] button').click();
   ok(php('mcp-scope-seed.php', 'approved') === '1', 'Cockpit: Engineering-Freigabe für den Client gesetzt');
   ok(/freigegeben/.test(await p.locator('tr', { hasText: 'Tst E2E Client' }).innerText()), 'Client-Zeile zeigt „freigegeben“');
+  // Zentrale Statusmeldung (Toast): fixiert, auch bei gescrollter Seite sichtbar, mit Aktion, schließbar; ohne JavaScript im Seitenfluss
+  { const tt = p.locator('.toast-region .toast-ok'); await tt.first().waitFor({ timeout: 4000 }).catch(() => {});
+    ok(await tt.count() === 1 && /Engineering für den Client freigegeben/.test(await tt.innerText()), 'Toast: Erfolgsmeldung als Overlay');
+    await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const bb = await tt.boundingBox(); const vp = p.viewportSize();
+    ok(!!bb && bb.y >= 0 && bb.y + bb.height <= vp.height && bb.x >= 0 && bb.x + bb.width <= vp.width, 'Toast: bei gescrollter Seite vollständig im sichtbaren Bereich');
+    ok(await p.locator('p.notice[data-toast]').first().isHidden(), 'Toast: Seitenfluss-Meldung nicht doppelt sichtbar');
+    ok(await tt.locator('a.toast-action').getAttribute('href') === '/admin/mcp-plattform/einrichtung', 'Toast: direkte Aktion „Einrichtung öffnen“');
+    await p.screenshot({ path: 'out/toast-desktop.png' });
+    await p.evaluate(() => window.BlogSiteToast.show('Engineering-Scope fehlt weiterhin.', { type: 'error' })); await p.evaluate(() => window.BlogSiteToast.show('Engineering-Scope fehlt weiterhin.', { type: 'error' }));
+    ok(await p.locator('.toast-error').count() === 1, 'Toast: keine Doppelmeldung');
+    await p.evaluate(() => window.BlogSiteToast.show('Profil gespeichert.', { type: 'info' }));
+    ok(await p.locator('.toast-region .toast').count() === 3 && await p.locator('.toast-error[role=alert]').count() === 1, 'Toast: mehrere Meldungen geordnet, Fehler als role=alert');
+    await p.waitForTimeout(6600);
+    ok(await p.locator('.toast-ok, .toast-info').count() === 0 && await p.locator('.toast-error').count() === 1, 'Toast: Erfolg/Info blenden aus, Fehler bleibt bis zur Bestätigung');
+    await p.locator('.toast-error').focus(); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    ok(await p.locator('.toast-error').count() === 0, 'Toast: Fehler per Tastatur (Escape) bestätigt');
+    const nj = await browser.newContext({ javaScriptEnabled: false }); await nj.addCookies(await p.context().cookies()); const pn = await nj.newPage();
+    await pn.goto(`${WS}/admin/mcp-plattform`); ok(await pn.locator('.toast-region').count() === 0 && await pn.locator('p.notice[data-toast]').count() === 0, 'Ohne JavaScript: keine leere Overlay-Hülle (Meldung erscheint nach Aktion im Seitenfluss)'); await nj.close(); }
+  // OAuth: nur Basis-Scopes angefordert, Client freigegeben → Engineering wird nur per ausdrücklichem Opt-in erteilt
+  { await p.goto(`${WS}/oauth/authorize?${q('articles:read drafts:write')}`);
+    ok(await p.locator('input[name=extra_engineering]').count() === 1 && /nicht angefordert/.test(await p.locator('main').innerText()), 'Zustimmung: freigegebener, nicht angeforderter Scope wird ausdrücklich angeboten');
+    await p.locator('button[value=allow]').click();
+    const c0 = new URL(await p.locator('a.btn-primary').getAttribute('href')).searchParams.get('code');
+    const r0 = await send('/oauth/token', 'POST', { 'content-type': 'application/x-www-form-urlencoded' }, new URLSearchParams({ grant_type: 'authorization_code', client_id: cid, code: c0, code_verifier: verifier, redirect_uri: 'https://claude.ai/cb', resource: WS + '/mcp' }).toString());
+    ok(r0.status === 200 && !/engineering:propose/.test(JSON.parse(r0.text).scope), 'Ohne Opt-in: keine stille Scope-Erweiterung');
+    await p.goto(`${WS}/oauth/authorize?${q('articles:read drafts:write')}`); await p.locator('input[name=extra_engineering]').check(); await p.locator('button[value=allow]').click();
+    const c1 = new URL(await p.locator('a.btn-primary').getAttribute('href')).searchParams.get('code');
+    const r1 = await send('/oauth/token', 'POST', { 'content-type': 'application/x-www-form-urlencoded' }, new URLSearchParams({ grant_type: 'authorization_code', client_id: cid, code: c1, code_verifier: verifier, redirect_uri: 'https://claude.ai/cb', resource: WS + '/mcp' }).toString());
+    ok(r1.status === 200 && /engineering:propose/.test(JSON.parse(r1.text).scope), 'Mit Opt-in: Engineering-Scope im Token (gewährt statt angefordert)');
+    const t403 = await rpc(JSON.parse(r0.text).access_token, 'tools/call', { name: 'engineering_start', arguments: {} });
+    ok(t403.status === 403 && /insufficient_scope/.test(String(t403.headers?.['www-authenticate'] ?? '')), 'Werkzeug ohne Scope: 403 insufficient_scope mit Hinweis'); }
   await p.goto(`${WS}/oauth/authorize?${q('articles:read engineering:propose')}`);
   ok(/Erhöhte Rechte/.test(await p.locator('main').innerText()) && await p.locator('input[name=confirm_privileged][required]').count() === 1, 'Zustimmung: erhöhte Rechte mit Pflichtbestätigung');
   ok(await noOverflow(p), 'Zustimmung: kein Seitenüberlauf');
@@ -86,8 +118,8 @@ try {
   const rf = await send('/oauth/token', 'POST', { 'content-type': 'application/x-www-form-urlencoded' }, new URLSearchParams({ grant_type: 'refresh_token', client_id: cid, refresh_token: tok.refresh_token }).toString()); ok(rf.status === 400, 'Nach Entzug: Refresh-Token liefert keinen neuen Zugriff');
   // Einrichtung anwenden (mit Bestätigung), idempotent, zurücknehmen
   await p.goto(`${WS}/admin/mcp-plattform/einrichtung?profile=research_reader`); await p.locator('button[value=apply]').click();
-  ok(/Profil angewendet/.test(await p.locator('main').innerText()), 'Einrichtung: unprivilegiertes Profil ohne Bestätigung anwendbar');
-  await p.locator('button[value=rollback]').click(); ok(/zurückgesetzt|nichts zurückzusetzen/.test(await p.locator('main').innerText()), 'Einrichtung: Rücknahme möglich');
+  ok(/Profil angewendet/.test(await p.locator('body').innerText()), 'Einrichtung: unprivilegiertes Profil ohne Bestätigung anwendbar');
+  await p.locator('button[value=rollback]').click(); ok(/zurückgesetzt|nichts zurückzusetzen/.test(await p.locator('body').innerText()), 'Einrichtung: Rücknahme möglich');
   await ctx.close();
   mkdirSync(`${ROOT}artifacts/capability-coverage`, { recursive: true }); writeFileSync(`${ROOT}artifacts/capability-coverage/mcp-scope-e2e.json`, JSON.stringify({ generated: new Date().toISOString(), synthetic: true, live: false, checks: results }, null, 1));
 } catch (e) { if (!blocked) { console.log('FAIL Ausnahme: ' + e.message); failed++; } }
