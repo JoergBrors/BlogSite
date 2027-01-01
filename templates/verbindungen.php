@@ -7,7 +7,7 @@ $statusLabel = ['pairing' => 'wartet auf Kopplung', 'pending' => 'wartet auf Bes
 <h1>Verbindungen</h1>
 <?= V::render('_admin-nav', ['active' => 'verbindungen']) ?>
 <p class="lead">Runtimes (Docker-Agent, Azure) und Author Apps verbinden sich ausgehend per HTTPS und weisen sich mit einem eigenen Zertifikat aus. Der private Schlüssel bleibt bei der Komponente. Agenten können nie veröffentlichen.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php if (!empty($code)): ?>
 <section class="notice" role="status" aria-labelledby="code-h">
   <h2 id="code-h">Kopplungscode</h2>

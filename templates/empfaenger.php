@@ -8,7 +8,7 @@ use BlogSite\View as V;
 <?= V::render('_admin-nav', ['active' => 'empfaenger']) ?>
 <p class="lead">Hier stehen nur <strong>öffentliche</strong> age-Schlüssel (<code>age1…</code>). Damit verschlüsselt die Runtime Ergebnisse, bevor sie BlogSite erreichen. Der private Schlüssel bleibt bei dir und wird nie hier eingegeben.</p>
 <p class="mc-help"><a href="/support/management-center">Hilfe: Empfängerschlüssel</a></p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php if ($canManage): ?>
 <h2>Empfänger hinzufügen</h2>
 <form method="post" action="/admin/empfaenger" class="stack">

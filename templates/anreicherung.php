@@ -6,7 +6,7 @@ $libIcons = ['article' => '▤', 'shield' => '◈', 'laptop' => '▭', 'cloud' =
 ?>
 <h1>Anreicherung</h1>
 <?= V::render('_admin-nav', ['active' => 'anreicherung']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <p class="meta">Zentrale Verwaltung der regelbasierten Anreicherung (SchemaVersion 2). Die Regeln selbst pflegst du je Catalog im Reiter „Anreicherung“. Abgerufen wird ausschließlich am Agent.</p>
 
 <section aria-labelledby="h-ov">

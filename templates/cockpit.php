@@ -48,7 +48,7 @@ $allOk = !$d['attention'] && $c['total'] > 0 && $c['offline'] === 0;
 <?= V::render('_enrich-monitor', ['en' => $d['enrichment'], 'heading' => 'Enrichment Operations', 'more' => '/admin/anreicherung']) ?>
 <?php endif; ?>
 
-<?php if (!empty($message)): ?><p class="notice" role="<?= !empty($ok) ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => !empty($ok)]) ?>
 <h2>Aufmerksamkeit erforderlich</h2>
 <?php if (!$d['attention']): ?><?php if ($c['total'] === 0): ?><p class="mc-alert" role="status"><span class="t">Noch keine Runtime gekoppelt.</span> Koppele zuerst eine Runtime; danach erscheinen hier Betriebsdaten.</p><?php else: ?><p class="mc-alert ok" role="status"><span class="t">Alles in Ordnung.</span> Es gibt aktuell nichts zu tun.</p><?php endif; ?><?php else: ?>
 <ul class="app-list"><?php foreach ($d['attention'] as $a): ?><li><span class="mc-status <?= $a['level'] === 'info' ? '' : V::e($a['level']) ?>"><?= $a['level'] === 'bad' ? '✕' : ($a['level'] === 'warn' ? '!' : 'i') ?></span> <a href="<?= V::e($a['link']) ?>"><?= V::e($a['text']) ?></a></li><?php endforeach; ?></ul>

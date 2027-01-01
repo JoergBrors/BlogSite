@@ -5,7 +5,7 @@ use BlogSite\View as V;
 <?php if (!empty($plainUpload)): ?><p class="lead">Verschlüsselte Entwürfe (age-Chiffrat) kann der Server nicht lesen. <strong>Klartext ist erlaubt</strong> (Einstellung „Verschlüsselung“): hochgeladenes Markdown oder Paket wird im Server gespeichert und ist für Reviewer und Publisher lesbar.</p>
 <?php else: ?><p class="lead">Hier liegen ausschließlich age-Chiffrate. Der Server kann sie nicht lesen und kennt keine Titel. Verschlüsselt wird lokal in der Autoren-App.</p><?php endif; ?>
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'entwuerfe']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 
 <h2><?= !empty($plainUpload) ? 'Entwurf hochladen' : 'Chiffrat hochladen' ?></h2>
 <?php if (!empty($uploadOff)): ?><p class="notice" role="status">Das Hochladen ist in den Verschlüsselungs-Einstellungen gesperrt.</p><?php else: ?>

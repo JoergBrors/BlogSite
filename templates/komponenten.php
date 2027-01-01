@@ -9,7 +9,7 @@ $kinds = ['openai' => 'OpenAI', 'anthropic' => 'Anthropic', 'google' => 'Google'
 <h1>Komponenten</h1>
 <?= V::render('_admin-nav', ['active' => 'komponenten']) ?>
 <p class="lead">Eine Komponente ist eine fachliche Aufgabe (z. B. Recherche mit einem KI-Anbieter). Sie braucht kein eigenes Zertifikat: Du legst sie hier an und weist sie einer Runtime zu. Die Runtime führt sie lokal aus; BlogSite plant und startet nichts.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 
 <p><a class="btn btn-primary" href="/admin/komponenten/neu">Neue Komponente (Assistent)</a> <a class="btn" href="/admin/komponenten/vorlagen">Vorlagen: Import, Export, Einreichungen</a></p>
 

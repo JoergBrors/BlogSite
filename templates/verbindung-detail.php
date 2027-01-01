@@ -10,7 +10,7 @@ $have = array_filter(explode(',', (string) $conn['scopes']));
 <h1>Verbindung: <?= V::e($conn['name']) ?></h1>
 <?= V::render('_admin-nav', ['active' => 'verbindungen']) ?>
 <p><a href="/admin/verbindungen">← Alle Verbindungen</a></p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 
 <section class="mc-panel" data-panel="uebersicht" data-title="Übersicht">
 <h2>Zustand</h2>

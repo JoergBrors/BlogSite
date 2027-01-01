@@ -14,7 +14,7 @@ $btn = static fn(int $cid, ?string $key, string $kind, string $label, string $cs
 <h1>Zeitpläne und Jobs</h1>
 <?= V::render('_admin-nav', ['active' => 'agenten']) ?>
 <p class="lead">Agenten verwalten ihre Zeitpläne und Läufe selbst und melden sich bei BlogSite. Diese Seite zeigt ausschließlich, was Agenten tatsächlich gemeldet haben. Ergebnisse liegen nur als age-Chiffrat vor; veröffentlicht wird ausschließlich durch Menschen.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 
 <h2>Prüfaufgaben</h2>
 <p><strong><?= (int) $review['open'] ?></strong> Agenten-Ergebnisse warten auf einen Redakteur<?= $review['oldest'] ? ' (ältestes seit ' . V::e(V::dateTime($review['oldest'])) . ')' : '' ?>.

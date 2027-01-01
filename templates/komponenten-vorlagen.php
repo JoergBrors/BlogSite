@@ -6,7 +6,7 @@ $st = ['pending' => 'wartet auf Freigabe', 'approved' => 'freigegeben', 'rejecte
 ?>
 <h1>Komponenten-Vorlagen</h1>
 <p><a href="/admin/komponenten">← Komponenten</a></p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <p class="lead">Eine Recherche lässt sich als eine JSON-Datei exportieren: Aufgabe, Anweisungen, Recherche-Profil, Zeitplan und alle Catalogs mit ihren Quellen. Sie enthält keine Zugangsdaten, keinen KI-Anbieter und keine Zuweisung. Importierte Vorlagen bleiben deaktiviert, bis sie jemand bewusst aktiviert.</p>
 
 <h2>Vorlage herunterladen</h2>

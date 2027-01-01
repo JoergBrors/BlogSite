@@ -7,7 +7,7 @@ use BlogSite\View as V;
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'entwuerfe']) ?>
 <?php if (!$isOwner): ?><p class="notice" role="status">Du bearbeitest den Entwurf von <span title="Pseudonyme Kennung">…<?= V::e(substr((string) $ownerOid, -6)) ?></span>. Wer ihn mitbearbeitet hat, kann ihn danach nicht selbst freigeben (Vier-Augen-Prinzip).</p><?php endif; ?>
 <?php if (!empty($canManage) && $draftId !== null): ?><p><a class="btn" href="/workspace/zugriff/entwurf/<?= V::e($draftId) ?>">Zugriff verwalten (Bearbeiten und Prüfen zuweisen)</a></p><?php endif; ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php if (!$plainOk): ?>
 <p class="notice" role="status"><strong>Der Editor speichert Klartext auf dem Server.</strong> Das ist derzeit nicht erlaubt (Verschlüsselung ist an). Verschlüsselte Entwürfe schreibst und verschlüsselst du in der Autoren-App und lädst sie unter <a href="/workspace/entwuerfe">Entwürfe</a> hoch.
 <?php if ($identity->can('admin')): ?> Als Administrator kannst du Klartext unter <a href="/admin/verschluesselung">Verschlüsselung</a> für „Entwürfe hochladen“ erlauben.<?php endif; ?></p>

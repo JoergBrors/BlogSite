@@ -4,7 +4,7 @@ use BlogSite\View as V;
 <h1>Prüfungen</h1>
 <?= V::render('_admin-nav', ['active' => 'pruefungen']) ?>
 <p class="lead">Lesende Prüfungen laufen auf der gewählten Runtime. Sie ändern nichts fachlich; übertragen werden nur Statuscodes und kurze, unkritische Angaben – nie Schlüssel oder Inhalte.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php if (!$runtimes): ?><p class="meta">Noch keine Runtime verbunden.</p><?php else: ?>
 <div class="mc-grid two">
 <?php foreach ([

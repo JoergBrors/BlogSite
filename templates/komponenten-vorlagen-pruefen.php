@@ -9,7 +9,7 @@ $pending = $s !== null && $s['status'] === 'pending';
 ?>
 <h1><?= $s ? 'Einreichung Nr. ' . (int) $s['id'] : 'Vorlage prüfen' ?></h1>
 <p><a href="/admin/komponenten/vorlagen">← Komponenten-Vorlagen</a></p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php if ($s): ?><p class="meta">Status: <strong><?= V::e(['pending' => 'wartet auf Freigabe', 'approved' => 'freigegeben', 'rejected' => 'abgelehnt'][$s['status']] ?? $s['status']) ?></strong> · eingereicht <?= V::e(V::dateTime($s['submitted_at'])) ?><?= $s['result_info'] ? ' · ' . V::e($s['result_info']) : '' ?><?= $s['decision_note'] ? ' · ' . V::e($s['decision_note']) : '' ?></p><?php endif; ?>
 
 <h2>Inhalt</h2>

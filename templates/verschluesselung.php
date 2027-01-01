@@ -4,7 +4,7 @@ use BlogSite\View as V;
 ?>
 <h1>Verschlüsselung</h1>
 <?= V::render('_admin-nav', ['active' => 'verschluesselung']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <p class="lead">Ein globaler Schalter und je Methode eine Abweichung. Standard ist <strong>Verschlüsselung an</strong>: Der Server sieht keine privaten Inhalte. Ist sie aus, liegen Entwürfe und Ergebnisse im Klartext in der Datenbank des Servers.</p>
 <form method="post" action="/admin/verschluesselung" class="stack">
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">

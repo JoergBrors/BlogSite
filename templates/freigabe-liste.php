@@ -15,7 +15,7 @@ $label = static fn(array $t): string => PlainReview::isResearch($t)
 <h1>KI-Texte freigeben</h1>
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'freigabe']) ?>
 <p class="lead">Texte, die ein KI-Client über die MCP-Plattform bestellt hat, und Ergebnisse geplanter KI-Recherchen (gekennzeichnet als „KI-Recherche“). Lies die Vorschau, prüfe die Angaben und gib frei oder weise zurück. Veröffentlicht wird nie automatisch.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 
 <h2>Zu prüfen (<?= count($open) ?>)</h2>
 <?php if (!$open): ?><p class="meta">Nichts zu prüfen. Neue Texte erscheinen hier, sobald ein Auftrag fertig ist.</p><?php else: ?>

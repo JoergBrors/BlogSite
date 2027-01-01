@@ -7,7 +7,7 @@ use BlogSite\View as V;
 <?= V::render('_admin-nav', ['active' => 'kurzlinks']) ?>
 <p class="lead">Kurzadressen wie <code><?= V::e($base) ?>/au38we8f</code>. Die Seite selbst nutzt dieselbe Schnittstelle wie externe Systeme; der Dienst ist austauschbar (<code>SHORTLINK_PROVIDER</code>: <code>local</code>, <code>http</code>, <code>off</code>; aktuell <strong><?= V::e($provider) ?></strong>). Beschreibung der API: <a href="/support/kurz-url-api">Hilfe → Kurz-URL-API</a>.</p>
 <p class="meta">Dienst für neue Kurzlinks: <strong><?= V::e($provider) ?></strong> · Basis: <code><?= V::e($base) ?></code> · <a href="/admin/einstellungen">Einstellungen ändern</a> (Gruppe „Kurz-URL“). Bereits erstellte Kurzlinks bleiben immer erhalten und funktionieren weiter, auch nach einem Wechsel des Dienstes; sie werden nie gelöscht, nur deaktiviert.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php if (!empty($newKey)): ?><p class="notice" role="alert">Neuer API-Schlüssel (nur jetzt sichtbar, bitte sicher ablegen): <code><?= V::e($newKey) ?></code></p><?php endif; ?>
 <?php if (!empty($newLink)): ?><p class="notice" role="status">Dein Kurzlink: <code><?= V::e($newLink) ?></code> <a href="<?= V::e($newLink) ?>" target="_blank" rel="noopener">Öffnen</a></p><?php endif; ?>
 <?php

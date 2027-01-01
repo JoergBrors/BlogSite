@@ -18,7 +18,7 @@ $text = (string) ($task['plain_text'] ?? '');
 <h1>KI-Text prüfen</h1>
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'freigabe']) ?>
 <p><a href="/workspace/freigabe">← Alle zu prüfenden Texte</a></p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <p class="meta"><span class="rv-badge rv-<?= $isReview ? 'review' : ($isResearch ? 'research' : 'text') ?>"><?= V::e($kind) ?></span>
   <?= isset($p['slug']) ? ' Artikel <code>' . V::e((string) $p['slug']) . '</code>' : '' ?>
   <?= $task['mcp_job_id'] ? ' · Auftrag <code>' . V::e(substr((string) $task['mcp_job_id'], 0, 10)) . '</code>' : '' ?> · <?= V::e(V::dateTime($task['created_at'])) ?></p>

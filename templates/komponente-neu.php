@@ -21,7 +21,7 @@ $q = static fn(string $m, string $t = ''): string => '/admin/komponenten/neu?mod
 </nav>
 <details class="help"><summary>Hilfe: Assistent oder Expertenmodus?</summary>
   <p class="meta">Der Assistent fragt nur, was für den gewählten Typ nötig ist, und schlägt Aufgabe, Anweisungen, Zeitplan und Empfänger vor. Der Expertenmodus zeigt alle Einstellungen, übernimmt denselben Vorschlag als Ausgangspunkt und erlaubt es, ihn frei zu verändern. In beiden Modi wird vor dem Anlegen geprüft, ob die Komponente laufen kann.</p></details>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 
 <?php if ($typ === ''): ?>
 <h2>Was soll die Komponente tun?</h2>
