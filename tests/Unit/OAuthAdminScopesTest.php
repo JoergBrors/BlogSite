@@ -197,4 +197,51 @@ final class OAuthAdminScopesTest extends TestCase
         self::assertSame(10, $rule['limits']['maxPerRun'], 'Konfiguration zurückgesetzt');
         self::assertTrue($rule['enabled'], 'Aktivstatus bleibt wie beantragt');
     }
+
+    // ---- Engineering-Client (engineering:propose) ----
+
+    private function srv(): McpServer
+    {
+        return new McpServer(new \BlogSite\ArticleRepository($this->db()), new \BlogSite\Mcp\Jobs($this->db(), fn() => $this->t), fn() => true, fn() => null, null, null, function (...$a): void {
+            $this->audit[] = $a;
+        });
+    }
+
+    /** @return array<string,mixed> */
+    private function rpc(array $scopes, string $method, array $params): array
+    {
+        return $this->srv()->handle(json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params]), ['scopes' => $scopes, 'oid' => 'tst-ap-eng', 'kind' => 'oauth'])[1];
+    }
+
+    public function testEngineeringScopeDiscoversAndUsesRuleProposalButNoAdminTools(): void
+    {
+        self::assertSame(['enrichment:propose'], Profiles::SCOPE_IMPLIES['engineering:propose']);
+        self::assertSame('Engineering', Profiles::THEME_OF['enrichment_rule_propose']);
+        foreach (['catalog_engineer', 'research_engineer'] as $p) {
+            self::assertContains('enrichment_rule_propose', Profiles::toolsOf($p), "$p sieht das Antragswerkzeug");
+            self::assertNotContains('catalog_update', Profiles::toolsOf($p));
+        }
+        self::assertNotContains('enrichment_rule_propose', Profiles::toolsOf('research_reader'));
+        $names = array_column($this->rpc(['articles:read', 'engineering:propose'], 'tools/list', [])['result']['tools'], 'name');
+        self::assertContains('enrichment_rule_propose', $names);
+        foreach (['catalog_update', 'catalog_rollback', 'catalog_validate', 'enrichment_status'] as $t) {
+            self::assertNotContains($t, $names, "$t bleibt Admin-Scopes vorbehalten");
+        }
+        $call = fn(array $sc, string $tool) => $this->rpc($sc, 'tools/call', ['name' => $tool, 'arguments' => ['key' => 'tst-ap-none', 'baseVersion' => 1, 'ruleId' => 'rul-a', 'action' => 'deactivate', 'reason' => 'Regel abschalten']]);
+        self::assertArrayNotHasKey('error', $call(['engineering:propose'], 'enrichment_rule_propose'), 'Scope genügt; fachlicher Fehler statt Scope-Fehler');
+        self::assertArrayHasKey('error', $call(['articles:read', 'drafts:write'], 'enrichment_rule_propose'));
+        self::assertArrayHasKey('error', $call(['engineering:propose'], 'catalog_update'));
+    }
+
+    public function testEngineeringClientProposalReachesCockpitApprovalOnly(): void
+    {
+        $repo = new CatalogRepository($this->db(), fn() => $this->t);
+        $repo->save($this->def('tst-ap-e', ['rul-a' => true]), 'test');
+        $v = (int) $repo->get('tst-ap-e')['version_no'];
+        $r = $this->rpc(['engineering:propose'], 'tools/call', ['name' => 'enrichment_rule_propose', 'arguments' => ['key' => 'tst-ap-e', 'baseVersion' => $v, 'ruleId' => 'rul-a', 'action' => 'deactivate', 'reason' => 'Regel abschalten']]);
+        self::assertArrayNotHasKey('error', $r);
+        self::assertSame('submitted', $r['result']['structuredContent']['status']);
+        self::assertTrue($repo->get('tst-ap-e')['definition']['enrichment']['rules'][0]['enabled'], 'bestehende aktive Regel bleibt bis zur Freigabe aktiv');
+        self::assertSame($v, (int) $repo->get('tst-ap-e')['version_no']);
+    }
 }
