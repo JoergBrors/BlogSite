@@ -115,6 +115,21 @@ try {
   await p.goto(`${WS}/oauth/authorize?${q('articles:read engineering:propose')}`);
   ok(/Erhöhte Rechte/.test(await p.locator('main').innerText()) && await p.locator('input[name=confirm_privileged][required]').count() === 1, 'Zustimmung: erhöhte Rechte mit Pflichtbestätigung');
   ok(await noOverflow(p), 'Zustimmung: kein Seitenüberlauf');
+  { const tx = await p.locator('main').innerText();
+    ok(/Angefordert und erteilt/.test(tx) && /Laufzeit und Widerruf/.test(tx) && /wird erteilt/.test(tx) && await p.locator('table.cs-rights tbody tr').count() >= 2, 'Zustimmung: Rechtetabelle mit angefordert/erteilt sowie Laufzeit und Widerruf');
+    for (const [w, h, n] of [[1280, 900, 'desktop'], [820, 1100, 'tablet'], [390, 844, 'mobil']]) { const [c3, q3] = await mk(sidA, w, h);
+      await q3.goto(`${WS}/oauth/authorize?${q('articles:read engineering:propose')}`); ok(await noOverflow(q3), `Zustimmung ${n}: kein horizontaler Überlauf`); await q3.screenshot({ path: `out/consent-${n}.png`, fullPage: true }); await c3.close(); }
+    // Geführter Client-Assistent: vier Schritte ohne JavaScript, ohne Überlauf
+    await p.goto(`${WS}/admin/mcp-plattform/client-einrichten`); ok(/Welchen Client/.test(await p.locator('main').innerText()), 'Assistent: Schritt 1 Client wählen');
+    await p.locator('input[name=client][value=claude]').check(); await p.getByRole('button', { name: 'Weiter' }).click();
+    ok(/Was soll Claude dürfen/.test(await p.locator('main').innerText()), 'Assistent: Schritt 2 Rechte wählen');
+    await p.locator('input[name=profile][value=research_author]').check(); await p.getByRole('button', { name: 'Weiter' }).click();
+    const t3 = await p.locator('main').innerText(); ok(/\/mcp/.test(t3) && /Connectors/.test(t3) && /drafts:write/.test(t3), 'Assistent: Schritt 3 zeigt MCP-Adresse, Vorgehen und Rechte');
+    ok(!/mcpt_|Bearer [A-Za-z0-9]/.test(t3), 'Assistent: zeigt keine Zugangsdaten');
+    await p.getByRole('link', { name: 'Verbindung prüfen' }).click(); ok(/Gesamt:/.test(await p.locator('main').innerText()) && await p.locator('table.checks tbody tr').count() > 0, 'Assistent: Schritt 4 zeigt die Prüfung');
+    ok(await noOverflow(p), 'Assistent: kein Seitenüberlauf'); await p.screenshot({ path: 'out/wizard-desktop.png', fullPage: true });
+    await p.goto(`${WS}/admin/mcp-plattform/client-einrichten?schritt=9&client=evil&profile=catalog_admin`); ok(/Prüfung für Authentifizierte Recherche/.test(await p.locator('main').innerText()), 'Assistent: ungültige Eingaben fallen auf sichere Standardwerte'); }
+  await p.goto(`${WS}/oauth/authorize?${q('articles:read engineering:propose')}`);
   await p.locator('input[name=confirm_privileged]').check(); await p.locator('button[value=allow]').click();
   const link = await p.locator('a.btn-primary').getAttribute('href'); const code = new URL(link).searchParams.get('code'); ok(!!code && new URL(link).searchParams.get('state') === 's1', 'Zustimmung erteilt: Code und state');
   const tokRes = await send('/oauth/token', 'POST', { 'content-type': 'application/x-www-form-urlencoded' }, new URLSearchParams({ grant_type: 'authorization_code', client_id: cid, code, code_verifier: verifier, redirect_uri: 'https://claude.ai/cb', resource: WS + '/mcp' }).toString());

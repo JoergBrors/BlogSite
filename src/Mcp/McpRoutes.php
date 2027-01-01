@@ -412,6 +412,24 @@ trait McpRoutes
         }
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
+        if ($verb === 'client-einrichten') {
+            if (!$manage) {
+                $this->plain(403, 'Dafür fehlt dir eine Rolle.');
+                return;
+            }
+            $step = max(1, min(4, (int) ($_GET['schritt'] ?? 1)));
+            $kind = ClientGuide::kind(is_string($_GET['client'] ?? null) ? $_GET['client'] : '');
+            $prof = ClientGuide::profile(is_string($_GET['profile'] ?? null) ? $_GET['profile'] : '');
+            $plan = null;
+            $checks = [];
+            if ($step >= 3) {
+                $ps = new ProfileSetup($pdo, $this->clock());
+                $plan = $ps->plan($prof, $this->mcpBase());
+                $checks = (new Diagnostics($pdo, $this->clock(), $this->mcpBase()))->system($prof, $this->mcpGranted());
+            }
+            $this->render('mcp-client-einrichten', 'Client verbinden', ['identity' => $id, 'step' => $step, 'kind' => $kind, 'kinds' => ClientGuide::kinds(), 'profile' => $prof, 'profiles' => array_intersect_key(Profiles::all(), array_flip(ClientGuide::PROFILES)), 'plan' => $plan, 'checks' => $checks, 'endpoints' => ClientGuide::endpoints($this->mcpBase()), 'canEngineering' => $id->can('workload.manage')]);
+            return;
+        }
         if ($verb === 'einrichtung') {
             if (!$manage) {
                 $this->plain(403, 'Dafür fehlt dir eine Rolle.');
