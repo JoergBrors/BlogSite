@@ -25,6 +25,28 @@ final class Profiles
     /** Beschreibung je Werkzeuggruppe. */
     public const THEMES = ['Verbindung und Diagnose' => 'Lesende Diagnose des eigenen Zugangs (effektive Rechte, fehlende Berechtigungen, freigegebene Werkzeuge). Gibt nie Tokens oder Angaben zu anderen Clients aus.', 'Anreicherung lesen' => 'Zentrale Anreicherungsprofile und öffentliche Catalogs lesen (nur Konfiguration und öffentliche Daten, nie private Catalogs).', 'Anreicherung vorschlagen' => 'Änderungen an Profilen oder Catalogs vorschlagen. Ein Vorschlag ändert nichts, bis ein Mensch ihn auf der Seite Anreicherung übernimmt. Standardmäßig ausgeschaltet.', 'Catalog-Verwaltung (Admin)' => 'Nur für Administratoren mit persönlichem Token und Scope catalog:admin: prüfen, vergleichen, speichern, zurückrollen, testen. Zentrale Profile bleiben über MCP unveränderlich; Änderungen aktivieren nie etwas. Standardmäßig ausgeschaltet.', 'Engineering' => 'Nur für Administratoren mit Scope engineering:propose (persönliches Token oder ein einzeln dafür freigegebener OAuth-Client): Quellen prüfen lassen, Catalog-Entwürfe speichern, prüfen, vergleichen und zur Freigabe einreichen. Schreibt nur Entwürfe, aktiviert nie etwas; die Freigabe erfolgt im Cockpit. Standardmäßig ausgeschaltet.', 'Recherche-Verwaltung (Admin)' => 'Nur für Administratoren mit persönlichem Token und Scope catalog:admin: veröffentlichte KI-Recherche-Artikel vollständig lesen (mit Hinweis auf abgeschnittenen Text) und die Recherche-Einstellungen einer Komponente lesen und ändern (neue Version, Budget höchstens 10 EUR). Artikeltext wird hier nie geschrieben; Texte und Überarbeitungen laufen über die Entwurfswerkzeuge und werden von Menschen freigegeben. Standardmäßig ausgeschaltet.', 'Recherche' => 'Recherche-Komponenten auflisten, gespeichertes Wissen lesen und Läufe anstoßen; Ergebnisse prüft ein Mensch.', 'Artikel lesen' => 'Nur veröffentlichte Artikel, nur lesend.', 'Bilder' => 'Bilder hochladen (JPEG, PNG, WebP, max. 2 MB; öffentlich freigegeben) und Artikeln als Titelbild oder Textbild vorschlagen. Ein Mensch übernimmt sie bei der Freigabe oder im Editor; es wird nie automatisch veröffentlicht. Standardmäßig ausgeschaltet.', 'Entwürfe und Überarbeitung' => 'Beauftragt Entwürfe oder Überarbeitungen; das Ergebnis liegt verschlüsselt zur menschlichen Prüfung bereit. Veröffentlichte Artikel bleiben unverändert.', 'Review (Prüfhinweise)' => 'Beauftragt eine inhaltliche Prüfung (Fakten, Stil, Aufbau, Quellen); das Ergebnis sind Hinweise für Menschen.', 'Aufträge verfolgen' => 'Status, Ergebnis-Hinweis und Abbruch eigener Aufträge.'];
 
+    /** Scope → verständliche Beschreibung für Zustimmung und Einrichtung: [Titel, was der Client damit kann, Grenze]. */
+    public const SCOPE_PLAIN = [
+        'articles:read' => ['Lesen', 'Veröffentlichte Artikel und freigegebenes Wissen lesen und durchsuchen.', 'Ändert nichts.'],
+        'drafts:write' => ['Entwürfe beauftragen', 'Entwurfsaufträge anlegen und Überarbeitungen anfordern. Eingaben gelten als öffentlich.', 'Veröffentlicht nie; ein Mensch prüft jeden Entwurf.'],
+        'engineering:propose' => ['Catalog-Entwürfe erstellen', 'Catalog-Entwürfe erstellen, testen lassen und zur Freigabe einreichen.', 'Aktiviert nie; die Freigabe erfolgt durch einen Administrator im Cockpit.'],
+        'catalog:admin' => ['Catalogs verwalten', 'Catalogs und Anreicherung verwalten.', 'Nur mit persönlichem Token, nie über OAuth.'],
+    ];
+
+    /** Name des Profils, dessen Scopes genau den übergebenen entsprechen (für die Anzeige), sonst null. @param list<string> $scopes */
+    public static function labelForScopes(array $scopes): ?string
+    {
+        sort($scopes);
+        foreach (self::all() as $id => $p) {
+            $have = $p['scopes'];
+            sort($have);
+            if ($have !== [] && $have === $scopes) {
+                return (string) $p['label'];
+            }
+        }
+        return null;
+    }
+
     /** Scope → Anwendungsberechtigung, die der Besitzer zusätzlich haben muss. */
     public const SCOPE_PERMISSION = ['articles:read' => 'personal.area', 'drafts:write' => 'draft.create', 'catalog:admin' => 'workload.manage', 'engineering:propose' => 'workload.manage'];
 

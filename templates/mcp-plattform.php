@@ -44,7 +44,7 @@ $reauth = count(array_filter($clients, static fn($c) => $c['reauth']));
 <?= V::render('_admin-nav', ['active' => 'mcp-plattform']) ?>
 <?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true, 'action' => $action ?? null]) ?>
 <?php if (!empty($newToken)): ?><p class="notice" role="status"><strong>Dein neues Token (nur jetzt sichtbar):</strong><br><code><?= V::e($newToken) ?></code></p><?php endif; ?>
-<p class="action-bar"><?php if ($manage): ?><a class="btn" href="/admin/mcp-plattform/einrichtung">Einrichtung …</a> <?php endif; ?><a class="btn btn-primary" href="#dlg-token" data-dialog-open="dlg-token">Persönliches Token erzeugen …</a><?php if ($manage): ?> <a class="btn" href="#dlg-client" data-dialog-open="dlg-client">OAuth-Client anlegen …</a><?php endif; ?></p>
+<p class="action-bar"><?php if ($manage): ?><a class="btn" href="/admin/mcp-plattform/einrichtung">Einrichtung …</a> <a class="btn" href="/admin/mcp-plattform/client-einrichten">Client verbinden</a> <?php endif; ?><a class="btn btn-primary" href="#dlg-token" data-dialog-open="dlg-token">Persönliches Token erzeugen …</a><?php if ($manage): ?> <a class="btn" href="#dlg-client" data-dialog-open="dlg-client">OAuth-Client anlegen …</a><?php endif; ?></p>
 <nav class="mc-tabs" aria-label="Bereiche der MCP-Plattform"><?php foreach ($tabs as $tid => $tl): ?><a href="<?= V::e($u($tid)) ?>"<?= $tab === $tid ? ' aria-current="page"' : '' ?>><?= V::e($tl) ?></a><?php endforeach; ?></nav>
 
 <?php if ($tab === 'uebersicht'): ?>
