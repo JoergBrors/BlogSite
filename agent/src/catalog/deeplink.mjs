@@ -22,7 +22,7 @@ export function linkPolicyHash(p) {
   const s = (a) => [...(a ?? [])].map(String).sort();
   const base = { e: p?.enabled === true, h: s(p?.hosts), p: s(p?.paths), t: s(p?.types ?? ['html', 'json', 'text']), l: p?.maxLinks ?? 2, b: p?.maxBytes ?? 1_000_000 };
   const ext = {}; // neue Felder nur wenn gesetzt: alte Richtlinien behalten ihren Hash (keine Invalidierung)
-  if (p?.exactPaths?.length) ext.x = s(p.exactPaths); if (p?.exclude?.length) ext.n = s(p.exclude); for (const [k, f] of [['maxDepth', 'd'], ['maxRequests', 'r'], ['maxTotalBytes', 'tb'], ['maxRunSeconds', 's']]) if (p?.[k] != null) ext[f] = p[k];
+  if (p?.exactPaths?.length) ext.x = s(p.exactPaths); if (p?.exclude?.length) ext.n = s(p.exclude); if (p?.excludePatterns?.length) ext.xp = s(p.excludePatterns); if (p?.prefer?.length) ext.pf = p.prefer.map((x) => `${x.match}:${x.weight}`).sort(); if (p?.classify) ext.cl = JSON.stringify(p.classify); for (const [k, f] of [['maxDepth', 'd'], ['maxRequests', 'r'], ['maxTotalBytes', 'tb'], ['maxRunSeconds', 's']]) if (p?.[k] != null) ext[f] = p[k];
   return createHash('sha256').update(JSON.stringify({ ...base, ...ext })).digest('hex').slice(0, 12);
 }
 
@@ -32,6 +32,7 @@ export function policyCheck(policy, url) {
   if (u.protocol !== 'https:' || u.username || u.password) return 'invalid';
   if (!(policy?.enabled && (policy.hosts ?? []).includes(u.hostname.toLowerCase()))) return 'host_not_allowed';
   const path = u.pathname; if ((policy.exclude ?? []).some((x) => path.startsWith(x))) return 'excluded'; // Ausschlüsse gewinnen immer
+  const low = path.toLowerCase(); if ((policy.excludePatterns ?? []).some((x) => low.includes(x))) return 'excluded_pattern';
   const pre = policy.paths ?? []; const exact = policy.exactPaths ?? []; const trim = (x) => x.replace(/\/+$/, '');
   if ((pre.length || exact.length) && !exact.some((e) => trim(path) === trim(e)) && !pre.some((p) => path.startsWith(p))) return 'path_not_allowed';
   return null;
@@ -45,16 +46,30 @@ export function policyCheck(policy, url) {
  */
 export function selectLinks(policy, urls, o = {}) {
   const skipped = {}; const seen = new Set(); const eligible = []; const bump = (k) => { skipped[k] = (skipped[k] ?? 0) + 1; }; let candidates = 0;
-  const list = (urls ?? []).map((x, i) => (typeof x === 'string' ? { url: x, score: 0, i } : x && typeof x.url === 'string' ? { url: x.url, score: Number(x.score) || 0, i } : null)).filter(Boolean).sort((a, b) => b.score - a.score || a.i - b.i); // Relevanz zuerst, sonst Eingangsreihenfolge
-  for (const { url: raw } of list) {
+  const pref = (policy?.prefer ?? []); const boost = (url, text) => { let s = 0; const hay = `${(() => { try { return new URL(url, o.base).pathname; } catch { return String(url); } })()} ${text ?? ''}`.toLowerCase(); for (const p of pref) if (hay.includes(p.match)) s += p.weight; return s; }; // Priorisierung nach Textbausteinen in Pfad und Linktext
+  const list = (urls ?? []).map((x, i) => (typeof x === 'string' ? { url: x, score: boost(x, ''), i } : x && typeof x.url === 'string' ? { url: x.url, score: (Number(x.score) || 0) + boost(x.url, x.text), i, text: x.text } : null)).filter(Boolean).sort((a, b) => b.score - a.score || a.i - b.i); // Relevanz zuerst, sonst Eingangsreihenfolge
+  const xp = policy?.excludePatterns ?? [];
+  for (const { url: raw, text } of list) {
     candidates++;
+    if (text && xp.some((x) => String(text).toLowerCase().includes(x))) { bump('excluded_pattern'); continue; } // andere Klasse laut Linktext
     const n = normalizeLink(raw, o.base); if (!n) { bump('invalid'); continue; }
     if (seen.has(n)) { bump('duplicate'); continue; } seen.add(n);
-    const c = policyCheck(policy, n); if (c) { bump(c); continue; }
+    const c = policyCheck(policy, n); if (c) { bump(c); continue; } // ausgeschlossene Klassen/Pfade zählen nie auf das Budget (maxLinks)
     if (eligible.length >= (policy.maxLinks ?? 2)) { bump('limit'); continue; }
     eligible.push(n);
   }
   return { eligible, skipped, candidates };
+}
+
+/**
+ * Dokumentklassifikation aus der Link-Richtlinie (`classify`): Dokumenttyp und Klasse über Textbausteine in Pfad/Titel, Saison als erste Jahreszahl 19xx/20xx in Pfad, sonst Titel.
+ * Unbekanntes bleibt weggelassen (nie geraten). @returns {{docType?:string, docClass?:string, season?:number}}
+ */
+export function classifyDoc(policy, url, title = '') {
+  const c = policy?.classify; if (!c) return {}; let path = ''; try { path = new URL(url).pathname; } catch { /* ohne Pfad */ } const hay = `${path} ${title}`.toLowerCase(); const out = {};
+  for (const [k, f] of [['docType', 'docType'], ['class', 'docClass']]) for (const [m, v] of Object.entries(c[k] ?? {})) if (hay.includes(m)) { out[f] = v; break; }
+  if (c.season) { const re = /(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/; const y = re.exec(path) ?? re.exec(title); if (y) out.season = Number(y[1]); }
+  return out;
 }
 
 /** @returns {Promise<{code:string, doc?:{url,title,type,hash,sections,facts}}>} Codes: ok, invalid, host_not_allowed, path_not_allowed, type_not_allowed, blocked, too_large, network, http_<n>, format */
@@ -78,7 +93,7 @@ export async function fetchReference(url, policy, { fetchImpl, resolve, observe,
   const facts = extractFacts({ title: d.title, summary: d.sections.slice(0, 8).map((s) => s.t).join('\n').slice(0, 6000), canonical_url: u.href });
   const tables = type === 'html' ? parseTables(r.text, { maxTables: 10 }).map((t) => ({ heading: t.heading, header: t.header, rowCount: t.rows.length, rows: t.rows.slice(0, 20) })) : []; // Tabellenstruktur statt Fließtext (M8)
   const bytes = Buffer.byteLength(r.text);
-  return { code: 'ok', doc: { url: u.href, title: d.title, type, hash: createHash('sha256').update(r.text).digest('hex'), sections: d.sections, facts, extraction: 'ok', adapterVersion: type === 'html' ? TABLE_V : '1', bytes, ...(tables.length ? { tables } : {}) }, bytes, ...(type === 'html' ? { links: extractHtmlLinks(r.text, u.href, { max: 60 }), raw: r.text } : {}) };
+  return { code: 'ok', doc: { url: u.href, title: d.title, type, hash: createHash('sha256').update(r.text).digest('hex'), sections: d.sections, truncation: d.truncation, facts, extraction: d.truncation?.truncated ? 'partial' : 'ok', adapterVersion: type === 'html' ? TABLE_V : '1', bytes, ...(tables.length ? { tables } : {}) }, bytes, ...(type === 'html' ? { links: extractHtmlLinks(r.text, u.href, { max: 60 }), raw: r.text } : {}) };
 }
 
 /**

@@ -1,0 +1,528 @@
+{
+  "schemaVersion": 2,
+  "id": "blogsite.german-moto-masters-600-v2",
+  "name": "German Moto Masters – Klasse 600",
+  "version": "1.2.0",
+  "category": "motorsport",
+  "visibility": "public",
+  "description": "GMM 600: Platzierungen, Punkte, Rookie-Wertung, Rennberichte, Termine, Reglement und Superpole. Offizielle Serien-News inkl. klassenübergreifender Termine; Ergebnisse nur für Klasse 600 auswerten. Gaststarter separat. Tabellenzeilen (Meisterschaft, Rookie) und PDF-Ergebnislisten werden als strukturierte Fakten ausgewertet (DEV-Vorlage, nicht gegen die Live-Seiten verifiziert).",
+  "retention_days": 730,
+  "history_days": 730,
+  "sources": [
+    {
+      "id": "gmm-news",
+      "name": "Offizielle News und Saisontermine – WordPress JSON",
+      "type": "json",
+      "url": "https://www.german-moto-masters.de/wp-json/wp/v2/posts?per_page=20&_fields=id,link,title,excerpt,date_gmt,modified_gmt",
+      "trust": "official",
+      "enabled": false,
+      "rules": {
+        "map": {
+          "external_id": "link",
+          "title": "title.rendered",
+          "summary": "excerpt.rendered",
+          "canonical_url": "link",
+          "published_at": "date_gmt",
+          "updated_at": "modified_gmt",
+          "attr:wp_id": "id"
+        },
+        "filter": []
+      },
+      "freshness": {
+        "kind": "news",
+        "maxAgeDays": 365,
+        "basis": "published",
+        "severity": "warning"
+      },
+      "maxRecords": 20,
+      "attribution": "German Moto Masters – offizielle Informationen; Ergebnisse und Termine anhand der Originalquelle prüfen.",
+      "display": {
+        "badge": "GMM – News und Termine"
+      }
+    },
+    {
+      "id": "gmm-results",
+      "name": "Offizielle 600er-Ergebnisse, Rookie, Rennberichte und Reglement",
+      "type": "json",
+      "url": "https://www.german-moto-masters.de/wp-json/wp/v2/pages?slug=ergebnisse_600ccm,rookie-of-the-year-600ccm,rennberichte,reglement&_fields=id,link,title,content,date_gmt,modified_gmt",
+      "trust": "official",
+      "enabled": false,
+      "rules": {
+        "map": {
+          "external_id": "link",
+          "title": "title.rendered",
+          "summary": "content.rendered",
+          "canonical_url": "link",
+          "published_at": "date_gmt",
+          "updated_at": "modified_gmt",
+          "attr:wp_id": "id"
+        },
+        "filter": []
+      },
+      "freshness": {
+        "kind": "historical",
+        "basis": "none",
+        "severity": "warning"
+      },
+      "maxRecords": 20,
+      "attribution": "German Moto Masters – offizielle Informationen; Ergebnisse und Termine anhand der Originalquelle prüfen.",
+      "display": {
+        "badge": "GMM – Ergebnisse und Reglement"
+      }
+    }
+  ],
+  "processing": [
+    {
+      "type": "fetch"
+    },
+    {
+      "type": "parse"
+    },
+    {
+      "type": "map"
+    },
+    {
+      "type": "filter"
+    },
+    {
+      "type": "normalize"
+    },
+    {
+      "type": "deduplicate"
+    },
+    {
+      "type": "enrich"
+    }
+  ],
+  "policy": {
+    "reviewRequired": true,
+    "autoPublish": false
+  },
+  "linkPolicy": {
+    "enabled": true,
+    "hosts": [
+      "www.german-moto-masters.de"
+    ],
+    "paths": [
+      "/allgemeines/",
+      "/fahrer-klasse-600ccm/",
+      "/rennbericht-",
+      "/terminkalender-",
+      "/ergebnisse_600ccm/",
+      "/rookie-of-the-year-600ccm/",
+      "/wp-content/uploads/"
+    ],
+    "types": [
+      "html",
+      "pdf"
+    ],
+    "maxLinks": 5,
+    "maxBytes": 500000,
+    "maxDepth": 2,
+    "maxRequests": 30,
+    "maxTotalBytes": 5000000,
+    "maxRunSeconds": 120,
+    "excludePatterns": [
+      "125ccm",
+      "300ccm",
+      "1000ccm"
+    ],
+    "prefer": [
+      {
+        "match": "600",
+        "weight": 5
+      },
+      {
+        "match": ".pdf",
+        "weight": 2
+      },
+      {
+        "match": "125ccm",
+        "weight": -5
+      }
+    ],
+    "classify": {
+      "docType": {
+        "ergebnis": "results",
+        "rennbericht": "report",
+        "reglement": "regulation",
+        "terminkalender": "schedule",
+        "rookie": "standings",
+        "fahrer-klasse": "riders"
+      },
+      "class": {
+        "600ccm": "600"
+      },
+      "season": true
+    }
+  },
+  "compatibility": {
+    "legacyLookup": true
+  },
+  "enrichment": {
+    "enabled": false,
+    "execution": {
+      "mode": "deterministic",
+      "maxRequestsPerRun": 20,
+      "maxDepth": 1,
+      "maxConcurrency": 1,
+      "maxRunSeconds": 120
+    },
+    "cache": {
+      "enabled": true,
+      "scope": "catalog",
+      "negativeCacheHours": 6,
+      "respectHttpCacheHeaders": true
+    },
+    "rules": [
+      {
+        "id": "gmm-news-detail",
+        "name": "News, Termine, Rennbericht und Superpole – Originalartikel",
+        "type": "article_url",
+        "enabled": false,
+        "sourceIds": [
+          "gmm-news"
+        ],
+        "dependsOn": [],
+        "input": {
+          "field": "canonical_url"
+        },
+        "limits": {
+          "maxPerRun": 10,
+          "cacheDays": 1,
+          "minIntervalMs": 1500
+        },
+        "output": {
+          "target": "enrichment.news",
+          "includeProvenance": true,
+          "persistRawBody": false
+        },
+        "http": {
+          "method": "GET",
+          "allowedHosts": [
+            "www.german-moto-masters.de",
+            "german-moto-masters.de"
+          ],
+          "allowedContentTypes": [
+            "text/html",
+            "application/xhtml+xml"
+          ],
+          "maxBytes": 1000000,
+          "timeoutSeconds": 20,
+          "maxRedirects": 2
+        },
+        "extract": {
+          "title": true,
+          "description": true,
+          "articleBody": true,
+          "author": false,
+          "publishedAt": true,
+          "updatedAt": true,
+          "references": true,
+          "identifiers": []
+        }
+      },
+      {
+        "id": "gmm-results-detail",
+        "name": "Ergebnisse 600, Rookie-Wertung und Reglement – Originalseite",
+        "type": "article_url",
+        "enabled": false,
+        "sourceIds": [
+          "gmm-results"
+        ],
+        "dependsOn": [],
+        "input": {
+          "field": "canonical_url"
+        },
+        "limits": {
+          "maxPerRun": 4,
+          "cacheDays": 1,
+          "minIntervalMs": 1500
+        },
+        "output": {
+          "target": "enrichment.results",
+          "includeProvenance": true,
+          "persistRawBody": false
+        },
+        "http": {
+          "method": "GET",
+          "allowedHosts": [
+            "www.german-moto-masters.de",
+            "german-moto-masters.de"
+          ],
+          "allowedContentTypes": [
+            "text/html",
+            "application/xhtml+xml"
+          ],
+          "maxBytes": 1000000,
+          "timeoutSeconds": 20,
+          "maxRedirects": 2
+        },
+        "extract": {
+          "title": true,
+          "description": true,
+          "articleBody": true,
+          "author": false,
+          "publishedAt": true,
+          "updatedAt": true,
+          "references": true,
+          "identifiers": []
+        }
+      }
+    ]
+  },
+  "factSchemas": [
+    {
+      "type": "standing",
+      "schemaVersion": 1,
+      "dataClass": "fact",
+      "naturalKey": [
+        "season",
+        "rank"
+      ],
+      "fields": [
+        {
+          "name": "season",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "rank",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "first_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "last_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "bike",
+          "type": "string"
+        },
+        {
+          "name": "points",
+          "type": "decimal",
+          "required": true
+        }
+      ],
+      "extract": {
+        "kind": "html.table",
+        "urlMatch": "/ergebnisse_600ccm/?$",
+        "select": {
+          "headerHas": [
+            "Platz",
+            "Punkte"
+          ]
+        },
+        "columns": [
+          {
+            "name": "rank",
+            "from": [
+              "Platz"
+            ]
+          },
+          {
+            "name": "first_name",
+            "from": [
+              "Fahrer Vorname"
+            ]
+          },
+          {
+            "name": "last_name",
+            "from": [
+              "Fahrer Nachname"
+            ]
+          },
+          {
+            "name": "number",
+            "from": [
+              "Startnummer"
+            ]
+          },
+          {
+            "name": "bike",
+            "from": [
+              "Motorrad"
+            ]
+          },
+          {
+            "name": "points",
+            "from": [
+              "Punkte"
+            ]
+          }
+        ],
+        "constants": {
+          "season": 2026
+        },
+        "locale": "de"
+      }
+    },
+    {
+      "type": "rookie_standing",
+      "schemaVersion": 1,
+      "dataClass": "fact",
+      "naturalKey": [
+        "season",
+        "rank"
+      ],
+      "fields": [
+        {
+          "name": "season",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "rank",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "first_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "last_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "bike",
+          "type": "string"
+        },
+        {
+          "name": "points",
+          "type": "decimal",
+          "required": true
+        }
+      ],
+      "extract": {
+        "kind": "html.table",
+        "urlMatch": "/rookie-of-the-year-600ccm/?$",
+        "select": {
+          "headerHas": [
+            "Platz",
+            "Punkte"
+          ]
+        },
+        "columns": [
+          {
+            "name": "rank",
+            "from": [
+              "Platz"
+            ]
+          },
+          {
+            "name": "first_name",
+            "from": [
+              "Fahrer Vorname"
+            ]
+          },
+          {
+            "name": "last_name",
+            "from": [
+              "Fahrer Nachname"
+            ]
+          },
+          {
+            "name": "number",
+            "from": [
+              "Startnummer"
+            ]
+          },
+          {
+            "name": "bike",
+            "from": [
+              "Motorrad"
+            ]
+          },
+          {
+            "name": "points",
+            "from": [
+              "Punkte"
+            ]
+          }
+        ],
+        "constants": {
+          "season": 2026
+        },
+        "locale": "de"
+      }
+    },
+    {
+      "type": "race_result",
+      "schemaVersion": 1,
+      "dataClass": "event",
+      "naturalKey": [
+        "race",
+        "rank"
+      ],
+      "fields": [
+        {
+          "name": "race",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "rank",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "rider",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "time_ms",
+          "type": "duration"
+        }
+      ],
+      "extract": {
+        "kind": "pdf.table",
+        "urlMatch": "\\.pdf$",
+        "headerStart": "Platz",
+        "columns": [
+          {
+            "name": "rank",
+            "from": [
+              "Platz"
+            ]
+          },
+          {
+            "name": "rider",
+            "from": [
+              "Fahrer"
+            ]
+          },
+          {
+            "name": "time_ms",
+            "from": [
+              "Zeit"
+            ]
+          }
+        ],
+        "constants": {
+          "race": 1
+        }
+      }
+    }
+  ]
+}

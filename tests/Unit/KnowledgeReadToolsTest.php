@@ -138,4 +138,20 @@ final class KnowledgeReadToolsTest extends TestCase
             $this->assertSame('articles:read', $tools[$n][2], $n);
         }
     }
+
+    public function testEnrichmentsProveRuleHashAndEvaluatedConfigHashAndNeverGuessCurrentForLegacyRows(): void
+    {
+        $this->pdo->prepare("INSERT INTO catalog_records (catalog_id, source_id, external_id, catalog_version, title, retrieved_at, first_seen_at, content_hash) VALUES (?, 's', 'r1', 1, 'R', NOW(), NOW(), ?)")->execute([$this->pub, str_repeat('a', 64)]);
+        $rid = (int) $this->pdo->lastInsertId();
+        $ins = $this->pdo->prepare("INSERT INTO catalog_enrichment_results (catalog_id, record_id, rule_id, rule_type, status, code, config_hash, content_hash, data, provenance, fetched_at, rule_hash, link_policy_hash, fact_schema_hash, adapter_version, evaluated_config_hash, evaluated_at, lifecycle_state)
+            VALUES (?, ?, ?, 'article_url', 'ok', 'ok', 'cfg1', ?, '{\"a\":1}', '{}', NOW(), ?, ?, ?, ?, ?, ?, ?)");
+        $ins->execute([$this->pub, $rid, 'neu', str_repeat('b', 64), 'abcdef0123456789', 'off', 'none', '1', '0123456789abcdef', '2027-01-01 09:00:00', 'complete']);
+        $ins->execute([$this->pub, $rid, 'alt', str_repeat('c', 64), null, null, null, null, null, null, null]);
+        $r = $this->tools->run('catalog_get_enrichments', ['catalog' => 'tst-read-pub', 'recordId' => $rid]);
+        $by = array_column($r['items'], 'lifecycle', 'ruleId');
+        $this->assertSame(['abcdef0123456789', '0123456789abcdef', '1', 'complete', true], [$by['neu']['ruleHash'], $by['neu']['evaluatedConfigHash'], $by['neu']['adapterVersion'], $by['neu']['state'], $by['neu']['proven']]);
+        $this->assertSame([null, false], [$by['alt']['evaluatedConfigHash'], $by['alt']['proven']], 'Altzeile: unbekannt, nicht als aktuell geraten');
+        $st = $this->tools->run('catalog_get_statistics', ['catalog' => 'tst-read-pub'])['statistics'];
+        $this->assertSame([1, 1], [$st['enrichmentsWithEvaluatedHash'], $st['enrichmentsWithoutEvaluatedHash']]);
+    }
 }

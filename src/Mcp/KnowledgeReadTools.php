@@ -111,12 +111,14 @@ final class KnowledgeReadTools
         $c = $this->pdo->prepare("SELECT COUNT(*) FROM catalog_enrichment_results WHERE {$cond}");
         $c->execute($p);
         $total = (int) $c->fetchColumn();
-        $st = $this->pdo->prepare("SELECT record_id, rule_id, rule_type, data, provenance, fetched_at, content_hash, validity FROM catalog_enrichment_results WHERE {$cond} ORDER BY record_id, rule_id LIMIT " . (int) $limit . ' OFFSET ' . (int) $offset);
+        $st = $this->pdo->prepare("SELECT record_id, rule_id, rule_type, data, provenance, fetched_at, content_hash, validity, rule_hash, link_policy_hash, fact_schema_hash, adapter_version, evaluated_config_hash, evaluated_at, lifecycle_state, config_hash FROM catalog_enrichment_results WHERE {$cond} ORDER BY record_id, rule_id LIMIT " . (int) $limit . ' OFFSET ' . (int) $offset);
         $st->execute($p);
         $keep = self::fields($a);
         $rows = [];
         foreach ($st->fetchAll() as $r) {
             $rows[] = self::pick(['recordId' => (int) $r['record_id'], 'ruleId' => (string) $r['rule_id'], 'type' => (string) $r['rule_type'], 'data' => self::decode($r['data']), 'validity' => (string) $r['validity'],
+                'lifecycle' => ['ruleHash' => $r['rule_hash'], 'linkPolicyHash' => $r['link_policy_hash'], 'factSchemaHash' => $r['fact_schema_hash'], 'adapterVersion' => $r['adapter_version'], 'evaluatedConfigHash' => $r['evaluated_config_hash'], 'evaluatedAt' => $r['evaluated_at'],
+                    'state' => $r['lifecycle_state'], 'configHash' => $r['config_hash'], 'proven' => $r['evaluated_config_hash'] !== null], // NULL = unbekannt (Altzeile), nie als aktuell geraten
                 'provenance' => ['fetchedAt' => (string) $r['fetched_at'], 'contentHash' => (string) $r['content_hash'], 'sources' => self::sources(self::decode($r['provenance']))]], $keep);
         }
         return ['catalog' => $key] + $this->budget($rows, $offset, $total, $max);
@@ -163,17 +165,21 @@ final class KnowledgeReadTools
         [$limit, $offset, $max] = self::page($a);
         $w = ["d.catalog_id = ?", "d.status = 'ok'"];
         $p = [$cid];
-        foreach (['dataClass' => 'd.data_class', 'type' => 'd.content_type', 'sourceId' => 'd.source_id'] as $in => $col) {
+        foreach (['dataClass' => 'd.data_class', 'type' => 'd.content_type', 'sourceId' => 'd.source_id', 'docType' => 'd.doc_type', 'class' => 'd.doc_class'] as $in => $col) {
             if (preg_match('/^[A-Za-z0-9_.\/+-]{1,40}$/', (string) ($a[$in] ?? '')) === 1) {
                 $w[] = $col . ' = ?';
                 $p[] = (string) $a[$in];
             }
         }
+        if (($a['season'] ?? 0) >= 1900 && ($a['season'] ?? 0) <= 2100) {
+            $w[] = 'd.season = ?';
+            $p[] = (int) $a['season'];
+        }
         $cond = implode(' AND ', $w);
         $c = $this->pdo->prepare("SELECT COUNT(*) FROM technical_documents d WHERE {$cond}");
         $c->execute($p);
         $total = (int) $c->fetchColumn();
-        $st = $this->pdo->prepare("SELECT d.id, d.source_id, d.url, d.title, d.content_type, d.fetched_at, d.revision, d.extraction_status, d.index_status, d.data_class, d.valid_until, d.bytes,
+        $st = $this->pdo->prepare("SELECT d.id, d.source_id, d.url, d.title, d.content_type, d.fetched_at, d.revision, d.extraction_status, d.index_status, d.data_class, d.valid_until, d.bytes, d.truncated, d.original_chars, d.stored_chars, d.doc_type, d.season, d.doc_class, d.parent_record_id,
             (SELECT COUNT(*) FROM technical_document_sections s WHERE s.doc_id = d.id) AS sections, (SELECT COUNT(*) FROM technical_document_tables t WHERE t.doc_id = d.id) AS tables_n
             FROM technical_documents d WHERE {$cond} ORDER BY d.fetched_at DESC, d.id DESC LIMIT " . (int) $limit . ' OFFSET ' . (int) $offset);
         $st->execute($p);
@@ -182,7 +188,8 @@ final class KnowledgeReadTools
         foreach ($st->fetchAll() as $r) {
             $rows[] = self::pick(['documentId' => (int) $r['id'], 'url' => (string) $r['url'], 'title' => self::text((string) $r['title']), 'type' => (string) $r['content_type'], 'sourceId' => (string) $r['source_id'],
                 'revision' => (int) $r['revision'], 'extractionStatus' => $r['extraction_status'], 'indexStatus' => $r['index_status'], 'dataClass' => $r['data_class'], 'validUntil' => $r['valid_until'],
-                'bytes' => $r['bytes'] === null ? null : (int) $r['bytes'], 'sections' => (int) $r['sections'], 'tables' => (int) $r['tables_n'], 'fetchedAt' => (string) $r['fetched_at']], $keep);
+                'bytes' => $r['bytes'] === null ? null : (int) $r['bytes'], 'truncated' => $r['truncated'] === null ? null : (bool) $r['truncated'], 'originalChars' => $r['original_chars'] === null ? null : (int) $r['original_chars'], 'storedChars' => $r['stored_chars'] === null ? null : (int) $r['stored_chars'],
+                'docType' => $r['doc_type'], 'season' => $r['season'] === null ? null : (int) $r['season'], 'class' => $r['doc_class'], 'parentRecordId' => $r['parent_record_id'] === null ? null : (int) $r['parent_record_id'], 'sections' => (int) $r['sections'], 'tables' => (int) $r['tables_n'], 'fetchedAt' => (string) $r['fetched_at']], $keep);
         }
         return ['catalog' => $key] + $this->budget($rows, $offset, $total, $max);
     }
@@ -290,6 +297,10 @@ final class KnowledgeReadTools
             'records' => $one('SELECT COUNT(*) FROM catalog_records WHERE catalog_id = ?'),
             'enrichments' => $one("SELECT COUNT(*) FROM catalog_enrichment_results WHERE catalog_id = ? AND status = 'ok'"),
             'documents' => $one("SELECT COUNT(*) FROM technical_documents WHERE catalog_id = ? AND status = 'ok'"),
+            'enrichmentsWithEvaluatedHash' => $one("SELECT COUNT(*) FROM catalog_enrichment_results WHERE catalog_id = ? AND status = 'ok' AND evaluated_config_hash IS NOT NULL"),
+            'enrichmentsWithoutEvaluatedHash' => $one("SELECT COUNT(*) FROM catalog_enrichment_results WHERE catalog_id = ? AND status = 'ok' AND evaluated_config_hash IS NULL"),
+            'documentsTruncated' => $one('SELECT COUNT(*) FROM technical_documents WHERE catalog_id = ? AND truncated = 1'),
+            'documentsWithParent' => $one("SELECT COUNT(*) FROM technical_documents WHERE catalog_id = ? AND status = 'ok' AND parent_record_id IS NOT NULL"),
             'factsCurrent' => $one('SELECT COUNT(*) FROM catalog_facts WHERE catalog_id = ? AND is_current = 1'),
             'factConflicts' => $one('SELECT COUNT(*) FROM catalog_facts WHERE catalog_id = ? AND conflict = 1'),
             'factsByType' => array_column($byType->fetchAll(), 'n', 'fact_type'),

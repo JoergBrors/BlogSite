@@ -26,6 +26,12 @@ final class LinkPolicy
                 return 'excluded';
             }
         }
+        $lower = strtolower($path);
+        foreach ((array) ($lp['excludePatterns'] ?? []) as $x) { // Textbausteine im Pfad (z. B. andere Rennklassen)
+            if ($x !== '' && str_contains($lower, (string) $x)) {
+                return 'excluded_pattern';
+            }
+        }
         $prefixes = (array) ($lp['paths'] ?? []);
         $exact = (array) ($lp['exactPaths'] ?? []);
         if ($prefixes === [] && $exact === []) {

@@ -50,7 +50,40 @@
     "maxLinks": 5,
     "maxBytes": 500000,
     "maxDepth": 2,
-    "maxRequests": 30
+    "maxRequests": 30,
+    "excludePatterns": [
+      "125ccm",
+      "300ccm",
+      "1000ccm"
+    ],
+    "prefer": [
+      {
+        "match": "600",
+        "weight": 5
+      },
+      {
+        "match": ".pdf",
+        "weight": 2
+      },
+      {
+        "match": "125ccm",
+        "weight": -5
+      }
+    ],
+    "classify": {
+      "docType": {
+        "ergebnis": "results",
+        "rennbericht": "report",
+        "reglement": "regulation",
+        "terminkalender": "schedule",
+        "rookie": "standings",
+        "fahrer-klasse": "riders"
+      },
+      "class": {
+        "600ccm": "600"
+      },
+      "season": true
+    }
   },
   "factSchemas": [
     {

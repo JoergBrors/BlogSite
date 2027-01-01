@@ -95,9 +95,15 @@ final class EnrichmentRunsTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
-        $this->pdo->prepare("UPDATE connect_runtime SET commands_supported = 'catalog.fetch' WHERE connection_id = ?")->execute([$this->conn]);
-        $this->expectExceptionMessage('enrichment.run');
-        $this->runs->request('tst-runs', 'full', [], 10, 'mcp:x');
+        // Echte DEV-Runtimes können inzwischen enrichment.run melden: die Fähigkeit wird nur innerhalb dieser Transaktion für alle entzogen und danach zurückgerollt.
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->exec("UPDATE connect_runtime SET commands_supported = 'catalog.fetch'");
+            $this->expectExceptionMessage('enrichment.run');
+            $this->runs->request('tst-runs', 'full', [], 10, 'mcp:x');
+        } finally {
+            $this->pdo->rollBack();
+        }
     }
 
     public function testBudgetIsCappedAndAgentReportClosesRunOnlyOnceAndOnlyFromAssignedConnection(): void

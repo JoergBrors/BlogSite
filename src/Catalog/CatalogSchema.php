@@ -144,6 +144,54 @@ final class CatalogSchema
             }
             $lists[$k] = array_values($l);
         }
+        // Prioritäten und Klassifikation (Regressionskorrektur GMM): Textbausteine statt regulärer Ausdrücke (kein ReDoS); nur gesetzt, wenn angegeben
+        $token = static function (mixed $x, string $what): string {
+            $x = strtolower(trim((string) $x));
+            if (preg_match('#^[a-z0-9._~/-]{1,60}$#', $x) !== 1) {
+                throw new \InvalidArgumentException('Link-Richtlinie: ' . $what . ' ungültig (1–60 Zeichen a–z, 0–9, . _ ~ / -).');
+            }
+            return $x;
+        };
+        if (isset($p['excludePatterns'])) {
+            $l = [];
+            foreach ((array) $p['excludePatterns'] as $x) {
+                $l[$token($x, 'excludePatterns')] = true;
+            }
+            if (count($l) > 20) {
+                throw new \InvalidArgumentException('Link-Richtlinie: höchstens 20 Einträge in excludePatterns.');
+            }
+            $lists['excludePatterns'] = array_keys($l);
+        }
+        if (isset($p['prefer'])) {
+            $l = [];
+            foreach ((array) $p['prefer'] as $x) {
+                $w = is_array($x) ? filter_var($x['weight'] ?? 3, FILTER_VALIDATE_INT) : false;
+                if (!is_array($x) || $w === false || $w < -10 || $w > 10) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: prefer braucht {match, weight −10…10}.');
+                }
+                $l[] = ['match' => $token($x['match'] ?? '', 'prefer.match'), 'weight' => $w];
+            }
+            if (count($l) > 20) {
+                throw new \InvalidArgumentException('Link-Richtlinie: höchstens 20 Einträge in prefer.');
+            }
+            $lists['prefer'] = $l;
+        }
+        if (isset($p['classify'])) {
+            $c = is_array($p['classify']) ? $p['classify'] : [];
+            $o = [];
+            foreach (['docType', 'class'] as $k) {
+                foreach ((array) ($c[$k] ?? []) as $m => $v) {
+                    if (preg_match('/^[A-Za-z0-9_-]{1,24}$/', (string) $v) !== 1 || count($o[$k] ?? []) >= 20) {
+                        throw new \InvalidArgumentException('Link-Richtlinie: classify.' . $k . ' ungültig.');
+                    }
+                    $o[$k][$token($m, 'classify.' . $k)] = (string) $v;
+                }
+            }
+            if (!empty($c['season'])) {
+                $o['season'] = true;
+            }
+            $lists['classify'] = $o;
+        }
         $budgets = [];
         foreach (['maxDepth' => [1, 2], 'maxRequests' => [1, 100], 'maxTotalBytes' => [100_000, 20_000_000], 'maxRunSeconds' => [5, 300]] as $k => [$lo, $hi]) {
             if (!isset($p[$k])) {

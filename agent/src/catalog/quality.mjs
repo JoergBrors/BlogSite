@@ -28,6 +28,26 @@ function check(c) {
  * Gates für strukturierte Fakten (ADR-CATALOG-031, M9). Nur wirksam, wenn der Catalog Faktenschemas hat; sonst not_applicable.
  * Nachweis nur durch tatsächlich aus abgerufenen Dokumenten gelesene Zeilen: ohne Deep-Link-Lauf bleibt alles unknown, nie pass.
  */
+/**
+ * Dokumentbezogene Gates (Regressionskorrektur GMM): Kürzung ausdrücklich gemeldet, Klassifikation vollständig, Elterndatensatz verknüpft,
+ * Dokumente fremder Klassen/Saisons nicht abgerufen. Ohne Ausführung der Deep-Link-Stufe: nicht anwendbar bzw. unknown, nie PASS.
+ */
+export function docChecks(def, dl) {
+  const base = { scope: 'component' }; const lp = def?.linkPolicy; const on = !!lp?.enabled; const docs = dl?.out?.documents ?? [];
+  const ids = ['documents_not_truncated', 'documents_classified', 'documents_parent_linked', 'documents_in_scope'];
+  if (!on) return ids.map((id) => check({ id, ...base, na: true, value: null, why: 'Link-Richtlinie nicht aktiv' }));
+  const ok = docs.filter((x) => x.code === 'ok'); if (!dl || dl.status === 'skipped' || !ok.length) return ids.map((id) => check({ id, ...base, value: null, why: 'Keine abgerufenen Dokumente im Lauf: nicht belegt' }));
+  const cl = lp.classify; const wantClass = !!cl?.class; const wantType = !!cl?.docType; const wantSeason = !!cl?.season;
+  const trunc = ok.filter((x) => x.truncated === true); const unclassified = ok.filter((x) => (wantClass && !x.docClass) || (wantType && !x.docType) || (wantSeason && !x.season)); const noParent = ok.filter((x) => !x.parent);
+  const prefer = (lp.prefer ?? []).filter((p) => p.weight < 0).map((p) => p.match); const foreign = ok.filter((x) => prefer.some((m) => x.url.toLowerCase().includes(m)));
+  return [
+    check({ id: 'documents_not_truncated', ...base, value: trunc.length, threshold: 0, op: 'max', evidence: trunc.slice(0, 3).map((x) => ({ url: x.url })), why: trunc.length ? `${trunc.length} Dokument(e) ausdrücklich gekürzt (mehr als 200 Abschnitte); Kürzung ist in truncated/originalChars ausgewiesen` : 'kein Dokument gekürzt (lange Abschnitte werden verlustfrei geteilt)' }),
+    check({ id: 'documents_classified', ...base, na: !(wantClass || wantType || wantSeason), value: unclassified.length, threshold: 0, op: 'max', evidence: unclassified.slice(0, 3).map((x) => ({ url: x.url })), why: `${unclassified.length} von ${ok.length} Dokument(en) ohne Typ/Klasse/Saison laut linkPolicy.classify` }),
+    check({ id: 'documents_parent_linked', ...base, value: noParent.length, threshold: 0, op: 'max', evidence: noParent.slice(0, 3).map((x) => ({ url: x.url })), why: `${noParent.length} von ${ok.length} Dokument(en) ohne übergeordneten Datensatz (parentUrl)` }),
+    check({ id: 'documents_in_scope', ...base, na: !prefer.length, value: foreign.length, threshold: 0, op: 'max', evidence: foreign.slice(0, 3).map((x) => ({ url: x.url })), why: `${foreign.length} Dokument(e) entsprechen abgewerteten Bausteinen (prefer mit negativem Gewicht)` }),
+  ];
+}
+
 export function factChecks(def, dl) {
   const schemas = (def?.factSchemas ?? []).filter((s) => s.extract); const base = { scope: 'component' };
   const none = (id, why) => check({ id, ...base, na: true, value: null, why });
@@ -145,6 +165,7 @@ export function evaluate(d, def, p = {}, o = {}) {
       const value = dl.status === 'failed' || !fetched ? false : (rp == null ? null : persisted === fetched && mcpOk);
       return check({ id: 'deeplink_documents', scope: 'component', value, critical: true, evidence: [{ eligible: o?.eligible ?? 0, requested: o?.requested ?? 0, fetched, failed: o?.failed ?? 0, persisted, mcpRetrievable: rp ? mcpOk : null, skipped: o?.skipped ?? {}, byCode: o?.byCode ?? {} }], why: value === true ? `${fetched} Deep-Link-Dokument(e) abgerufen, ${persisted} gespeichert, über knowledge_get_document abrufbar` : value === null ? 'Dokumente abgerufen, aber Server-Replay (Speicherung/MCP) nicht belegt' : `Deep Links konfiguriert, aber kein belegtes Dokument: ${dl.errors.join(', ') || 'Replay fehlgeschlagen'}` });
     })(),
+    ...docChecks(def, d.stages?.find((s) => s.stage === 'deeplinks')),
     ...factChecks(def, d.stages?.find((s) => s.stage === 'deeplinks')),
     check({ id: 'mcp_availability', scope: 'component', value: mcpStage?.status === 'ok' && (mcpStage.out?.checked ?? 0) > 0 ? (mcpStage.out.ok === mcpStage.out.checked) : mcpStage?.status === 'failed' ? false : null, critical: false, threshold: null, why: mcpStage?.status === 'ok' ? `knowledge_get_item über den echten MCP-Pfad: ${mcpStage.out?.ok}/${mcpStage.out?.checked} Datensätze abrufbar` : mcpStage?.status === 'simulated' ? 'MCP-Stufe nur simuliert (kein Server-Replay): nicht nachgewiesen' : 'MCP-Stufe nicht ausgeführt: nicht nachgewiesen', evidence: mcpStage?.out?.checked !== undefined ? [{ tool: mcpStage.out.tool, checked: mcpStage.out.checked, ok: mcpStage.out.ok }] : [] }),
     check({ id: 'server_replay_consistent', scope: 'component', value: persStage?.status === 'simulated' || !persStage?.out ? null : persStage.out.rejected === 0 && persStage.out.stored === (d.records ?? 0), evidence: persStage?.out ? [{ stored: persStage.out.stored, rejected: persStage.out.rejected, records: d.records ?? 0 }] : [], why: 'Server-Replay hat genau die Datensätze des Dry-Runs übernommen' }),
