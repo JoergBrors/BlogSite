@@ -1,6 +1,6 @@
 # Capability-Gesamtmatrix
 
-Stand: Commit `3c468d8cae76e53d33cf05284ee3ba3c86b79098`, Arbeitsbaum `dirty:900716e4ad259b5f`, Fixture-Version `436a174358c6c06d`. **Nur PASS zählt als bestanden. FAIL, SKIP, BLOCKED, MANUAL, READY, STALE und NOT_RUN werden getrennt ausgewiesen.** Ergebnisse, die nicht zu diesem Stand gehören, stehen als STALE.
+Stand: Commit `eeb39c8c743b8b2a01030a387f0727212bec94c8`, Arbeitsbaum `clean`, Fixture-Version `436a174358c6c06d`. **Nur PASS zählt als bestanden. FAIL, SKIP, BLOCKED, MANUAL, READY, STALE und NOT_RUN werden getrennt ausgewiesen.** Ergebnisse, die nicht zu diesem Stand gehören, stehen als STALE.
 
 ## Zusammenfassung
 
@@ -13,29 +13,29 @@ Stand: Commit `3c468d8cae76e53d33cf05284ee3ba3c86b79098`, Arbeitsbaum `dirty:900
 
 | Gruppe | Status | PASS | FAIL | SKIP | BLOCKED | Lauf-ID | Hinweis |
 |---|---|---|---|---|---|---|---|
-| Discovery Coverage (`discovery`) | PASS | 24 | 0 | 0 | 0 | 2014beca |  |
-| HTML Fetch (`html`) | PASS | 34 | 0 | 0 | 0 | 2014beca |  |
-| HTTP Fetch (`http`) | PASS | 37 | 0 | 0 | 0 | 2014beca |  |
-| Source Parser (`parser`) | PASS | 34 | 0 | 0 | 0 | 2014beca |  |
-| JSON Mapping (`mapping`) | PASS | 41 | 0 | 0 | 0 | 2014beca |  |
-| Enrichment Provider (`provider`) | PASS | 115 | 0 | 0 | 0 | 2014beca |  |
-| Deep Link Fetch (`deeplink`) | PASS | 20 | 0 | 0 | 0 | 2014beca |  |
-| Master Profiles (`master`) | PASS | 30 | 0 | 0 | 0 | 2014beca |  |
-| Knowledge Store (`knowledge`) | PASS | 54 | 0 | 0 | 0 | 2014beca |  |
-| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 | 0 | 2014beca |  |
-| LLM Payload (`llm`) | PASS | 104 | 0 | 0 | 0 | 2014beca |  |
-| Security Regression (`security`) | PASS | 41 | 0 | 0 | 0 | 2014beca |  |
-| Migration (`migration`) | PASS | 16 | 0 | 0 | 0 | 2014beca |  |
-| Fault Injection (`faults`) | PASS | 25 | 0 | 0 | 0 | 2014beca |  |
-| Production Replay (`replay`) | BLOCKED | 527 | 0 | 0 | 5 | 2014beca | node tools/capabilities/run-chains.mjs: 5 Prüfungen blockiert (Voraussetzung fehlt, zählen nicht als bestanden) |
-| Autonomous Catalog Engineering (`engineering`) | PASS | 130 | 0 | 0 | 0 | 2014beca |  |
-| Engineering E2E (lokaler MCP-Transport, Cockpit-Browser) (`engineering-e2e`) | PASS | 83 | 0 | 0 | 0 | 2014beca |  |
-| MCP Scope Management (Profile, OAuth, Setup, Diagnose, Browser-E2E) (`mcp-scope`) | PASS | 176 | 0 | 0 | 0 | 2014beca |  |
-| Testauswertung (Selbsttest) (`evaluation`) | PASS | 17 | 0 | 0 | 0 | 2014beca |  |
-| Verlustfreier Artikelabruf (Public MCP, Public REST, geschützter MCP; lokal simuliert) (`article-content`) | PASS | 27 | 0 | 0 | 0 | 2014beca |  |
-| Local E2E (`e2e`) | MANUAL | 0 | 0 | 0 | 0 | 2014beca |  |
-| Cloud/Staging E2E (`cloud`) | BLOCKED | 0 | 0 | 0 | 1 | 2014beca | node tools/capabilities/staging-readiness.mjs: Voraussetzung fehlt |
-| Full Regression (`full`) | PASS | 1625 | 0 | 0 | 0 | 2014beca |  |
+| Discovery Coverage (`discovery`) | PASS | 25 | 0 | 0 | 0 | 00463e3a |  |
+| HTML Fetch (`html`) | PASS | 34 | 0 | 0 | 0 | 00463e3a |  |
+| HTTP Fetch (`http`) | PASS | 37 | 0 | 0 | 0 | 00463e3a |  |
+| Source Parser (`parser`) | PASS | 35 | 0 | 0 | 0 | 00463e3a |  |
+| JSON Mapping (`mapping`) | PASS | 41 | 0 | 0 | 0 | 00463e3a |  |
+| Enrichment Provider (`provider`) | PASS | 115 | 0 | 0 | 0 | 00463e3a |  |
+| Deep Link Fetch (`deeplink`) | PASS | 20 | 0 | 0 | 0 | 00463e3a |  |
+| Master Profiles (`master`) | PASS | 30 | 0 | 0 | 0 | 00463e3a |  |
+| Knowledge Store (`knowledge`) | PASS | 54 | 0 | 0 | 0 | 00463e3a |  |
+| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 | 0 | 00463e3a |  |
+| LLM Payload (`llm`) | PASS | 104 | 0 | 0 | 0 | 00463e3a |  |
+| Security Regression (`security`) | PASS | 41 | 0 | 0 | 0 | 00463e3a |  |
+| Migration (`migration`) | PASS | 16 | 0 | 0 | 0 | 00463e3a |  |
+| Fault Injection (`faults`) | PASS | 25 | 0 | 0 | 0 | 00463e3a |  |
+| Production Replay (`replay`) | BLOCKED | 527 | 0 | 0 | 5 | 00463e3a | node tools/capabilities/run-chains.mjs: 5 Prüfungen blockiert (Voraussetzung fehlt, zählen nicht als bestanden) |
+| Autonomous Catalog Engineering (`engineering`) | PASS | 130 | 0 | 0 | 0 | 00463e3a |  |
+| Engineering E2E (lokaler MCP-Transport, Cockpit-Browser) (`engineering-e2e`) | PASS | 83 | 0 | 0 | 0 | 00463e3a |  |
+| MCP Scope Management (Profile, OAuth, Setup, Diagnose, Browser-E2E) (`mcp-scope`) | PASS | 176 | 0 | 0 | 0 | 00463e3a |  |
+| Testauswertung (Selbsttest) (`evaluation`) | PASS | 17 | 0 | 0 | 0 | 00463e3a |  |
+| Verlustfreier Artikelabruf (Public MCP, Public REST, geschützter MCP; lokal simuliert) (`article-content`) | PASS | 27 | 0 | 0 | 0 | 00463e3a |  |
+| Local E2E (`e2e`) | MANUAL | 0 | 0 | 0 | 0 | 00463e3a |  |
+| Cloud/Staging E2E (`cloud`) | BLOCKED | 0 | 0 | 0 | 1 | 00463e3a | node tools/capabilities/staging-readiness.mjs: Voraussetzung fehlt |
+| Full Regression (`full`) | PASS | 1627 | 0 | 0 | 0 | 00463e3a |  |
 
 Hinweis: „Full Regression“ und „Production Replay“ überlappen thematische Gruppen; ihre Zähler dürfen **nicht** mit den Gruppenzählern addiert werden.
 
