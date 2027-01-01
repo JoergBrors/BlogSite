@@ -1,6 +1,6 @@
 # Capability-Gesamtmatrix
 
-Stand: Commit `9d98dc5fda14ab322828291d1ac713693bea736c`, Arbeitsbaum `clean`, Fixture-Version `436a174358c6c06d`. **Nur PASS zählt als bestanden. FAIL, SKIP, BLOCKED, MANUAL, READY, STALE und NOT_RUN werden getrennt ausgewiesen.** Ergebnisse, die nicht zu diesem Stand gehören, stehen als STALE.
+Stand: Commit `cad778f965fcc8797e108ff3a0b92dd855c12810`, Arbeitsbaum `clean`, Fixture-Version `436a174358c6c06d`. **Nur PASS zählt als bestanden. FAIL, SKIP, BLOCKED, MANUAL, READY, STALE und NOT_RUN werden getrennt ausgewiesen.** Ergebnisse, die nicht zu diesem Stand gehören, stehen als STALE.
 
 ## Zusammenfassung
 
@@ -13,28 +13,28 @@ Stand: Commit `9d98dc5fda14ab322828291d1ac713693bea736c`, Arbeitsbaum `clean`, F
 
 | Gruppe | Status | PASS | FAIL | SKIP | BLOCKED | Lauf-ID | Hinweis |
 |---|---|---|---|---|---|---|---|
-| Discovery Coverage (`discovery`) | PASS | 24 | 0 | 0 | 0 | 280256a5 |  |
-| HTML Fetch (`html`) | PASS | 34 | 0 | 0 | 0 | 280256a5 |  |
-| HTTP Fetch (`http`) | PASS | 37 | 0 | 0 | 0 | 280256a5 |  |
-| Source Parser (`parser`) | PASS | 34 | 0 | 0 | 0 | 280256a5 |  |
-| JSON Mapping (`mapping`) | PASS | 41 | 0 | 0 | 0 | 280256a5 |  |
-| Enrichment Provider (`provider`) | PASS | 115 | 0 | 0 | 0 | 280256a5 |  |
-| Deep Link Fetch (`deeplink`) | PASS | 20 | 0 | 0 | 0 | 280256a5 |  |
-| Master Profiles (`master`) | PASS | 30 | 0 | 0 | 0 | 280256a5 |  |
-| Knowledge Store (`knowledge`) | PASS | 54 | 0 | 0 | 0 | 280256a5 |  |
-| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 | 0 | 280256a5 |  |
-| LLM Payload (`llm`) | PASS | 104 | 0 | 0 | 0 | 280256a5 |  |
-| Security Regression (`security`) | PASS | 41 | 0 | 0 | 0 | 280256a5 |  |
-| Migration (`migration`) | PASS | 16 | 0 | 0 | 0 | 280256a5 |  |
-| Fault Injection (`faults`) | PASS | 25 | 0 | 0 | 0 | 280256a5 |  |
-| Production Replay (`replay`) | BLOCKED | 527 | 0 | 0 | 5 | 280256a5 | node tools/capabilities/run-chains.mjs: 5 Prüfungen blockiert (Voraussetzung fehlt, zählen nicht als bestanden) |
-| Autonomous Catalog Engineering (`engineering`) | PASS | 130 | 0 | 0 | 0 | 280256a5 |  |
-| Engineering E2E (lokaler MCP-Transport, Cockpit-Browser) (`engineering-e2e`) | PASS | 82 | 0 | 0 | 0 | 280256a5 |  |
-| MCP Scope Management (Profile, OAuth, Setup, Diagnose, Browser-E2E) (`mcp-scope`) | PASS | 158 | 0 | 0 | 0 | 280256a5 |  |
-| Testauswertung (Selbsttest) (`evaluation`) | PASS | 17 | 0 | 0 | 0 | 280256a5 |  |
-| Local E2E (`e2e`) | NOT_RUN | – | – | – | – | – |  |
-| Cloud/Staging E2E (`cloud`) | STALE (war BLOCKED) | 0 | 0 | 0 | 1 | 0d5438bf | node tools/capabilities/staging-readiness.mjs: Voraussetzung fehlt |
-| Full Regression (`full`) | STALE (war PASS) | 1582 | 0 | 0 | 0 | 0d5438bf |  |
+| Discovery Coverage (`discovery`) | PASS | 24 | 0 | 0 | 0 | aa4183f2 |  |
+| HTML Fetch (`html`) | PASS | 34 | 0 | 0 | 0 | aa4183f2 |  |
+| HTTP Fetch (`http`) | PASS | 37 | 0 | 0 | 0 | aa4183f2 |  |
+| Source Parser (`parser`) | PASS | 34 | 0 | 0 | 0 | aa4183f2 |  |
+| JSON Mapping (`mapping`) | PASS | 41 | 0 | 0 | 0 | aa4183f2 |  |
+| Enrichment Provider (`provider`) | PASS | 115 | 0 | 0 | 0 | aa4183f2 |  |
+| Deep Link Fetch (`deeplink`) | PASS | 20 | 0 | 0 | 0 | aa4183f2 |  |
+| Master Profiles (`master`) | PASS | 30 | 0 | 0 | 0 | aa4183f2 |  |
+| Knowledge Store (`knowledge`) | PASS | 54 | 0 | 0 | 0 | aa4183f2 |  |
+| MCP Full Coverage (`mcp`) | PASS | 23 | 0 | 0 | 0 | aa4183f2 |  |
+| LLM Payload (`llm`) | PASS | 104 | 0 | 0 | 0 | aa4183f2 |  |
+| Security Regression (`security`) | PASS | 41 | 0 | 0 | 0 | aa4183f2 |  |
+| Migration (`migration`) | PASS | 16 | 0 | 0 | 0 | aa4183f2 |  |
+| Fault Injection (`faults`) | PASS | 25 | 0 | 0 | 0 | aa4183f2 |  |
+| Production Replay (`replay`) | BLOCKED | 527 | 0 | 0 | 5 | aa4183f2 | node tools/capabilities/run-chains.mjs: 5 Prüfungen blockiert (Voraussetzung fehlt, zählen nicht als bestanden) |
+| Autonomous Catalog Engineering (`engineering`) | PASS | 130 | 0 | 0 | 0 | aa4183f2 |  |
+| Engineering E2E (lokaler MCP-Transport, Cockpit-Browser) (`engineering-e2e`) | PASS | 83 | 0 | 0 | 0 | aa4183f2 |  |
+| MCP Scope Management (Profile, OAuth, Setup, Diagnose, Browser-E2E) (`mcp-scope`) | PASS | 176 | 0 | 0 | 0 | aa4183f2 |  |
+| Testauswertung (Selbsttest) (`evaluation`) | PASS | 17 | 0 | 0 | 0 | aa4183f2 |  |
+| Local E2E (`e2e`) | MANUAL | 0 | 0 | 0 | 0 | aa4183f2 |  |
+| Cloud/Staging E2E (`cloud`) | BLOCKED | 0 | 0 | 0 | 1 | aa4183f2 | node tools/capabilities/staging-readiness.mjs: Voraussetzung fehlt |
+| Full Regression (`full`) | PASS | 1619 | 0 | 0 | 0 | aa4183f2 |  |
 
 Hinweis: „Full Regression“ und „Production Replay“ überlappen thematische Gruppen; ihre Zähler dürfen **nicht** mit den Gruppenzählern addiert werden.
 
