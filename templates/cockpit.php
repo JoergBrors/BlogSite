@@ -66,4 +66,25 @@ $allOk = !$d['attention'] && $c['total'] > 0 && $c['offline'] === 0;
   <td><?= $r['desired'] === null ? 'nicht verfügbar' : ((int) $r['applied'] === (int) $r['desired'] ? 'v' . (int) $r['desired'] . ' synchron' : 'gewünscht v' . (int) $r['desired'] . ', angewendet ' . ($r['applied'] === null ? '–' : 'v' . (int) $r['applied'])) ?></td>
   <td><?= $r['reported_at'] ? V::e(V::dateTime($r['reported_at'])) : 'nicht verfügbar' ?></td></tr>
 <?php endforeach; ?></tbody></table></div>
+
+<h2 id="bereitschaft">Bereitschaft und Gesundheit</h2>
+<p class="meta">Eine gemeinsame Bewertung je Runtime (Erreichbarkeit, Gesundheit, Kompatibilität, Fähigkeiten, Berechtigung, Kapazität). Dieselben Gründe nennen die MCP-Diagnose und die Auftragszuweisung. Unbekanntes wird als „unbekannt“ angezeigt, nie als bereit.
+<a href="/admin/cockpit/diagnose.json">Diagnose als JSON (ohne Zugangsdaten)</a></p>
+<?php
+$dl = ['connectivity' => 'Erreichbarkeit', 'health' => 'Gesundheit', 'readiness' => 'Bereitschaft', 'compatibility' => 'Kompatibilität', 'capabilities' => 'Fähigkeiten', 'authorization' => 'Berechtigung', 'assignment' => 'Zuweisung', 'capacity' => 'Kapazität'];
+$sl = ['ready' => ['bereit', 'ok', '●'], 'degraded' => ['eingeschränkt', 'warn', '!'], 'unavailable' => ['nicht verfügbar', 'bad', '✕'], 'unknown' => ['unbekannt', 'warn', '?'], 'not_applicable' => ['nicht zutreffend', 'warn', '–']];
+foreach ($d['runtimes'] as $r): $a = $r['assessment']; ?>
+<section class="mc-card" aria-labelledby="hb-<?= (int) $r['id'] ?>">
+  <h3 id="hb-<?= (int) $r['id'] ?>"><a href="/admin/verbindungen/<?= (int) $r['id'] ?>"><?= V::e($r['name']) ?></a> <span class="mc-status <?= $a['ready'] ? 'ok' : 'bad' ?>"><?= $a['ready'] ? '● ausführungsbereit' : '✕ nicht ausführungsbereit' ?></span></h3>
+  <div class="mc-scroll"><table class="mc-table"><thead><tr><th>Dimension</th><th>Zustand</th></tr></thead><tbody>
+  <?php foreach ($dl as $k => $label): [$sl1, $scl, $sic] = $sl[$a['dimensions'][$k] ?? 'unknown']; ?>
+    <tr><td><?= V::e($label) ?></td><td><span class="mc-status <?= $scl ?>"><?= $sic ?> <?= V::e($sl1) ?></span></td></tr>
+  <?php endforeach; ?></tbody></table></div>
+  <p><strong>Gründe:</strong> <?= V::e(implode(', ', $a['reasonCodes'])) ?><?= $a['heartbeatAgeSeconds'] !== null ? ' · Heartbeat vor ' . (int) $a['heartbeatAgeSeconds'] . ' s' : '' ?><?= $a['clockSkewSeconds'] !== null ? ' · Zeitabweichung ' . (int) $a['clockSkewSeconds'] . ' s' : '' ?></p>
+  <?php if ($a['missingCapabilities']): ?><p><strong>Fehlende Fähigkeiten:</strong> <?= V::e(implode(', ', $a['missingCapabilities'])) ?></p><?php endif; ?>
+  <?php if ($a['recommendation'] !== ''): ?><p><strong>Empfehlung:</strong> <?= V::e($a['recommendation']) ?></p><?php endif; ?>
+  <?php if ($a['components']): ?><details><summary>Komponenten laut Agent (<?= count($a['components']) ?>)</summary><ul>
+    <?php foreach ($a['components'] as $ck => $cv): [$cl1] = $sl[$cv] ?? [$cv]; ?><li><?= V::e($ck) ?>: <?= V::e($cl1) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
+</section>
+<?php endforeach; ?>
 <?php endif; ?>

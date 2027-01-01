@@ -40,6 +40,7 @@ final class Cockpit
         $counts = ['total' => 0, 'online' => 0, 'offline' => 0, 'deviation' => 0, 'cert_soon' => 0, 'cert_expired' => 0, 'transfers_pending' => 0, 'transfers_failed' => 0];
         $attention = [];
         $soon = $this->ts(30 * 86400);
+        $ra = new RuntimeAssessment($this->now);
         foreach ($rts as $r) {
             $id = (int) $r['id'];
             $d = $desired[$id] ?? null;
@@ -54,7 +55,8 @@ final class Cockpit
             $certSoon ? $counts['cert_soon']++ : null;
             $counts['transfers_pending'] += (int) ($r['outbox_pending'] ?? 0);
             $counts['transfers_failed'] += (int) ($r['outbox_failed'] ?? 0);
-            $runtimes[] = ['id' => $id, 'name' => $r['name'], 'type' => $r['type'], 'health' => $health, 'version' => $r['agent_version'], 'reported_at' => $r['reported_at'], 'workloads' => (int) ($assign[$id] ?? 0),
+            $as = $ra->assess($r, 'engineering'); // eine Bewertung für Cockpit, MCP-Diagnose und Dispatch (ADR-CONNECT-021)
+            $runtimes[] = ['assessment' => $as, 'id' => $id, 'name' => $r['name'], 'type' => $r['type'], 'health' => $health, 'version' => $r['agent_version'], 'reported_at' => $r['reported_at'], 'workloads' => (int) ($assign[$id] ?? 0),
                 'desired' => $d['desired_version'] ?? null, 'applied' => $d['applied_version'] ?? null, 'config_state' => $d['config_state'] ?? null, 'cert_not_after' => $r['cert_not_after'], 'running' => array_sum(array_map(static fn($a) => (int) ($a['running_count'] ?? 0), $r['agents']))];
             if (in_array($health, ['offline', 'unsynced'], true)) {
                 $attention[] = ['level' => 'bad', 'text' => 'Runtime „' . $r['name'] . '“ ist ' . ($health === 'offline' ? 'nicht erreichbar' : 'noch nicht synchronisiert') . '.', 'link' => '/admin/verbindungen/' . $id];
