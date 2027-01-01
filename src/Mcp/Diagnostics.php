@@ -166,7 +166,7 @@ final class Diagnostics
             foreach (Profiles::rolesByScope(['scopes' => $lostByRole]) as $sc => $roles) {
                 $need[] = $sc . ' → eine der App-Rollen ' . implode(', ', $roles);
             }
-            $checks[] = self::check('roles', 'App-Rollen', 'ROLE_MISSING', 'Rolle fehlt für: ' . implode('; ', $need), 'Administrator bitten, in Entra die genannte App-Rolle zuzuweisen; danach neu anmelden.');
+            $checks[] = self::check('roles', 'App-Rollen', 'ROLE_MISSING', 'Rolle fehlt für: ' . implode('; ', $need) . (\BlogSite\Auth\Authorization::config() !== \BlogSite\Auth\IamConfig::empty() ? ' (Hinweis: Eine eigene IAM-Konfiguration ist aktiv.)' : ''), 'Administrator bitten, in Entra die genannte App-Rolle zuzuweisen (oder unter Administration → Identity und Access das Mapping und den Simulator prüfen); danach neu anmelden.');
         }
         $affected = static function (string $sc) use ($p): string {
             $n = array_keys(array_filter(McpServer::catalog(), static fn($d, $k) => $d[2] === $sc && in_array(Profiles::THEME_OF[$k] ?? '', $p['groups'], true), ARRAY_FILTER_USE_BOTH));
@@ -247,7 +247,13 @@ final class Diagnostics
                 $out[] = ['level' => 'warn', 'text' => $fail . ' Engineering-Auftrag/-Aufträge der letzten 7 Tage sind fehlgeschlagen.', 'link' => '/admin/freigaben'];
             }
         }
-        $denied = $n("SELECT COUNT(*) FROM audit_events WHERE type = 'mcp.call' AND outcome = 'denied' AND at_utc > ?", [$ts($now->modify('-1 day'))]);
+        // Zählt erst ab dem letzten „Cockpit zurücksetzen“ (Quittierung), höchstens 24 Stunden zurück; nichts wird gelöscht.
+        $since = $ts($now->modify('-1 day'));
+        $rs = $this->pdo->query("SELECT MAX(at_utc) FROM audit_events WHERE type = 'cockpit.reset' AND outcome = 'success'")->fetchColumn();
+        if (is_string($rs) && $rs > $since) {
+            $since = $rs;
+        }
+        $denied = $n("SELECT COUNT(*) FROM audit_events WHERE type = 'mcp.call' AND outcome = 'denied' AND at_utc > ?", [$since]);
         if ($denied >= 20) {
             $out[] = ['level' => 'warn', 'text' => $denied . ' abgelehnte MCP-Aufrufe in 24 Stunden (Scope/Freigabe/Anmeldung). Zugang des betroffenen Clients mit der Verbindungsdiagnose prüfen.', 'link' => '/admin/mcp-plattform'];
         }

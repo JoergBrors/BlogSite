@@ -309,6 +309,30 @@ final class McpScopeManagementTest extends TestCase
         $this->assertSame($before, (int) $this->pdo->query('SELECT COUNT(*) FROM mcp_tool_grants')->fetchColumn(), 'keine Rechteänderung durch Überwachung');
     }
 
+    /** „Cockpit zurücksetzen“ quittiert auch die Sammelmeldung abgelehnter MCP-Aufrufe; nur neue Ablehnungen nach dem Zurücksetzen zählen wieder. */
+    public function testDeniedCallWarningIsAcknowledgedByCockpitReset(): void
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $ins = $this->pdo->prepare('INSERT INTO audit_events (type, outcome, at_utc) VALUES (?,?,?)');
+            $utc = new \DateTimeZone('UTC');
+            $at = static fn(string $m): string => (new \DateTimeImmutable($m, $utc))->format('Y-m-d H:i:s');
+            for ($i = 0; $i < 25; $i++) {
+                $ins->execute(['mcp.call', 'denied', $at('-3 hours')]);
+            }
+            $has = fn(): bool => (bool) array_filter($this->diag()->lifecycle(), static fn($x) => str_contains($x['text'], 'abgelehnte MCP-Aufrufe'));
+            $this->assertTrue($has(), 'Warnung ohne Quittierung');
+            $ins->execute(['cockpit.reset', 'success', $at('-1 hours')]);
+            $this->assertFalse($has(), 'nach dem Zurücksetzen quittiert');
+            for ($i = 0; $i < 25; $i++) {
+                $ins->execute(['mcp.call', 'denied', $at('-10 minutes')]);
+            }
+            $this->assertTrue($has(), 'neue Ablehnungen nach dem Zurücksetzen erscheinen wieder');
+        } finally {
+            $this->pdo->rollBack();
+        }
+    }
+
     public function testEngineeringToolsRejectUnapprovedOauthButAcceptApprovedClient(): void
     {
         $tools = new \BlogSite\Mcp\EngineeringTools($this->pdo, fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), static function (): void {

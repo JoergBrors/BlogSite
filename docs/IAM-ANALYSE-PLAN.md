@@ -1,6 +1,6 @@
 # Zentrales IAM und Entra-Rollen-Mapping – Analyse und Stufenplan
 
-Stand: 2027-01-01. Nur Analyse und Plan; es wurde nichts gebaut, migriert oder bereitgestellt. Bezug: ADR-IAM-001..015, ADR-PLATFORM-007, ADR-CONNECT-020/022.
+Stand: 2027-01-01. Umsetzung der Stufen 1 bis 3 (und der lesenden Sicht auf Stufe 4) in einem Pull Request, siehe ADR-IAM-016; zum Zeitpunkt der Analyse war nichts gebaut. Bezug: ADR-IAM-001..015, ADR-PLATFORM-007, ADR-CONNECT-020/022.
 
 ## 1. Ist-Stand (im Code geprüft)
 

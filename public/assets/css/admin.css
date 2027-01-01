@@ -215,3 +215,8 @@ dl.meta code { overflow-wrap: anywhere; word-break: break-all; }
 .mc-pager { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
 .mc-policy { margin: 0 0 var(--space-5); padding-inline-start: var(--space-5); }
 @media (max-width: 40rem) { .mc-facts > div { grid-template-columns: 1fr; gap: 0; } }
+.checks td.iam-diff { background: var(--research-soft); }
+.iam-form { display: grid; gap: var(--space-3); min-width: 0; max-width: 100%; }
+.iam-form > *, .iam-form fieldset { min-width: 0; }
+.iam-form select.field, .iam-form input.field { max-width: 100%; }
+.iam-form .table-scroll { position: relative; }
