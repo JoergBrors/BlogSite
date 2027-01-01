@@ -41,6 +41,24 @@ switch ($argv[1] ?? '') {
         }
         echo (int) $pdo->query("SELECT COUNT(*) FROM mcp_tokens WHERE owner_oid = 'tst-e2e-scope-admin'")->fetchColumn();
         break;
+    case 'clienttokens': // Zugänge eines OAuth-Clients: 2 aktiv, 2 alt widerrufen, 1 alt abgelaufen (für Sammelwiderruf und Bereinigung)
+        $cid = (string) $pdo->query("SELECT client_id FROM mcp_clients WHERE name = 'Tst E2E Client'")->fetchColumn();
+        $tk = new \BlogSite\Mcp\Tokens($pdo, $now);
+        for ($i = 1; $i <= 5; $i++) {
+            $tk->create('access', 'tst-e2e-scope-admin', ['articles:read'], $cid, 'Tst CT ' . $i, 3600);
+        }
+        $ids = $pdo->query("SELECT id FROM mcp_tokens WHERE label LIKE 'Tst CT %' ORDER BY id")->fetchAll(\PDO::FETCH_COLUMN);
+        $pdo->exec('UPDATE mcp_tokens SET revoked_at = DATE_SUB(NOW(), INTERVAL 60 DAY), created_at = DATE_SUB(NOW(), INTERVAL 70 DAY) WHERE id IN (' . (int) $ids[0] . ',' . (int) $ids[1] . ')');
+        $pdo->exec('UPDATE mcp_tokens SET expires_at = DATE_SUB(NOW(), INTERVAL 60 DAY), created_at = DATE_SUB(NOW(), INTERVAL 70 DAY) WHERE id = ' . (int) $ids[2]);
+        echo $cid;
+        break;
+    case 'clientenabled':
+        echo (int) $pdo->query("SELECT enabled FROM mcp_clients WHERE name = 'Tst E2E Client'")->fetchColumn();
+        break;
+    case 'ctcounts':
+        $cid = (string) $pdo->query("SELECT client_id FROM mcp_clients WHERE name = 'Tst E2E Client'")->fetchColumn();
+        echo json_encode((new \BlogSite\Mcp\Tokens($pdo, $now))->clientCounts($cid));
+        break;
     case 'approved':
         echo (int) $pdo->query("SELECT engineering_approved FROM mcp_clients WHERE name = 'Tst E2E Client'")->fetchColumn();
         break;

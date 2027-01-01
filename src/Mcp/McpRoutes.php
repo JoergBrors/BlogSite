@@ -312,6 +312,25 @@ trait McpRoutes
                     $ok = $tokens->revoke((int) $p('id'), $manage ? null : $id->oid);
                     $this->audit()->log('mcp.token.revoke', $ok ? 'success' : 'denied', $id->oid, $p('id'));
                     $_SESSION['flash'] = ['message' => $ok ? 'Token widerrufen.' : 'Token nicht gefunden.', 'ok' => $ok];
+                } elseif ($manage && $verb === 'token-client-widerruf') {
+                    $cid = $p('client');
+                    if ($p('confirm') !== '1' || $cid === '') {
+                        $_SESSION['flash'] = ['message' => 'Bitte den Sammelwiderruf ausdrücklich bestätigen.', 'ok' => false];
+                    } else {
+                        $n = $tokens->revokeActiveOfClient($cid);
+                        $this->audit()->log('mcp.token.revoke_client', 'success', $id->oid, substr($cid, 0, 20), (string) $n);
+                        $_SESSION['flash'] = ['message' => $n . ' Zugänge des Clients widerrufen. Der Client bleibt aktiv und muss die Verbindung neu autorisieren.', 'ok' => true];
+                    }
+                } elseif ($manage && $verb === 'token-client-bereinigen') {
+                    $cid = $p('client');
+                    $days = (int) $p('days');
+                    if ($p('confirm') !== '1' || $cid === '' || !in_array($days, Tokens::PURGE_DAYS, true)) {
+                        $_SESSION['flash'] = ['message' => 'Bitte Frist wählen und die Bereinigung ausdrücklich bestätigen.', 'ok' => false];
+                    } else {
+                        $n = $tokens->purgeClient($cid, $days);
+                        $this->audit()->log('mcp.token.purge_client', 'success', $id->oid, substr($cid, 0, 20), $n . ' älter als ' . $days . ' Tage');
+                        $_SESSION['flash'] = ['message' => $n . ' abgelaufene oder widerrufene Zugänge gelöscht (älter als ' . $days . ' Tage). Aktive Zugänge blieben unberührt.', 'ok' => true];
+                    }
                 } elseif ($manage && $verb === 'client') {
                     $uris = array_values(array_filter(array_map('trim', preg_split('/\R/', $p('uris')) ?: [])));
                     $cid = $this->mcpOAuth()->addClient($p('name'), $uris, 'admin');
@@ -449,6 +468,13 @@ trait McpRoutes
         $per = 25;
         $pg = max(1, min(10000, (int) ($_GET['page'] ?? 1)));
         $tp = $tab === 'tokens' ? $tokens->page($manage ? null : $id->oid, $tf, $per, ($pg - 1) * $per) : ['rows' => [], 'total' => 0]; // Token-Historie nur im eigenen Bereich laden
+        $clientPanel = null;
+        if ($manage && $tab === 'tokens' && $tf['client'] !== '') { // Sammelaktionen nur für einen gewählten Client
+            $cn = $pdo->prepare('SELECT name FROM mcp_clients WHERE client_id = ?');
+            $cn->execute([$tf['client']]);
+            $nm = $cn->fetchColumn();
+            $clientPanel = ['id' => $tf['client'], 'name' => $nm !== false ? (string) $nm : null, 'counts' => $tokens->clientCounts($tf['client']), 'purgeable' => array_combine(Tokens::PURGE_DAYS, array_map(fn(int $d) => $tokens->purgeableCount($tf['client'], $d), Tokens::PURGE_DAYS))];
+        }
         $diag = new Diagnostics($pdo, $this->clock(), $this->mcpBase());
         $clients = $manage && in_array($tab, ['uebersicht', 'clients', 'berechtigungen', 'diagnose'], true) ? $diag->clients($grants) : [];
         $checks = $manage && $tab === 'diagnose' ? $diag->system('research_engineer', $grants) : [];
@@ -461,7 +487,7 @@ trait McpRoutes
             }
         }
         $this->render('mcp-plattform', 'MCP-Plattform', ['components' => Db::pdo()->query('SELECT workload_key, name FROM workloads WHERE archived_at IS NULL ORDER BY name')->fetchAll(), 'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'action' => $flash['action'] ?? null, 'newToken' => $flash['token'] ?? null,
-            'manage' => $manage, 'tokens' => $tp['rows'], 'tokenTotal' => $tp['total'], 'tokenPage' => $pg, 'tokenPer' => $per, 'tf' => $tf, 'tab' => $tab, 'checks' => $checks, 'runtime' => $runtime, 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
+            'clientPanel' => $clientPanel, 'manage' => $manage, 'tokens' => $tp['rows'], 'tokenTotal' => $tp['total'], 'tokenPage' => $pg, 'tokenPer' => $per, 'tf' => $tf, 'tab' => $tab, 'checks' => $checks, 'runtime' => $runtime, 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
             'clients' => $clients,
             'profiles' => Profiles::all(), 'personalScopes' => Profiles::personalScopes($id), 'setupDue' => $manage ? (new ProfileSetup($pdo, $this->clock()))->needsReview() : false, 'canEngineering' => $id->can('workload.manage'),
             'effective' => array_reduce($tp['rows'], static function (array $c, array $t) use ($tokens) { if ($t['revoked_at'] === null && strtotime((string) $t['expires_at'] . ' UTC') > time()) { $sc = explode(' ', (string) $t['scopes']); $c[(int) $t['id']] = array_values($tokens->ownerScopes(['oid' => (string) $t['owner_oid'], 'scopes' => $sc])); } return $c; }, []),

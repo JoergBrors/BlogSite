@@ -164,10 +164,61 @@ final class Tokens
         return array_values(array_filter($auth['scopes'], static fn(string $s) => $id->can(self::permissionFor($s))));
     }
 
-    /** Alle Tokens eines OAuth-Clients widerrufen (Deaktivieren des Clients). */
-    public function revokeClient(string $clientId): void
+    /** Aufbewahrungsfristen (Tage) für die Bereinigung abgelaufener oder widerrufener Zugänge. */
+    public const PURGE_DAYS = [7, 30, 90, 365];
+
+    /** Alle Tokens eines OAuth-Clients widerrufen (Deaktivieren des Clients, Sammelwiderruf). @return int Anzahl der dabei neu widerrufenen Tokens */
+    public function revokeClient(string $clientId): int
     {
-        $this->pdo->prepare('UPDATE mcp_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE client_id = ?')->execute([$this->ts(($this->now)()), $clientId]);
+        $st = $this->pdo->prepare('UPDATE mcp_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE client_id = ?');
+        $st->execute([$this->ts(($this->now)()), $clientId]);
+        return $st->rowCount(); // geänderte Zeilen: bereits widerrufene Tokens behalten ihren Zeitpunkt und zählen nicht mit
+    }
+
+    /** Sammelwiderruf: nur die derzeit aktiven Zugänge eines Clients; abgelaufene Einträge behalten ihren Status in der Historie. @return int Anzahl */
+    public function revokeActiveOfClient(string $clientId): int
+    {
+        $now = $this->ts(($this->now)());
+        $st = $this->pdo->prepare('UPDATE mcp_tokens SET revoked_at = ? WHERE client_id = ? AND revoked_at IS NULL AND expires_at > ?');
+        $st->execute([$now, $clientId, $now]);
+        return $st->rowCount();
+    }
+
+    /** Zähler eines Clients (nur Zahlen, nie Token-Werte): aktiv, abgelaufen, widerrufen. @return array{active:int,expired:int,revoked:int,total:int} */
+    public function clientCounts(string $clientId): array
+    {
+        $now = $this->ts(($this->now)());
+        $sql = 'SELECT SUM(revoked_at IS NULL AND expires_at > ?) AS a, SUM(revoked_at IS NULL AND expires_at <= ?) AS e, SUM(revoked_at IS NOT NULL) AS r, COUNT(*) AS t FROM mcp_tokens WHERE client_id = ?';
+        $st = $this->pdo->prepare($sql);
+        $st->execute([$now, $now, $clientId]);
+        $r = $st->fetch() ?: [];
+        return ['active' => (int) ($r['a'] ?? 0), 'expired' => (int) ($r['e'] ?? 0), 'revoked' => (int) ($r['r'] ?? 0), 'total' => (int) ($r['t'] ?? 0)];
+    }
+
+    /** Bedingung: nur abgelaufene oder widerrufene Tokens, deren Ende länger als die Frist zurückliegt; aktive bleiben immer. */
+    private const PURGE_WHERE = 'client_id = ? AND ((revoked_at IS NOT NULL AND revoked_at < ?) OR (revoked_at IS NULL AND expires_at < ?))';
+
+    /** Anzahl der Zugänge, die eine Bereinigung mit dieser Frist löschen würde (Vorschau). */
+    public function purgeableCount(string $clientId, int $days): int
+    {
+        $cut = $this->ts(($this->now)()->modify('-' . max(1, $days) . ' days'));
+        $sql = 'SELECT COUNT(*) FROM mcp_tokens WHERE ' . self::PURGE_WHERE;
+        $st = $this->pdo->prepare($sql);
+        $st->execute([$clientId, $cut, $cut]);
+        return (int) $st->fetchColumn();
+    }
+
+    /** Abgelaufene und widerrufene Zugänge eines Clients löschen, die länger als die Frist zurückliegen; aktive Tokens bleiben unberührt. @return int gelöschte Zeilen */
+    public function purgeClient(string $clientId, int $days): int
+    {
+        if (!in_array($days, self::PURGE_DAYS, true)) {
+            throw new \InvalidArgumentException('Aufbewahrungsfrist ungültig.');
+        }
+        $cut = $this->ts(($this->now)()->modify('-' . $days . ' days'));
+        $sql = 'DELETE FROM mcp_tokens WHERE ' . self::PURGE_WHERE;
+        $st = $this->pdo->prepare($sql);
+        $st->execute([$clientId, $cut, $cut]);
+        return $st->rowCount();
     }
 
     /** Tokens eines Clients mit einem bestimmten Scope widerrufen (Entzug einer Freigabe), andere Tokens des Clients bleiben. */
