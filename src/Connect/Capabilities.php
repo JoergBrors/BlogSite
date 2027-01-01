@@ -34,6 +34,7 @@ final class Capabilities
     public const REQUIRES = [
         'engineering' => ['engineering.run'],
         'probe' => ['catalog.probe'],
+        'adapter' => ['adapter.test'],
         'catalog' => ['catalog.fetch'],
     ];
 

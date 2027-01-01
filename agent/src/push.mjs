@@ -9,7 +9,7 @@ const API_MIN = 2;
 const parseUtc = (s) => { const t = Date.parse(s); return Number.isFinite(t) ? t : null; };
 
 /** Befehlsarten, die dieser Agent tatsächlich ausführt; wird gemeldet, damit der Server Fähigkeiten statt der Versionsnummer prüft (Entwicklungsstände tragen die Nummer des letzten Releases). */
-export const COMMANDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'probe', 'catalog.probe', 'catalog.fetch', 'catalog.backfill', 'engineering.run', 'azure.cert', 'provider.models'];
+export const COMMANDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'probe', 'catalog.probe', 'catalog.fetch', 'catalog.backfill', 'engineering.run', 'azure.cert', 'provider.models', 'adapter.test'];
 
 export class PushClient {
   /** @param {{api:(path:string, body?:object)=>Promise<{status:number, body:any}>, db, repo, sched, outbox, version:string, now?:()=>number, log?:(m:string)=>void, diagnostics?:()=>object}} o */
@@ -72,6 +72,7 @@ export class PushClient {
       if (c.kind === 'probe') { this.#probe(c, exp, t); continue; }
       if (c.kind === 'catalog.probe') { this.#catalogProbe(c, exp, t); continue; } // asynchron (ADR-CATALOG-030)
       if (c.kind === 'engineering.run') { this.#engineeringRun(c, exp, t); continue; } // Auftrag übernehmen (Lease), Ausführung im Hintergrund (AP11)
+      if (c.kind === 'adapter.test') { this.#adapterTest(c, exp, t); continue; } // Fixture-Suites, nie Netz/KI
       if (c.kind === 'azure.cert') { this.#azureCert(c, exp, t); continue; }
       if (c.kind === 'provider.models') { this.#discover(c, exp, t); continue; } // asynchron; Quittung folgt nach dem Abruf
       const { code, data } = this.#run(c);
@@ -105,6 +106,13 @@ export class PushClient {
     this.inflight.add(k);
     import('./catalog/engineering-job.mjs').then((m) => m.runEngineeringJob({ api: (u, b) => this.api(u, b), runId: p.runId, version: this.version, dataDir: this.dataDir, fetchImpl: this.probeCtx().fetchImpl, resolve: this.probeCtx().resolve, log: this.log }))
       .then((r) => this.log(`engineering ${p.runId}: ${r.status}`)).catch(() => this.log('engineering: Fehler')).finally(() => this.inflight.delete(k));
+  }
+  /** Adapter-Tests (ADR-PLATFORM-013): lokal, ohne Netz; kompakte Quittung. */
+  #adapterTest(c, exp, t) {
+    let p = {}; try { p = typeof c.params === 'string' ? JSON.parse(c.params) : (c.params ?? {}); } catch { /* leer */ }
+    this.inflight ??= new Set(); if (this.inflight.has(c.id)) return; this.inflight.add(c.id);
+    const done = (code, data) => { this.inflight.delete(c.id); this.db.run('INSERT OR IGNORE INTO commands (id, agent_key, kind, params, expires_ms, status, result_code, received_ms, applied_ms) VALUES (?,?,?,?,?,?,?,?,?)', c.id, null, 'adapter.test', JSON.stringify(data ?? {}).slice(0, 2048), exp, code === 'ok' ? 'applied' : 'rejected', code, t, this.now()); this.forceSync = true; };
+    import('./adapters/exec.mjs').then((m) => m.runAdapterCommand(p, { dataDir: this.dataDir })).then((r) => done(r.code, r.data)).catch(() => done('error'));
   }
   /** Azure-Zertifikat lokal erzeugen (nur wenn noch keins existiert); gemeldet werden nur Fingerabdruck und Ablauf. Der Schlüssel bleibt im Datenordner. */
   #azureCert(c, exp, t) {

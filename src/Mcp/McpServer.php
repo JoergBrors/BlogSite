@@ -65,6 +65,12 @@ final class McpServer
         'adapter_get' => ['ADAPTER, NUR LESEND: Ein Adapter im Detail je Runtime (Version, Build, Health, Testanbindung, Capabilities-Anzahl, Aktualität der Meldung).', ['type' => 'object', 'properties' => ['adapterId' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 50], 'runtime' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Optional: nur diese Runtime (ID aus mcp_diagnose/Cockpit)']], 'required' => ['adapterId'], 'additionalProperties' => false], 'catalog:review', false],
         'adapter_health' => ['ADAPTER, NUR LESEND: Health-Zusammenfassung je Runtime (ready/degraded/unknown); ohne aktuelle Meldung nie ready. notBound nennt Adapter ohne Testanbindung.', ['type' => 'object', 'properties' => ['runtime' => ['type' => 'integer', 'minimum' => 1]], 'additionalProperties' => false], 'catalog:review', false],
         'adapter_runtime_info' => ['ADAPTER, NUR LESEND: Agent-Version, Build-Commit, Protokoll, Fähigkeiten, Engine-/Transport-Revision und Testarten je Runtime – zur Prüfung, welcher Stand tatsächlich läuft.', ['type' => 'object', 'properties' => ['runtime' => ['type' => 'integer', 'minimum' => 1]], 'additionalProperties' => false], 'catalog:review', false],
+        'adapter_test' => ['ADAPTER-TEST, AUSFÜHREND (nur Fixtures): Startet am Agent alle Testfälle eines Adapters (lokal, ohne Netz, ohne Provider, ohne KI; kein Live-Test). Ergebnis mit adapter_test_status/adapter_test_report. Nur persönliches Token mit Scope adapter:test.', ['type' => 'object', 'properties' => ['adapterId' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9._-]{1,64}$'], 'runtime' => ['type' => 'integer', 'minimum' => 1]], 'required' => ['adapterId'], 'additionalProperties' => false], 'adapter:test', false],
+        'adapter_test_suite' => ['ADAPTER-TEST, AUSFÜHREND (nur Fixtures): Startet eine deklarative Testsuite (z. B. transport-faults, source-parity-gmm) am Agent; lokal, ohne Netz, Provider und KI. Nur persönliches Token mit Scope adapter:test.', ['type' => 'object', 'properties' => ['suite' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9.-]{2,60}$'], 'runtime' => ['type' => 'integer', 'minimum' => 1]], 'required' => ['suite'], 'additionalProperties' => false], 'adapter:test', false],
+        'adapter_test_status' => ['ADAPTER-TEST: Zustand und Gesamtergebnis (PASS/FAIL/UNKNOWN) eines eigenen Adapter-Tests. Ohne Ergebnis nie PASS.', ['type' => 'object', 'properties' => ['executionId' => ['type' => 'string', 'pattern' => '^[0-9a-f]{26}$']], 'required' => ['executionId'], 'additionalProperties' => false], 'adapter:test', false],
+        'adapter_test_report' => ['ADAPTER-TEST: Kompakte Quittung eines eigenen Adapter-Tests: Zähler, fehlgeschlagene und nicht ausgeführte Tests, Runtime-Version. Vollständiger Bericht liegt am Agent.', ['type' => 'object', 'properties' => ['executionId' => ['type' => 'string', 'pattern' => '^[0-9a-f]{26}$']], 'required' => ['executionId'], 'additionalProperties' => false], 'adapter:test', false],
+        'adapter_compare' => ['ADAPTER-TEST: Vergleicht zwei eigene, abgeschlossene Adapter-Tests derselben Suite (neue Fehler, behobene Fehler, Zähler, Runtime-Version). Ohne Quittung kein Vergleich.', ['type' => 'object', 'properties' => ['fromExecutionId' => ['type' => 'string', 'pattern' => '^[0-9a-f]{26}$'], 'toExecutionId' => ['type' => 'string', 'pattern' => '^[0-9a-f]{26}$']], 'required' => ['fromExecutionId', 'toExecutionId'], 'additionalProperties' => false], 'adapter:test', false],
+        'adapter_regression_list' => ['ADAPTER-TEST: Eigene letzte Adapter-Testläufe mit Gesamtergebnis und neuen Fehlern gegenüber dem vorherigen Lauf derselben Suite.', ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50], 'suite' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9.-]{2,60}$']], 'required' => [], 'additionalProperties' => false], 'adapter:test', false],
         'engineering_start' => ['ENGINEERING, SCHREIBEND (nur Entwurfsbereich): Startet einen Engineering-Lauf für einen Rechercheauftrag; mit catalogId und urls wird er in einem Aufruf einer Runtime zugewiesen (Standard: Fixtures, echte Abrufe nur mit allowLive=true je Auftrag). Idempotent über idempotencyKey; Budgets (maxIterations, maxRequests, maxSeconds) sind serverseitig gedeckelt. Ruf vorher catalog_capabilities auf. Aktiviert nie etwas.', ['type' => 'object', 'properties' => ['goal' => ['type' => 'string', 'minLength' => 5, 'maxLength' => 1000], 'budget' => ['type' => 'object', 'properties' => ['maxIterations' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10], 'maxRequests' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500], 'maxSeconds' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 1800]], 'additionalProperties' => false], 'idempotencyKey' => ['type' => 'string', 'maxLength' => 100], 'catalogId' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9.-]{2,59}$'], 'urls' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string', 'maxLength' => 400]], 'alternatives' => self::ALTERNATIVES_SCHEMA, 'fixtures' => self::FIXTURES_SCHEMA, 'enrichmentRules' => ['type' => 'array', 'maxItems' => 20], 'allowLive' => ['type' => 'boolean']], 'required' => ['goal'], 'additionalProperties' => false], 'engineering:propose', false],
         'engineering_list' => ['ENGINEERING: Eigene Läufe und vom Monitor angelegte, übernehmbare Verbesserungsaufträge (adoptable).', ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]], 'additionalProperties' => false], 'engineering:propose', false],
         'engineering_adopt' => ['ENGINEERING, SCHREIBEND: Übernimmt einen nicht gestarteten Überwachungsauftrag unter dem eigenen Namen (danach engineering_dispatch).', ['type' => 'object', 'properties' => ['runId' => ['type' => 'string', 'pattern' => '^[0-9A-HJKMNP-TV-Z]{26}$']], 'required' => ['runId'], 'additionalProperties' => false], 'engineering:propose', false],
@@ -114,7 +120,7 @@ final class McpServer
 
     /** Scope '*' = jeder authentifizierte Zugang mit mindestens einem wirksamen Scope (nur lesende Eigendiagnose).
      * @param array<string,mixed> $auth */
-    private static function scopeOk(string $scope, array $auth): bool
+    private static function scopeOk(string $scope, array $auth, string $tool = ''): bool
     {
         if ($scope === '*') {
             return ($auth['scopes'] ?? []) !== [];
@@ -127,7 +133,7 @@ final class McpServer
                 return true;
             }
         }
-        return false;
+        return $tool !== '' && array_intersect(Profiles::TOOL_ALT_SCOPES[$tool] ?? [], $auth['scopes'] ?? []) !== [];
     }
 
     /** @return array<string,array{0:string,1:array<string,mixed>,2:string,3:bool}> */
@@ -187,7 +193,7 @@ final class McpServer
     {
         $tools = [];
         foreach (self::TOOLS as $name => [$desc, $schema, $scope]) {
-            if (self::scopeOk($scope, $auth) && ($this->granted)($name)) {
+            if (self::scopeOk($scope, $auth, $name) && ($this->granted)($name)) {
                 $meta = self::TOOLS[$name][4] ?? [];
                 $tools[] = ($meta !== [] ? ['_meta' => $meta] : []) + ['name' => $name, 'description' => $desc, 'inputSchema' => $schema, 'annotations' => ['readOnlyHint' => $scope === 'articles:read' || $scope === '*' || $scope === 'catalog:review' || in_array($name, ['media_select', 'engineering_status', 'engineering_list', 'engineering_overview', 'source_probe_result', 'draft_get', 'draft_list', 'draft_diff', 'quality_report_get'], true), 'destructiveHint' => false, 'openWorldHint' => in_array($name, ['media_upload_file', 'media_probe_file'], true)]] + (in_array($name, ['media_upload_file', 'media_probe_file'], true) ? ['_meta' => ['openai/fileParams' => ['file']]] : []);
             }
@@ -218,7 +224,7 @@ final class McpServer
         if (!isset(self::TOOLS[$name])) {
             return $this->err($id, -32602, 'Werkzeug unbekannt.');
         }
-        if (!self::scopeOk(self::TOOLS[$name][2], $auth)) {
+        if (!self::scopeOk(self::TOOLS[$name][2], $auth, $name)) {
             $e = $this->err($id, -32602, 'Werkzeug nicht freigegeben oder Scope fehlt.');
             $e['error']['data'] = ['required_scope' => self::TOOLS[$name][2]]; // die Route macht daraus 403 insufficient_scope (MCP-Autorisierung)
             return $e;
@@ -429,6 +435,14 @@ final class McpServer
             case 'research_admin_get_component':
             case 'research_admin_update_component':
                 return (new ResearchAdminTools(\BlogSite\Db::pdo(), static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), $this->audit ?? static function (): void {
+                }))->run($name, $a, $auth);
+            case 'adapter_test':
+            case 'adapter_test_suite':
+            case 'adapter_test_status':
+            case 'adapter_test_report':
+            case 'adapter_compare':
+            case 'adapter_regression_list':
+                return (new AdapterExecTools(\BlogSite\Db::pdo(), static fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), $this->audit ?? static function (): void {
                 }))->run($name, $a, $auth);
             case 'engineering_start':
             case 'engineering_status':
