@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace BlogSite\Mcp;
 
 use BlogSite\Catalog\{CatalogCapabilities, CatalogDiff, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringJobs, EngineeringStore};
-use BlogSite\Connect\{AgentPush, ConfigService};
+use BlogSite\Connect\{AgentPush, ConfigService, RuntimeAssessment};
 use PDO;
 
 /**
@@ -175,14 +175,21 @@ final class EngineeringTools
         return $this->store->setState($runId, $oid, 'running') + ['note' => 'Fortgesetzt: unveränderte Schritte werden nicht wiederholt.'];
     }
 
-    private function runtime(): int
+    /** Geeignete Runtime über die zentrale Bewertung (ADR-CONNECT-021); sonst konkrete Ausschlussgründe statt einer stillen Zuweisung an eine nicht bereite Runtime. */
+    private function runtime(string $need = 'engineering'): int
     {
-        foreach ((new ConfigService($this->pdo, $this->now))->runtimes() as $r) {
-            if ($r['status'] === 'active') {
-                return (int) $r['id'];
-            }
+        $rows = array_values(array_filter((new AgentPush($this->pdo, $this->now))->overview(), static fn($r) => ($r['status'] ?? '') === 'active'));
+        $ra = new RuntimeAssessment($this->now);
+        $best = $ra->pick($rows, $need);
+        if ($best !== null) {
+            return (int) $best['connectionId'];
         }
-        throw new \InvalidArgumentException('no_runtime: Keine aktive Runtime für den Auftrag.');
+        $all = $ra->assessAll($rows, $need);
+        if ($all === []) {
+            throw new \InvalidArgumentException('no_runtime: Keine aktive Runtime gekoppelt.');
+        }
+        $why = implode('; ', array_map(static fn($a) => $a['name'] . ': ' . implode(',', $a['reasonCodes']), array_slice($all, 0, 5)));
+        throw new \InvalidArgumentException('no_runtime: Keine ausführungsbereite Runtime (' . $why . '). ' . trim(implode(' ', array_values(array_unique(array_column($all, 'recommendation'))))));
     }
 
     /**
@@ -253,16 +260,7 @@ final class EngineeringTools
         if (preg_match('#^https://[^\s/@?\#]+(/[^\s<>"]{0,300})?$#', $url) !== 1 || strlen($url) > 400) {
             throw new \InvalidArgumentException('unsupported_config: Adresse muss mit https:// beginnen (ohne Zugangsdaten).');
         }
-        $rt = null;
-        foreach ((new ConfigService($this->pdo, $this->now))->runtimes() as $r) {
-            if ($r['status'] === 'active') {
-                $rt = (int) $r['id'];
-                break;
-            }
-        }
-        if ($rt === null) {
-            throw new \InvalidArgumentException('no_runtime: Keine aktive Runtime für die Quellenprüfung.');
-        }
+        $rt = $this->runtime('probe');
         $id = (new AgentPush($this->pdo, $this->now))->enqueueCommand($rt, null, 'catalog.probe', $oid, ['url' => $url]);
         return ['probeId' => $id, 'state' => 'queued', 'note' => 'Prüfung am Agent angefordert (nur GET, nichts wird gespeichert). Ergebnis mit source_probe_result.'];
     }

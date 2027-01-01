@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Mcp;
 
-use BlogSite\Connect\AgentPush;
+use BlogSite\Connect\{AgentPush, RuntimeAssessment};
 use PDO;
 
 /**
@@ -116,21 +116,24 @@ final class Diagnostics
         $c[] = self::check('eng.tables', 'Engineering-Auftragsverarbeitung und Freigabeprozess', $has ? 'READY' : 'CONFIGURATION_REQUIRED', $has ? 'Aufträge, Entwürfe, Berichte und Freigaben vorhanden; Freigabe nur im Cockpit (/admin/freigaben).' : 'Datenbankstruktur fehlt', $has ? '' : 'Datenbank-Migrationen ausführen (Einrichtungsassistent Schritt „Sicherheitsprüfung und Migrationen“).');
         $cat = (int) $this->pdo->query('SELECT COUNT(*) FROM catalogs WHERE enabled = 1 AND is_template = 0')->fetchColumn();
         $c[] = self::check('eng.catalog', 'Catalogs und Knowledge Store', $cat > 0 ? 'READY' : 'CONFIGURATION_REQUIRED', $cat . ' aktive(r) Catalog(s)', $cat > 0 ? '' : 'Mindestens einen Catalog aus einer Vorlage anlegen und aktivieren (Administration → Catalogs).');
-        $agents = (new AgentPush($this->pdo, $this->now))->overview();
-        $runtimes = array_values(array_filter($agents, static fn($a) => ($a['status'] ?? '') === 'active'));
-        $online = array_values(array_filter($runtimes, static fn($a) => ($a['health'] ?? '') === 'online'));
-        // Maßgeblich ist die gemeldete Fähigkeit (engineering.run); nur Agents ohne Fähigkeitsmeldung (ältere Releases) werden nach Version beurteilt.
-        $versionOk = array_values(array_filter($online, static fn($a) => ($a['commands_supported'] ?? null) !== null && $a['commands_supported'] !== ''
-            ? in_array('engineering.run', explode(',', (string) $a['commands_supported']), true)
-            : version_compare((string) ($a['agent_version'] ?? '0'), self::MIN_ENGINEERING_AGENT, '>=')));
+        $rows = (new AgentPush($this->pdo, $this->now))->overview();
+        $runtimes = array_values(array_filter($rows, static fn($a) => ($a['status'] ?? '') === 'active'));
+        $ra = new RuntimeAssessment($this->now);
+        $assessed = $ra->assessAll($runtimes, 'engineering');
+        $n = RuntimeAssessment::counts($assessed);
+        $summary = $n['coupled'] . ' gekoppelt, ' . $n['reachable'] . ' erreichbar, ' . $n['compatible'] . ' kompatibel, ' . $n['eligible'] . ' geeignet, ' . $n['ready'] . ' ausführungsbereit';
+        $why = implode('; ', array_map(static fn($a) => $a['name'] . ': ' . implode(',', $a['reasonCodes']) . ($a['heartbeatAgeSeconds'] !== null ? ' (Heartbeat vor ' . $a['heartbeatAgeSeconds'] . ' s)' : ''), array_slice($assessed, 0, 5)));
+        $todo = implode(' ', array_values(array_unique(array_filter(array_map(static fn($a) => $a['recommendation'], $assessed)))));
         if ($runtimes === []) {
             $c[] = self::check('eng.runtime', 'Agent-Runtime', 'RUNTIME_UNAVAILABLE', 'keine aktive Runtime gekoppelt', 'Administration → Verbindungen: Runtime koppeln und bestätigen (Funktion agent.sync).');
-        } elseif ($online === []) {
-            $c[] = self::check('eng.runtime', 'Agent-Runtime', 'RUNTIME_UNAVAILABLE', count($runtimes) . ' gekoppelt, keine erreichbar', 'Agent auf dem Betreiber-Host starten und Verbindung prüfen.');
-        } elseif ($versionOk === []) {
-            $c[] = self::check('eng.runtime', 'Agent-Version', 'VERSION_MISMATCH', 'Erreichbar, aber ohne Fähigkeit engineering.run (Version ' . ($online[0]['agent_version'] ?? '?') . ').', 'Agent aus dem aktuellen Stand neu starten bzw. auf ein Release mit engineering.run aktualisieren (frühestens ' . self::MIN_ENGINEERING_AGENT . '). Ein Entwicklungsstand meldet die Nummer des letzten Releases, aber seine Fähigkeiten.');
+        } elseif ($n['ready'] > 0) {
+            $c[] = self::check('eng.runtime', 'Agent-Runtime und Version', 'READY', $summary . ' (Fähigkeit engineering.run)');
+        } elseif ($n['reachable'] === 0) {
+            $c[] = self::check('eng.runtime', 'Agent-Runtime', 'RUNTIME_UNAVAILABLE', $summary . ' – ' . $why, $todo !== '' ? $todo : 'Agent auf dem Betreiber-Host starten und Verbindung prüfen.');
+        } elseif ($n['eligible'] === 0) {
+            $c[] = self::check('eng.runtime', 'Agent-Version', 'VERSION_MISMATCH', $summary . ' – ' . $why, $todo);
         } else {
-            $c[] = self::check('eng.runtime', 'Agent-Runtime und Version', 'READY', count($versionOk) . ' erreichbar mit Fähigkeit engineering.run');
+            $c[] = self::check('eng.runtime', 'Agent-Runtime', 'RUNTIME_UNAVAILABLE', $summary . ' – ' . $why, $todo);
         }
         return $c;
     }

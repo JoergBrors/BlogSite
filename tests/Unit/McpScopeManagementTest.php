@@ -333,8 +333,9 @@ final class McpScopeManagementTest extends TestCase
         $now = fn() => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $n = (string) $this->pdo->query("SELECT COUNT(*) FROM connect_connections WHERE status = 'active'")->fetchColumn();
         $this->assertNotSame('', $n); // Entscheidungslogik ist gegen die Quelle geprüft, nicht gegen die Dev-Runtime
-        $src = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Mcp/Diagnostics.php');
-        $this->assertStringContainsString("in_array('engineering.run'", $src);
+        $src = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Connect/RuntimeAssessment.php'); // zentrale Bewertung (ADR-CONNECT-021)
+        $this->assertStringContainsString("'engineering' => ['engineering.run']", (string) file_get_contents(dirname(__DIR__, 2) . '/src/Connect/Capabilities.php'));
         $this->assertStringContainsString("version_compare", $src, 'Rückfall nur für Agents ohne Fähigkeitsmeldung');
+        $this->assertStringContainsString('RuntimeAssessment', (string) file_get_contents(dirname(__DIR__, 2) . '/src/Mcp/Diagnostics.php'), 'Diagnose nutzt dieselbe Bewertung');
     }
 }
