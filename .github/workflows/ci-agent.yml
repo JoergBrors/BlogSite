@@ -23,6 +23,8 @@ jobs:
         with: { node-version: '22' }
       - run: npm ci --prefix runner && npm test --prefix runner
       - run: npm ci --prefix agent && npm test --prefix agent
+      - name: Adapter-Gates (Pflicht-Suiten, offline, Fixture-Modus)
+        run: npm run adapters:gate --prefix agent
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 20

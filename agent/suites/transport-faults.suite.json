@@ -1,0 +1,21 @@
+{
+  "suite": "transport-faults",
+  "version": "1.0.0",
+  "description": "Fault Injection am gemeinsamen sicheren Transport: DNS, TCP, TLS, Timeout, SSRF, Host, Redirects, Größe, Content-Type, leere Antwort, HTTP-Status. Offline, ohne Netz.",
+  "tests": [
+    { "id": "ok-json", "kind": "contract", "adapter": "http.transport", "input": { "url": "https://www.example.org/wp-json/wp/v2/posts?per_page=5&_fields=id,link&orderby=date" }, "fixtures": { "https://www.example.org/wp-json/wp/v2/posts?per_page=5&_fields=id,link&orderby=date": { "body": [{ "id": 1 }] } }, "expect": { "code": "ok", "status": 200 } },
+    { "id": "dns-failure", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x" }, "fault": { "type": "error", "code": "ENOTFOUND" }, "expect": { "code": "network", "transport": "dns_failure", "stage": "dns", "retryable": true } },
+    { "id": "tcp-refused", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x" }, "fault": { "type": "error", "code": "ECONNREFUSED" }, "expect": { "transport": "tcp_refused", "retryable": true } },
+    { "id": "tcp-unreachable-ipv6", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x" }, "fault": { "type": "error", "code": "ENETUNREACH" }, "expect": { "transport": "tcp_unreachable", "stage": "tcp" } },
+    { "id": "tls-expired", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x", "retries": 2 }, "fault": { "type": "error", "code": "CERT_HAS_EXPIRED" }, "expect": { "transport": "tls_failure", "retryable": false, "attempts": 1 } },
+    { "id": "timeout", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x" }, "fault": { "type": "timeout" }, "expect": { "transport": "timeout", "stage": "timeout", "retryable": true } },
+    { "id": "retry-transient-bounded", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x", "retries": 2 }, "fault": { "type": "error", "code": "ECONNRESET" }, "expect": { "transport": "tcp_reset", "attempts": 3 } },
+    { "id": "ssrf-private-target", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x", "retries": 2 }, "dns": { "private": true }, "fixtures": { "https://www.example.org/x": { "body": [] } }, "expect": { "code": "blocked", "transport": "ssrf_blocked", "retryable": false, "attempts": 1 } },
+    { "id": "host-not-allowed-redirect", "kind": "regression", "adapter": "http.transport", "input": { "url": "https://www.example.org/x" }, "fault": { "type": "redirect_loop" }, "expect": { "code": "too_many_redirects", "transport": "too_many_redirects", "retryable": false } },
+    { "id": "oversize", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x", "maxBytes": 1000 }, "fault": { "type": "oversize", "bytes": 5000 }, "expect": { "code": "too_large", "transport": "too_large", "retryable": false } },
+    { "id": "content-type-not-allowed", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x", "allowedContentTypes": ["application/json"] }, "fault": { "type": "content_type", "contentType": "image/png" }, "expect": { "code": "type_not_allowed", "transport": "type_not_allowed" } },
+    { "id": "empty-response", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x" }, "fault": { "type": "empty" }, "expect": { "code": "empty_response", "bytes": 0, "transport": "empty_response" } },
+    { "id": "http-503-not-ok", "kind": "fault", "adapter": "http.transport", "input": { "url": "https://www.example.org/x" }, "fault": { "type": "status", "status": 503 }, "expect": { "code": "http_503", "status": 503, "transport": "http_5xx", "retryable": true } },
+    { "id": "parse-error-is-parsing", "kind": "fault", "adapter": "source.fetch", "input": { "source": { "id": "j", "type": "json", "url": "https://www.example.org/x", "rules": { "map": { "external_id": "id", "title": "title" } } } }, "fault": { "type": "body", "body": "{kaputt" }, "expect": { "code": "format", "kept": 0 } }
+  ]
+}

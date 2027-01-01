@@ -106,6 +106,7 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-INFRA-009 – Verarbeitungsgruppen](ADR-INFRA-009-processing-groups.md)
 - [ADR-PLATFORM-011 – Typabhängige Komponenten und Discovery](ADR-PLATFORM-011-component-types.md)
 - [ADR-PLATFORM-012 – Management Center](ADR-PLATFORM-012-management-center.md)
+- [ADR-PLATFORM-013 – Adapter-Registry und Adapter-Test-Runner](ADR-PLATFORM-013-adapter-test-platform.md)
 - [ADR-AUTHOR-APP-002 – Connect-Integration](ADR-AUTHOR-APP-002-connect-integration.md)
 - [ADR-AUTHOR-APP-003 – Eigenständiges Deployment](ADR-AUTHOR-APP-003-standalone-deployment.md)
 - [ADR-AUTHOR-APP-004 – Schlüsselverwaltung](ADR-AUTHOR-APP-004-key-management.md)

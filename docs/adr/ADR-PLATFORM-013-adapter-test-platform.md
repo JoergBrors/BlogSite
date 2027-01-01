@@ -1,0 +1,20 @@
+# ADR-PLATFORM-013 – Adapter-Registry und Adapter-Test-Runner
+
+Status: vorgeschlagen (Kern umgesetzt) · Bezug: ADR-PLATFORM-011/012, ADR-CATALOG-030, ADR-CONNECT-021
+
+## Kontext
+Die DEV-Fehler der Engineering-Läufe (GMM-600) zeigten: Transportpfade (Probe, Catalog-Fetch, Dry-Run, Enrichment) waren nicht nachweisbar identisch, Testergebnisse waren nicht an Runtime-Version und Ausführung gebunden, und veraltete Ergebnisse wurden als aktuell wiederverwendet. Es gibt bereits eine Capability-Registry (`tools/capabilities`, Kennungen in `coverage-map.json`) und viele Einzeltests, aber keine abfragbare Adapterliste und keinen generischen Runner.
+
+## Entscheidung
+1. **Registry** (`agent/src/adapters/registry.mjs`): zentrale, per Discovery abfragbare Liste der tatsächlich vorhandenen Adapter mit ID, Typ, Version, Build-Commit, Capabilities (Kennungen der bestehenden Capability-Registry), Konfigurationsschema, Abhängigkeiten, unterstützten Testarten, Health und `runnerBinding` (`available`, `planned`, `none`). Nicht Unterstütztes (z. B. PDF) steht ausdrücklich mit `supported:false`. Keine festverdrahteten UI-Listen.
+2. **Runner** (`agent/src/adapters/runner.mjs`) in der bestehenden externen Agent-Runtime (kein Dauerprozess auf STRATO). Testarten: fixture, contract, integration, live, parity, regression, fault. Tests rufen exakt den produktiven Adaptercode auf; Fehler werden über den eingespeisten Transport (`fetchImpl`) und Fake-DNS injiziert, nie über eine zweite HTTP-Implementierung.
+3. **Suiten** sind deklarative, versionierte JSON-Dateien (`agent/suites/*.suite.json`, Schema `agent/schemas/adapter-suite.schema.json`); Einzeltest (`--only`), Adapter-Suite und gesamte Suite-Liste.
+4. **Berichte** (`adapter-report.schema.json`): je Ausführung neue `executionId`; Adapter-/Suite-Version, Build, Runtime, Konfigurationshash, Zeiten, Versuch, Modus, Status (PASS, FAIL, UNKNOWN, SKIPPED, NOT_APPLICABLE), Kategorie (runtime, security, transport, parsing, mapping, data_quality, configuration, harness), Code, bereinigte Ursachenkette, Messwerte, erwartet/tatsächlich, Empfehlung. `contentHash` erlaubt Deduplizierung; die Referenz bleibt je `executionId`. Nicht ausgeführt heißt nie PASS; das Gesamturteil ist nur bei vollständigem PASS `PASS`.
+5. **Isolation/Sicherheit:** Fixture-Modus ohne Netz, Provider und KI-Kosten (Test belegt 0 Netzaufrufe). Live nur mit `allowLive`, HTTPS, Host-Allowlist und Budgets – im Kern **nicht implementiert** (SKIPPED). Keine Aktivierung/Veröffentlichung. Keine Secrets oder Query-Parameter in Berichten.
+6. **CI:** `npm run adapters:gate` (Pflicht-Suiten transport-faults und source-parity-gmm) läuft in `ci-agent`; ein FAIL bricht ab.
+
+## Bewusst noch nicht umgesetzt (Folgeschritte)
+Persistenz der Berichte auf dem Server (Migration), Adapter Health Center (Cockpit und lokale Agent-Oberfläche), geplante Health-Checks, die zehn MCP-Werkzeuge (`adapter_list`, `adapter_get`, `adapter_health`, `adapter_test`, `adapter_test_suite`, `adapter_test_status`, `adapter_test_report`, `adapter_compare`, `adapter_regression_list`, `adapter_runtime_info`) mit getrennten Lese-/Ausführungsrechten, Live- und Integrationstests, Runner-Anbindung für Enrichment, Lookup und KI-Provider (kostenpflichtig nur ausdrücklich), Release-Gate gegen die installierte Runtime.
+
+## Folgen
+Ein Adapter gilt erst dann als „getestet“, wenn eine Suite mit `runnerBinding:available` ihn abdeckt; `planned`-Adapter sind sichtbar als Lücke markiert.
