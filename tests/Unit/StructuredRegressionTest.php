@@ -154,6 +154,48 @@ final class StructuredRegressionTest extends TestCase
         self::assertSame(['docType', 'class'], $cross['classify']['requirements']['regulation']['require']);
     }
 
+    public function testPrecedenceConfigurationIsValidatedStrictlyAndKeptAsGiven(): void
+    {
+        $lp = $this->catalog()['linkPolicy'];
+        $v = CatalogSchema::linkPolicy($lp);
+        $c = $v['classify'];
+        self::assertSame(['url', 'title', 'heading', 'caption', 'parent', 'textPattern', 'text'], $c['seasonFrom'], 'Rangfolge unverändert');
+        self::assertSame(['regulation', 'schedule', 'standings', 'results', 'report', 'riders'], $c['docTypePriority']);
+        self::assertSame(30, $c['textContext']['window']);
+        $with = static fn(array $x) => ['classify' => $x + $lp['classify']] + $lp;
+        $grp = CatalogSchema::linkPolicy($with(['seasonFrom' => [['title', 'heading'], 'text']]));
+        self::assertSame([['title', 'heading'], 'text'], $grp['classify']['seasonFrom'], 'verschachtelte Liste = gleicher Rang');
+        $rule = CatalogSchema::linkPolicy($with(['urlRules' => [['path' => '/reglement/', 'match' => 'exact', 'docType' => 'regulation'], ['path' => '/saison-2027/', 'match' => 'prefix', 'season' => 2027]]]));
+        self::assertSame(2027, $rule['classify']['urlRules'][1]['season']);
+        $bad = [
+            'Quelle doppelt' => ['seasonFrom' => ['url', ['url', 'title']]],
+            'Quelle unbekannt' => ['seasonFrom' => ['url', 'cookie']],
+            'from mit parent' => ['from' => ['url', 'parent']],
+            'leere Gruppe' => ['seasonFrom' => ['url', []]],
+            'urlRule ohne Wirkung' => ['urlRules' => [['path' => '/x/']]],
+            'urlRule Pfad' => ['urlRules' => [['path' => 'x', 'docType' => 'a']]],
+            'urlRule match' => ['urlRules' => [['path' => '/x/', 'match' => 'regex', 'docType' => 'a']]],
+            'urlRule Fremdschlüssel' => ['urlRules' => [['path' => '/x/', 'docType' => 'a', 'priority' => 1]]],
+            'urlRule Saison' => ['urlRules' => [['path' => '/x/', 'season' => 1500]]],
+            'docTypePriority unbekannt' => ['docTypePriority' => ['minutes']],
+            'docTypePriority doppelt' => ['docTypePriority' => ['results', 'results']],
+            'seasonTextPattern ohne Gruppe' => ['seasonTextPattern' => 'saison 20'],
+            'seasonTextPattern ungültig' => ['seasonTextPattern' => '(['],
+            'textContext Fenster' => ['textContext' => ['window' => 200, 'historical' => ['archiv']]],
+            'textContext leer' => ['textContext' => []],
+            'textContext Wort zu kurz' => ['textContext' => ['historical' => ['ab']]],
+            'textContext Fremdschlüssel' => ['textContext' => ['historical' => ['archiv'], 'future' => ['x']]],
+        ];
+        foreach ($bad as $name => $x) {
+            try {
+                CatalogSchema::linkPolicy($with($x));
+                self::fail($name . ' muss abgelehnt werden');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testUnsupportedColumnAndTransformConfigurationIsRejected(): void
     {
         $base = $this->catalog()['factSchemas'][0];

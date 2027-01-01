@@ -76,36 +76,63 @@ const YEAR_RE = /(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/g;
 export function shortYearDates(text, cfg) {
   const out = []; const rejected = []; if (!cfg) return { years: out, rejected };
   for (const m of String(text).matchAll(/(?:^|[^0-9.])(\d{1,2})\.(\d{1,2})\.(\d{2})(?![0-9])/g)) {
-    const d = +m[1]; const mo = +m[2]; const yy = +m[3]; if (d < 1 || d > 31 || mo < 1 || mo > 12) continue;
-    if (yy >= cfg.min && yy <= cfg.max) out.push({ year: cfg.century + yy, raw: m[0].trim() }); else rejected.push({ raw: m[0].trim(), reason: 'short_year_out_of_range' });
+    const d = +m[1]; const mo = +m[2]; const yy = +m[3]; if (d < 1 || d > 31 || mo < 1 || mo > 12) continue; const index = m.index + m[0].indexOf(m[1]);
+    if (yy >= cfg.min && yy <= cfg.max) out.push({ year: cfg.century + yy, raw: m[0].trim(), index }); else rejected.push({ raw: m[0].trim(), reason: 'short_year_out_of_range' });
   }
   return { years: out, rejected };
 }
+const snip = (t, i, n = 0) => String(t).slice(Math.max(0, i - 24), i + 36 + n).replace(/\s+/g, ' ').trim();
+/** Kontext einer Jahreszahl im Fließtext: historical | publication | validity | season (Schlüsselwörter im Fenster davor, aus `classify.textContext`). */
+export const yearContext = (text, idx, cfg) => {
+  const t = String(text); let start = idx; const lst = /(?:(?:19|20)\d{2}\s*(?:,|;|\/|–|-|und|bis)\s*)+$/i.exec(t.slice(Math.max(0, idx - 200), idx)); if (lst) start = idx - lst[0].length; // Jahreslisten erben den Kontext ihres Listenkopfs
+  let before = t.slice(Math.max(0, start - (cfg?.window ?? 30)), start).toLowerCase(); const cut = Math.max(before.lastIndexOf('. '), before.lastIndexOf('! '), before.lastIndexOf('? '), before.lastIndexOf('; '), before.lastIndexOf('\n')); if (cut >= 0) before = before.slice(cut + 2); // nur der eigene Satz zählt
+  for (const k of ['historical', 'publication', 'validity']) if ((cfg?.[k] ?? []).some((kw) => before.includes(kw))) return k; return 'season';
+};
+const ladderOf = (list, dflt) => (list?.length ? list : dflt).map((g) => (Array.isArray(g) ? g : [g]));
 /**
- * Klassifizierung mit feldbezogener Diagnose. Jedes Feld: Wert + Quelle (url|title|heading|caption|text) oder fehlend; Konflikte (mehrere Jahre/Klassen) werden ausgewiesen, nie aufgelöst;
- * Upload-Ordner (/uploads/JJJJ/MM/) sind nie Saison; Veröffentlichungs- und Upload-Datum sind streng von Saison und Gültigkeit getrennt.
- * @returns {{docType?:string, docClass?:string, season?:number, cls:{fields:Record<string,{value:any,source:string|null,via?:string}>, conflicts:object[], ignored:object[]}}}
+ * Klassifizierung mit Rangfolge und vollständiger Evidence (ADR-CATALOG-032). Je Feld werden ALLE Kandidaten (Wert, Quelle, Rang, Kontext) erfasst, dann entscheidet die Rangfolge:
+ *  Rang −2 urlRules (exakte/Präfix-Pfadregeln) · −1 seasonPattern (nur Adresse) · danach die Gruppen aus `from` (Typ/Klasse) bzw. `seasonFrom` (Saison; verschachtelte Listen = gleicher Rang).
+ * Die erste Gruppe mit Treffer entscheidet; niedrigere Gruppen bestätigen oder werden mit Begründung verworfen (`overruled`), sie überstimmen nie. Konflikt nur, wenn GLEICHRANGIGE Kandidaten verschiedene Werte liefern
+ * (Typ: vorher `docTypePriority`, Klasse: `multiClass`). Jahre im Text zählen nach Kontext: historisch, Veröffentlichung, Gültigkeit und Upload-Ordner sind nie Saison.
+ * @returns {{docType?:string, docClass?:string, season?:number, seasonAmbiguous?:number[], cls:{fields:object, candidates:object, conflicts:object[], ignored:object[]}}}
  */
 export function classifyDetail(policy, url, title = '', ctx = {}) {
-  const c = policy?.classify; const cls = { fields: {}, conflicts: [], ignored: [] }; if (!c) return { cls };
+  const c = policy?.classify; const cls = { fields: {}, candidates: { docType: [], class: [], season: [] }, conflicts: [], ignored: [] }; if (!c) return { cls };
   let path = ''; try { path = new URL(url).pathname; } catch { /* ohne Pfad */ }
-  const parts = { url: path, title, heading: ctx.heading ?? '', caption: ctx.caption ?? '', text: ctx.text ?? '' }; const from = c.from?.length ? c.from : ['url', 'title']; const out = {};
-  const upload = /\/uploads\/(\d{4})\/\d{2}\//i.exec(path); if (upload) cls.ignored.push({ field: 'season', value: Number(upload[1]), reason: 'upload_folder' });
-  for (const k of ['docType', 'class']) {
-    if (!c[k]) continue; let hits = new Map(); // die erste Quelle (Reihenfolge `from`) mit Treffer entscheidet; Konflikte nur innerhalb dieser Quelle, spätere Quellen überstimmen nie
-    for (const src of from) { const hay = String(parts[src] ?? '').toLowerCase(); const h = new Map(); for (const [m, v] of Object.entries(c[k])) if (hay.includes(m)) { const e = h.get(v) ?? []; e.push(src); h.set(v, e); } if (h.size) { hits = h; break; } }
-    const vals = [...hits.keys()];
-    if (k === 'class' && c.multiClass && vals.length > 1) { out.docClass = c.multiClass; cls.fields.class = { value: c.multiClass, source: [...hits.values()].flat()[0], via: 'multiClass' }; }
-    else if (vals.length > 1) cls.conflicts.push({ field: k, values: vals.map((v) => ({ value: v, sources: hits.get(v) })) });
-    else if (vals.length) { out[KEY_OF[k]] = vals[0]; cls.fields[k] = { value: vals[0], source: hits.get(vals[0])[0] }; }
+  const parts = { url: path, title, heading: ctx.heading ?? '', caption: ctx.caption ?? '', text: ctx.text ?? '' }; const from = ladderOf(c.from, [['url'], ['title']]); const out = {};
+  const upload = /\/uploads\/(\d{4})\/\d{2}\//i.exec(path); if (upload) { cls.ignored.push({ field: 'season', value: Number(upload[1]), reason: 'upload_folder' }); cls.candidates.season.push({ value: Number(upload[1]), source: 'url', rank: null, context: 'upload', status: 'ignored', reason: 'Upload-Datum ist keine Saison' }); }
+  const norm = (p) => p.replace(/\/+$/, '') || '/'; const rules = (c.urlRules ?? []).filter((r) => (r.match === 'exact' ? norm(path) === norm(r.path) : path.startsWith(r.path)));
+  const rule = rules.sort((x, y) => (x.match === 'exact' ? 0 : 1) - (y.match === 'exact' ? 0 : 1) || y.path.length - x.path.length)[0];
+  const add = (f, cand) => { if (cls.candidates[f].length < 16) cls.candidates[f].push(cand); };
+  const settle = (f, cands, { priority, multi } = {}) => { // cands: aktive Kandidaten {value, source, rank, ...}; legt Status fest und gibt den Wert oder null zurück
+    const act = cands.filter((x) => x.status === 'active'); if (!act.length) return null; const top = Math.min(...act.map((x) => x.rank)); const grp = act.filter((x) => x.rank === top); const vals = [...new Set(grp.map((x) => x.value))]; let val = null; let via;
+    if (vals.length === 1) val = vals[0];
+    else if (priority) { const listed = vals.filter((v) => priority.includes(v)).sort((x, y) => priority.indexOf(x) - priority.indexOf(y)); if (listed.length) { val = listed[0]; via = 'docTypePriority'; } }
+    if (val === null && vals.length > 1 && multi) { val = multi; via = 'multiClass'; }
+    for (const x of act) { if (x.rank !== top) x.status = x.value === val || (val === multi && multi) ? 'confirmed' : 'overruled'; else if (val === null) x.status = 'conflict'; else x.status = via ? (x.value === val ? 'selected' : 'overruled') : 'selected'; if (x.status === 'overruled') x.reason = x.rank !== top ? `niedrigerer Rang als ${grp[0].source}` : `docTypePriority: ${val} vor ${x.value}`; }
+    if (val === null) { cls.conflicts.push({ field: f, kind: 'equal_rank', rank: top, values: [...vals].sort().map((v) => ({ value: v, sources: [...new Set(grp.filter((x) => x.value === v).map((x) => x.source))] })) }); return null; }
+    cls.fields[f] = { value: val, source: grp.find((x) => x.value === val || via === 'multiClass')?.source ?? grp[0].source, rank: top, ...(via ? { via } : {}) }; return val;
+  };
+  for (const f of ['docType', 'class']) {
+    if (!c[f] && !(rule && rule[f] != null)) continue; const cands = [];
+    if (rule && rule[f] != null) cands.push({ value: rule[f], source: 'urlRule', rank: -2, match: `${rule.match}:${rule.path}`, status: 'active' });
+    from.forEach((grp, gi) => { for (const src of grp) { const hay = String(parts[src] ?? '').toLowerCase(); for (const [m, v] of Object.entries(c[f] ?? {})) if (hay.includes(m)) cands.push({ value: v, source: src, rank: gi, match: m, status: 'active' }); } });
+    const v = settle(f, cands, f === 'docType' ? { priority: c.docTypePriority } : { multi: c.multiClass }); cands.forEach((x) => add(f, x)); if (v !== null) out[KEY_OF[f]] = v;
   }
-  if (c.season) {
-    const seen = new Map(); const add = (y, src) => { const e = seen.get(y) ?? new Set(); e.add(src); seen.set(y, e); };
-    for (const src of (c.seasonFrom?.length ? c.seasonFrom : from)) { const t = src === 'url' ? path.replace(/\/uploads\/\d{4}\/\d{2}\//gi, '/') : String(parts[src] ?? ''); for (const m of t.matchAll(YEAR_RE)) add(Number(m[1]), src); if (src !== 'url') { const sd = shortYearDates(t, c.shortYears); for (const y of sd.years) add(y.year, src); for (const r of sd.rejected) cls.ignored.push({ field: 'season', value: r.raw, reason: r.reason }); } }
-    if (c.seasonPattern) { try { const m = new RegExp(c.seasonPattern, 'i').exec(`${path} ${title}`); if (m?.[1]) { seen.clear(); add(Number(m[1]), 'seasonPattern'); } } catch { /* ungültig: ignoriert */ } }
-    const ys = [...seen.keys()].sort();
-    if (ys.length === 1) { out.season = ys[0]; cls.fields.season = { value: ys[0], source: [...seen.get(ys[0])][0] }; }
-    else if (ys.length > 1) { out.seasonAmbiguous = ys; cls.conflicts.push({ field: 'season', values: ys.map((y) => ({ value: y, sources: [...seen.get(y)] })) }); }
+  if (c.season || (rule && rule.season != null)) {
+    const cands = []; const sfrom = ladderOf(c.seasonFrom ?? c.from, [['url'], ['title']]);
+    if (rule && rule.season != null) cands.push({ value: rule.season, source: 'urlRule', rank: -2, context: 'explicit', status: 'active' });
+    if (c.season) {
+      if (c.seasonPattern) { try { const m = new RegExp(c.seasonPattern, 'i').exec(path); if (m?.[1]) cands.push({ value: Number(m[1]), source: 'seasonPattern', rank: -1, context: 'explicit', excerpt: snip(path, m.index), status: 'active' }); } catch { /* ungültig: ignoriert */ } }
+      sfrom.forEach((grp, gi) => { for (const src of grp) {
+        if (src === 'parent') continue; // wird nach dem Lauf über inheritClassification eingeordnet
+        const t = src === 'url' ? path.replace(/\/uploads\/\d{4}\/\d{2}\//gi, '/') : String(src === 'textPattern' ? parts.text : parts[src] ?? '');
+        if (src === 'textPattern') { if (c.seasonTextPattern) { try { const m = new RegExp(c.seasonTextPattern, 'i').exec(t); if (m?.[1]) { const y = m[1].length === 2 ? (c.shortYears && +m[1] >= c.shortYears.min && +m[1] <= c.shortYears.max ? c.shortYears.century + +m[1] : null) : Number(m[1]); const ix = m.index + m[0].lastIndexOf(m[1]); const cx = yearContext(t, ix, c.textContext); if (y) cands.push({ value: y, source: 'textPattern', rank: gi, context: cx === 'season' ? 'targeted' : cx, excerpt: snip(t, ix), status: cx === 'season' ? 'active' : 'ignored', ...(cx === 'season' ? {} : { reason: `Jahr im Kontext „${cx}“ (keine Saison)` }) }); } } catch { /* ungültig */ } } return; }
+        for (const m of t.matchAll(YEAR_RE)) { const idx = m.index + m[0].indexOf(m[1]); const ctxn = src === 'url' ? 'explicit' : yearContext(t, idx, c.textContext); cands.push({ value: Number(m[1]), source: src, rank: gi, context: ctxn, excerpt: snip(t, idx), status: ctxn === 'explicit' || ctxn === 'season' ? 'active' : 'ignored', ...(ctxn === 'explicit' || ctxn === 'season' ? {} : { reason: `Jahr im Kontext „${ctxn}“ (keine Saison)` }) }); }
+        if (src !== 'url') { const sd = shortYearDates(t, c.shortYears); for (const y of sd.years) { const ctxn = yearContext(t, y.index, c.textContext); cands.push({ value: y.year, source: src, rank: gi, context: ctxn, excerpt: snip(t, y.index), status: ctxn === 'season' ? 'active' : 'ignored', ...(ctxn === 'season' ? {} : { reason: `Datum im Kontext „${ctxn}“ (keine Saison)` }) }); } for (const r of sd.rejected) cls.ignored.push({ field: 'season', value: r.raw, reason: r.reason }); }
+      } });
+    }
+    const v = settle('season', cands); cands.forEach((x) => add('season', x)); if (v !== null) out.season = v; else { const ys = [...new Set(cls.conflicts.filter((x) => x.field === 'season').flatMap((x) => x.values.map((y) => y.value)))].sort(); if (ys.length) out.seasonAmbiguous = ys; }
   }
   return { ...out, cls };
 }
@@ -124,17 +151,30 @@ export function classifyRequirements(policy, docType) {
  */
 export function inheritClassification(docs, policy) {
   const inh = (policy?.classify?.inherit ?? []).filter((f) => CLASSIFY_FIELDS.includes(f)); if (!inh.length) return 0; let n = 0;
+  const sl = ladderOf(policy.classify.seasonFrom ?? policy.classify.from, [['url'], ['title']]); const pr = sl.findIndex((g) => g.includes('parent')); const parentRank = { season: pr >= 0 ? pr : null, class: null, docType: null };
   const byUrl = new Map(docs.filter((d) => d.code === 'ok' || d.code === undefined).map((d) => [d.url, d]));
   for (const d of docs) {
-    const p = d.parentUrl && d.parentUrl !== d.url ? byUrl.get(d.parentUrl) : null; if (!p) continue; const diag = d.cls ?? { fields: {}, conflicts: [], ignored: [] }; // ohne cls (Upload-Form) nur Werte, keine Diagnose
+    const p = d.parentUrl && d.parentUrl !== d.url ? byUrl.get(d.parentUrl) : null; if (!p) continue; const diag = d.cls ?? { fields: {}, candidates: { docType: [], class: [], season: [] }, conflicts: [], ignored: [] }; // ohne cls (Upload-Form) nur Werte, keine Diagnose
     for (const f of inh) {
-      const k = KEY_OF[f]; const pv = p[k]; if (pv === undefined || pv === null) continue;
-      if (d[k] === undefined || d[k] === null) { d[k] = pv; diag.fields[f] = { value: pv, source: 'parent', via: 'parent', parent: p.url }; n++; delete d.seasonAmbiguous; diag.conflicts = diag.conflicts.filter((x) => x.field !== f); }
-      else if (d[k] !== pv) diag.conflicts.push({ field: f, values: [{ value: d[k], sources: [diag.fields[f]?.source ?? 'own'] }, { value: pv, sources: ['parent'] }], kind: 'parent_conflict' });
+      const k = KEY_OF[f]; const pv = p[k]; if (pv === undefined || pv === null) continue; const own = diag.fields[f]; const pk = parentRank[f]; const cand = (status, reason) => { if (diag.candidates?.[f] && diag.candidates[f].length < 16) diag.candidates[f].push({ value: pv, source: 'parent', rank: pk, parent: p.url, status, ...(reason ? { reason } : {}) }); };
+      const unresolved = diag.conflicts.filter((x) => x.field === f); const blockedAbove = unresolved.some((x) => pk === null || x.rank < pk);
+      if ((d[k] === undefined || d[k] === null) && !blockedAbove) { d[k] = pv; diag.fields[f] = { value: pv, source: 'parent', rank: pk, via: 'parent', parent: p.url }; n++; delete d.seasonAmbiguous; diag.conflicts = diag.conflicts.filter((x) => x.field !== f); cand('selected'); }
+      else if (d[k] === pv) cand('confirmed');
+      else if (d[k] !== undefined && d[k] !== null && pk !== null && own && own.rank > pk) { for (const x of diag.candidates?.[f] ?? []) if (x.status === 'selected') { x.status = 'overruled'; x.reason = 'niedrigerer Rang als parent'; } d[k] = pv; diag.fields[f] = { value: pv, source: 'parent', rank: pk, via: 'parent', parent: p.url }; n++; cand('selected'); }
+      else cand('overruled', own ? `niedrigerer Rang als ${own.source}` : 'unaufgelöster Konflikt höheren Rangs');
     }
     if (d.cls) d.cls = diag;
   }
   return n;
+}
+/** Maschinenlesbare Evidence je Dokument: je Feld ausgewählter Wert, alle Kandidaten (Wert, Quelle, Rang, Kontext, Status, Begründung), Konflikte, ignorierte Angaben, Pflicht/nicht anwendbar mit Begründung. Erfolgreiche Klassifizierungen eingeschlossen. */
+export function classificationEvidence(policy, d) {
+  const g = classificationGaps(policy, d); const req = classifyRequirements(policy, d.docType); const fields = {};
+  for (const f of CLASSIFY_FIELDS) {
+    const cands = d.cls?.candidates?.[f] ?? []; const sel = d.cls?.fields?.[f] ?? null; const na = g.notApplicable[f] ?? null; const configured = f === 'season' ? !!policy?.classify?.season : !!policy?.classify?.[f]; if (!configured && !sel && !cands.length) continue;
+    fields[f] = { status: sel ? 'selected' : na ? 'not_applicable' : g.conflicts.some((c) => c.field === f) ? 'conflict' : 'missing', required: req.require.includes(f), selected: sel ? { value: sel.value, source: sel.source, rank: sel.rank ?? null, ...(sel.via ? { via: sel.via } : {}), ...(sel.parent ? { parent: sel.parent } : {}) } : null, candidates: cands, ...(na ? { reason: na } : {}) };
+  }
+  return { url: d.url, status: g.conflicts.length ? 'conflict' : g.missing.length ? 'incomplete' : 'ok', docType: d.docType ?? null, class: d.docClass ?? null, season: d.season ?? null, validity: g.validity, missing: g.missing, notApplicable: g.notApplicable, conflicts: d.cls?.conflicts ?? [], ignored: d.cls?.ignored ?? [], fields };
 }
 /** Lücken je Dokument: fehlend (Pflicht laut Anforderungen und nicht belegt), nicht anwendbar (mit Begründung), Konflikte. Saisonübergreifende/unbekannte Gültigkeit wird ausdrücklich ausgewiesen, nie als Saison erfunden. */
 export function classificationGaps(policy, d) {

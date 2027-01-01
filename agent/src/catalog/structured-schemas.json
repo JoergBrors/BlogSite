@@ -2114,38 +2114,175 @@
                         "from": {
                             "type": "array",
                             "minItems": 1,
-                            "maxItems": 4,
+                            "maxItems": 8,
                             "items": {
-                                "type": "string",
-                                "enum": [
-                                    "url",
-                                    "title",
-                                    "heading",
-                                    "caption",
-                                    "text"
+                                "oneOf": [
+                                    {
+                                        "type": "string",
+                                        "enum": [
+                                            "url",
+                                            "title",
+                                            "heading",
+                                            "caption",
+                                            "text"
+                                        ]
+                                    },
+                                    {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "maxItems": 5,
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "url",
+                                                "title",
+                                                "heading",
+                                                "caption",
+                                                "text"
+                                            ]
+                                        }
+                                    }
                                 ]
                             },
-                            "default": [
-                                "url",
-                                "title"
-                            ],
-                            "description": "Quellen für Typ und Klasse in Prioritätsreihenfolge: die erste Quelle mit Treffer entscheidet (Adresse, Titel, erste Überschrift, Tabellenbeschriftung, Text)"
+                            "description": "Rangfolge der Quellen für Typ und Klasse (höchster Rang zuerst; verschachtelte Liste = gleicher Rang): die erste Gruppe mit Treffer entscheidet, niedrigere bestätigen oder werden verworfen; Konflikt nur bei verschiedenen Werten im GLEICHEN Rang"
                         },
                         "seasonFrom": {
                             "type": "array",
                             "minItems": 1,
-                            "maxItems": 5,
+                            "maxItems": 8,
                             "items": {
-                                "type": "string",
-                                "enum": [
-                                    "url",
-                                    "title",
-                                    "heading",
-                                    "caption",
-                                    "text"
+                                "oneOf": [
+                                    {
+                                        "type": "string",
+                                        "enum": [
+                                            "url",
+                                            "title",
+                                            "heading",
+                                            "caption",
+                                            "parent",
+                                            "textPattern",
+                                            "text"
+                                        ]
+                                    },
+                                    {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "maxItems": 5,
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "url",
+                                                "title",
+                                                "heading",
+                                                "caption",
+                                                "parent",
+                                                "textPattern",
+                                                "text"
+                                            ]
+                                        }
+                                    }
                                 ]
                             },
-                            "description": "Quellen nur für die Saison (Standard: from); z. B. zusätzlich text für PDF-Text und Tabellenbeschriftungen. Mehrere verschiedene Jahre in diesen Quellen ⇒ Saison unbekannt + Konflikt"
+                            "description": "Rangfolge der Quellen nur für die Saison (Standard: from). parent = belegtes Eltern-Dokument (classify.inherit), textPattern = gezieltes Textmuster (seasonTextPattern), text = Fließtext (Jahre nach Kontext). Vorschlag: url, title, heading, caption, parent, textPattern, text"
+                        },
+                        "urlRules": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 30,
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "path": {
+                                        "type": "string",
+                                        "pattern": "^/[A-Za-z0-9._~/%-]{0,99}$"
+                                    },
+                                    "match": {
+                                        "type": "string",
+                                        "enum": [
+                                            "exact",
+                                            "prefix"
+                                        ],
+                                        "default": "exact"
+                                    },
+                                    "docType": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                                    },
+                                    "class": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                                    },
+                                    "season": {
+                                        "type": "integer",
+                                        "minimum": 1900,
+                                        "maximum": 2100
+                                    }
+                                },
+                                "required": [
+                                    "path"
+                                ]
+                            },
+                            "description": "Explizite Adressregeln mit höchstem Rang (vor allen Textbausteinen): exact vor prefix, längerer Präfix zuerst; mindestens eines von docType, class, season"
+                        },
+                        "docTypePriority": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "uniqueItems": true,
+                            "items": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                            },
+                            "description": "Deterministische Rangfolge der Dokumenttypen (Werte aus classify.docType, höchste Priorität zuerst), wenn im gleichen Rang mehrere Typen passen; ohne Eintrag ⇒ Konflikt statt Raten"
+                        },
+                        "seasonTextPattern": {
+                            "type": "string",
+                            "maxLength": 80,
+                            "description": "gezieltes Textmuster (Gruppe 1 = Jahr) für die Quelle textPattern, z. B. „saison (20\\d{2})“"
+                        },
+                        "textContext": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "window": {
+                                    "type": "integer",
+                                    "minimum": 10,
+                                    "maximum": 80,
+                                    "default": 30
+                                },
+                                "historical": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 12,
+                                    "items": {
+                                        "type": "string",
+                                        "minLength": 3,
+                                        "maxLength": 30
+                                    }
+                                },
+                                "publication": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 12,
+                                    "items": {
+                                        "type": "string",
+                                        "minLength": 3,
+                                        "maxLength": 30
+                                    }
+                                },
+                                "validity": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 12,
+                                    "items": {
+                                        "type": "string",
+                                        "minLength": 3,
+                                        "maxLength": 30
+                                    }
+                                }
+                            },
+                            "description": "Kontext von Jahreszahlen in Textquellen: steht eines der Schlüsselwörter im Fenster (Zeichen) vor dem Jahr, ist es historisch/Veröffentlichung/Gültigkeit und nie Saison (im Report als ignorierter Kandidat mit Begründung)"
                         },
                         "multiClass": {
                             "type": "string",
@@ -2155,7 +2292,7 @@
                         "seasonPattern": {
                             "type": "string",
                             "maxLength": 80,
-                            "description": "regulärer Ausdruck mit Gruppe 1 = Jahr, wenn die Adresse die Saison ausdrücklich kodiert (überstimmt die Jahressuche)"
+                            "description": "regulärer Ausdruck auf den Adresspfad mit Gruppe 1 = Jahr, wenn die Adresse die Saison ausdrücklich kodiert (Rang vor allen anderen Saisonquellen; Fließtextjahre heben ihn nie auf)"
                         },
                         "shortYears": {
                             "type": "object",
@@ -2317,38 +2454,175 @@
                 "from": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 4,
+                    "maxItems": 8,
                     "items": {
-                        "type": "string",
-                        "enum": [
-                            "url",
-                            "title",
-                            "heading",
-                            "caption",
-                            "text"
+                        "oneOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "url",
+                                    "title",
+                                    "heading",
+                                    "caption",
+                                    "text"
+                                ]
+                            },
+                            {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 5,
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "url",
+                                        "title",
+                                        "heading",
+                                        "caption",
+                                        "text"
+                                    ]
+                                }
+                            }
                         ]
                     },
-                    "default": [
-                        "url",
-                        "title"
-                    ],
-                    "description": "Quellen für Typ und Klasse in Prioritätsreihenfolge: die erste Quelle mit Treffer entscheidet (Adresse, Titel, erste Überschrift, Tabellenbeschriftung, Text)"
+                    "description": "Rangfolge der Quellen für Typ und Klasse (höchster Rang zuerst; verschachtelte Liste = gleicher Rang): die erste Gruppe mit Treffer entscheidet, niedrigere bestätigen oder werden verworfen; Konflikt nur bei verschiedenen Werten im GLEICHEN Rang"
                 },
                 "seasonFrom": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 5,
+                    "maxItems": 8,
                     "items": {
-                        "type": "string",
-                        "enum": [
-                            "url",
-                            "title",
-                            "heading",
-                            "caption",
-                            "text"
+                        "oneOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "url",
+                                    "title",
+                                    "heading",
+                                    "caption",
+                                    "parent",
+                                    "textPattern",
+                                    "text"
+                                ]
+                            },
+                            {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 5,
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "url",
+                                        "title",
+                                        "heading",
+                                        "caption",
+                                        "parent",
+                                        "textPattern",
+                                        "text"
+                                    ]
+                                }
+                            }
                         ]
                     },
-                    "description": "Quellen nur für die Saison (Standard: from); z. B. zusätzlich text für PDF-Text und Tabellenbeschriftungen. Mehrere verschiedene Jahre in diesen Quellen ⇒ Saison unbekannt + Konflikt"
+                    "description": "Rangfolge der Quellen nur für die Saison (Standard: from). parent = belegtes Eltern-Dokument (classify.inherit), textPattern = gezieltes Textmuster (seasonTextPattern), text = Fließtext (Jahre nach Kontext). Vorschlag: url, title, heading, caption, parent, textPattern, text"
+                },
+                "urlRules": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 30,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "path": {
+                                "type": "string",
+                                "pattern": "^/[A-Za-z0-9._~/%-]{0,99}$"
+                            },
+                            "match": {
+                                "type": "string",
+                                "enum": [
+                                    "exact",
+                                    "prefix"
+                                ],
+                                "default": "exact"
+                            },
+                            "docType": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                            },
+                            "class": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                            },
+                            "season": {
+                                "type": "integer",
+                                "minimum": 1900,
+                                "maximum": 2100
+                            }
+                        },
+                        "required": [
+                            "path"
+                        ]
+                    },
+                    "description": "Explizite Adressregeln mit höchstem Rang (vor allen Textbausteinen): exact vor prefix, längerer Präfix zuerst; mindestens eines von docType, class, season"
+                },
+                "docTypePriority": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                    },
+                    "description": "Deterministische Rangfolge der Dokumenttypen (Werte aus classify.docType, höchste Priorität zuerst), wenn im gleichen Rang mehrere Typen passen; ohne Eintrag ⇒ Konflikt statt Raten"
+                },
+                "seasonTextPattern": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "gezieltes Textmuster (Gruppe 1 = Jahr) für die Quelle textPattern, z. B. „saison (20\\d{2})“"
+                },
+                "textContext": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "window": {
+                            "type": "integer",
+                            "minimum": 10,
+                            "maximum": 80,
+                            "default": 30
+                        },
+                        "historical": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 12,
+                            "items": {
+                                "type": "string",
+                                "minLength": 3,
+                                "maxLength": 30
+                            }
+                        },
+                        "publication": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 12,
+                            "items": {
+                                "type": "string",
+                                "minLength": 3,
+                                "maxLength": 30
+                            }
+                        },
+                        "validity": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 12,
+                            "items": {
+                                "type": "string",
+                                "minLength": 3,
+                                "maxLength": 30
+                            }
+                        }
+                    },
+                    "description": "Kontext von Jahreszahlen in Textquellen: steht eines der Schlüsselwörter im Fenster (Zeichen) vor dem Jahr, ist es historisch/Veröffentlichung/Gültigkeit und nie Saison (im Report als ignorierter Kandidat mit Begründung)"
                 },
                 "multiClass": {
                     "type": "string",
@@ -2358,7 +2632,7 @@
                 "seasonPattern": {
                     "type": "string",
                     "maxLength": 80,
-                    "description": "regulärer Ausdruck mit Gruppe 1 = Jahr, wenn die Adresse die Saison ausdrücklich kodiert (überstimmt die Jahressuche)"
+                    "description": "regulärer Ausdruck auf den Adresspfad mit Gruppe 1 = Jahr, wenn die Adresse die Saison ausdrücklich kodiert (Rang vor allen anderen Saisonquellen; Fließtextjahre heben ihn nie auf)"
                 },
                 "shortYears": {
                     "type": "object",
@@ -3276,8 +3550,44 @@
                         "title",
                         "heading",
                         "caption",
+                        "parent",
+                        "textPattern",
                         "text"
                     ],
+                    "urlRules": [
+                        {
+                            "path": "/reglement/",
+                            "match": "exact",
+                            "docType": "regulation"
+                        },
+                        {
+                            "path": "/saison-2027/",
+                            "match": "prefix",
+                            "season": 2027
+                        }
+                    ],
+                    "docTypePriority": [
+                        "regulation",
+                        "results",
+                        "report"
+                    ],
+                    "seasonTextPattern": "saison (20\\d{2})",
+                    "textContext": {
+                        "window": 30,
+                        "historical": [
+                            "rückblick",
+                            "vorjahr",
+                            "archiv"
+                        ],
+                        "publication": [
+                            "veröffentlicht",
+                            "erschienen"
+                        ],
+                        "validity": [
+                            "gültig bis",
+                            "gilt ab"
+                        ]
+                    },
                     "multiClass": "multi",
                     "seasonPattern": "saison-(20\\d{2})",
                     "shortYears": {
@@ -3334,8 +3644,44 @@
                     "title",
                     "heading",
                     "caption",
+                    "parent",
+                    "textPattern",
                     "text"
                 ],
+                "urlRules": [
+                    {
+                        "path": "/reglement/",
+                        "match": "exact",
+                        "docType": "regulation"
+                    },
+                    {
+                        "path": "/saison-2027/",
+                        "match": "prefix",
+                        "season": 2027
+                    }
+                ],
+                "docTypePriority": [
+                    "regulation",
+                    "results",
+                    "report"
+                ],
+                "seasonTextPattern": "saison (20\\d{2})",
+                "textContext": {
+                    "window": 30,
+                    "historical": [
+                        "rückblick",
+                        "vorjahr",
+                        "archiv"
+                    ],
+                    "publication": [
+                        "veröffentlicht",
+                        "erschienen"
+                    ],
+                    "validity": [
+                        "gültig bis",
+                        "gilt ab"
+                    ]
+                },
                 "multiClass": "multi",
                 "seasonPattern": "saison-(20\\d{2})",
                 "shortYears": {
@@ -3623,8 +3969,44 @@
                             "title",
                             "heading",
                             "caption",
+                            "parent",
+                            "textPattern",
                             "text"
                         ],
+                        "urlRules": [
+                            {
+                                "path": "/reglement/",
+                                "match": "exact",
+                                "docType": "regulation"
+                            },
+                            {
+                                "path": "/saison-2027/",
+                                "match": "prefix",
+                                "season": 2027
+                            }
+                        ],
+                        "docTypePriority": [
+                            "regulation",
+                            "results",
+                            "report"
+                        ],
+                        "seasonTextPattern": "saison (20\\d{2})",
+                        "textContext": {
+                            "window": 30,
+                            "historical": [
+                                "rückblick",
+                                "vorjahr",
+                                "archiv"
+                            ],
+                            "publication": [
+                                "veröffentlicht",
+                                "erschienen"
+                            ],
+                            "validity": [
+                                "gültig bis",
+                                "gilt ab"
+                            ]
+                        },
                         "multiClass": "multi",
                         "seasonPattern": "saison-(20\\d{2})",
                         "shortYears": {

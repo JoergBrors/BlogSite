@@ -87,10 +87,10 @@ final class McpScopeManagementTest extends TestCase
         $this->assertSame(['articles:read', 'catalog:admin'], Profiles::get('catalog_admin')['scopes']);
     }
 
-    public function testEngineeringProfileCoversAllSeventeenTools(): void
+    public function testEngineeringProfileCoversAllEighteenTools(): void
     {
         $eng = array_values(array_filter(array_keys(McpServer::catalog()), static fn($n) => McpServer::catalog()[$n][2] === 'engineering:propose'));
-        $this->assertCount(17, $eng);
+        $this->assertCount(18, $eng);
         $this->assertSame([], array_diff($eng, Profiles::toolsOf('catalog_engineer')));
         $this->assertSame([], array_intersect($eng, Profiles::toolsOf('research_reader')), 'Reader sieht keine Engineering-Werkzeuge');
         $this->assertSame([], array_intersect(Profiles::toolsOf('catalog_engineer'), array_filter(array_keys(McpServer::catalog()), static fn($n) => McpServer::catalog()[$n][2] === 'catalog:admin')), 'Engineer erhält keine Admin-Werkzeuge');

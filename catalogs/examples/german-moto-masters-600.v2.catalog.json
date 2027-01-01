@@ -196,6 +196,8 @@
         "title",
         "heading",
         "caption",
+        "parent",
+        "textPattern",
         "text"
       ],
       "shortYears": {
@@ -218,6 +220,41 @@
           },
           "seasonMode": "unknown_validity"
         }
+      },
+      "seasonTextPattern": "(?:saison|season)\\s+(20\\d{2})",
+      "docTypePriority": [
+        "regulation",
+        "schedule",
+        "standings",
+        "results",
+        "report",
+        "riders"
+      ],
+      "textContext": {
+        "window": 30,
+        "historical": [
+          "rückblick",
+          "historie",
+          "historisch",
+          "archiv",
+          "vorjahr",
+          "vorjahres",
+          "seit ",
+          "in den jahren",
+          "früher"
+        ],
+        "publication": [
+          "veröffentlicht",
+          "erschienen",
+          "publiziert",
+          "geschrieben am"
+        ],
+        "validity": [
+          "gültig ab",
+          "gültig bis",
+          "gilt ab",
+          "gilt bis"
+        ]
       }
     }
   },
