@@ -42,9 +42,9 @@
     },
     {
       "id": "gmm-results",
-      "name": "Offizielle 600er-Ergebnisse, Rookie, Rennberichte und Reglement",
+      "name": "Offizielle 600er-Ergebnisse, Rookie und Rennberichte",
       "type": "json",
-      "url": "https://www.german-moto-masters.de/wp-json/wp/v2/pages?slug=ergebnisse_600ccm,rookie-of-the-year-600ccm,rennberichte,reglement&_fields=id,link,title,content,date_gmt,modified_gmt",
+      "url": "https://www.german-moto-masters.de/wp-json/wp/v2/pages?slug=ergebnisse_600ccm,rookie-of-the-year-600ccm,rennberichte&_fields=id,link,title,content,date_gmt,modified_gmt",
       "trust": "official",
       "enabled": false,
       "rules": {
@@ -68,6 +68,37 @@
       "attribution": "German Moto Masters – offizielle Informationen; Ergebnisse und Termine anhand der Originalquelle prüfen.",
       "display": {
         "badge": "GMM – Ergebnisse und Reglement"
+      }
+    },
+    {
+      "id": "gmm-reglement",
+      "name": "Reglement (eigene Aktualität, gilt nie automatisch als aktuell)",
+      "type": "json",
+      "url": "https://www.german-moto-masters.de/wp-json/wp/v2/pages?slug=reglement&_fields=id,link,title,content,date_gmt,modified_gmt",
+      "trust": "official",
+      "enabled": false,
+      "rules": {
+        "map": {
+          "external_id": "link",
+          "title": "title.rendered",
+          "summary": "content.rendered",
+          "canonical_url": "link",
+          "published_at": "date_gmt",
+          "updated_at": "modified_gmt",
+          "attr:wp_id": "id"
+        },
+        "filter": []
+      },
+      "freshness": {
+        "kind": "reglements",
+        "basis": "validity",
+        "validityDays": 365,
+        "severity": "warning"
+      },
+      "maxRecords": 5,
+      "attribution": "German Moto Masters – offizielle Informationen; Ergebnisse und Termine anhand der Originalquelle prüfen.",
+      "display": {
+        "badge": "GMM – Reglement"
       }
     }
   ],
@@ -273,7 +304,7 @@
   },
   "factSchemas": [
     {
-      "type": "standing",
+      "type": "championship_standing",
       "schemaVersion": 1,
       "dataClass": "fact",
       "naturalKey": [
@@ -524,5 +555,30 @@
         }
       }
     }
-  ]
+  ],
+  "expectations": {
+    "facts": {
+      "championship_standing": {
+        "min": 36,
+        "max": 36
+      },
+      "rookie_standing": {
+        "min": 10,
+        "max": 10
+      }
+    },
+    "documents": {
+      "min": 5,
+      "byClass": {
+        "600": {
+          "min": 5
+        }
+      },
+      "byContentType": {
+        "pdf": {
+          "min": 1
+        }
+      }
+    }
+  }
 }

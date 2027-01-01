@@ -1,0 +1,2661 @@
+{
+    "version": 1,
+    "dialect": "https://json-schema.org/draft/2020-12/schema",
+    "note": "Nicht aufgeführte Felder werden abgelehnt (additionalProperties=false, serverseitig erzwungen); nichts wird still ignoriert. Reihenfolge zum Erstellen: linkPolicy → factSchemas → expectations, dann catalog_validate, dann isolierter Test (Engineering-Dry-Run ohne Persistenz).",
+    "workflow": [
+        "catalog_capabilities(section=structured_data)",
+        "catalog_validate",
+        "draft_save/draft_validate",
+        "engineering_start (isolierter Dry-Run, Fixtures statt Live)",
+        "Bericht lesen (Quality Gates facts_*, documents_*, expectations_*)"
+    ],
+    "adapters": {
+        "factExtraction": [
+            {
+                "kind": "html.table",
+                "adapterId": "html.table",
+                "runtimeCheck": "adapter_get(adapterId) zeigt je Runtime, ob der Adapter gemeldet wird; fehlt er, wird der Fakten-Schritt dort nicht ausgeführt (Gate unknown, nie PASS)"
+            },
+            {
+                "kind": "pdf.table",
+                "adapterId": "pdf.table",
+                "runtimeCheck": "adapter_get(adapterId) zeigt je Runtime, ob der Adapter gemeldet wird; fehlt er, wird der Fakten-Schritt dort nicht ausgeführt (Gate unknown, nie PASS)"
+            }
+        ],
+        "documentExtraction": [
+            {
+                "adapterId": "pdf.text",
+                "trigger": "linkPolicy.types enthält pdf",
+                "configuration": "keine; Grenzen über linkPolicy.maxBytes/maxTotalBytes"
+            },
+            {
+                "adapterId": "reference.links",
+                "trigger": "linkPolicy.maxDepth ≥ 2",
+                "configuration": "linkPolicy (hosts, paths, exclude, excludePatterns, prefer)"
+            }
+        ],
+        "minimumAgentVersion": "0.2.9",
+        "notSupported": [
+            "OCR gescannter PDFs (Status not_extractable)",
+            "JavaScript-gerenderte Tabellen",
+            "verschlüsselte PDFs",
+            "Tabellen in Bildern"
+        ]
+    },
+    "contentTypes": {
+        "perLinkType": {
+            "html": [
+                "text/html",
+                "application/xhtml+xml"
+            ],
+            "json": [
+                "application/json"
+            ],
+            "text": [
+                "text/plain"
+            ],
+            "markdown": [
+                "text/markdown"
+            ],
+            "pdf": [
+                "application/pdf"
+            ]
+        },
+        "accepted": [
+            "text/html",
+            "application/xhtml+xml",
+            "application/json",
+            "text/plain",
+            "text/markdown",
+            "application/pdf"
+        ],
+        "note": "application/pdf wird nur akzeptiert, wenn linkPolicy.types „pdf“ enthält; der Agent wertet PDFs mit dem Adapter pdf.text (Abschnitte) und pdf.table (Tabellen) aus. Die Content-Type-Liste der Anreicherungsregeln (enrichment.rules[].http.allowedContentTypes) ist davon getrennt und kennt kein PDF."
+    },
+    "dataTypes": {
+        "types": [
+            "string",
+            "integer",
+            "decimal",
+            "boolean",
+            "date",
+            "datetime",
+            "duration",
+            "url",
+            "enum"
+        ],
+        "details": {
+            "string": "Text ≤ 500 Zeichen; optional normalize.",
+            "integer": "Ganzzahl; Tausendertrennzeichen nach locale.",
+            "decimal": "Dezimalzahl; locale auto|de|en (Dezimalkomma bei de).",
+            "boolean": "ja/nein/true/false/1/0/x.",
+            "date": "YYYY-MM-DD; akzeptiert TT.MM.JJJJ und JJJJ-MM-TT.",
+            "datetime": "YYYY-MM-DDTHH:MM:SS (ohne Zeitzone, UTC).",
+            "duration": "Millisekunden (ganzzahlig); akzeptiert m:ss.mmm und h:mm:ss.mmm.",
+            "url": "https-Adresse ≤ 400 Zeichen.",
+            "enum": "Wert aus values (1–50 kurze Werte), Vergleich ohne Groß-/Kleinschreibung."
+        }
+    },
+    "normalization": {
+        "stringOps": [
+            "trim",
+            "collapse_space",
+            "lower",
+            "upper"
+        ],
+        "note": "Reihenfolge wie angegeben; nur bei Feldtyp string; Agent und Server wenden dieselben idempotenten Schritte an. Der natürliche Schlüssel wird serverseitig aus dem Schema neu gebildet (kleingeschrieben, „|“-getrennt)."
+    },
+    "provenance": {
+        "schema": {
+            "type": "object",
+            "maxProperties": 20,
+            "properties": {
+                "url": {
+                    "type": "string"
+                },
+                "table": {
+                    "type": "integer"
+                },
+                "row": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            },
+            "additionalProperties": {
+                "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                ]
+            }
+        },
+        "note": "Herkunft je Fakt: Adresse des Dokuments, Tabelle, Zeile, Seite. Höchstens 20 Schlüssel; der Server bildet daraus keine Fakten."
+    },
+    "schemas": {
+        "factSchemas": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                    },
+                    "schemaVersion": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 99,
+                        "default": 1
+                    },
+                    "dataClass": {
+                        "type": "string",
+                        "enum": [
+                            "news",
+                            "history",
+                            "event",
+                            "regulation",
+                            "document",
+                            "fact"
+                        ],
+                        "default": "fact"
+                    },
+                    "naturalKey": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 6,
+                        "items": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                        },
+                        "description": "Felder aus fields; alle müssen required=true sein"
+                    },
+                    "fields": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 40,
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                                },
+                                "type": {
+                                    "type": "string",
+                                    "enum": [
+                                        "string",
+                                        "integer",
+                                        "decimal",
+                                        "boolean",
+                                        "date",
+                                        "datetime",
+                                        "duration",
+                                        "url",
+                                        "enum"
+                                    ],
+                                    "default": "string"
+                                },
+                                "required": {
+                                    "type": "boolean",
+                                    "default": false
+                                },
+                                "values": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 50,
+                                    "items": {
+                                        "type": "string",
+                                        "maxLength": 60
+                                    },
+                                    "description": "nur bei type=enum"
+                                },
+                                "normalize": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                        "type": "string",
+                                        "enum": [
+                                            "trim",
+                                            "collapse_space",
+                                            "lower",
+                                            "upper"
+                                        ]
+                                    },
+                                    "description": "nur bei type=string"
+                                }
+                            },
+                            "required": [
+                                "name"
+                            ]
+                        }
+                    },
+                    "validity": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "fromField": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                            },
+                            "untilField": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                            }
+                        },
+                        "description": "Datumsfelder (type=date); abgelaufene Fakten zählen im Gate facts_freshness"
+                    },
+                    "effectiveField": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                        "description": "Feld vom Typ date/datetime"
+                    },
+                    "freshness": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "maxAgeDays": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 3650
+                            },
+                            "severity": {
+                                "type": "string",
+                                "enum": [
+                                    "warning",
+                                    "error",
+                                    "critical"
+                                ],
+                                "default": "warning"
+                            }
+                        },
+                        "required": [
+                            "maxAgeDays"
+                        ],
+                        "description": "Fakten-Aktualität je Typ (getrennt von der Quellen-Aktualität)"
+                    },
+                    "extract": {
+                        "oneOf": [
+                            {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "kind": {
+                                        "const": "html.table"
+                                    },
+                                    "urlMatch": {
+                                        "type": "string",
+                                        "maxLength": 200,
+                                        "description": "regulärer Ausdruck auf die Dokumentadresse"
+                                    },
+                                    "sourceIds": {
+                                        "type": "array",
+                                        "maxItems": 20,
+                                        "items": {
+                                            "type": "string",
+                                            "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+                                        }
+                                    },
+                                    "select": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                            "id": {
+                                                "type": "string",
+                                                "maxLength": 100,
+                                                "description": "id-Attribut der Tabelle"
+                                            },
+                                            "class": {
+                                                "type": "string",
+                                                "maxLength": 100,
+                                                "description": "eine CSS-Klasse der Tabelle"
+                                            },
+                                            "heading": {
+                                                "type": "string",
+                                                "maxLength": 100,
+                                                "description": "Text der Überschrift/Beschriftung vor der Tabelle (enthält, ohne Groß-/Kleinschreibung)"
+                                            },
+                                            "index": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 99,
+                                                "description": "Position der Tabelle auf der Seite (ab 0)"
+                                            },
+                                            "headerHas": {
+                                                "type": "array",
+                                                "maxItems": 10,
+                                                "items": {
+                                                    "type": "string",
+                                                    "maxLength": 60
+                                                },
+                                                "description": "Kopfzellen, die die Tabelle enthalten muss (robusteste Auswahl)"
+                                            }
+                                        }
+                                    },
+                                    "columns": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "maxItems": 40,
+                                        "items": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "properties": {
+                                                "name": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                                    "description": "Zielfeld aus fields"
+                                                },
+                                                "from": {
+                                                    "type": "array",
+                                                    "maxItems": 10,
+                                                    "items": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 80
+                                                    },
+                                                    "description": "Kopfzeilen-Aliasse (erster Treffer gewinnt)"
+                                                },
+                                                "loose": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "name"
+                                            ]
+                                        }
+                                    },
+                                    "constants": {
+                                        "type": "object",
+                                        "description": "feste Werte für Felder ohne Spalte (z. B. season)",
+                                        "additionalProperties": {
+                                            "type": [
+                                                "string",
+                                                "number",
+                                                "boolean"
+                                            ]
+                                        }
+                                    },
+                                    "locale": {
+                                        "type": "string",
+                                        "enum": [
+                                            "auto",
+                                            "de",
+                                            "en"
+                                        ],
+                                        "default": "auto"
+                                    },
+                                    "skipRowIf": {
+                                        "type": "string",
+                                        "maxLength": 200,
+                                        "description": "regulärer Ausdruck (ohne Groß-/Kleinschreibung) auf die Zeile; Treffer werden übersprungen"
+                                    },
+                                    "headerStart": {
+                                        "type": "string",
+                                        "maxLength": 80,
+                                        "description": "Text, mit dem die Kopfzeile beginnt (mehrzeilige Köpfe, PDF)"
+                                    }
+                                },
+                                "required": [
+                                    "kind",
+                                    "columns"
+                                ]
+                            },
+                            {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "kind": {
+                                        "const": "pdf.table"
+                                    },
+                                    "urlMatch": {
+                                        "type": "string",
+                                        "maxLength": 200,
+                                        "description": "regulärer Ausdruck auf die Dokumentadresse"
+                                    },
+                                    "sourceIds": {
+                                        "type": "array",
+                                        "maxItems": 20,
+                                        "items": {
+                                            "type": "string",
+                                            "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+                                        }
+                                    },
+                                    "columns": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "maxItems": 40,
+                                        "items": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "properties": {
+                                                "name": {
+                                                    "type": "string",
+                                                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                                    "description": "Zielfeld aus fields"
+                                                },
+                                                "from": {
+                                                    "type": "array",
+                                                    "maxItems": 10,
+                                                    "items": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 80
+                                                    },
+                                                    "description": "Kopfzeilen-Aliasse (erster Treffer gewinnt)"
+                                                },
+                                                "loose": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "name"
+                                            ]
+                                        }
+                                    },
+                                    "constants": {
+                                        "type": "object",
+                                        "description": "feste Werte für Felder ohne Spalte (z. B. season)",
+                                        "additionalProperties": {
+                                            "type": [
+                                                "string",
+                                                "number",
+                                                "boolean"
+                                            ]
+                                        }
+                                    },
+                                    "locale": {
+                                        "type": "string",
+                                        "enum": [
+                                            "auto",
+                                            "de",
+                                            "en"
+                                        ],
+                                        "default": "auto"
+                                    },
+                                    "skipRowIf": {
+                                        "type": "string",
+                                        "maxLength": 200,
+                                        "description": "regulärer Ausdruck (ohne Groß-/Kleinschreibung) auf die Zeile; Treffer werden übersprungen"
+                                    },
+                                    "headerStart": {
+                                        "type": "string",
+                                        "maxLength": 80,
+                                        "description": "Text, mit dem die Kopfzeile beginnt (mehrzeilige Köpfe, PDF)"
+                                    },
+                                    "page": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100,
+                                        "description": "nur pdf.table"
+                                    }
+                                },
+                                "required": [
+                                    "kind",
+                                    "columns"
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "type",
+                    "naturalKey",
+                    "fields"
+                ]
+            }
+        },
+        "factSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                },
+                "schemaVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99,
+                    "default": 1
+                },
+                "dataClass": {
+                    "type": "string",
+                    "enum": [
+                        "news",
+                        "history",
+                        "event",
+                        "regulation",
+                        "document",
+                        "fact"
+                    ],
+                    "default": "fact"
+                },
+                "naturalKey": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                    },
+                    "description": "Felder aus fields; alle müssen required=true sein"
+                },
+                "fields": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 40,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                            },
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "string",
+                                    "integer",
+                                    "decimal",
+                                    "boolean",
+                                    "date",
+                                    "datetime",
+                                    "duration",
+                                    "url",
+                                    "enum"
+                                ],
+                                "default": "string"
+                            },
+                            "required": {
+                                "type": "boolean",
+                                "default": false
+                            },
+                            "values": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 50,
+                                "items": {
+                                    "type": "string",
+                                    "maxLength": 60
+                                },
+                                "description": "nur bei type=enum"
+                            },
+                            "normalize": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "trim",
+                                        "collapse_space",
+                                        "lower",
+                                        "upper"
+                                    ]
+                                },
+                                "description": "nur bei type=string"
+                            }
+                        },
+                        "required": [
+                            "name"
+                        ]
+                    }
+                },
+                "validity": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "fromField": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                        },
+                        "untilField": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                        }
+                    },
+                    "description": "Datumsfelder (type=date); abgelaufene Fakten zählen im Gate facts_freshness"
+                },
+                "effectiveField": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                    "description": "Feld vom Typ date/datetime"
+                },
+                "freshness": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "maxAgeDays": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 3650
+                        },
+                        "severity": {
+                            "type": "string",
+                            "enum": [
+                                "warning",
+                                "error",
+                                "critical"
+                            ],
+                            "default": "warning"
+                        }
+                    },
+                    "required": [
+                        "maxAgeDays"
+                    ],
+                    "description": "Fakten-Aktualität je Typ (getrennt von der Quellen-Aktualität)"
+                },
+                "extract": {
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "kind": {
+                                    "const": "html.table"
+                                },
+                                "urlMatch": {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "description": "regulärer Ausdruck auf die Dokumentadresse"
+                                },
+                                "sourceIds": {
+                                    "type": "array",
+                                    "maxItems": 20,
+                                    "items": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+                                    }
+                                },
+                                "select": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "id": {
+                                            "type": "string",
+                                            "maxLength": 100,
+                                            "description": "id-Attribut der Tabelle"
+                                        },
+                                        "class": {
+                                            "type": "string",
+                                            "maxLength": 100,
+                                            "description": "eine CSS-Klasse der Tabelle"
+                                        },
+                                        "heading": {
+                                            "type": "string",
+                                            "maxLength": 100,
+                                            "description": "Text der Überschrift/Beschriftung vor der Tabelle (enthält, ohne Groß-/Kleinschreibung)"
+                                        },
+                                        "index": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 99,
+                                            "description": "Position der Tabelle auf der Seite (ab 0)"
+                                        },
+                                        "headerHas": {
+                                            "type": "array",
+                                            "maxItems": 10,
+                                            "items": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                            },
+                                            "description": "Kopfzellen, die die Tabelle enthalten muss (robusteste Auswahl)"
+                                        }
+                                    }
+                                },
+                                "columns": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 40,
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                            "name": {
+                                                "type": "string",
+                                                "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                                "description": "Zielfeld aus fields"
+                                            },
+                                            "from": {
+                                                "type": "array",
+                                                "maxItems": 10,
+                                                "items": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 80
+                                                },
+                                                "description": "Kopfzeilen-Aliasse (erster Treffer gewinnt)"
+                                            },
+                                            "loose": {
+                                                "type": "boolean"
+                                            }
+                                        },
+                                        "required": [
+                                            "name"
+                                        ]
+                                    }
+                                },
+                                "constants": {
+                                    "type": "object",
+                                    "description": "feste Werte für Felder ohne Spalte (z. B. season)",
+                                    "additionalProperties": {
+                                        "type": [
+                                            "string",
+                                            "number",
+                                            "boolean"
+                                        ]
+                                    }
+                                },
+                                "locale": {
+                                    "type": "string",
+                                    "enum": [
+                                        "auto",
+                                        "de",
+                                        "en"
+                                    ],
+                                    "default": "auto"
+                                },
+                                "skipRowIf": {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "description": "regulärer Ausdruck (ohne Groß-/Kleinschreibung) auf die Zeile; Treffer werden übersprungen"
+                                },
+                                "headerStart": {
+                                    "type": "string",
+                                    "maxLength": 80,
+                                    "description": "Text, mit dem die Kopfzeile beginnt (mehrzeilige Köpfe, PDF)"
+                                }
+                            },
+                            "required": [
+                                "kind",
+                                "columns"
+                            ]
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "kind": {
+                                    "const": "pdf.table"
+                                },
+                                "urlMatch": {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "description": "regulärer Ausdruck auf die Dokumentadresse"
+                                },
+                                "sourceIds": {
+                                    "type": "array",
+                                    "maxItems": 20,
+                                    "items": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+                                    }
+                                },
+                                "columns": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 40,
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                            "name": {
+                                                "type": "string",
+                                                "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                                "description": "Zielfeld aus fields"
+                                            },
+                                            "from": {
+                                                "type": "array",
+                                                "maxItems": 10,
+                                                "items": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 80
+                                                },
+                                                "description": "Kopfzeilen-Aliasse (erster Treffer gewinnt)"
+                                            },
+                                            "loose": {
+                                                "type": "boolean"
+                                            }
+                                        },
+                                        "required": [
+                                            "name"
+                                        ]
+                                    }
+                                },
+                                "constants": {
+                                    "type": "object",
+                                    "description": "feste Werte für Felder ohne Spalte (z. B. season)",
+                                    "additionalProperties": {
+                                        "type": [
+                                            "string",
+                                            "number",
+                                            "boolean"
+                                        ]
+                                    }
+                                },
+                                "locale": {
+                                    "type": "string",
+                                    "enum": [
+                                        "auto",
+                                        "de",
+                                        "en"
+                                    ],
+                                    "default": "auto"
+                                },
+                                "skipRowIf": {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "description": "regulärer Ausdruck (ohne Groß-/Kleinschreibung) auf die Zeile; Treffer werden übersprungen"
+                                },
+                                "headerStart": {
+                                    "type": "string",
+                                    "maxLength": 80,
+                                    "description": "Text, mit dem die Kopfzeile beginnt (mehrzeilige Köpfe, PDF)"
+                                },
+                                "page": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 100,
+                                    "description": "nur pdf.table"
+                                }
+                            },
+                            "required": [
+                                "kind",
+                                "columns"
+                            ]
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "type",
+                "naturalKey",
+                "fields"
+            ]
+        },
+        "field": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "string",
+                        "integer",
+                        "decimal",
+                        "boolean",
+                        "date",
+                        "datetime",
+                        "duration",
+                        "url",
+                        "enum"
+                    ],
+                    "default": "string"
+                },
+                "required": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                        "type": "string",
+                        "maxLength": 60
+                    },
+                    "description": "nur bei type=enum"
+                },
+                "normalize": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "trim",
+                            "collapse_space",
+                            "lower",
+                            "upper"
+                        ]
+                    },
+                    "description": "nur bei type=string"
+                }
+            },
+            "required": [
+                "name"
+            ]
+        },
+        "extractHtmlTable": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "kind": {
+                    "const": "html.table"
+                },
+                "urlMatch": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "regulärer Ausdruck auf die Dokumentadresse"
+                },
+                "sourceIds": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+                    }
+                },
+                "select": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "description": "id-Attribut der Tabelle"
+                        },
+                        "class": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "description": "eine CSS-Klasse der Tabelle"
+                        },
+                        "heading": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "description": "Text der Überschrift/Beschriftung vor der Tabelle (enthält, ohne Groß-/Kleinschreibung)"
+                        },
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 99,
+                            "description": "Position der Tabelle auf der Seite (ab 0)"
+                        },
+                        "headerHas": {
+                            "type": "array",
+                            "maxItems": 10,
+                            "items": {
+                                "type": "string",
+                                "maxLength": 60
+                            },
+                            "description": "Kopfzellen, die die Tabelle enthalten muss (robusteste Auswahl)"
+                        }
+                    }
+                },
+                "columns": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 40,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                "description": "Zielfeld aus fields"
+                            },
+                            "from": {
+                                "type": "array",
+                                "maxItems": 10,
+                                "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80
+                                },
+                                "description": "Kopfzeilen-Aliasse (erster Treffer gewinnt)"
+                            },
+                            "loose": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "name"
+                        ]
+                    }
+                },
+                "constants": {
+                    "type": "object",
+                    "description": "feste Werte für Felder ohne Spalte (z. B. season)",
+                    "additionalProperties": {
+                        "type": [
+                            "string",
+                            "number",
+                            "boolean"
+                        ]
+                    }
+                },
+                "locale": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "de",
+                        "en"
+                    ],
+                    "default": "auto"
+                },
+                "skipRowIf": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "regulärer Ausdruck (ohne Groß-/Kleinschreibung) auf die Zeile; Treffer werden übersprungen"
+                },
+                "headerStart": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "Text, mit dem die Kopfzeile beginnt (mehrzeilige Köpfe, PDF)"
+                }
+            },
+            "required": [
+                "kind",
+                "columns"
+            ]
+        },
+        "extractPdfTable": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "kind": {
+                    "const": "pdf.table"
+                },
+                "urlMatch": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "regulärer Ausdruck auf die Dokumentadresse"
+                },
+                "sourceIds": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+                    }
+                },
+                "columns": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 40,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                "description": "Zielfeld aus fields"
+                            },
+                            "from": {
+                                "type": "array",
+                                "maxItems": 10,
+                                "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80
+                                },
+                                "description": "Kopfzeilen-Aliasse (erster Treffer gewinnt)"
+                            },
+                            "loose": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "name"
+                        ]
+                    }
+                },
+                "constants": {
+                    "type": "object",
+                    "description": "feste Werte für Felder ohne Spalte (z. B. season)",
+                    "additionalProperties": {
+                        "type": [
+                            "string",
+                            "number",
+                            "boolean"
+                        ]
+                    }
+                },
+                "locale": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "de",
+                        "en"
+                    ],
+                    "default": "auto"
+                },
+                "skipRowIf": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "regulärer Ausdruck (ohne Groß-/Kleinschreibung) auf die Zeile; Treffer werden übersprungen"
+                },
+                "headerStart": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "Text, mit dem die Kopfzeile beginnt (mehrzeilige Köpfe, PDF)"
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "nur pdf.table"
+                }
+            },
+            "required": [
+                "kind",
+                "columns"
+            ]
+        },
+        "selector": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "id-Attribut der Tabelle"
+                },
+                "class": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "eine CSS-Klasse der Tabelle"
+                },
+                "heading": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Text der Überschrift/Beschriftung vor der Tabelle (enthält, ohne Groß-/Kleinschreibung)"
+                },
+                "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 99,
+                    "description": "Position der Tabelle auf der Seite (ab 0)"
+                },
+                "headerHas": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string",
+                        "maxLength": 60
+                    },
+                    "description": "Kopfzellen, die die Tabelle enthalten muss (robusteste Auswahl)"
+                }
+            }
+        },
+        "columnMapping": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                    "description": "Zielfeld aus fields"
+                },
+                "from": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                    },
+                    "description": "Kopfzeilen-Aliasse (erster Treffer gewinnt)"
+                },
+                "loose": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "name"
+            ]
+        },
+        "linkPolicy": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "hosts": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "paths": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^/[A-Za-z0-9._~/-]{0,99}$"
+                    },
+                    "description": "Pfadanfänge; leer = alle"
+                },
+                "types": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "html",
+                            "json",
+                            "text",
+                            "markdown",
+                            "pdf"
+                        ]
+                    },
+                    "default": [
+                        "html",
+                        "json",
+                        "text"
+                    ]
+                },
+                "maxLinks": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5,
+                    "default": 2
+                },
+                "maxBytes": {
+                    "type": "integer",
+                    "minimum": 50000,
+                    "maximum": 2000000,
+                    "default": 1000000
+                },
+                "exactPaths": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^/[A-Za-z0-9._~/-]{0,99}$"
+                    }
+                },
+                "exclude": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^/[A-Za-z0-9._~/-]{0,99}$"
+                    }
+                },
+                "excludePatterns": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9._~/-]{1,60}$"
+                    },
+                    "description": "Textbausteine in Pfad (Server und Agent) oder Linktext (Agent); ausgeschlossene Links zählen nie auf maxLinks/maxRequests"
+                },
+                "prefer": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "match": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9._~/-]{1,60}$",
+                                "description": "Textbaustein (kleingeschrieben) in Pfad oder Linktext"
+                            },
+                            "weight": {
+                                "type": "integer",
+                                "minimum": -10,
+                                "maximum": 10
+                            }
+                        },
+                        "required": [
+                            "match",
+                            "weight"
+                        ]
+                    }
+                },
+                "classify": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "docType": {
+                            "type": "object",
+                            "maxProperties": 20,
+                            "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9._~/-]{1,60}$"
+                            },
+                            "additionalProperties": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                            },
+                            "description": "Textbaustein → Dokumenttyp"
+                        },
+                        "class": {
+                            "type": "object",
+                            "maxProperties": 20,
+                            "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9._~/-]{1,60}$"
+                            },
+                            "additionalProperties": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                            },
+                            "description": "Textbaustein → Klasse (z. B. Rennklasse)"
+                        },
+                        "season": {
+                            "type": "boolean",
+                            "description": "Saison = erste Jahreszahl 19xx/20xx in Pfad, sonst Titel"
+                        }
+                    }
+                },
+                "maxDepth": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2
+                },
+                "maxRequests": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                },
+                "maxTotalBytes": {
+                    "type": "integer",
+                    "minimum": 100000,
+                    "maximum": 20000000
+                },
+                "maxRunSeconds": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 300
+                }
+            }
+        },
+        "linkPolicyClassify": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "docType": {
+                    "type": "object",
+                    "maxProperties": 20,
+                    "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9._~/-]{1,60}$"
+                    },
+                    "additionalProperties": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                    },
+                    "description": "Textbaustein → Dokumenttyp"
+                },
+                "class": {
+                    "type": "object",
+                    "maxProperties": 20,
+                    "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9._~/-]{1,60}$"
+                    },
+                    "additionalProperties": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                    },
+                    "description": "Textbaustein → Klasse (z. B. Rennklasse)"
+                },
+                "season": {
+                    "type": "boolean",
+                    "description": "Saison = erste Jahreszahl 19xx/20xx in Pfad, sonst Titel"
+                }
+            }
+        },
+        "linkPolicyPrefer": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "match": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9._~/-]{1,60}$",
+                        "description": "Textbaustein (kleingeschrieben) in Pfad oder Linktext"
+                    },
+                    "weight": {
+                        "type": "integer",
+                        "minimum": -10,
+                        "maximum": 10
+                    }
+                },
+                "required": [
+                    "match",
+                    "weight"
+                ]
+            }
+        },
+        "expectations": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "facts": {
+                    "type": "object",
+                    "description": "Schlüssel = Faktentyp aus factSchemas",
+                    "additionalProperties": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "min": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "max": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        }
+                    }
+                },
+                "documents": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "min": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "byClass": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "min": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 1000000
+                                    }
+                                },
+                                "required": [
+                                    "min"
+                                ]
+                            }
+                        },
+                        "byDocType": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "min": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 1000000
+                                    }
+                                },
+                                "required": [
+                                    "min"
+                                ]
+                            }
+                        },
+                        "byContentType": {
+                            "type": "object",
+                            "propertyNames": {
+                                "enum": [
+                                    "html",
+                                    "json",
+                                    "text",
+                                    "markdown",
+                                    "pdf"
+                                ]
+                            },
+                            "additionalProperties": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "min": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 1000000
+                                    }
+                                },
+                                "required": [
+                                    "min"
+                                ]
+                            }
+                        },
+                        "bySeason": {
+                            "type": "object",
+                            "propertyNames": {
+                                "pattern": "^(19|20)\\d{2}$"
+                            },
+                            "additionalProperties": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "min": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 1000000
+                                    }
+                                },
+                                "required": [
+                                    "min"
+                                ]
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "sourceFreshness": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "news",
+                        "historical",
+                        "events",
+                        "reglements",
+                        "facts",
+                        "documents"
+                    ]
+                },
+                "basis": {
+                    "type": "string",
+                    "enum": [
+                        "published",
+                        "updated",
+                        "verified",
+                        "season",
+                        "validity",
+                        "none"
+                    ]
+                },
+                "maxAgeDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                },
+                "severity": {
+                    "type": "string",
+                    "enum": [
+                        "critical",
+                        "error",
+                        "warning"
+                    ]
+                },
+                "validityDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 36500
+                },
+                "season": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "from": {
+                            "type": "string",
+                            "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+                        }
+                    }
+                }
+            },
+            "description": "Quellen-Aktualität (sources[].freshness); kind=reglements/documents/facts mit basis=validity für Reglement-Gültigkeit"
+        },
+        "factFreshness": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "maxAgeDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                },
+                "severity": {
+                    "type": "string",
+                    "enum": [
+                        "warning",
+                        "error",
+                        "critical"
+                    ],
+                    "default": "warning"
+                }
+            },
+            "required": [
+                "maxAgeDays"
+            ]
+        },
+        "provenance": {
+            "type": "object",
+            "maxProperties": 20,
+            "properties": {
+                "url": {
+                    "type": "string"
+                },
+                "table": {
+                    "type": "integer"
+                },
+                "row": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            },
+            "additionalProperties": {
+                "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                ]
+            }
+        }
+    },
+    "examples": {
+        "factSchema": {
+            "minimal": {
+                "type": "championship_standing",
+                "naturalKey": [
+                    "season",
+                    "rank"
+                ],
+                "fields": [
+                    {
+                        "name": "season",
+                        "type": "integer",
+                        "required": true
+                    },
+                    {
+                        "name": "rank",
+                        "type": "integer",
+                        "required": true
+                    }
+                ]
+            },
+            "full": {
+                "type": "championship_standing",
+                "schemaVersion": 1,
+                "dataClass": "fact",
+                "naturalKey": [
+                    "season",
+                    "class",
+                    "rank"
+                ],
+                "fields": [
+                    {
+                        "name": "season",
+                        "type": "integer",
+                        "required": true
+                    },
+                    {
+                        "name": "class",
+                        "type": "enum",
+                        "values": [
+                            "600"
+                        ],
+                        "required": true
+                    },
+                    {
+                        "name": "rank",
+                        "type": "integer",
+                        "required": true
+                    },
+                    {
+                        "name": "rider",
+                        "type": "string",
+                        "required": true,
+                        "normalize": [
+                            "collapse_space"
+                        ]
+                    },
+                    {
+                        "name": "points",
+                        "type": "decimal",
+                        "required": true
+                    },
+                    {
+                        "name": "valid_until",
+                        "type": "date"
+                    }
+                ],
+                "validity": {
+                    "untilField": "valid_until"
+                },
+                "freshness": {
+                    "maxAgeDays": 90,
+                    "severity": "warning"
+                },
+                "extract": {
+                    "kind": "html.table",
+                    "urlMatch": "/ergebnisse_600ccm/?$",
+                    "sourceIds": [
+                        "gmm-results"
+                    ],
+                    "select": {
+                        "headerHas": [
+                            "Platz",
+                            "Punkte"
+                        ]
+                    },
+                    "columns": [
+                        {
+                            "name": "rank",
+                            "from": [
+                                "Platz",
+                                "Pos."
+                            ]
+                        },
+                        {
+                            "name": "rider",
+                            "from": [
+                                "Fahrer",
+                                "Name"
+                            ]
+                        },
+                        {
+                            "name": "points",
+                            "from": [
+                                "Punkte",
+                                "Pkt."
+                            ]
+                        }
+                    ],
+                    "constants": {
+                        "season": 2026,
+                        "class": "600"
+                    },
+                    "locale": "de",
+                    "skipRowIf": "^(gast|guest)"
+                }
+            },
+            "pdfTable": {
+                "type": "race_result",
+                "naturalKey": [
+                    "race",
+                    "rank"
+                ],
+                "fields": [
+                    {
+                        "name": "race",
+                        "type": "integer",
+                        "required": true
+                    },
+                    {
+                        "name": "rank",
+                        "type": "integer",
+                        "required": true
+                    },
+                    {
+                        "name": "rider",
+                        "type": "string",
+                        "required": true
+                    },
+                    {
+                        "name": "time_ms",
+                        "type": "duration"
+                    }
+                ],
+                "extract": {
+                    "kind": "pdf.table",
+                    "urlMatch": "\\.pdf$",
+                    "columns": [
+                        {
+                            "name": "rank",
+                            "from": [
+                                "Platz"
+                            ]
+                        },
+                        {
+                            "name": "rider",
+                            "from": [
+                                "Fahrer"
+                            ]
+                        },
+                        {
+                            "name": "time_ms",
+                            "from": [
+                                "Zeit"
+                            ]
+                        }
+                    ],
+                    "constants": {
+                        "race": 1
+                    },
+                    "page": 1,
+                    "headerStart": "Platz"
+                }
+            }
+        },
+        "factSchemas": {
+            "minimal": [
+                {
+                    "type": "championship_standing",
+                    "naturalKey": [
+                        "season",
+                        "rank"
+                    ],
+                    "fields": [
+                        {
+                            "name": "season",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "rank",
+                            "type": "integer",
+                            "required": true
+                        }
+                    ]
+                }
+            ],
+            "full": [
+                {
+                    "type": "championship_standing",
+                    "schemaVersion": 1,
+                    "dataClass": "fact",
+                    "naturalKey": [
+                        "season",
+                        "class",
+                        "rank"
+                    ],
+                    "fields": [
+                        {
+                            "name": "season",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "class",
+                            "type": "enum",
+                            "values": [
+                                "600"
+                            ],
+                            "required": true
+                        },
+                        {
+                            "name": "rank",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "rider",
+                            "type": "string",
+                            "required": true,
+                            "normalize": [
+                                "collapse_space"
+                            ]
+                        },
+                        {
+                            "name": "points",
+                            "type": "decimal",
+                            "required": true
+                        },
+                        {
+                            "name": "valid_until",
+                            "type": "date"
+                        }
+                    ],
+                    "validity": {
+                        "untilField": "valid_until"
+                    },
+                    "freshness": {
+                        "maxAgeDays": 90,
+                        "severity": "warning"
+                    },
+                    "extract": {
+                        "kind": "html.table",
+                        "urlMatch": "/ergebnisse_600ccm/?$",
+                        "sourceIds": [
+                            "gmm-results"
+                        ],
+                        "select": {
+                            "headerHas": [
+                                "Platz",
+                                "Punkte"
+                            ]
+                        },
+                        "columns": [
+                            {
+                                "name": "rank",
+                                "from": [
+                                    "Platz",
+                                    "Pos."
+                                ]
+                            },
+                            {
+                                "name": "rider",
+                                "from": [
+                                    "Fahrer",
+                                    "Name"
+                                ]
+                            },
+                            {
+                                "name": "points",
+                                "from": [
+                                    "Punkte",
+                                    "Pkt."
+                                ]
+                            }
+                        ],
+                        "constants": {
+                            "season": 2026,
+                            "class": "600"
+                        },
+                        "locale": "de",
+                        "skipRowIf": "^(gast|guest)"
+                    }
+                },
+                {
+                    "type": "race_result",
+                    "naturalKey": [
+                        "race",
+                        "rank"
+                    ],
+                    "fields": [
+                        {
+                            "name": "race",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "rank",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "rider",
+                            "type": "string",
+                            "required": true
+                        },
+                        {
+                            "name": "time_ms",
+                            "type": "duration"
+                        }
+                    ],
+                    "extract": {
+                        "kind": "pdf.table",
+                        "urlMatch": "\\.pdf$",
+                        "columns": [
+                            {
+                                "name": "rank",
+                                "from": [
+                                    "Platz"
+                                ]
+                            },
+                            {
+                                "name": "rider",
+                                "from": [
+                                    "Fahrer"
+                                ]
+                            },
+                            {
+                                "name": "time_ms",
+                                "from": [
+                                    "Zeit"
+                                ]
+                            }
+                        ],
+                        "constants": {
+                            "race": 1
+                        },
+                        "page": 1,
+                        "headerStart": "Platz"
+                    }
+                }
+            ]
+        },
+        "extractHtmlTable": {
+            "minimal": {
+                "kind": "html.table",
+                "columns": [
+                    {
+                        "name": "rank",
+                        "from": [
+                            "Platz"
+                        ]
+                    }
+                ]
+            },
+            "full": {
+                "kind": "html.table",
+                "urlMatch": "/ergebnisse_600ccm/?$",
+                "sourceIds": [
+                    "gmm-results"
+                ],
+                "select": {
+                    "headerHas": [
+                        "Platz",
+                        "Punkte"
+                    ]
+                },
+                "columns": [
+                    {
+                        "name": "rank",
+                        "from": [
+                            "Platz",
+                            "Pos."
+                        ]
+                    },
+                    {
+                        "name": "rider",
+                        "from": [
+                            "Fahrer",
+                            "Name"
+                        ]
+                    },
+                    {
+                        "name": "points",
+                        "from": [
+                            "Punkte",
+                            "Pkt."
+                        ]
+                    }
+                ],
+                "constants": {
+                    "season": 2026,
+                    "class": "600"
+                },
+                "locale": "de",
+                "skipRowIf": "^(gast|guest)"
+            }
+        },
+        "extractPdfTable": {
+            "minimal": {
+                "kind": "pdf.table",
+                "columns": [
+                    {
+                        "name": "rank",
+                        "from": [
+                            "Platz"
+                        ]
+                    }
+                ]
+            },
+            "full": {
+                "kind": "pdf.table",
+                "urlMatch": "\\.pdf$",
+                "columns": [
+                    {
+                        "name": "rank",
+                        "from": [
+                            "Platz"
+                        ]
+                    },
+                    {
+                        "name": "rider",
+                        "from": [
+                            "Fahrer"
+                        ]
+                    },
+                    {
+                        "name": "time_ms",
+                        "from": [
+                            "Zeit"
+                        ]
+                    }
+                ],
+                "constants": {
+                    "race": 1
+                },
+                "page": 1,
+                "headerStart": "Platz"
+            }
+        },
+        "selector": {
+            "minimal": {
+                "index": 0
+            },
+            "full": {
+                "id": "championship",
+                "class": "standings",
+                "heading": "Meisterschaft",
+                "headerHas": [
+                    "Platz",
+                    "Punkte"
+                ]
+            }
+        },
+        "columnMapping": {
+            "minimal": {
+                "name": "rank"
+            },
+            "full": {
+                "name": "rank",
+                "from": [
+                    "Platz",
+                    "Pos."
+                ],
+                "loose": true
+            }
+        },
+        "linkPolicy": {
+            "minimal": {
+                "enabled": true,
+                "hosts": [
+                    "www.example.org"
+                ]
+            },
+            "full": {
+                "enabled": true,
+                "hosts": [
+                    "www.example.org"
+                ],
+                "paths": [
+                    "/ergebnisse_600ccm/",
+                    "/rennbericht-",
+                    "/wp-content/uploads/"
+                ],
+                "types": [
+                    "html",
+                    "pdf"
+                ],
+                "maxLinks": 5,
+                "maxBytes": 500000,
+                "exactPaths": [
+                    "/reglement"
+                ],
+                "exclude": [
+                    "/impressum"
+                ],
+                "excludePatterns": [
+                    "125ccm",
+                    "300ccm"
+                ],
+                "prefer": [
+                    {
+                        "match": "600",
+                        "weight": 5
+                    },
+                    {
+                        "match": ".pdf",
+                        "weight": 2
+                    }
+                ],
+                "classify": {
+                    "docType": {
+                        "rennbericht": "report",
+                        "ergebnis": "results",
+                        "reglement": "regulation"
+                    },
+                    "class": {
+                        "600ccm": "600"
+                    },
+                    "season": true
+                },
+                "maxDepth": 2,
+                "maxRequests": 30,
+                "maxTotalBytes": 5000000,
+                "maxRunSeconds": 120
+            }
+        },
+        "linkPolicyClassify": {
+            "minimal": {
+                "season": true
+            },
+            "full": {
+                "docType": {
+                    "rennbericht": "report",
+                    "ergebnis": "results",
+                    "reglement": "regulation"
+                },
+                "class": {
+                    "600ccm": "600"
+                },
+                "season": true
+            }
+        },
+        "linkPolicyPrefer": {
+            "minimal": [
+                {
+                    "match": "600",
+                    "weight": 3
+                }
+            ],
+            "full": [
+                {
+                    "match": "600",
+                    "weight": 5
+                },
+                {
+                    "match": ".pdf",
+                    "weight": 2
+                }
+            ]
+        },
+        "expectations": {
+            "minimal": {
+                "facts": {
+                    "championship_standing": {
+                        "min": 1
+                    }
+                }
+            },
+            "full": {
+                "facts": {
+                    "championship_standing": {
+                        "min": 36,
+                        "max": 36
+                    }
+                },
+                "documents": {
+                    "min": 5,
+                    "byClass": {
+                        "600": {
+                            "min": 5
+                        }
+                    },
+                    "byDocType": {
+                        "report": {
+                            "min": 2
+                        }
+                    },
+                    "byContentType": {
+                        "pdf": {
+                            "min": 1
+                        }
+                    },
+                    "bySeason": {
+                        "2026": {
+                            "min": 5
+                        }
+                    }
+                }
+            }
+        },
+        "sourceFreshness": {
+            "minimal": {
+                "kind": "reglements"
+            },
+            "full": {
+                "kind": "reglements",
+                "basis": "validity",
+                "validityDays": 365,
+                "severity": "warning"
+            }
+        },
+        "factFreshness": {
+            "minimal": {
+                "maxAgeDays": 90
+            },
+            "full": {
+                "maxAgeDays": 90,
+                "severity": "error"
+            }
+        },
+        "catalog": {
+            "minimal": {
+                "schemaVersion": 1,
+                "id": "example.minimal-facts",
+                "name": "Minimal-Catalog mit Fakten",
+                "version": "1.0.0",
+                "category": "other",
+                "visibility": "public",
+                "sources": [
+                    {
+                        "id": "feed",
+                        "name": "Feed",
+                        "type": "rss",
+                        "url": "https://www.example.org/feed.xml",
+                        "trust": "community",
+                        "enabled": false,
+                        "rules": {
+                            "map": {},
+                            "filter": [],
+                            "detectLinks": false
+                        }
+                    }
+                ],
+                "processing": [
+                    {
+                        "type": "fetch"
+                    },
+                    {
+                        "type": "parse"
+                    },
+                    {
+                        "type": "map"
+                    }
+                ],
+                "linkPolicy": {
+                    "enabled": true,
+                    "hosts": [
+                        "www.example.org"
+                    ],
+                    "paths": [
+                        "/"
+                    ],
+                    "types": [
+                        "html"
+                    ],
+                    "maxLinks": 2,
+                    "maxBytes": 500000
+                },
+                "factSchemas": [
+                    {
+                        "type": "championship_standing",
+                        "naturalKey": [
+                            "season",
+                            "rank"
+                        ],
+                        "fields": [
+                            {
+                                "name": "season",
+                                "type": "integer",
+                                "required": true
+                            },
+                            {
+                                "name": "rank",
+                                "type": "integer",
+                                "required": true
+                            }
+                        ],
+                        "extract": {
+                            "kind": "html.table",
+                            "select": {
+                                "index": 0
+                            },
+                            "columns": [
+                                {
+                                    "name": "rank",
+                                    "from": [
+                                        "Platz"
+                                    ]
+                                }
+                            ],
+                            "constants": {
+                                "season": 2026
+                            }
+                        }
+                    }
+                ]
+            },
+            "full": {
+                "schemaVersion": 1,
+                "id": "example.full-facts",
+                "name": "Voll ausgebauter Catalog mit Fakten",
+                "version": "1.0.0",
+                "category": "other",
+                "visibility": "public",
+                "sources": [
+                    {
+                        "id": "feed",
+                        "name": "Feed",
+                        "type": "rss",
+                        "url": "https://www.example.org/feed.xml",
+                        "trust": "community",
+                        "enabled": false,
+                        "rules": {
+                            "map": {},
+                            "filter": [],
+                            "detectLinks": false
+                        },
+                        "freshness": {
+                            "kind": "reglements",
+                            "basis": "validity",
+                            "validityDays": 365,
+                            "severity": "warning"
+                        }
+                    }
+                ],
+                "processing": [
+                    {
+                        "type": "fetch"
+                    },
+                    {
+                        "type": "parse"
+                    },
+                    {
+                        "type": "map"
+                    }
+                ],
+                "linkPolicy": {
+                    "enabled": true,
+                    "hosts": [
+                        "www.example.org"
+                    ],
+                    "paths": [
+                        "/ergebnisse_600ccm/",
+                        "/rennbericht-",
+                        "/wp-content/uploads/"
+                    ],
+                    "types": [
+                        "html",
+                        "pdf"
+                    ],
+                    "maxLinks": 5,
+                    "maxBytes": 500000,
+                    "exactPaths": [
+                        "/reglement"
+                    ],
+                    "exclude": [
+                        "/impressum"
+                    ],
+                    "excludePatterns": [
+                        "125ccm",
+                        "300ccm"
+                    ],
+                    "prefer": [
+                        {
+                            "match": "600",
+                            "weight": 5
+                        },
+                        {
+                            "match": ".pdf",
+                            "weight": 2
+                        }
+                    ],
+                    "classify": {
+                        "docType": {
+                            "rennbericht": "report",
+                            "ergebnis": "results",
+                            "reglement": "regulation"
+                        },
+                        "class": {
+                            "600ccm": "600"
+                        },
+                        "season": true
+                    },
+                    "maxDepth": 2,
+                    "maxRequests": 30,
+                    "maxTotalBytes": 5000000,
+                    "maxRunSeconds": 120
+                },
+                "factSchemas": [
+                    {
+                        "type": "championship_standing",
+                        "schemaVersion": 1,
+                        "dataClass": "fact",
+                        "naturalKey": [
+                            "season",
+                            "class",
+                            "rank"
+                        ],
+                        "fields": [
+                            {
+                                "name": "season",
+                                "type": "integer",
+                                "required": true
+                            },
+                            {
+                                "name": "class",
+                                "type": "enum",
+                                "values": [
+                                    "600"
+                                ],
+                                "required": true
+                            },
+                            {
+                                "name": "rank",
+                                "type": "integer",
+                                "required": true
+                            },
+                            {
+                                "name": "rider",
+                                "type": "string",
+                                "required": true,
+                                "normalize": [
+                                    "collapse_space"
+                                ]
+                            },
+                            {
+                                "name": "points",
+                                "type": "decimal",
+                                "required": true
+                            },
+                            {
+                                "name": "valid_until",
+                                "type": "date"
+                            }
+                        ],
+                        "validity": {
+                            "untilField": "valid_until"
+                        },
+                        "freshness": {
+                            "maxAgeDays": 90,
+                            "severity": "warning"
+                        },
+                        "extract": {
+                            "kind": "html.table",
+                            "urlMatch": "/ergebnisse_600ccm/?$",
+                            "sourceIds": [
+                                "gmm-results"
+                            ],
+                            "select": {
+                                "headerHas": [
+                                    "Platz",
+                                    "Punkte"
+                                ]
+                            },
+                            "columns": [
+                                {
+                                    "name": "rank",
+                                    "from": [
+                                        "Platz",
+                                        "Pos."
+                                    ]
+                                },
+                                {
+                                    "name": "rider",
+                                    "from": [
+                                        "Fahrer",
+                                        "Name"
+                                    ]
+                                },
+                                {
+                                    "name": "points",
+                                    "from": [
+                                        "Punkte",
+                                        "Pkt."
+                                    ]
+                                }
+                            ],
+                            "constants": {
+                                "season": 2026,
+                                "class": "600"
+                            },
+                            "locale": "de",
+                            "skipRowIf": "^(gast|guest)"
+                        }
+                    },
+                    {
+                        "type": "race_result",
+                        "naturalKey": [
+                            "race",
+                            "rank"
+                        ],
+                        "fields": [
+                            {
+                                "name": "race",
+                                "type": "integer",
+                                "required": true
+                            },
+                            {
+                                "name": "rank",
+                                "type": "integer",
+                                "required": true
+                            },
+                            {
+                                "name": "rider",
+                                "type": "string",
+                                "required": true
+                            },
+                            {
+                                "name": "time_ms",
+                                "type": "duration"
+                            }
+                        ],
+                        "extract": {
+                            "kind": "pdf.table",
+                            "urlMatch": "\\.pdf$",
+                            "columns": [
+                                {
+                                    "name": "rank",
+                                    "from": [
+                                        "Platz"
+                                    ]
+                                },
+                                {
+                                    "name": "rider",
+                                    "from": [
+                                        "Fahrer"
+                                    ]
+                                },
+                                {
+                                    "name": "time_ms",
+                                    "from": [
+                                        "Zeit"
+                                    ]
+                                }
+                            ],
+                            "constants": {
+                                "race": 1
+                            },
+                            "page": 1,
+                            "headerStart": "Platz"
+                        }
+                    }
+                ],
+                "expectations": {
+                    "facts": {
+                        "championship_standing": {
+                            "min": 36,
+                            "max": 36
+                        }
+                    },
+                    "documents": {
+                        "min": 5,
+                        "byClass": {
+                            "600": {
+                                "min": 5
+                            }
+                        },
+                        "byDocType": {
+                            "report": {
+                                "min": 2
+                            }
+                        },
+                        "byContentType": {
+                            "pdf": {
+                                "min": 1
+                            }
+                        },
+                        "bySeason": {
+                            "2026": {
+                                "min": 5
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

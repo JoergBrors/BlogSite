@@ -25,7 +25,7 @@ export const naturalKeyOf = (schema, n) => schema.naturalKey.map((k) => String(n
 
 const fieldOf = (schema, name) => schema.fields.find((f) => f.name === name);
 const specOf = (schema) => ({ select: schema.extract.select ?? {}, locale: schema.extract.locale ?? 'auto', ...(schema.extract.skipRowIf ? { skipRowIf: schema.extract.skipRowIf } : {}),
-  columns: schema.extract.columns.map((c) => { const f = fieldOf(schema, c.name) ?? {}; return { name: c.name, from: c.from ?? [], loose: c.loose, type: f.type, required: f.required === true, values: f.values }; }) });
+  columns: schema.extract.columns.map((c) => { const f = fieldOf(schema, c.name) ?? {}; return { name: c.name, from: c.from ?? [], loose: c.loose, type: f.type, required: f.required === true, values: f.values, normalize: f.normalize }; }) });
 
 /** Zeilen → Fakten: Konstanten ergänzen, Pflichtfelder und Schlüsselfelder prüfen; fehlerhafte Zeilen werden einzeln mit Grund verworfen. */
 function toFacts(schema, rows, ctx) {

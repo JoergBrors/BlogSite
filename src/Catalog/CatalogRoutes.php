@@ -465,8 +465,11 @@ trait CatalogRoutes
             }
             $lines = static fn(string $v): array => array_values(array_filter(array_map('trim', preg_split('/\R/', $v) ?: []), static fn($x) => $x !== ''));
             $d1 = $c1['definition'];
+            // Das Formular überschreibt nur seine eigenen Felder; alle weiteren Angaben der Richtlinie (prefer, classify, Budgets …) bleiben erhalten und werden nie still verworfen.
             $d1['linkPolicy'] = ['enabled' => ($_POST['enabled'] ?? '') === '1', 'hosts' => $lines((string) ($_POST['hosts'] ?? '')), 'paths' => $lines((string) ($_POST['paths'] ?? '')),
-                'types' => array_values(array_filter((array) ($_POST['types'] ?? []), 'is_string')) ?: ['html'], 'maxLinks' => (int) ($_POST['maxLinks'] ?? 2), 'maxBytes' => (int) ($_POST['maxBytes'] ?? 1000000)];
+                'types' => array_values(array_filter((array) ($_POST['types'] ?? []), 'is_string')) ?: ['html'], 'maxLinks' => (int) ($_POST['maxLinks'] ?? 2), 'maxBytes' => (int) ($_POST['maxBytes'] ?? 1000000)]
+                + array_filter(['exactPaths' => $lines((string) ($_POST['exactPaths'] ?? '')), 'exclude' => $lines((string) ($_POST['exclude'] ?? '')), 'excludePatterns' => $lines((string) ($_POST['excludePatterns'] ?? ''))], static fn($l) => $l !== [])
+                + array_diff_key((array) ($d1['linkPolicy'] ?? []), array_flip(['enabled', 'hosts', 'paths', 'types', 'maxLinks', 'maxBytes', 'exactPaths', 'exclude', 'excludePatterns']));
             $repo->save($d1, $oid);
             $_SESSION['flash'] = ['message' => 'Link-Richtlinie gespeichert (neue Version). Der Agent ruft Referenzen nur von diesen Hosts ab.', 'ok' => true];
             return '/admin/catalogs/' . $key;

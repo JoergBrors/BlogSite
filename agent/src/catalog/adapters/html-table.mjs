@@ -77,10 +77,13 @@ export function parseDuration(raw) {
   const h = m[1] != null ? +m[1] : 0; if (+m[3] > 59 || (m[1] != null && +m[2] > 59)) return { error: 'not_a_duration' };
   return { value: ((h * 60 + +m[2]) * 60 + +m[3]) * 1000 + (m[4] ? Number(m[4].padEnd(3, '0')) : 0) };
 }
+/** Feldnormalisierung für Zeichenfelder (gleiche Schritte wie src/Catalog/FactSchemas.php normalizeText). */
+export const NORMALIZE_OPS = ['trim', 'collapse_space', 'lower', 'upper'];
+export const applyNormalize = (v, ops = []) => ops.reduce((s, op) => (op === 'trim' ? s.trim() : op === 'collapse_space' ? s.replace(/[\s\u00a0]+/g, ' ').trim() : op === 'lower' ? s.toLowerCase() : op === 'upper' ? s.toUpperCase() : s), v);
 export function coerce(raw, col, locale = 'auto') {
   const s = String(raw ?? '').trim(); if (s === '' || /^[-–—]$/.test(s)) return { empty: true };
   switch (col.type ?? 'string') {
-    case 'string': return { value: s };
+    case 'string': return { value: applyNormalize(s, col.normalize) };
     case 'integer': { const r = parseDecimal(s, locale); if (r.error) return r; return Number.isInteger(r.value) ? r : { error: 'not_an_integer' }; }
     case 'decimal': return parseDecimal(s, locale);
     case 'boolean': { const v = norm(s); if (['ja', 'yes', 'true', 'wahr', '1', 'x'].includes(v)) return { value: true }; if (['nein', 'no', 'false', 'falsch', '0'].includes(v)) return { value: false }; return { error: 'not_a_boolean' }; }

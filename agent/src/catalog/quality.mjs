@@ -48,6 +48,32 @@ export function docChecks(def, dl) {
   ];
 }
 
+/**
+ * Konfigurierbare Erwartungen (`expectations`, ADR-CATALOG-032): erwartete Faktenzahlen je Typ (min/max) und Dokumentabdeckung je Klasse/DocType/Content-Type/Saison.
+ * Ohne Deep-Link-Lauf bleibt jede Erwartung `unknown` (nie PASS); ohne Erwartungen im Catalog `not_applicable`.
+ */
+export function expectationChecks(def, dl) {
+  const ex = def?.expectations; const base = { scope: 'component' };
+  const ids = ['expectations_facts', 'expectations_documents'];
+  if (!ex) return ids.map((id) => check({ id, ...base, na: true, value: null, why: 'Catalog definiert keine expectations' }));
+  const ran = !!dl && dl.status !== 'skipped'; const unknown = (id, why) => check({ id, ...base, value: null, why });
+  const out = [];
+  if (!ex.facts) out.push(check({ id: 'expectations_facts', ...base, na: true, value: null, why: 'keine Faktenerwartung' }));
+  else if (!ran || !dl.out?.facts) out.push(unknown('expectations_facts', 'Fakten nicht geprüft: Deep-Link-Stufe nicht ausgeführt (kein Nachweis, kein PASS)'));
+  else { const by = dl.out.facts.byType ?? {}; const bad = []; for (const [t, r] of Object.entries(ex.facts)) { const n = by[t] ?? 0; if (n < (r.min ?? 0) || (r.max != null && n > r.max)) bad.push({ type: t, found: n, min: r.min ?? 0, max: r.max ?? null }); }
+    out.push(check({ id: 'expectations_facts', ...base, value: bad.length, threshold: 0, op: 'max', critical: true, evidence: bad.length ? bad : [{ byType: by }], why: bad.length ? `Erwartete Faktenzahl verfehlt: ${bad.map((b) => `${b.type} ${b.found} (erwartet ${b.min}${b.max != null ? `–${b.max}` : '+'})`).join('; ')}` : 'erwartete Faktenzahlen je Typ erfüllt' })); }
+  const dx = ex.documents;
+  if (!dx) out.push(check({ id: 'expectations_documents', ...base, na: true, value: null, why: 'keine Dokumenterwartung' }));
+  else if (!ran) out.push(unknown('expectations_documents', 'Dokumente nicht geprüft: Deep-Link-Stufe nicht ausgeführt (kein Nachweis, kein PASS)'));
+  else { const ok = (dl.out?.documents ?? []).filter((x) => x.code === 'ok'); const bad = [];
+    const need = (label, n, min) => { if (n < min) bad.push({ scope: label, found: n, min }); };
+    if (dx.min != null) need('gesamt', ok.length, dx.min);
+    for (const [dim, key] of [['byClass', 'docClass'], ['byDocType', 'docType'], ['bySeason', 'season']]) for (const [v, r] of Object.entries(dx[dim] ?? {})) need(`${dim}:${v}`, ok.filter((x) => String(x[key]) === String(v)).length, r.min);
+    for (const [v, r] of Object.entries(dx.byContentType ?? {})) need(`byContentType:${v}`, ok.filter((x) => (x.type ?? x.contentType) === v).length, r.min);
+    out.push(check({ id: 'expectations_documents', ...base, value: bad.length, threshold: 0, op: 'max', critical: true, evidence: bad, why: bad.length ? `Erwartete Dokumentabdeckung verfehlt: ${bad.map((b) => `${b.scope} ${b.found} (erwartet ≥${b.min})`).join('; ')}` : `Dokumentabdeckung erfüllt (${ok.length} Dokument(e))` })); }
+  return out;
+}
+
 export function factChecks(def, dl) {
   const schemas = (def?.factSchemas ?? []).filter((s) => s.extract); const base = { scope: 'component' };
   const none = (id, why) => check({ id, ...base, na: true, value: null, why });
@@ -167,6 +193,7 @@ export function evaluate(d, def, p = {}, o = {}) {
     })(),
     ...docChecks(def, d.stages?.find((s) => s.stage === 'deeplinks')),
     ...factChecks(def, d.stages?.find((s) => s.stage === 'deeplinks')),
+    ...expectationChecks(def, d.stages?.find((s) => s.stage === 'deeplinks')),
     check({ id: 'mcp_availability', scope: 'component', value: mcpStage?.status === 'ok' && (mcpStage.out?.checked ?? 0) > 0 ? (mcpStage.out.ok === mcpStage.out.checked) : mcpStage?.status === 'failed' ? false : null, critical: false, threshold: null, why: mcpStage?.status === 'ok' ? `knowledge_get_item über den echten MCP-Pfad: ${mcpStage.out?.ok}/${mcpStage.out?.checked} Datensätze abrufbar` : mcpStage?.status === 'simulated' ? 'MCP-Stufe nur simuliert (kein Server-Replay): nicht nachgewiesen' : 'MCP-Stufe nicht ausgeführt: nicht nachgewiesen', evidence: mcpStage?.out?.checked !== undefined ? [{ tool: mcpStage.out.tool, checked: mcpStage.out.checked, ok: mcpStage.out.ok }] : [] }),
     check({ id: 'server_replay_consistent', scope: 'component', value: persStage?.status === 'simulated' || !persStage?.out ? null : persStage.out.rejected === 0 && persStage.out.stored === (d.records ?? 0), evidence: persStage?.out ? [{ stored: persStage.out.stored, rejected: persStage.out.rejected, records: d.records ?? 0 }] : [], why: 'Server-Replay hat genau die Datensätze des Dry-Runs übernommen' }),
     check({ id: 'persistence_executed', scope: 'component', value: d.stages?.find((s) => s.stage === 'persistence')?.status === 'simulated' ? null : d.stages?.find((s) => s.stage === 'persistence')?.status === 'ok', critical: false }),

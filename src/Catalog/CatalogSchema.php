@@ -45,6 +45,7 @@ final class CatalogSchema
             throw new \InvalidArgumentException('Unbekannte schemaVersion (erlaubt: 1 oder 2).');
         }
         self::rejectForbidden($d);
+        FactSchemas::only($d, self::TOP_KEYS, 'Catalog'); // nicht unterstützte Felder werden nie still verworfen
         $id = (string) ($d['id'] ?? '');
         if (preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $id) !== 1) {
             throw new \InvalidArgumentException('Catalog-ID: 3–60 Zeichen a–z, 0–9, Punkt, Bindestrich.');
@@ -98,10 +99,83 @@ final class CatalogSchema
             'description' => mb_substr(trim((string) ($d['description'] ?? '')), 0, 300), 'retention_days' => $ret, 'history_days' => $hist,
             'sources' => $sources, 'processing' => $steps, 'policy' => ['reviewRequired' => true, 'autoPublish' => false]]
             + (isset($d['linkPolicy']) ? ['linkPolicy' => self::linkPolicy((array) $d['linkPolicy'])] : [])
-            + (isset($d['factSchemas']) ? ['factSchemas' => FactSchemas::validate($d['factSchemas'])] : []); // ADR-CATALOG-031
+            + (isset($d['factSchemas']) ? ['factSchemas' => FactSchemas::validate($d['factSchemas'])] : []) // ADR-CATALOG-031
+            + (isset($d['expectations']) ? ['expectations' => self::expectations($d['expectations'], FactSchemas::validate($d['factSchemas'] ?? []))] : []);
     }
 
     public const LINK_TYPES = ['html', 'json', 'text', 'markdown', 'pdf'];
+    /** Content-Types je Link-Typ (Deep Links): Accept-Header und Annahme am Agent; application/pdf nur mit Typ pdf. Spiegel: agent/src/catalog/extract.mjs LINK_CONTENT_TYPES. */
+    public const LINK_CONTENT_TYPES = ['html' => ['text/html', 'application/xhtml+xml'], 'json' => ['application/json'], 'text' => ['text/plain'], 'markdown' => ['text/markdown'], 'pdf' => ['application/pdf']];
+    /** Erlaubte Schlüssel (einzige Quelle für Validator und Capability-Schemas). */
+    public const TOP_KEYS = ['schemaVersion', 'id', 'name', 'version', 'category', 'visibility', 'description', 'retention_days', 'history_days', 'sources', 'processing', 'policy', 'linkPolicy', 'factSchemas', 'expectations', 'enrichment', 'compatibility'];
+    public const LINK_POLICY_KEYS = ['enabled', 'hosts', 'paths', 'types', 'maxLinks', 'maxBytes', 'exactPaths', 'exclude', 'excludePatterns', 'prefer', 'classify', 'maxDepth', 'maxRequests', 'maxTotalBytes', 'maxRunSeconds'];
+    public const PREFER_KEYS = ['match', 'weight'];
+    public const CLASSIFY_KEYS = ['docType', 'class', 'season'];
+    public const EXPECT_KEYS = ['facts', 'documents'];
+    public const EXPECT_DOC_KEYS = ['min', 'byClass', 'byDocType', 'byContentType', 'bySeason'];
+
+    /**
+     * Erwartungen für Engineering-Quality-Gates (konfigurierbar statt fest): Mindest-/Höchstzahl je Faktentyp, Mindestabdeckung der Dokumente (gesamt, je Klasse, Dokumenttyp, Content-Type, Saison).
+     * @param mixed $raw @param list<array<string,mixed>> $factSchemas @return array<string,mixed>
+     */
+    public static function expectations(mixed $raw, array $factSchemas): array
+    {
+        if (!is_array($raw) || array_is_list($raw) && $raw !== []) {
+            throw new \InvalidArgumentException('Erwartungen: Objekt mit facts und/oder documents.');
+        }
+        FactSchemas::only($raw, self::EXPECT_KEYS, 'Erwartungen');
+        $int = static function (mixed $v, string $what): int {
+            $n = filter_var($v, FILTER_VALIDATE_INT);
+            if ($n === false || $n < 0 || $n > 1_000_000) {
+                throw new \InvalidArgumentException('Erwartungen: ' . $what . ' muss eine ganze Zahl 0–1000000 sein.');
+            }
+            return $n;
+        };
+        $out = [];
+        $types = array_column($factSchemas, 'type');
+        foreach ((array) ($raw['facts'] ?? []) as $t => $r) {
+            if (!in_array((string) $t, $types, true) || !is_array($r)) {
+                throw new \InvalidArgumentException('Erwartungen: Faktentyp unbekannt (erst factSchemas definieren): ' . mb_substr((string) $t, 0, 40));
+            }
+            FactSchemas::only($r, ['min', 'max'], 'Erwartungen facts.' . $t);
+            $e = [];
+            foreach (['min', 'max'] as $k) {
+                if (isset($r[$k])) {
+                    $e[$k] = $int($r[$k], 'facts.' . $t . '.' . $k);
+                }
+            }
+            if ($e === [] || (isset($e['min'], $e['max']) && $e['min'] > $e['max'])) {
+                throw new \InvalidArgumentException('Erwartungen facts.' . $t . ': min und/oder max, min ≤ max.');
+            }
+            $out['facts'][(string) $t] = $e;
+        }
+        if (isset($raw['documents'])) {
+            $d = is_array($raw['documents']) ? $raw['documents'] : [];
+            FactSchemas::only($d, self::EXPECT_DOC_KEYS, 'Erwartungen documents');
+            $o = [];
+            if (isset($d['min'])) {
+                $o['min'] = $int($d['min'], 'documents.min');
+            }
+            foreach (['byClass' => '/^[A-Za-z0-9_-]{1,24}$/', 'byDocType' => '/^[a-z][a-z0-9_-]{0,23}$/', 'byContentType' => null, 'bySeason' => '/^(19|20)\d{2}$/'] as $k => $rx) {
+                foreach ((array) ($d[$k] ?? []) as $name => $r) {
+                    $ok = $rx === null ? in_array((string) $name, self::LINK_TYPES, true) : preg_match($rx, (string) $name) === 1;
+                    if (!$ok || !is_array($r)) {
+                        throw new \InvalidArgumentException('Erwartungen documents.' . $k . ': Schlüssel ungültig: ' . mb_substr((string) $name, 0, 30));
+                    }
+                    FactSchemas::only($r, ['min'], 'Erwartungen documents.' . $k . '.' . $name);
+                    $o[$k][(string) $name] = ['min' => $int($r['min'] ?? null, 'documents.' . $k . '.' . $name . '.min')];
+                }
+            }
+            if ($o === []) {
+                throw new \InvalidArgumentException('Erwartungen documents: mindestens eine Angabe.');
+            }
+            $out['documents'] = $o;
+        }
+        if ($out === []) {
+            throw new \InvalidArgumentException('Erwartungen: mindestens facts oder documents.');
+        }
+        return $out;
+    }
 
     /**
      * Link-Richtlinie für den Deep Link Fetcher (ADR-CATALOG-015): nur ausdrücklich freigegebene Hosts/Pfade/Typen. Standard: aus.
@@ -109,6 +183,7 @@ final class CatalogSchema
      */
     public static function linkPolicy(array $p): array
     {
+        FactSchemas::only($p, self::LINK_POLICY_KEYS, 'Link-Richtlinie');
         $hosts = [];
         foreach ((array) ($p['hosts'] ?? []) as $h) {
             $h = strtolower(trim((string) $h));
@@ -165,6 +240,7 @@ final class CatalogSchema
         if (isset($p['prefer'])) {
             $l = [];
             foreach ((array) $p['prefer'] as $x) {
+                FactSchemas::only(is_array($x) ? $x : [], self::PREFER_KEYS, 'Link-Richtlinie prefer');
                 $w = is_array($x) ? filter_var($x['weight'] ?? 3, FILTER_VALIDATE_INT) : false;
                 if (!is_array($x) || $w === false || $w < -10 || $w > 10) {
                     throw new \InvalidArgumentException('Link-Richtlinie: prefer braucht {match, weight −10…10}.');
@@ -178,6 +254,7 @@ final class CatalogSchema
         }
         if (isset($p['classify'])) {
             $c = is_array($p['classify']) ? $p['classify'] : [];
+            FactSchemas::only($c, self::CLASSIFY_KEYS, 'Link-Richtlinie classify');
             $o = [];
             foreach (['docType', 'class'] as $k) {
                 foreach ((array) ($c[$k] ?? []) as $m => $v) {
