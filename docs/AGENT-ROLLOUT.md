@@ -53,9 +53,14 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
 - Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
 
-## Agent 0.2.8 (vorgesehen) – Runtime Health Protocol V2 (ADR-CONNECT-021)
+## Agent 0.2.8 (Version gesetzt, Release vorbereitet) – Runtime Health V2, Adapter-Tests
 
 - Noch nicht versioniert, getaggt oder veröffentlicht. Der Agent-Teil (`agent/src/runtime-health.mjs`) meldet Fähigkeiten, Komponentenzustand und Zeit, wertet die Antwort des Servers nur zur Anzeige und zum Sync-Takt aus und zeigt die Matrix im lokalen Cockpit. Reihenfolge: Server zuerst (Migration 070 läuft automatisch), danach Agent. Ein Agent 0.2.7 bleibt kompatibel; er meldet nur `commands`. Bericht: [RUNTIME-HEALTH-V2](RUNTIME-HEALTH-V2.md).
+
+- **Vorbereitung 2027-01-01:** `agent/package.json` und Lockfile stehen auf **0.2.8**. Neu gegenüber 0.2.7: Runtime Health V2 (Fähigkeiten, Komponenten, Takt), Adapter-Snapshot im Health-Teil (`adapters`, Migration 075), Befehl `adapter.test` (lokale Fixture-Suites, kein Netz/Provider/KI), gemeinsamer sicherer Transport mit strukturierten Fehlern, source-aware Freshness, Quality-Engine-Ursachen. Nichts davon ist getaggt oder veröffentlicht.
+- Server ist bereits deployt (main `3ca823f`, Deployment 2027-01-01); ein Agent 0.2.8 gegen diesen Server ist die vorgesehene Kombination, ein 0.2.7 bleibt kompatibel (meldet weder `adapter.test` noch Adapter-Snapshot; Adapter-Ausführungen ergeben `no_runtime`).
+- Ablauf (jeder Schritt einzeln freigeben): 1. PR/CI/Merge dieser Version; 2. `deploy-strato` Trockenlauf mit `agent_packages=true`, `dry_run=true` (zeigt Dateiliste und SHA-256); 3. Tag `agent-v0.2.8`; 4. `release-docker` Trockenlauf, dann `confirm=RELEASE`; 5. Pakete über `deploy-strato` (`agent_packages=true`, `dry_run=false`; deployt auch die Website); 6. je Runtime Paket installieren bzw. Image-Digest tauschen; 7. Cockpit: Version 0.2.8 und Fähigkeit `adapter.test` sichtbar, dann `adapter_test_suite` mit Profil „Adapter Test Engineer“.
+- Rückfall: vorheriges Paket 0.2.7 bzw. vorherigen Image-Digest; Daten bleiben erhalten. Support-Seiten mit festen Versionsnummern erst beim Release anpassen.
 
 ## Agent 0.2.7 – Engineering-Aufträge, Anreicherungs-Warteschlange, Befehlsmeldung (ADR-CONNECT-020, ADR-CATALOG-029)
 
