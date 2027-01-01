@@ -474,6 +474,30 @@
     "tests/Unit/McpFullCoverageTest.php"
    ]
   },
+  "mcp.tool.adapter_test": {
+   "files": [
+    "tests/Unit/AdapterExecToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.adapter_test_suite": {
+   "files": [
+    "tests/Unit/AdapterExecToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.adapter_test_status": {
+   "files": [
+    "tests/Unit/AdapterExecToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.adapter_test_report": {
+   "files": [
+    "tests/Unit/AdapterExecToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
   "mcp.tool.catalog_validate": {
    "files": [
     "tests/Unit/CatalogAdminToolsTest.php",

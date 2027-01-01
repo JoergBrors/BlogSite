@@ -24,3 +24,11 @@ Ein Adapter gilt erst dann als „getestet“, wenn eine Suite mit `runnerBindin
 - Scope `catalog:review`, rein lesend. STRATO führt nichts aus: die Runtime meldet einen kompakten Adapter-Snapshot (`adapters`, max. 40 Einträge, ohne Secrets) im Health-Teil von `agent.sync`; Speicherung in `connect_runtime.adapters_json/adapters_at` (Migration 075).
 - Ohne aktuellen Snapshot (älter als 15 Minuten oder nie gemeldet) wird nie „ready“ angezeigt, sondern „unknown“ (ADR-AI-004).
 - Ausführende Tools (`adapter_test*`) sind nicht Teil dieses Schritts.
+
+## Nachtrag: ausführende Tools (adapter_test, adapter_test_suite, adapter_test_status, adapter_test_report)
+
+- Eigener Scope `adapter:test`: nur persönliches Token eines Administrators (`PERSONAL_ONLY`, `PRIVILEGED`, Berechtigung `workload.manage`); weder über OAuth noch über Public MCP erreichbar, standardmäßig ausgeschaltet.
+- STRATO führt nichts aus: der Server legt nur den Befehl `adapter.test` (Parameter `suite` oder `adapter`) für eine bereite Runtime an (Fähigkeit `adapter.test`, Auswahl über RuntimeAssessment; optional `runtime`). Höchstens 5 offene Aufträge je Administrator; jeder Start wird im Audit vermerkt.
+- Der Agent führt ausschließlich Fixture-Suites lokal aus: kein Netz, keine Provider, keine KI, kein Live-Test (`allowLive` wird nie gesetzt). Quittung ≤ 2048 Zeichen (Zähler, Gesamtergebnis, fehlgeschlagene und nicht ausgeführte Tests, Runtime-Version); der vollständige Bericht liegt am Agent unter `adapter-reports/`.
+- Gesamtergebnis: nur `PASS`, wenn alle Tests bestanden; ohne Quittung `UNKNOWN`, abgelehnt/fehlgeschlagen `FAIL`. `SKIPPED`/`NOT_APPLICABLE` sind kein PASS. Alte Agents ohne `adapter.test` werden nicht angesprochen (`no_runtime`).
+- Offen: Live-/Integrationstests, serverseitige Berichtsablage, `adapter_compare`, `adapter_regression_list`, Health-Center-UI.

@@ -17,7 +17,7 @@ final class McpFullCoverageTest extends TestCase
 {
     private \PDO $pdo;
     private \DateTimeImmutable $t;
-    private const ALL_SCOPES = ['articles:read', 'drafts:write', 'catalog:admin', 'engineering:propose', 'catalog:review', 'enrichment:propose'];
+    private const ALL_SCOPES = ['articles:read', 'drafts:write', 'catalog:admin', 'engineering:propose', 'catalog:review', 'enrichment:propose', 'adapter:test'];
 
     /** Schreibende Werkzeuge: gültige Ausführung in eigenen, benannten Tests (Testdatenbank) bzw. nicht lokal ausführbar. */
     private const EXECUTED_ELSEWHERE = [
@@ -25,7 +25,7 @@ final class McpFullCoverageTest extends TestCase
         'media_upload' => 'McpMediaTest', 'media_upload_file' => 'McpMediaTest', 'media_select' => 'McpMediaTest', 'media_probe_widget' => 'McpMediaTest', 'media_upload_widget' => 'McpMediaTest',
         'media_list' => 'McpMediaTest', 
         'enrichment_propose_profile' => 'MasterProfileWorkflowTest', 'catalog_propose_change' => 'EnrichmentMasterTest', 'catalog_update' => 'CatalogAdminToolsTest', 'catalog_rollback' => 'CatalogAdminToolsTest',
-        'enrichment_update_profile' => 'CatalogAdminToolsTest', 'engineering_start' => 'EngineeringToolsTest', 'engineering_status' => 'EngineeringToolsTest', 'engineering_list' => 'EngineeringWorkflowTest', 'engineering_adopt' => 'EngineeringWorkflowTest', 'engineering_dispatch' => 'EngineeringWorkflowTest', 'engineering_overview' => 'EngineeringWorkflowTest', 'source_probe' => 'EngineeringToolsTest', 'source_probe_result' => 'EngineeringToolsTest', 'draft_save' => 'EngineeringToolsTest', 'draft_get' => 'EngineeringToolsTest', 'draft_list' => 'EngineeringToolsTest', 'draft_validate' => 'EngineeringToolsTest', 'draft_diff' => 'EngineeringToolsTest', 'draft_submit' => 'EngineeringToolsTest', 'engineering_resume' => 'EngineeringToolsTest', 'engineering_cancel' => 'EngineeringToolsTest', 'quality_report_get' => 'EngineeringToolsTest', 'enrichment_test' => 'CatalogAdminToolsTest (löst Agent-Lauf aus)', 'research_admin_update_component' => 'ResearchAdminToolsTest',
+        'enrichment_update_profile' => 'CatalogAdminToolsTest', 'adapter_test' => 'AdapterExecToolsTest', 'adapter_test_suite' => 'AdapterExecToolsTest', 'adapter_test_status' => 'AdapterExecToolsTest', 'adapter_test_report' => 'AdapterExecToolsTest', 'engineering_start' => 'EngineeringToolsTest', 'engineering_status' => 'EngineeringToolsTest', 'engineering_list' => 'EngineeringWorkflowTest', 'engineering_adopt' => 'EngineeringWorkflowTest', 'engineering_dispatch' => 'EngineeringWorkflowTest', 'engineering_overview' => 'EngineeringWorkflowTest', 'source_probe' => 'EngineeringToolsTest', 'source_probe_result' => 'EngineeringToolsTest', 'draft_save' => 'EngineeringToolsTest', 'draft_get' => 'EngineeringToolsTest', 'draft_list' => 'EngineeringToolsTest', 'draft_validate' => 'EngineeringToolsTest', 'draft_diff' => 'EngineeringToolsTest', 'draft_submit' => 'EngineeringToolsTest', 'engineering_resume' => 'EngineeringToolsTest', 'engineering_cancel' => 'EngineeringToolsTest', 'quality_report_get' => 'EngineeringToolsTest', 'enrichment_test' => 'CatalogAdminToolsTest (löst Agent-Lauf aus)', 'research_admin_update_component' => 'ResearchAdminToolsTest',
     ];
 
     protected function setUp(): void
