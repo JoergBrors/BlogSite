@@ -534,7 +534,7 @@ final class AgentPush
             case 'claim':
                 return $j->claim($conn, $run, (string) self::str($in['agent_version'] ?? '', '/^[A-Za-z0-9._+-]{0,40}$/', true));
             case 'heartbeat':
-                return $j->heartbeat($conn, $run, $tok(), ['used' => is_array($in['used'] ?? null) ? $in['used'] : [], 'progress' => is_array($in['progress'] ?? null) ? $in['progress'] : null]);
+                return $j->heartbeat($conn, $run, $tok(), ['used' => is_array($in['used'] ?? null) ? $in['used'] : [], 'progress' => is_array($in['progress'] ?? null) ? $in['progress'] : null, 'steps' => is_array($in['steps'] ?? null) ? $in['steps'] : null]);
             case 'draft':
                 return $j->draft($conn, $run, $tok(), (string) self::str($in['target'] ?? null, '/^[a-z0-9][a-z0-9.-]{2,59}$/'), is_array($in['config'] ?? null) ? $in['config'] : throw new \InvalidArgumentException('config'));
             case 'report':
@@ -543,7 +543,7 @@ final class AgentPush
             case 'replay': // isolierter Server-Replay des Entwurfs (AP12): nichts wird gespeichert
                 return $j->replay($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), is_array($in['records'] ?? null) && array_is_list($in['records']) ? $in['records'] : [], is_array($in['enrichment'] ?? null) && array_is_list($in['enrichment']) ? $in['enrichment'] : []);
             case 'finish':
-                return $j->finish($conn, $run, $tok(), (string) ($in['state'] ?? ''), is_string($in['finding'] ?? null) ? $in['finding'] : null, is_array($in['used'] ?? null) ? $in['used'] : null, is_array($in['progress'] ?? null) ? $in['progress'] : null);
+                return $j->finish($conn, $run, $tok(), (string) ($in['state'] ?? ''), is_string($in['finding'] ?? null) ? $in['finding'] : null, is_array($in['used'] ?? null) ? $in['used'] : null, is_array($in['progress'] ?? null) ? $in['progress'] : null, is_array($in['steps'] ?? null) && array_is_list($in['steps']) ? $in['steps'] : null);
             default:
                 throw new \InvalidArgumentException('op');
         }

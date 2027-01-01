@@ -34,7 +34,7 @@ test('Selbsttest: ein kritischer Befund wird nie durch viele gute Werte ausgegli
 
 test('Selbsttest: unerreichbare Quelle, fehlende Daten, Dubletten, fehlende URLs werden erkannt', async () => {
   const down = await run(mk([S('f')]), {});
-  assert.equal(chk(down.q, 'reachable', 'f').verdict, 'fail'); assert.equal(down.q.verdict, 'fail'); assert.equal(chk(down.q, 'records', 'f').verdict, 'unknown');
+  assert.equal(chk(down.q, 'reachable', 'f').verdict, 'unknown', 'fehlender Fixture ist kein Netzwerkfehler'); assert.equal(chk(down.q, 'reachable', 'f').cause, 'fixture_missing'); assert.notEqual(down.q.verdict, 'pass'); assert.equal(chk(down.q, 'records', 'f').verdict, 'unknown');
   const old = await run(mk([S('f')], []), { 'https://feeds.example/f': feed(item(1, 'Mon, 01 Jan 2024 10:00:00 GMT')) });
   assert.equal(chk(old.q, 'freshness_days', 'f').verdict, 'fail');
   const nodate = await run(mk([S('f')], []), { 'https://feeds.example/f': feed(item(1, ''), item(2, '')) });

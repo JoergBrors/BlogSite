@@ -102,6 +102,66 @@ final class EngineeringStore
             ->execute([$runId, $step, $iteration, $state, self::hash($in), $error, $ms, $requests, ($this->now)()->format('Y-m-d H:i:s')]);
     }
 
+    /**
+     * Schrittprotokoll des Agenten übernehmen: ersetzt den Stand des Laufs (idempotent), höchstens 200 Schritte, nur bekannte Schrittnamen.
+     * @param list<array<string,mixed>> $steps @return int Anzahl gespeicherter Schritte
+     */
+    public function syncSteps(string $runId, array $steps): int
+    {
+        $rows = [];
+        foreach (array_slice(array_values($steps), -200) as $i => $s) {
+            if (!is_array($s) || !in_array($s['step'] ?? null, self::STEPS, true)) {
+                continue;
+            }
+            $state = in_array($s['state'] ?? '', ['ok', 'cached', 'failed', 'skipped'], true) ? (string) $s['state'] : 'ok';
+            $err = isset($s['error']) && is_string($s['error']) && preg_match('/^[a-z0-9_:.-]{1,40}$/', $s['error']) === 1 ? $s['error'] : null;
+            $rows[] = [$runId, (string) $s['step'], max(0, min(99, (int) ($s['iteration'] ?? 0))), $state, self::hash([$runId, $i, $s['step']]), $err, max(0, min(86400000, (int) ($s['ms'] ?? 0))), max(0, min(1000000, (int) ($s['requests'] ?? 0)))];
+        }
+        $own = !$this->pdo->inTransaction();
+        $own && $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare('DELETE FROM eng_steps WHERE run_id = ?')->execute([$runId]);
+            $ins = $this->pdo->prepare('INSERT INTO eng_steps (run_id, step, iteration, state, input_hash, error_code, ms, requests, created_at) VALUES (?,?,?,?,?,?,?,?,?)');
+            $at = ($this->now)()->format('Y-m-d H:i:s');
+            foreach ($rows as $r) {
+                $ins->execute([...$r, $at]);
+            }
+            $own && $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $own && $this->pdo->rollBack();
+            throw $e;
+        }
+        return count($rows);
+    }
+
+    /**
+     * Bei jedem terminalen Lauf liegen Dry-Run- und Qualitätsbericht zum neuesten Entwurf vor. Hat der Agent sie nicht geliefert, entstehen
+     * Platzhalter mit dem Urteil „unknown“ (nie „pass“), die als „nicht vom Agent“ und simuliert gelten und die Bereitschaft nicht erhöhen.
+     * @return list<string> Arten, die ergänzt wurden
+     */
+    public function ensureTerminalReports(string $runId, string $state): array
+    {
+        $st = $this->pdo->prepare('SELECT id, config_hash FROM eng_drafts WHERE run_id = ? ORDER BY version DESC LIMIT 1');
+        $st->execute([$runId]);
+        $d = $st->fetch(\PDO::FETCH_ASSOC);
+        if (!$d) {
+            return [];
+        }
+        $added = [];
+        foreach (['dryrun', 'quality'] as $kind) {
+            $has = $this->pdo->prepare('SELECT 1 FROM eng_reports WHERE draft_id = ? AND config_hash = ? AND kind = ? LIMIT 1');
+            $has->execute([(int) $d['id'], $d['config_hash'], $kind]);
+            if ($has->fetchColumn() !== false) {
+                continue;
+            }
+            $this->saveReport((int) $d['id'], $kind, ['missingFromAgent' => true, 'finalState' => $state, 'simulated' => true],
+                [['id' => 'report:' . $kind, 'verdict' => 'unknown', 'scope' => 'component', 'detail' => 'Der Agent hat diesen Bericht nicht geliefert (Lauf endete mit ' . $state . '). Nicht geprüft, nicht bestanden.']]);
+            $this->pdo->prepare("UPDATE eng_reports SET origin = 'server', simulated = 1 WHERE draft_id = ? AND kind = ? AND config_hash = ? ORDER BY id DESC LIMIT 1")->execute([(int) $d['id'], $kind, $d['config_hash']]);
+            $added[] = $kind;
+        }
+        return $added;
+    }
+
     /** Schritt mit gleichem Eingabe-Hash und Erfolg: nicht erneut ausführen (nur Betroffenes wiederholen, Fortsetzen). */
     public function stepDone(string $runId, string $step, array $in): bool
     {

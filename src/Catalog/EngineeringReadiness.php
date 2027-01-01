@@ -27,6 +27,7 @@ final class EngineeringReadiness
         }
         $missing = array_values(array_diff(self::REQUIRED, array_keys($latest)));
         $failed = [];
+        $critical = [];
         $gaps = [];
         $unknown = 0;
         $simulated = [];
@@ -39,6 +40,9 @@ final class EngineeringReadiness
             foreach ((array) json_decode((string) $r['findings'], true) as $f) {
                 if (($f['verdict'] ?? '') === 'unknown') {
                     $unknown++;
+                }
+                if (!empty($f['critical']) && ($f['verdict'] ?? '') === 'fail') {
+                    $critical[] = $kind . ':' . mb_substr((string) ($f['id'] ?? ''), 0, 60);
                 }
             }
             if (!empty($m['findingsTruncated']) || !empty($m['findingsTruncatedServer'])) {
@@ -74,6 +78,9 @@ final class EngineeringReadiness
             'submittable' => $submittable, 'submitBlockers' => $blockers,
             'reviewComplete' => $complete, 'reviewGaps' => $gaps, 'unknownFindings' => $unknown,
             'activationReadiness' => $readiness,
+            // Technische Qualität (aus den Berichten) ist getrennt vom Freigabestatus des Entwurfs; kritische Laufzeitbefunde machen sie rot, ohne den Freigabestatus zu ändern.
+            'technicalQuality' => $failed !== [] ? 'fail' : ($missing !== [] || $unknown > 0 || $gaps !== [] ? 'unknown' : 'pass'),
+            'criticalFindings' => array_slice(array_values(array_unique($critical)), 0, 10),
             'activationNote' => match ($readiness) {
                 'not_ready' => 'Nicht bereit: ' . implode(', ', $blockers) . '.',
                 'conditional' => 'Bedingt: ' . ($gaps !== [] ? 'Pflichtnachweise unvollständig (' . implode(', ', $gaps) . ')' : '') . ($gaps !== [] && $unknown > 0 ? '; ' : '') . ($unknown > 0 ? $unknown . ' Prüfungen ohne Ergebnis (unknown)' : '') . '.',
