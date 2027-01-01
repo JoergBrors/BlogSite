@@ -43,7 +43,7 @@ final class Migrator
             if (in_array($name, $done, true)) {
                 continue;
             }
-            $pdo->exec((string) file_get_contents($f)); // DDL committet implizit; Dateien sind idempotent (IF NOT EXISTS)
+            $pdo->exec((string) file_get_contents($f)); // DDL committet implizit. Garantiert ist nur die Vorwärts-Reihenfolge über schema_migrations; ältere Dateien (014/028/029/051/052) sind NICHT idempotent, ab 063 gilt IF NOT EXISTS (F-16)
             $pdo->prepare('INSERT INTO schema_migrations (name) VALUES (?)')->execute([$name]);
             $applied[] = $name;
         }

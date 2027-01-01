@@ -28,5 +28,7 @@
 <li>Docker: <code>AGENT_IMAGE</code> is required (pinned version, no <code>latest</code>); <code>AGENT_UI_PORT</code> and <code>AGENT_NAME</code> are optional.</li>
 <li>If the port is in use, the agent exits with a message (exit code 3).</li>
 </ul>
+<h2>Reading articles selectively and losslessly</h2>
+<p>The public MCP, the public REST API and the protected MCP deliver articles page by page and verifiably: <code>article_get_version</code> (version and hashes without content), <code>article_get_outline</code> (table of contents), <code>article_get_section</code> (one chapter), <code>article_get_content</code> (complete, Markdown, text or HTML), plus sources and media. The <code>contentHash</code> (SHA-256) covers the complete representation; concatenating all pages reproduces it exactly. Cursors are signed and bound to article, version and format; if the article changes or is withdrawn, pagination ends with a notice. For revisions pass <code>expectedVersion</code>, <code>expectedContentHash</code> and <code>idempotencyKey</code> from <code>article_get_version</code>; on mismatch BlogSite rejects with <code>version_conflict</code>. Nothing is ever published automatically.</p>
 <h2>Backup</h2>
 <p>The new tables (Azure, processing groups, jobs, MCP clients/tokens) are part of the normal database backup; tokens are stored as hashes only.</p>

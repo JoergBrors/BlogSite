@@ -32,5 +32,9 @@ Ergebnisse öffentlicher MCP-Aufträge sind derzeit **unverschlüsselt** (ADR-CO
 - Docker: `AGENT_IMAGE` ist Pflicht (feste Version, kein `latest`); `AGENT_UI_PORT` und `AGENT_NAME` sind optional.
 - Ist der Port belegt, endet der Agent mit einer Meldung (Exit-Code 3).
 
+## Artikel gezielt und verlustfrei lesen
+
+Der öffentliche MCP, die öffentliche REST-API und der geschützte MCP liefern Artikel seitenweise und prüfbar: `article_get_version` (Version und Hashes ohne Inhalt), `article_get_outline` (Inhaltsverzeichnis), `article_get_section` (ein Kapitel), `article_get_content` (vollständig, Markdown, Text oder HTML), dazu Quellen und Medien. Der `contentHash` (SHA-256) gilt für die vollständige Darstellung; die Konkatenation aller Seiten ergibt sie exakt. Cursor sind signiert und an Artikel, Version und Format gebunden; ändert oder entfernt sich der Artikel, endet die Paginierung mit einem Hinweis. Für Überarbeitungen übergibst du `expectedVersion`, `expectedContentHash` und `idempotencyKey` aus `article_get_version`; bei Abweichung lehnt BlogSite mit `version_conflict` ab. Veröffentlicht wird nie automatisch.
+
 ## Sicherung
 Die neuen Tabellen (Azure, Verarbeitungsgruppen, Aufträge, MCP-Clients/Tokens) sind Teil der normalen Datenbanksicherung; Tokens liegen nur als Hash vor.
