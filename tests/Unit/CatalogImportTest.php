@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Tests\Unit;
 
-use BlogSite\Catalog\{CatalogImport, CatalogSchema};
+use BlogSite\Catalog\{CatalogImport, CatalogSchema, CatalogSchemaV2};
 use PHPUnit\Framework\TestCase;
 
 final class CatalogImportTest extends TestCase
@@ -129,5 +129,46 @@ final class CatalogImportTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
+    }
+
+    public function testFreshnessStrategiesAndSeveritiesAreValidated(): void
+    {
+        $src = static fn(array $f) => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/a.xml', 'trust' => 'official', 'enabled' => true, 'freshness' => $f]];
+        $ok = ['kind' => 'events', 'basis' => 'season', 'severity' => 'warning', 'season' => ['from' => '03-01'], 'validityDays' => 400, 'maxAgeDays' => 200];
+        $got = CatalogSchema::validate($this->def('imp-fr2', $src($ok)))['sources'][0]['freshness'];
+        ksort($got);
+        ksort($ok);
+        $this->assertSame($ok, $got);
+        foreach ([['basis' => 'fetched'], ['severity' => 'fatal'], ['basis' => 'season', 'season' => ['from' => '13-40']], ['validityDays' => 0]] as $bad) {
+            try {
+                CatalogSchema::validate($this->def('imp-fr2', $src($bad)));
+                $this->fail('ungültige Freshness-Konfiguration akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testCapabilitiesPublishFreshnessSchemaAndV2DraftKeepsItLossless(): void
+    {
+        $cap = \BlogSite\Catalog\CatalogCapabilities::build(['catalog_capabilities'], 'standard');
+        $props = $cap['freshness']['schema']['properties'];
+        $this->assertSame(CatalogSchema::FRESHNESS_BASES, $props['basis']['enum']);
+        $this->assertSame(CatalogSchema::FRESHNESS_SEVERITIES, $props['severity']['enum']);
+        $this->assertSame(CatalogSchema::FRESHNESS_KINDS, $props['kind']['enum']);
+        $this->assertSame('published', $props['basis']['default']);
+        $this->assertSame('error', $props['severity']['default']);
+        $src = static fn(string $id, array $f) => ['id' => $id, 'name' => $id, 'type' => 'json', 'url' => 'https://example.org/' . $id, 'trust' => 'official', 'enabled' => false, 'rules' => ['map' => ['external_id' => 'id', 'title' => 'title']], 'freshness' => $f];
+        $in = ['schemaVersion' => 2, 'id' => 'imp-gmm', 'name' => 'GMM', 'sources' => [
+            $src('gmm-news', ['kind' => 'news', 'basis' => 'published', 'maxAgeDays' => 365, 'severity' => 'warning']),
+            $src('gmm-results', ['kind' => 'historical', 'basis' => 'none', 'severity' => 'warning']),
+        ]];
+        $out = CatalogSchemaV2::validate($in);
+        $this->assertSame(['kind' => 'news', 'maxAgeDays' => 365, 'basis' => 'published', 'severity' => 'warning'], $out['sources'][0]['freshness']);
+        $this->assertSame('historical', $out['sources'][1]['freshness']['kind']);
+        $again = CatalogSchemaV2::validate($out);
+        $this->assertSame($out['sources'][0]['freshness'], $again['sources'][0]['freshness'], 'verlustfrei und stabil bei erneuter Validierung');
+        $this->expectException(\InvalidArgumentException::class);
+        CatalogSchema::validate(['id' => 'imp-x', 'name' => 'X', 'sources' => [['id' => 'a', 'name' => 'a', 'type' => 'rss', 'url' => 'https://example.org/a.xml', 'enabled' => false, 'freshness' => ['basis' => 'season']]]]);
     }
 }

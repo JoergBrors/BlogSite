@@ -82,7 +82,7 @@ final class EngineeringActivator
             'job' => ['used' => json_decode((string) ($r['used'] ?? '[]'), true), 'state' => $jr['state'] ?? '', 'progress' => EngineeringJobs::progressFor(json_decode((string) ($jr['progress'] ?? 'null'), true), (string) ($jr['state'] ?? '')), 'heartbeatAt' => $jr['heartbeat_at'] ?? null, 'attempts' => (int) ($jr['attempts'] ?? 0), 'dispatched' => ($jr['dispatch_conn'] ?? null) !== null, 'mode' => $jin['mode'] ?? null, 'urls' => array_slice((array) ($jin['urls'] ?? []), 0, 10)],
             'versions' => $ver->fetchAll(PDO::FETCH_ASSOC),
             'reports' => $reports, 'missingReports' => $missing,
-            'findingsOpen' => $this->openFindings($reports), 'findingsOpenTotal' => $this->openTotal($reports), 'readiness' => (new EngineeringReadiness($this->pdo))->assess($draftId, (string) $d['config_hash']),
+            'findingsOpen' => $this->openFindings($reports), 'findingsOpenTotal' => $this->openTotal($reports), 'waivers' => (new EngineeringStore($this->pdo, $this->now))->waivers((int) $d['id'], (string) $d['config_hash']), 'readiness' => (new EngineeringReadiness($this->pdo))->assess($draftId, (string) $d['config_hash']),
             'cost' => ['estimated' => null, 'measured' => ['requests' => array_sum(array_column($stepRows, 'requests')), 'ms' => array_sum(array_column($stepRows, 'ms'))], 'note' => 'Geldkosten unbekannt (nicht als 0 gewertet); gemessen sind Requests und Laufzeit der Schritte.'],
             'steps' => $stepRows, 'siblings' => $sibRows, 'siblingHashes' => array_column($sibRows, 'config_hash', 'id'), 'approvals' => $ap->fetchAll(PDO::FETCH_ASSOC),
             'affected' => ['catalogs' => $d['target_kind'] === 'catalog' ? [$d['target_key']] : [], 'profiles' => $d['target_kind'] === 'profile' ? [$d['target_key']] : [], 'components' => []],
@@ -257,6 +257,15 @@ final class EngineeringActivator
         if (($d['status'] ?? '') !== 'submitted' && ($d['status'] ?? '') !== null) {
             $b[] = 'Entwurf ist nicht eingereicht';
         }
+        if (isset($d['id'], $d['config_hash'])) { // offene nichtkritische Warnungen brauchen eine begründete Administratorentscheidung (nie ein stilles Durchwinken)
+            $store = new EngineeringStore($this->pdo, $this->now);
+            $acc = $store->waivers((int) $d['id'], (string) $d['config_hash']);
+            foreach ($store->warnings((int) $d['id'], (string) $d['config_hash']) as $w) {
+                if (!isset($acc[$w['id']])) {
+                    $b[] = 'Qualitätswarnung ohne Administratorentscheidung: ' . $w['id'];
+                }
+            }
+        }
         return array_values(array_unique($b));
     }
 
@@ -267,7 +276,7 @@ final class EngineeringActivator
         $n = 0;
         foreach ($reports as $r) {
             foreach ($r['findings'] as $f) {
-                $n += in_array($f['verdict'] ?? '', ['fail', 'unknown'], true) ? 1 : 0;
+                $n += in_array($f['verdict'] ?? '', ['fail', 'warn', 'unknown'], true) ? 1 : 0;
             }
         }
         return $n;
@@ -278,7 +287,7 @@ final class EngineeringActivator
         $o = [];
         foreach ($reports as $kind => $r) {
             foreach ($r['findings'] as $f) {
-                if (in_array($f['verdict'] ?? '', ['fail', 'unknown'], true)) {
+                if (in_array($f['verdict'] ?? '', ['fail', 'warn', 'unknown'], true)) {
                     $o[] = ['report' => $kind, 'id' => (string) ($f['id'] ?? ''), 'verdict' => $f['verdict'], 'msg' => (string) (($f['msg'] ?? '') !== '' ? $f['msg'] : ($f['detail'] ?? '')), 'value' => $f['value'] ?? null, 'threshold' => $f['threshold'] ?? null, 'op' => $f['op'] ?? null];
                 }
             }

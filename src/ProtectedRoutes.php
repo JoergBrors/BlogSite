@@ -125,7 +125,7 @@ final class ProtectedRoutes
             (bool) preg_match('#^/admin/catalogs/([a-z0-9][a-z0-9.-]{2,59})$#', $path, $m) && $method === 'GET' => $this->catalogsAdmin($m[1], '', $method),
             (bool) preg_match('#^/admin/catalogs/([a-z0-9][a-z0-9.-]{2,59})/export$#', $path, $m) && $method === 'GET' => $this->catalogsAdmin($m[1], 'export', $method),
             $path === '/admin/freigaben' && $method === 'GET' => $this->engineeringAdmin('', 'GET'),
-            (bool) preg_match('#^/admin/freigaben/(freigeben|ablehnen|nachbessern|wiederherstellen|ueberwachen)$#', $path, $m) && $method === 'POST' => $this->engineeringAdmin($m[1], 'POST'),
+            (bool) preg_match('#^/admin/freigaben/(freigeben|ablehnen|nachbessern|wiederherstellen|ueberwachen|warnung)$#', $path, $m) && $method === 'POST' => $this->engineeringAdmin($m[1], 'POST'),
             $path === '/admin/mcp-plattform' && $method === 'GET' => $this->mcpAdmin('', $method),
             $path === '/admin/mcp-plattform/einrichtung' && $method === 'GET' => $this->mcpAdmin('einrichtung', $method),
             $path === '/admin/mcp-plattform/client-einrichten' && $method === 'GET' => $this->mcpAdmin('client-einrichten', $method),

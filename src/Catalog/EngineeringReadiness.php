@@ -73,13 +73,19 @@ final class EngineeringReadiness
         }
         $submittable = $blockers === [];
         $complete = $gaps === [];
-        $readiness = !$submittable ? 'not_ready' : ($complete && $unknown === 0 ? 'ready' : 'conditional');
+        // Nichtkritische Warnungen (z. B. Aktualität): blockieren das Einreichen nicht, verlangen aber eine ausdrückliche, begründete Administratorentscheidung je Konfigurationshash.
+        $store = new EngineeringStore($this->pdo, static fn() => new \DateTimeImmutable());
+        $waivers = $store->waivers($draftId, $configHash);
+        $open = array_values(array_filter($store->warnings($draftId, $configHash), static fn($w) => !isset($waivers[$w['id']])));
+        $accepted = count($waivers);
+        $readiness = !$submittable ? 'not_ready' : ($complete && $unknown === 0 && $open === [] ? 'ready' : 'conditional');
         return [
             'submittable' => $submittable, 'submitBlockers' => $blockers,
             'reviewComplete' => $complete, 'reviewGaps' => $gaps, 'unknownFindings' => $unknown,
             'activationReadiness' => $readiness,
             // Technische Qualität (aus den Berichten) ist getrennt vom Freigabestatus des Entwurfs; kritische Laufzeitbefunde machen sie rot, ohne den Freigabestatus zu ändern.
-            'technicalQuality' => $failed !== [] ? 'fail' : ($missing !== [] || $unknown > 0 || $gaps !== [] ? 'unknown' : 'pass'),
+            'technicalQuality' => $failed !== [] ? 'fail' : ($missing !== [] || $unknown > 0 || $gaps !== [] ? 'unknown' : ($open !== [] ? 'warn' : 'pass')),
+            'qualityWarnings' => array_slice($open, 0, 20), 'acceptedWarnings' => $accepted,
             'criticalFindings' => array_slice(array_values(array_unique($critical)), 0, 10),
             'activationNote' => match ($readiness) {
                 'not_ready' => 'Nicht bereit: ' . implode(', ', $blockers) . '.',

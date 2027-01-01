@@ -90,7 +90,7 @@ export async function runEngineering(o) {
         const rules = {}; if (p.runtimeType === 'json') { if (p.itemsPath) rules.items = p.itemsPath; } if (p.runtimeType === 'csv') rules.delimiter = 'auto';
         const fixMap = st.fixes.find((f) => f.source === id && f.action === 'set_mapping'); if (p.runtimeType !== 'rss' && p.runtimeType !== 'atom') rules.map = fixMap?.map ?? p.mapping ?? {};
         if (st.fixes.some((f) => f.source === id && f.action === 'remove_filter') === false && o.filters?.[id]) rules.filter = o.filters[id];
-        def.sources.push({ id, name: id, type: p.runtimeType, url: st.urls[id], enabled: false, trust: 'unknown', rules });
+        def.sources.push({ id, name: id, type: p.runtimeType, url: st.urls[id], enabled: false, trust: 'unknown', rules, ...(o.freshness?.[id] ? { freshness: o.freshness[id] } : {}) });
       }
       if (o.enrichmentRules?.length && def.schemaVersion === 2) def.enrichment = { ...(def.enrichment ?? {}), enabled: true, execution: def.enrichment?.execution ?? { mode: 'deterministic', maxRequestsPerRun: 60, maxDepth: 2, maxConcurrency: 2, maxRunSeconds: 120 }, cache: def.enrichment?.cache ?? { enabled: true, scope: 'public-global', negativeCacheHours: 6, respectHttpCacheHeaders: true }, rules: o.enrichmentRules.filter((r) => !st.fixes.some((f) => f.action === 'disable_rule' && f.rule === r.id)) };
       return def;
@@ -109,7 +109,7 @@ export async function runEngineering(o) {
     const prev = st.last; st.last = { dry, quality: q }; st.history.push({ iteration: st.iteration, verdict: q.verdict, blocking: q.blocking, unknown: q.unknown.length, failed: q.summary.failed });
     if (prev) st.compare = { ...compareRuns(prev.dry, dry), verdictFrom: prev.quality.verdict, verdictTo: q.verdict };
     persist();
-    if (q.verdict === 'pass' || (q.verdict === 'unknown' && !q.blocking.length && q.summary.failed === 0)) { await step('propose', { def: sha(st.draft), v: q.verdict }, async () => true); return end('done', q.verdict === 'pass' ? 'Qualitätsziele erreicht.' : 'Keine Fehler; einzelne Prüfungen sind nicht prüfbar (unknown) und stehen im Bericht.', 'Vorschlag einreichen und im Cockpit prüfen.'); }
+    if (q.verdict === 'pass' || (['unknown', 'warn'].includes(q.verdict) && !q.blocking.length && q.summary.failed === 0)) { await step('propose', { def: sha(st.draft), v: q.verdict }, async () => true); return end('done', q.verdict === 'pass' ? 'Qualitätsziele erreicht.' : q.verdict === 'warn' ? 'Keine Fehler; nichtkritische Qualitätswarnungen (z. B. Aktualität) stehen im Bericht und brauchen eine ausdrückliche Administratorentscheidung.' : 'Keine Fehler; einzelne Prüfungen sind nicht prüfbar (unknown) und stehen im Bericht.', 'Vorschlag einreichen und im Cockpit prüfen.'); }
     // diagnose + revise (regelbasiert, gezielt)
     const fixes = await step('diagnose', { q: sha(q.blocking.concat(q.sources.map((s) => s.checks.filter((c) => c.verdict === 'fail').map((c) => `${s.id}:${c.id}`)).flat(), q.rules.filter((r) => r.verdict === 'fail').map((r) => r.id))) }, async () => {
       const out = []; const failed = (sid, id) => q.sources.find((s) => s.id === sid)?.checks.find((c) => c.id === id)?.verdict === 'fail';

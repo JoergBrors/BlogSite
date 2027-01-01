@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Tests\Unit;
 
-use BlogSite\Catalog\{EngineeringJobs, EngineeringStore};
+use BlogSite\Catalog\{EngineeringJobs, EngineeringReadiness, EngineeringStore};
 use BlogSite\Connect\AgentPush;
 use BlogSite\{Db, Env};
 use PHPUnit\Framework\TestCase;
@@ -196,5 +196,50 @@ final class EngineeringJobsTest extends TestCase
             self::assertSame(1, (int) $row['simulated']);
             self::assertNotSame('pass', $row['verdict']);
         }
+    }
+
+    public function testNonCriticalWarningNeedsReasonedAdminDecisionBoundToHashAndCriticalNeverWaivable(): void
+    {
+        $id = $this->dispatched();
+        $c = $this->jobs()->claim($this->a, $id, 'x');
+        $d = $this->jobs()->draft($this->a, $id, $c['token'], 'tst-eng-jobs', $this->cat());
+        $f = [['id' => 's1:freshness_days', 'verdict' => 'warn', 'severity' => 'warning', 'scope' => 's1', 'detail' => 'News 241 Tage'], ['id' => 'security:x', 'verdict' => 'fail', 'critical' => true]];
+        $r = $this->jobs()->report($this->a, $id, $c['token'], $d['version'], $d['configHash'], 'quality', [], [$f[0]], true, 'idem-w-0001-abcdef');
+        self::assertSame('warn', $r['verdict'], 'Warnung allein ergibt weder pass noch fail');
+        $store = new EngineeringStore($this->pdo, fn() => $this->t);
+        $draftId = (int) $this->pdo->query("SELECT id FROM eng_drafts WHERE run_id = '$id' ORDER BY version DESC LIMIT 1")->fetchColumn();
+        $ready = (new EngineeringReadiness($this->pdo))->assess($draftId, $d['configHash']);
+        self::assertSame('conditional', $ready['activationReadiness']);
+        self::assertNotSame('pass', $ready['technicalQuality'], 'fehlende Nachweise und Warnung: nie pass');
+        self::assertTrue($ready['submittable'], 'Warnung blockiert das Einreichen nicht');
+        foreach ([['s1:freshness_days', 'kurz'], ['security:x', 'Begründung ist lang genug']] as [$fid, $why]) {
+            try {
+                $store->waive($draftId, $d['configHash'], $fid, $why, 'admin-oid');
+                self::fail('unzulässig akzeptiert: ' . $fid);
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        try {
+            $store->waive($draftId, str_repeat('b', 64), 's1:freshness_days', 'Saisonende, Daten historisch', 'admin-oid');
+            self::fail('falscher Hash');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringContainsString('stale_hash', $e->getMessage());
+        }
+        $store->waive($draftId, $d['configHash'], 's1:freshness_days', 'Saisonende, Daten historisch', 'admin-oid');
+        $after = (new EngineeringReadiness($this->pdo))->assess($draftId, $d['configHash']);
+        self::assertSame(1, $after['acceptedWarnings']);
+        self::assertSame([], $after['qualityWarnings']);
+    }
+
+    public function testDraftKeepsSourceFreshnessLosslessAndAnswersItBackToTheAgent(): void
+    {
+        $id = $this->dispatched();
+        $c = $this->jobs()->claim($this->a, $id, 'x');
+        $cat = $this->cat();
+        $cat['sources'][0]['freshness'] = ['kind' => 'news', 'basis' => 'published', 'maxAgeDays' => 365, 'severity' => 'warning'];
+        $d = $this->jobs()->draft($this->a, $id, $c['token'], 'tst-eng-jobs', $cat);
+        $stored = (new EngineeringStore($this->pdo, fn() => $this->t))->draftBy($id, (int) $d['version']);
+        self::assertSame(['kind' => 'news', 'maxAgeDays' => 365, 'basis' => 'published', 'severity' => 'warning'], $stored['config']['sources'][0]['freshness']);
     }
 }
