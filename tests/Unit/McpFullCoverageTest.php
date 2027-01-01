@@ -25,7 +25,7 @@ final class McpFullCoverageTest extends TestCase
         'media_upload' => 'McpMediaTest', 'media_upload_file' => 'McpMediaTest', 'media_select' => 'McpMediaTest', 'media_probe_widget' => 'McpMediaTest', 'media_upload_widget' => 'McpMediaTest',
         'media_list' => 'McpMediaTest', 
         'enrichment_propose_profile' => 'MasterProfileWorkflowTest', 'catalog_propose_change' => 'EnrichmentMasterTest', 'catalog_update' => 'CatalogAdminToolsTest', 'catalog_rollback' => 'CatalogAdminToolsTest',
-        'enrichment_update_profile' => 'CatalogAdminToolsTest', 'adapter_test' => 'AdapterExecToolsTest', 'adapter_test_suite' => 'AdapterExecToolsTest', 'adapter_test_status' => 'AdapterExecToolsTest', 'adapter_test_report' => 'AdapterExecToolsTest', 'engineering_start' => 'EngineeringToolsTest', 'engineering_status' => 'EngineeringToolsTest', 'engineering_list' => 'EngineeringWorkflowTest', 'engineering_adopt' => 'EngineeringWorkflowTest', 'engineering_dispatch' => 'EngineeringWorkflowTest', 'engineering_overview' => 'EngineeringWorkflowTest', 'source_probe' => 'EngineeringToolsTest', 'source_probe_result' => 'EngineeringToolsTest', 'draft_save' => 'EngineeringToolsTest', 'draft_get' => 'EngineeringToolsTest', 'draft_list' => 'EngineeringToolsTest', 'draft_validate' => 'EngineeringToolsTest', 'draft_diff' => 'EngineeringToolsTest', 'draft_submit' => 'EngineeringToolsTest', 'engineering_resume' => 'EngineeringToolsTest', 'engineering_cancel' => 'EngineeringToolsTest', 'quality_report_get' => 'EngineeringToolsTest', 'enrichment_test' => 'CatalogAdminToolsTest (löst Agent-Lauf aus)', 'research_admin_update_component' => 'ResearchAdminToolsTest',
+        'enrichment_update_profile' => 'CatalogAdminToolsTest', 'adapter_test' => 'AdapterExecToolsTest', 'adapter_test_suite' => 'AdapterExecToolsTest', 'adapter_test_status' => 'AdapterExecToolsTest', 'adapter_test_report' => 'AdapterExecToolsTest', 'adapter_compare' => 'AdapterExecToolsTest', 'adapter_regression_list' => 'AdapterExecToolsTest', 'engineering_start' => 'EngineeringToolsTest', 'engineering_status' => 'EngineeringToolsTest', 'engineering_list' => 'EngineeringWorkflowTest', 'engineering_adopt' => 'EngineeringWorkflowTest', 'engineering_dispatch' => 'EngineeringWorkflowTest', 'engineering_overview' => 'EngineeringWorkflowTest', 'source_probe' => 'EngineeringToolsTest', 'source_probe_result' => 'EngineeringToolsTest', 'draft_save' => 'EngineeringToolsTest', 'draft_get' => 'EngineeringToolsTest', 'draft_list' => 'EngineeringToolsTest', 'draft_validate' => 'EngineeringToolsTest', 'draft_diff' => 'EngineeringToolsTest', 'draft_submit' => 'EngineeringToolsTest', 'engineering_resume' => 'EngineeringToolsTest', 'engineering_cancel' => 'EngineeringToolsTest', 'quality_report_get' => 'EngineeringToolsTest', 'enrichment_test' => 'CatalogAdminToolsTest (löst Agent-Lauf aus)', 'research_admin_update_component' => 'ResearchAdminToolsTest',
     ];
 
     protected function setUp(): void
@@ -101,7 +101,7 @@ final class McpFullCoverageTest extends TestCase
         $cat = McpServer::catalog();
         $by = static fn(array $names): array => array_values($names);
         foreach (self::ALL_SCOPES as $sc) {
-            $want = array_keys(array_filter($cat, static fn($t) => $t[2] === $sc || $t[2] === '*' || in_array($t[2], \BlogSite\Mcp\Profiles::SCOPE_IMPLIES[$sc] ?? [], true))); // '*': Eigendiagnose für jeden Zugang mit Scope
+            $want = array_keys(array_filter($cat, static fn($t, $n) => $t[2] === $sc || $t[2] === '*' || in_array($t[2], \BlogSite\Mcp\Profiles::SCOPE_IMPLIES[$sc] ?? [], true) || in_array($sc, \BlogSite\Mcp\Profiles::TOOL_ALT_SCOPES[$n] ?? [], true), ARRAY_FILTER_USE_BOTH)); // Alternativ-Scopes: lesende Adapter-Werkzeuge auch mit engineering:propose // '*': Eigendiagnose für jeden Zugang mit Scope
             $got = array_column($this->rpc($this->server(), 'tools/list', [], [$sc])['result']['tools'], 'name');
             $this->assertSame($by($want), $by($got), "nur Scope $sc");
         }
@@ -114,7 +114,7 @@ final class McpFullCoverageTest extends TestCase
     {
         foreach (McpServer::catalog() as $name => $t) {
             $grantors = array_keys(array_filter(\BlogSite\Mcp\Profiles::SCOPE_IMPLIES, static fn($i) => in_array($t[2], $i, true)));
-            $others = array_values(array_diff(self::ALL_SCOPES, [$t[2]], $grantors));
+            $others = array_values(array_diff(self::ALL_SCOPES, [$t[2]], $grantors, \BlogSite\Mcp\Profiles::TOOL_ALT_SCOPES[$name] ?? []));
             if ($t[2] !== '*') {
                 $this->assertTrue($this->rejected($this->call($this->server(), $name, [], $others)), "$name: fremder Scope");
             }

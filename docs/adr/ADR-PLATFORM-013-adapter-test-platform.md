@@ -32,3 +32,15 @@ Ein Adapter gilt erst dann als „getestet“, wenn eine Suite mit `runnerBindin
 - Der Agent führt ausschließlich Fixture-Suites lokal aus: kein Netz, keine Provider, keine KI, kein Live-Test (`allowLive` wird nie gesetzt). Quittung ≤ 2048 Zeichen (Zähler, Gesamtergebnis, fehlgeschlagene und nicht ausgeführte Tests, Runtime-Version); der vollständige Bericht liegt am Agent unter `adapter-reports/`.
 - Gesamtergebnis: nur `PASS`, wenn alle Tests bestanden; ohne Quittung `UNKNOWN`, abgelehnt/fehlgeschlagen `FAIL`. `SKIPPED`/`NOT_APPLICABLE` sind kein PASS. Alte Agents ohne `adapter.test` werden nicht angesprochen (`no_runtime`).
 - Offen: Live-/Integrationstests, serverseitige Berichtsablage, `adapter_compare`, `adapter_regression_list`, Health-Center-UI.
+
+## Nachtrag: Discovery, Profile und Diagnose (P0 Adapter MCP Discovery)
+
+Ursachen, warum Adapter-Werkzeuge in `catalog_capabilities` standen, aber nicht aufrufbar waren:
+
+1. **Scope:** Die lesenden Adapter-Werkzeuge verlangen `catalog:review`; das Profil `catalog_engineer` trägt nur `engineering:propose` (impliziert nur `enrichment:propose`). Lösung ohne Rechteausweitung: je Werkzeug ein ausdrücklicher Alternativ-Scope (`Profiles::TOOL_ALT_SCOPES`, nur `adapter_list/get/health/runtime_info` mit `engineering:propose`); alle anderen `catalog:review`-Werkzeuge bleiben unberührt.
+2. **Ausführende Werkzeuge:** `adapter:test` war in keinem Profil. Neues Profil `adapter_engineer` (Catalog Engineer + `adapter:test`, nur persönliche Tokens, nie OAuth).
+3. **Freigabe:** Neue Werkzeuge sind standardmäßig aus (`mcp_tool_grants`); ein Administrator schaltet die Gruppen „Anreicherung lesen“ bzw. „Adapter-Tests“ unter MCP-Plattform → Werkzeuge ein.
+4. **Client-Cache:** `tools/list` meldet `listChanged: false`; bestehende Verbindungen sehen neue Werkzeuge erst nach Trennen und Neu-Verbinden, Tokens mit neuem Scope müssen neu ausgestellt werden (bestehende Zugriffe werden nie erweitert).
+5. **Runtime:** Ausführungen brauchen einen Agent mit Befehl `adapter.test` (Fähigkeit wird gemeldet); ältere Agents ergeben `no_runtime`.
+
+`mcp_diagnose` (forAuth) liefert jetzt `adapterTools` mit Zustand je Werkzeug (`READY`, `SCOPE_MISSING`, `NOT_IN_PROFILE`, `TOOL_DISABLED`), benötigtem Scope und Maßnahme sowie einen Check `adapter.tools` (inkl. `RUNTIME_CAPABILITY_MISSING`). `tools/list`, Profilzuordnung und Diagnose nutzen dieselbe Regel (`Profiles::toolAllowed`); ein Test sichert die Übereinstimmung. Neu: `adapter_compare`, `adapter_regression_list` (eigene Quittungen, neue Fehler gegenüber dem vorherigen Lauf).

@@ -498,6 +498,18 @@
     "tests/Unit/McpFullCoverageTest.php"
    ]
   },
+  "mcp.tool.adapter_compare": {
+   "files": [
+    "tests/Unit/AdapterExecToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.adapter_regression_list": {
+   "files": [
+    "tests/Unit/AdapterExecToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
   "mcp.tool.catalog_validate": {
    "files": [
     "tests/Unit/CatalogAdminToolsTest.php",

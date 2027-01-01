@@ -17,7 +17,7 @@ final class Diagnostics
     public const LABELS = ['READY' => 'Bereit', 'CONFIGURATION_REQUIRED' => 'Einrichtung erforderlich', 'SCOPE_MISSING' => 'Berechtigung fehlt (Scope)', 'ROLE_MISSING' => 'Berechtigung fehlt (App-Rolle)', 'CLIENT_APPROVAL_REQUIRED' => 'Administrative Freigabe fehlt', 'TOOL_DISABLED' => 'Werkzeuge deaktiviert', 'REAUTH_REQUIRED' => 'Neuautorisierung erforderlich', 'RUNTIME_UNAVAILABLE' => 'Runtime nicht erreichbar', 'VERSION_MISMATCH' => 'Version inkompatibel', 'BLOCKED' => 'Blockiert', 'UNKNOWN' => 'Prüfung noch nicht durchgeführt'];
     public const STATES = ['READY', 'CONFIGURATION_REQUIRED', 'SCOPE_MISSING', 'ROLE_MISSING', 'CLIENT_APPROVAL_REQUIRED', 'TOOL_DISABLED', 'REAUTH_REQUIRED', 'RUNTIME_UNAVAILABLE', 'VERSION_MISMATCH', 'BLOCKED'];
     /** Reihenfolge der Schwere (höher = gewichtiger); der schlechteste Befund bestimmt das Gesamturteil, kein Durchschnitt. */
-    private const SEVERITY = ['READY' => 0, 'VERSION_MISMATCH' => 1, 'TOOL_DISABLED' => 2, 'RUNTIME_UNAVAILABLE' => 3, 'REAUTH_REQUIRED' => 4, 'CLIENT_APPROVAL_REQUIRED' => 5, 'SCOPE_MISSING' => 6, 'ROLE_MISSING' => 7, 'CONFIGURATION_REQUIRED' => 8, 'BLOCKED' => 9];
+    private const SEVERITY = ['READY' => 0, 'VERSION_MISMATCH' => 1, 'TOOL_DISABLED' => 2, 'RUNTIME_UNAVAILABLE' => 3, 'RUNTIME_CAPABILITY_MISSING' => 3, 'REAUTH_REQUIRED' => 4, 'CLIENT_APPROVAL_REQUIRED' => 5, 'SCOPE_MISSING' => 6, 'ROLE_MISSING' => 7, 'CONFIGURATION_REQUIRED' => 8, 'BLOCKED' => 9];
     /** Erste Agent-Version mit Befehl engineering.run (Auftragsverarbeitung); frühere Versionen ignorieren engineering-Aufträge. */
     public const MIN_ENGINEERING_AGENT = '0.2.7';
 
@@ -109,6 +109,43 @@ final class Diagnostics
     }
 
     /** Engineering-Voraussetzungen (nur Datenbank, keine externen Aufrufe). @return list<array<string,mixed>> */
+    /**
+     * Adapter-Werkzeuge einzeln: Ausschlussgrund je Werkzeug (Scope, Profilgruppe, Freigabe) und Runtime-Fähigkeit adapter.test für Ausführungen.
+     * Stimmt mit tools/list überein, weil beide Toolallowed/Freigabe verwenden. Ändert nichts.
+     * @param list<string> $effective @return array{tools:array<string,array<string,mixed>>,check:array<string,mixed>}
+     */
+    private function adapterTools(array $effective, string $profileId, \Closure $granted): array
+    {
+        $scopes = Profiles::effectiveScopes($effective);
+        $inProfile = Profiles::toolsOf($profileId);
+        $out = [];
+        $bad = 0;
+        foreach (array_merge(AdapterTools::TOOLS, AdapterExecTools::TOOLS) as $t) {
+            $need = McpServer::catalog()[$t][2];
+            if (!Profiles::toolAllowed($t, $need, $scopes)) {
+                $why = ['state' => 'SCOPE_MISSING', 'requiredScope' => $need, 'alternativeScopes' => Profiles::TOOL_ALT_SCOPES[$t] ?? [], 'action' => $need === 'adapter:test' ? 'Neues persönliches Token mit Profil „Adapter Test Engineer“ (Scope adapter:test; nie über OAuth).' : 'Token mit Scope ' . $need . ' oder engineering:propose verwenden.'];
+            } elseif (!in_array($t, $inProfile, true)) {
+                $why = ['state' => 'NOT_IN_PROFILE', 'requiredScope' => $need, 'action' => 'Das gewählte Profil enthält die Gruppe „' . (Profiles::THEME_OF[$t] ?? '') . '“ nicht.'];
+            } elseif (!$granted($t)) {
+                $why = ['state' => 'TOOL_DISABLED', 'requiredScope' => $need, 'action' => 'Administrator: MCP-Plattform → Werkzeuge: Gruppe „' . (Profiles::THEME_OF[$t] ?? '') . '“ einschalten, danach den Client neu verbinden.'];
+            } else {
+                $why = ['state' => 'READY', 'requiredScope' => $need];
+            }
+            $bad += $why['state'] === 'READY' ? 0 : 1;
+            $out[$t] = $why;
+        }
+        $runtime = null;
+        if (in_array('adapter:test', $scopes, true)) {
+            $rows = array_values(array_filter((new AgentPush($this->pdo, $this->now))->overview(), static fn($a) => ($a['status'] ?? '') === 'active'));
+            $n = RuntimeAssessment::counts((new RuntimeAssessment($this->now))->assessAll($rows, 'adapter'));
+            $runtime = $n['ready'] > 0 ? 'READY' : 'RUNTIME_CAPABILITY_MISSING';
+        }
+        $detail = (count($out) - $bad) . ' von ' . count($out) . ' Adapter-Werkzeugen nutzbar' . ($runtime === 'RUNTIME_CAPABILITY_MISSING' ? '; keine Runtime meldet adapter.test (Agent aktualisieren)' : '');
+        $state = $runtime === 'RUNTIME_CAPABILITY_MISSING' ? 'RUNTIME_CAPABILITY_MISSING' : ($bad === 0 ? 'READY' : 'TOOL_DISABLED');
+        $relevant = array_intersect(array_merge(AdapterTools::TOOLS, AdapterExecTools::TOOLS), $inProfile) !== []; // nur relevant, wenn das Profil Adapter-Werkzeuge vorsieht
+        return ['tools' => $out, 'check' => self::check('adapter.tools', 'Adapter-Werkzeuge', $state, $detail, $state === 'READY' ? '' : 'Je Werkzeug siehe adapterTools (Grund und Maßnahme).', !$relevant)];
+    }
+
     public function engineering(): array
     {
         $c = [];
@@ -184,14 +221,16 @@ final class Diagnostics
             }
         }
         $tools = Profiles::toolsOf($profileId);
-        $avail = array_values(array_filter($tools, static fn(string $t) => (McpServer::catalog()[$t][2] === '*' || in_array(McpServer::catalog()[$t][2], Profiles::effectiveScopes($effective), true)) && $granted($t)));
-        $off = array_values(array_filter($tools, static fn(string $t) => (McpServer::catalog()[$t][2] === '*' || in_array(McpServer::catalog()[$t][2], Profiles::effectiveScopes($effective), true)) && !$granted($t)));
+        $avail = array_values(array_filter($tools, static fn(string $t) => Profiles::toolAllowed($t, McpServer::catalog()[$t][2], Profiles::effectiveScopes($effective)) && $granted($t)));
+        $off = array_values(array_filter($tools, static fn(string $t) => Profiles::toolAllowed($t, McpServer::catalog()[$t][2], Profiles::effectiveScopes($effective)) && !$granted($t)));
         $checks[] = self::check('tools', 'Werkzeuge', $off ? 'TOOL_DISABLED' : 'READY', count($avail) . ' nutzbar' . ($off ? ', ' . count($off) . ' nicht freigegeben' : ''), $off ? 'Administrator: MCP-Plattform → Werkzeuge: Gruppe einschalten (' . implode(', ', array_slice($off, 0, 5)) . (count($off) > 5 ? ' …' : '') . ').' : '');
         if (in_array('engineering:propose', $effective, true)) {
             $rt = array_values(array_filter($this->engineering(), static fn($x) => $x['id'] === 'eng.runtime'));
             $checks[] = $rt[0];
         }
-        return ['state' => self::overall($checks), 'profile' => $profileId, 'tokenScopes' => $tokenScopes, 'effectiveScopes' => $effective, 'missingScopes' => $missing, 'tools' => ['available' => $avail, 'notEnabled' => $off], 'checks' => $checks];
+        $adapter = $this->adapterTools($effective, $profileId, $granted);
+        $checks[] = $adapter['check'];
+        return ['state' => self::overall($checks), 'profile' => $profileId, 'tokenScopes' => $tokenScopes, 'effectiveScopes' => $effective, 'missingScopes' => $missing, 'tools' => ['available' => $avail, 'notEnabled' => $off], 'adapterTools' => $adapter['tools'], 'checks' => $checks];
     }
 
     /**
@@ -287,7 +326,7 @@ final class Diagnostics
             $approved = OAuthServer::approvedScopes($c) !== [];
             $wanted = array_values(array_unique(array_merge(Tokens::oauthScopes(), OAuthServer::approvedScopes($c))));
             $missing = $connected ? array_values(array_diff($wanted, $granted_)) : [];
-            $tools = array_values(array_filter(array_keys(McpServer::catalog()), static fn(string $t) => in_array(McpServer::catalog()[$t][2], $granted_, true) || (McpServer::catalog()[$t][2] === '*' && $granted_ !== [])));
+            $tools = array_values(array_filter(array_keys(McpServer::catalog()), static fn(string $t) => Profiles::toolAllowed($t, McpServer::catalog()[$t][2], $granted_)));
             $enabled = array_values(array_filter($tools, $granted));
             $c['connected'] = $connected;
             $c['grantedScopes'] = $granted_;

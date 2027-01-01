@@ -13,7 +13,7 @@ use BlogSite\Connect\RuntimeAssessment;
  */
 final class AdapterExecTools
 {
-    public const TOOLS = ['adapter_test', 'adapter_test_suite', 'adapter_test_status', 'adapter_test_report'];
+    public const TOOLS = ['adapter_test', 'adapter_test_suite', 'adapter_test_status', 'adapter_test_report', 'adapter_compare', 'adapter_regression_list'];
     private const MAX_OPEN = 5;
 
     /** @param \Closure():\DateTimeImmutable $now @param \Closure(string,string,?string,?string,?string):void $audit */
@@ -33,6 +33,8 @@ final class AdapterExecTools
             'adapter_test_suite' => $this->enqueue($oid, ['suite' => (string) ($a['suite'] ?? '')], $a, $tool),
             'adapter_test_status' => $this->read((string) ($a['executionId'] ?? ''), $oid, false),
             'adapter_test_report' => $this->read((string) ($a['executionId'] ?? ''), $oid, true),
+            'adapter_compare' => $this->compare((string) ($a['fromExecutionId'] ?? ''), (string) ($a['toExecutionId'] ?? ''), $oid),
+            'adapter_regression_list' => $this->regressions($oid, (int) ($a['limit'] ?? 20), (string) ($a['suite'] ?? '')),
             default => throw new \InvalidArgumentException('Werkzeug unbekannt.'),
         };
     }
@@ -77,6 +79,56 @@ final class AdapterExecTools
             throw new \InvalidArgumentException('no_runtime: Keine Runtime mit Befehl adapter.test bereit' . ($why !== '' ? ' (' . $why . ')' : '') . '. Agent auf den aktuellen Stand bringen.');
         }
         return (int) $best['connectionId'];
+    }
+
+    /** Quittung eines eigenen, abgeschlossenen Tests oder null. @return array<string,mixed>|null */
+    private function receipt(string $id, string $oid): ?array
+    {
+        $r = $this->read($id, $oid, true);
+        return $r['state'] === 'done' && isset($r['report']) ? $r : null;
+    }
+
+    /** Vergleich zweier eigener Ausführungen derselben Suite: neue Fehler, behobene Fehler, Zählerdifferenz. Ohne Quittung kein Vergleich. @return array<string,mixed> */
+    private function compare(string $from, string $to, string $oid): array
+    {
+        $a = $this->receipt($from, $oid);
+        $b = $this->receipt($to, $oid);
+        if ($a === null || $b === null) {
+            return ['comparable' => false, 'reason' => 'Mindestens eine Ausführung ist noch nicht abgeschlossen oder ohne Quittung (adapter_test_status).'];
+        }
+        $fa = (array) $a['report']['failed'];
+        $fb = (array) $b['report']['failed'];
+        $same = ($a['report']['suites'] ?? null) === ($b['report']['suites'] ?? null);
+        return ['comparable' => $same, 'sameSuites' => $same, 'sameSuiteVersion' => ($a['report']['suiteVersion'] ?? null) === ($b['report']['suiteVersion'] ?? null), 'from' => ['executionId' => $from, 'overall' => $a['overall'], 'counts' => $a['report']['counts'], 'runtime' => $a['report']['runtime']], 'to' => ['executionId' => $to, 'overall' => $b['overall'], 'counts' => $b['report']['counts'], 'runtime' => $b['report']['runtime']],
+            'newFailures' => array_values(array_diff($fb, $fa)), 'fixed' => array_values(array_diff($fa, $fb)), 'regression' => array_diff($fb, $fa) !== [] || ($a['overall'] === 'PASS' && $b['overall'] !== 'PASS')];
+    }
+
+    /** Eigene letzte Ausführungen (neueste zuerst) mit Gesamtergebnis und neuen Fehlern gegenüber dem vorherigen Lauf derselben Suite. @return array<string,mixed> */
+    private function regressions(string $oid, int $limit, string $suite): array
+    {
+        $limit = max(1, min(50, $limit ?: 20));
+        $st = $this->pdo->prepare("SELECT id, status, result_code, result_data, params, created_at FROM connect_commands WHERE kind = 'adapter.test' AND created_by = ? ORDER BY created_at DESC, id DESC LIMIT 100");
+        $st->execute([$oid]);
+        $rows = [];
+        foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $d = $r['status'] === 'acknowledged' && $r['result_code'] === 'ok' && $r['result_data'] ? json_decode((string) $r['result_data'], true) : null;
+            $rows[] = ['executionId' => $r['id'], 'requestedAt' => $r['created_at'], 'state' => $r['status'] === 'acknowledged' ? 'done' : (string) $r['status'], 'suites' => is_array($d) ? ($d['s'] ?? null) : null, 'overall' => is_array($d) ? (string) ($d['o'] ?? 'UNKNOWN') : ($r['status'] === 'acknowledged' ? 'FAIL' : 'UNKNOWN'), 'failed' => is_array($d) ? (array) ($d['f'] ?? []) : []];
+        }
+        $out = [];
+        foreach ($rows as $i => $r) {
+            $prev = null;
+            for ($j = $i + 1; $j < count($rows); $j++) {
+                if ($rows[$j]['suites'] !== null && $rows[$j]['suites'] === $r['suites'] && $rows[$j]['state'] === 'done') {
+                    $prev = $rows[$j];
+                    break;
+                }
+            }
+            $r['newFailuresVsPrevious'] = $prev === null || $r['suites'] === null ? null : array_values(array_diff($r['failed'], $prev['failed']));
+            if ($suite === '' || $r['suites'] === $suite) {
+                $out[] = $r;
+            }
+        }
+        return ['executions' => array_slice($out, 0, $limit), 'note' => 'Nur eigene Ausführungen; Fixture-Läufe. Ein Lauf ohne Quittung ist UNKNOWN, nie PASS.'];
     }
 
     /** @return array<string,mixed> */

@@ -99,8 +99,8 @@ export async function runSuite(suite, o = {}) {
     if (o.only && !o.only.includes(t.id)) continue;
     const s0 = new Date(); let r;
     try { r = await runTest(suite, t, { ...o, now }); } catch (e) { r = { testId: t.id, kind: t.kind, adapterId: t.adapter ?? t.paths?.join('+'), status: 'FAIL', category: 'harness', code: 'runner_error', cause: classifyError(e).causes, recommendation: 'Interner Fehler des Runners; Lauf wiederholen und Laufzeit-Version prüfen.' }; }
-    const a = t.kind === 'parity' ? null : getAdapter(t.adapter);
-    results.push({ ...r, executionId, suite: suite.suite, suiteVersion: suite.version, configHash, mode: t.kind === 'live' ? 'live' : 'fixture', attempt: o.attempt ?? 1, adapterVersion: a?.version ?? null, adapterBuild: BUILD_COMMIT, runtime: { id: o.runtimeId ?? null, agentVersion: AGENT_VERSION, build: BUILD_COMMIT }, startedAt: s0.toISOString(), finishedAt: new Date().toISOString(), contentHash: sha({ ...r, measures: { ...(r.measures ?? {}), ms: 0 } }).slice(0, 16) });
+    const a = t.kind === 'parity' ? null : getAdapter(t.adapter); const av = t.kind === 'parity' ? Object.fromEntries((t.paths ?? []).map((id) => [id, getAdapter(id)?.version ?? null])) : (a?.version ?? null); // Parität: Version je Pfad
+    results.push({ ...r, executionId, suite: suite.suite, suiteVersion: suite.version, configHash, mode: t.kind === 'live' ? 'live' : 'fixture', attempt: o.attempt ?? 1, adapterVersion: av, adapterBuild: BUILD_COMMIT, runtime: { id: o.runtimeId ?? null, agentVersion: AGENT_VERSION, build: BUILD_COMMIT }, startedAt: s0.toISOString(), finishedAt: new Date().toISOString(), contentHash: sha({ ...r, measures: { ...(r.measures ?? {}), ms: 0 } }).slice(0, 16) });
   }
   const count = Object.fromEntries(STATUSES.map((s) => [s, results.filter((r) => r.status === s).length]));
   const overall = count.FAIL ? 'FAIL' : results.length && count.PASS === results.length ? 'PASS' : count.PASS ? 'UNKNOWN' : 'UNKNOWN'; // nur PASS, wenn alles bestanden; SKIPPED/N-A verhindern ein glattes PASS
