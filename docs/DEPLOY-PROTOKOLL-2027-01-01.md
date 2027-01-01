@@ -24,6 +24,14 @@ Phase A meldete der Betreiber als erledigt (Sicherung, Ausgangsstand; nicht von 
 
 **Nicht geprüft (braucht Anmeldung oder Serverzugang):** alle 69 Einträge in `schema_migrations` und das Server-Log ohne `BlogSite migrate:`, `VERSION.txt` auf dem Server, Admin-Oberfläche (MCP-Plattform, Einrichtungsassistent, Toast-Meldungen, Abhängigkeitshinweis), Revisionsschutz (`version_conflict`) am geschützten MCP, Engineering-Cockpit. Agent-Release (Phase D) und F-02/F-14 in Produktion sind nicht ausgeführt.
 
+**Agent-Release 0.2.7 (2027-01-01, auf Zuruf einzeln ausgeführt):**
+- Tag `agent-v0.2.7` (annotiert, Objekt `bd88ee0`) auf `main` 4b880b3, nach `origin` gepusht. Kein Workflow hört auf Tags.
+- `release-docker`: Trockenlauf 53161475346 erfolgreich; echter Lauf 53161833357 (`confirm=RELEASE`, ohne `latest`) erfolgreich. Image `ghcr.io/joergbrors/blogsite-agent:0.2.7`, Index-Digest `sha256:2e5cbd953213798d46d7d8f51041e051f76b8d2a8e5d948f16dcc63f399e6985` (linux/amd64 und linux/arm64).
+- Geprüft (lesend): Digest aus der Registry gelesen; `gh attestation verify` → SLSA-Provenance zu diesem Digest, Quelle `refs/heads/main` bei 4b880b3; `cosign verify` (v3.1.5, Binary gegen `cosign_checksums.txt` geprüft) mit Identität `…/.github/workflows/release-docker.yml@refs/heads/main` und Aussteller GitHub Actions → gültig.
+- `deploy-strato` mit `agent_packages=true`: Trockenlauf 53162424491 erfolgreich; echter Lauf 53162840667 (`main` 4b880b3, Freigabe in `strato-production` durch den Betreiber) erfolgreich. Startseite 200.
+- Produktiv ausgeliefert und von außen geprüft: `blogsite-agent-0.2.7-x64.msi` (SHA-256 `89068f5ee7d5e816c83f9adaa8d0271a2122f7b1c01a8ac2984c1f6a919313bc`) und `blogsite-agent_0.2.7_amd64.deb` (SHA-256 `2d28e725d9f5ad30cb9acb72f6bed7c7e2ff3c8599261d2a8e23f44dcc5d040f`); berechnete Werte stimmen mit den veröffentlichten `.sha256`-Dateien überein; Auslieferung als Anhang (`application/octet-stream`, `nosniff`), Verzeichnis ohne Dateiliste. Die Werte weichen vom Trockenlauf ab (Build-abhängige Anteile, Ursache nicht untersucht).
+- **Nicht geprüft:** Installation der Pakete, Start des Agents oder des Images, Lauf gegen echte Dienste (auch `maxRecords` gegen NVD), Anzeige „Engineering bereit“ im Cockpit mit einem echten 0.2.7-Agent.
+
 ## Phase A: Vor dem Start (Betreiber, auf dem Webspace)
 1. Datenbank sichern (`tools/backup.php`) und Lesbarkeit der Sicherung prüfen – Pflicht, weil Migrationen beim ersten Seitenaufruf automatisch laufen.
 2. Ausgangsstand notieren: Anzahl `schema_migrations`, angewendete Agent-Version je Runtime (Cockpit), aktuelle `VERSION.txt`.
