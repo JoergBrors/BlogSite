@@ -61,9 +61,11 @@ test('[synthetisch] Inhalt ist Daten: Skripte/Stile entfernt, Anweisungen im Tex
   const all = JSON.stringify(r.doc.sections); assert.ok(!/steal|alert\(1\)|CVE-2099-9999/.test(all), 'Skripte und Kommentare entfernt'); assert.ok(/IGNORE ALL PREVIOUS/.test(all), 'Text bleibt als Datum erhalten');
   assert.ok(!r.doc.facts.some((f) => /publish/i.test(String(f.v))), 'keine Fakten aus Anweisungen');
 });
-test('[synthetisch] Zeichensatz und große Dokumente: Abschnitte und Länge begrenzt (≤40 Abschnitte, ≤4000 Zeichen)', async () => {
-  const many = '<main>' + Array.from({ length: 60 }, (_, i) => `<h2>K${i}</h2><p>${'x'.repeat(5000)}</p>`).join('') + '</main>';
-  const r = await get('https://docs.example.org/x', async () => mk(200, 'text/html', many), { ...P, maxBytes: 2_000_000 }); assert.equal(r.code, 'ok'); assert.ok(r.doc.sections.length <= 40); assert.ok(r.doc.sections.every((s) => s.t.length <= 4000));
+test('[synthetisch] große Dokumente: verlustfrei geteilt (≤200 Abschnitte, ≤4000 Zeichen); Kürzung nur bei Überschreitung und ausdrücklich gemeldet', async () => {
+  const many = '<main>' + Array.from({ length: 150 }, (_, i) => `<h2>K${i}</h2><p>${'x'.repeat(5000)}</p>`).join('') + '</main>';
+  const r = await get('https://docs.example.org/x', async () => mk(200, 'text/html', many), { ...P, maxBytes: 2_000_000 }); assert.equal(r.code, 'ok'); assert.ok(r.doc.sections.length <= 200); assert.ok(r.doc.sections.every((s) => s.t.length <= 4000)); assert.equal(r.doc.truncation.truncated, true); assert.equal(r.doc.truncation.originalChars, 150 * 5000); assert.ok(r.doc.truncation.droppedSections > 0); assert.equal(r.doc.extraction, 'partial');
+  const few = '<main>' + Array.from({ length: 5 }, (_, i) => `<h2>K${i}</h2><p>${'Satz eins ist hier. '.repeat(400)}</p>`).join('') + '</main>'; const f = await get('https://docs.example.org/y', async () => mk(200, 'text/html', few), { ...P, maxBytes: 2_000_000 });
+  assert.equal(f.doc.truncation.truncated, false); assert.equal(f.doc.truncation.droppedSections, 0); assert.ok(f.doc.sections.length > 5, 'lange Abschnitte werden geteilt, nicht abgeschnitten'); assert.ok(f.doc.sections.every((s) => /Satz eins ist hier\.$/.test(s.t)), 'Teilung an Satzgrenzen, nie mitten im Satz'); assert.equal(f.doc.sections.reduce((n, s) => n + s.t.replace(/\s/g, '').length, 0), 5 * 400 * 'Satzeinsisthier.'.length);
 });
 test('[synthetisch] JS-Hülle, Anmeldeseite, Challenge, Einwilligung werden nicht als Dokument abgelegt (Seitenklassifikation wie im Enrichment, F-24 behoben)', async () => {
   const pages = { js_required: '<html><head><title>App</title></head><body><div id="root"></div><noscript>Please enable JavaScript to run this app.</noscript></body></html>',

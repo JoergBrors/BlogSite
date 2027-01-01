@@ -21,11 +21,32 @@ final class LinkPolicy
             return 'host_not_allowed';
         }
         $path = (string) ($u['path'] ?? '/');
-        foreach ((array) ($lp['paths'] ?? []) as $p) {
+        foreach ((array) ($lp['exclude'] ?? []) as $x) { // Ausschlüsse gewinnen immer (ADR-CATALOG-031)
+            if (str_starts_with($path, (string) $x)) {
+                return 'excluded';
+            }
+        }
+        $lower = strtolower($path);
+        foreach ((array) ($lp['excludePatterns'] ?? []) as $x) { // Textbausteine im Pfad (z. B. andere Rennklassen)
+            if ($x !== '' && str_contains($lower, (string) $x)) {
+                return 'excluded_pattern';
+            }
+        }
+        $prefixes = (array) ($lp['paths'] ?? []);
+        $exact = (array) ($lp['exactPaths'] ?? []);
+        if ($prefixes === [] && $exact === []) {
+            return null;
+        }
+        foreach ($exact as $e) {
+            if (rtrim($path, '/') === rtrim((string) $e, '/')) {
+                return null;
+            }
+        }
+        foreach ($prefixes as $p) {
             if (str_starts_with($path, (string) $p)) {
                 return null;
             }
         }
-        return (array) ($lp['paths'] ?? []) === [] ? null : 'path_not_allowed';
+        return 'path_not_allowed';
     }
 }

@@ -11,7 +11,7 @@ use PDO;
  */
 final class KnowledgeQuery
 {
-    public const DOC_TYPES = ['html', 'json', 'text', 'markdown'];
+    public const DOC_TYPES = ['html', 'json', 'text', 'markdown', 'pdf'];
 
     /** @param \Closure():\DateTimeImmutable $now */
     public function __construct(private readonly PDO $pdo, private readonly \Closure $now)
@@ -284,6 +284,9 @@ final class KnowledgeQuery
         $tot = $this->pdo->prepare('SELECT COUNT(*) FROM technical_document_sections WHERE doc_id = ?');
         $tot->execute([$d['id']]);
         $total = (int) $tot->fetchColumn();
+        $mt = $this->pdo->prepare('SELECT truncated, original_chars, stored_chars, revision, extraction_status, index_status, doc_type, season, doc_class, parent_record_id FROM technical_documents WHERE id = ?');
+        $mt->execute([$d['id']]);
+        $meta = $mt->fetch() ?: [];
         $s = $this->pdo->prepare('SELECT position, heading, body FROM technical_document_sections WHERE doc_id = ? AND position >= ? ORDER BY position LIMIT 10');
         $s->execute([$d['id'], $from]);
         $sections = [];
@@ -301,6 +304,8 @@ final class KnowledgeQuery
         $next = $sections === [] ? null : (int) end($sections)['position'] + 1;
         return ['documentId' => (int) $d['id'], 'catalog' => (string) $d['catalog'], 'url' => (string) $d['url'], 'host' => (string) (parse_url((string) $d['url'], PHP_URL_HOST) ?: ''), 'title' => (string) $d['title'], 'type' => (string) $d['content_type'], 'status' => (string) $d['status'],
             'provenance' => ['catalog' => (string) $d['catalog'], 'sourceId' => (string) $d['source_id'], 'url' => (string) $d['url'], 'fetchedAt' => (string) $d['fetched_at'], 'contentHash' => (string) $d['content_hash'], 'recordId' => $d['parent_record_id'] !== null ? (int) $d['parent_record_id'] : null],
+            'documentTruncated' => isset($meta['truncated']) && $meta['truncated'] !== null ? (bool) $meta['truncated'] : null, 'originalChars' => isset($meta['original_chars']) ? (int) $meta['original_chars'] : null, 'storedChars' => isset($meta['stored_chars']) ? (int) $meta['stored_chars'] : null,
+            'revision' => (int) ($meta['revision'] ?? 1), 'extractionStatus' => $meta['extraction_status'] ?? null, 'indexStatus' => $meta['index_status'] ?? null, 'docType' => $meta['doc_type'] ?? null, 'season' => isset($meta['season']) ? (int) $meta['season'] : null, 'docClass' => $meta['doc_class'] ?? null, 'parentRecordId' => isset($meta['parent_record_id']) ? (int) $meta['parent_record_id'] : null,
             'totalSections' => $total, 'returnedSections' => count($sections), 'sections' => $sections, 'truncated' => $next !== null && $next < $total, 'nextSection' => $next !== null && $next < $total ? $next : null, 'charsUsed' => $used];
     }
 
@@ -340,22 +345,44 @@ final class KnowledgeQuery
         $hash = preg_match('/^[0-9a-f]{64}$/', (string) ($in['hash'] ?? '')) === 1 ? (string) $in['hash'] : hash('sha256', $url . '|' . $status);
         $rec = isset($in['record']) && is_int($in['record']) ? $in['record'] : null;
         $now = $this->ts();
+        $prev = $this->pdo->prepare('SELECT id, content_hash, revision FROM technical_documents WHERE catalog_id = ? AND url_hash = ?'); // ADR-CATALOG-031: Revisionen nur bei geändertem Inhalt
+        $prev->execute([$catalogId, hash('sha256', $url)]);
+        $was = $prev->fetch();
         $this->pdo->prepare('INSERT INTO technical_documents (catalog_id, source_id, url, url_hash, title, content_type, content_hash, fetched_at, status, parent_record_id) VALUES (?,?,?,?,?,?,?,?,?,?)
             ON DUPLICATE KEY UPDATE title = VALUES(title), content_type = VALUES(content_type), content_hash = VALUES(content_hash), fetched_at = VALUES(fetched_at), status = VALUES(status), parent_record_id = VALUES(parent_record_id)')
             ->execute([$catalogId, mb_substr($sourceId, 0, 40), $url, hash('sha256', $url), mb_substr(trim((string) ($in['title'] ?? '')), 0, 300), $type, $hash, $now, mb_substr($status, 0, 20), $rec]);
         $q = $this->pdo->prepare('SELECT id FROM technical_documents WHERE catalog_id = ? AND url_hash = ?');
         $q->execute([$catalogId, hash('sha256', $url)]);
         $doc = (int) $q->fetchColumn();
+        $this->documentMeta($doc, $in, $status, $hash, $was === false ? null : (string) $was['content_hash'], $was === false ? 0 : (int) $was['revision'], $now);
         $this->pdo->prepare('DELETE FROM technical_document_sections WHERE doc_id = ?')->execute([$doc]);
         $n = 0;
         if ($status === 'ok') {
-            foreach (array_slice(array_values((array) ($in['sections'] ?? [])), 0, 40) as $i => $s) {
+            // verlustfrei: lange Abschnitte werden geteilt, nie abgeschnitten; gekürzt wird nur oberhalb von MAX_SECTIONS und dann ausdrücklich gemeldet
+            $all = [];
+            $orig = 0;
+            foreach (array_values((array) ($in['sections'] ?? [])) as $s) {
                 if (is_array($s) && is_string($s['t'] ?? null) && trim($s['t']) !== '') {
-                    $this->pdo->prepare('INSERT INTO technical_document_sections (doc_id, position, heading, body) VALUES (?,?,?,?)')->execute([$doc, $i, mb_substr(trim((string) ($s['h'] ?? '')), 0, 200), mb_substr($s['t'], 0, 4000)]);
-                    $n++;
+                    $orig += mb_strlen(trim($s['t']));
+                    $parts = self::chunk($s['t']);
+                    foreach ($parts as $k => $part) {
+                        $h = trim((string) ($s['h'] ?? ''));
+                        $all[] = [count($parts) > 1 && !str_contains($h, '(Teil ') ? mb_substr(($h !== '' ? $h . ' ' : '') . '(Teil ' . ($k + 1) . '/' . count($parts) . ')', 0, 200) : mb_substr($h, 0, 200), $part];
+                    }
                 }
             }
+            $stored = 0;
+            foreach (array_slice($all, 0, self::MAX_SECTIONS) as $i => [$h, $b]) {
+                $this->pdo->prepare('INSERT INTO technical_document_sections (doc_id, position, heading, body) VALUES (?,?,?,?)')->execute([$doc, $i, $h, $b]);
+                $stored += mb_strlen($b);
+                $n++;
+            }
+            $claim = is_array($in['truncation'] ?? null) ? $in['truncation'] : [];
+            $origAgent = isset($claim['originalChars']) && is_int($claim['originalChars']) && $claim['originalChars'] >= 0 ? min($claim['originalChars'], 100_000_000) : null;
+            $trunc = count($all) > self::MAX_SECTIONS || !empty($claim['truncated']);
+            $this->pdo->prepare('UPDATE technical_documents SET truncated = ?, original_chars = ?, stored_chars = ? WHERE id = ?')->execute([$trunc ? 1 : 0, max($origAgent ?? 0, $orig), $stored, $doc]);
         }
+        $this->classification($doc, $in, $rec);
         $facts = 0;
         if ($status === 'ok' && is_array($in['facts'] ?? null) && $in['facts']) {
             $kn = new KnowledgeRepository($this->pdo, $this->now);
@@ -370,7 +397,86 @@ final class KnowledgeQuery
                 }
             }
         }
-        return ['doc' => $doc, 'sections' => $n, 'facts' => $facts];
+        $tables = $status === 'ok' ? $this->storeTables($doc, (array) ($in['tables'] ?? [])) : 0;
+        return ['doc' => $doc, 'sections' => $n, 'facts' => $facts, 'tables' => $tables];
+    }
+
+    /** Erweiterte Dokumentangaben (ADR-CATALOG-031, M8): Revision bei Inhaltsänderung, Extraktions-/Indexstatus, Adapterversion, Größe, Datenklasse, Gültigkeit. @param array<string,mixed> $in */
+    private const MAX_SECTIONS = 200;
+    private const CHUNK = 3500;
+
+    /** Text in Stücke ≤ CHUNK teilen (Absatz, Zeile, Satz, sonst hart); gleiche Regel wie im Agent (extract.mjs chunkText). @return list<string> */
+    public static function chunk(string $text): array
+    {
+        $out = [];
+        $rest = trim($text);
+        while (mb_strlen($rest) > 4000) {
+            $win = mb_substr($rest, 0, self::CHUNK);
+            $cut = (int) (mb_strrpos($win, "\n\n") ?: 0);
+            if ($cut < self::CHUNK * 0.5) {
+                $cut = (int) (mb_strrpos($win, "\n") ?: 0);
+            }
+            if ($cut < self::CHUNK * 0.5 && preg_match_all('/[.!?…]["\')\]]?\s/u', $win, $m, PREG_OFFSET_CAPTURE) > 0) {
+                $last = end($m[0]);
+                $cut = mb_strlen(substr($win, 0, $last[1] + strlen($last[0])));
+            }
+            if ($cut < self::CHUNK * 0.3) {
+                $cut = self::CHUNK;
+            }
+            $out[] = trim(mb_substr($rest, 0, $cut));
+            $rest = trim(mb_substr($rest, $cut));
+        }
+        if ($rest !== '') {
+            $out[] = $rest;
+        }
+        return $out;
+    }
+
+    /** Dokumenttyp, Saison, Klasse und übergeordneten Datensatz ablegen (alles optional; Datensatz über die Adresse im selben Catalog). */
+    private function classification(int $doc, array $in, ?int $rec): void
+    {
+        $type = is_string($in['docType'] ?? null) && preg_match('/^[a-z][a-z0-9_-]{0,23}$/', $in['docType']) === 1 ? $in['docType'] : null;
+        $class = is_string($in['docClass'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,24}$/', $in['docClass']) === 1 ? $in['docClass'] : null;
+        $season = isset($in['season']) && is_int($in['season']) && $in['season'] >= 1900 && $in['season'] <= 2100 ? $in['season'] : null;
+        $this->pdo->prepare('UPDATE technical_documents SET doc_type = ?, season = ?, doc_class = ? WHERE id = ?')->execute([$type, $season, $class, $doc]);
+        if ($rec === null && is_string($in['parentUrl'] ?? null) && preg_match('#^https://[^\s<>"]{4,490}$#', $in['parentUrl']) === 1) {
+            $this->pdo->prepare('UPDATE technical_documents d SET d.parent_record_id = (SELECT r.id FROM catalog_records r WHERE r.catalog_id = d.catalog_id AND r.canonical_url = ? ORDER BY r.id LIMIT 1) WHERE d.id = ? AND d.parent_record_id IS NULL')->execute([$in['parentUrl'], $doc]);
+        }
+    }
+
+    private function documentMeta(int $doc, array $in, string $status, string $hash, ?string $oldHash, int $oldRev, string $now): void
+    {
+        $rev = $oldHash === null ? 1 : ($oldHash !== $hash && $status === 'ok' ? $oldRev + 1 : max(1, $oldRev));
+        $ext = in_array($in['extraction'] ?? '', ['ok', 'partial', 'not_extractable', 'failed'], true) ? (string) $in['extraction'] : ($status === 'ok' ? 'ok' : 'failed');
+        $class = in_array($in['dataClass'] ?? '', \BlogSite\Catalog\FactSchemas::DATA_CLASSES, true) ? (string) $in['dataClass'] : null;
+        $until = is_string($in['validUntil'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $in['validUntil']) === 1 ? $in['validUntil'] : null;
+        $ad = is_string($in['adapterVersion'] ?? null) && preg_match('/^[A-Za-z0-9_.:-]{1,32}$/', $in['adapterVersion']) === 1 ? $in['adapterVersion'] : null;
+        $bytes = isset($in['bytes']) && is_int($in['bytes']) && $in['bytes'] >= 0 ? min($in['bytes'], 2_000_000_000) : null;
+        $this->pdo->prepare('UPDATE technical_documents SET revision = ?, extraction_status = ?, index_status = ?, adapter_version = ?, bytes = ?, data_class = ?, valid_until = ? WHERE id = ?')
+            ->execute([$rev, $ext, $status === 'ok' ? 'indexed' : 'none', $ad, $bytes, $class, $until, $doc]);
+        if ($status === 'ok' && ($oldHash === null || $oldHash !== $hash)) {
+            $this->pdo->prepare('INSERT INTO technical_document_revisions (doc_id, revision, content_hash, fetched_at) VALUES (?,?,?,?)')->execute([$doc, $rev, $hash, $now]);
+            $this->pdo->prepare('DELETE FROM technical_document_revisions WHERE doc_id = ? AND id NOT IN (SELECT id FROM (SELECT id FROM technical_document_revisions WHERE doc_id = ? ORDER BY id DESC LIMIT 20) x)')->execute([$doc, $doc]);
+        }
+    }
+
+    /** Tabellenstruktur statt Fließtext: Kopf, Zeilenzahl, begrenzte Stichprobe (höchstens 10 Tabellen, 20 Zeilen). @param list<mixed> $tables */
+    private function storeTables(int $doc, array $tables): int
+    {
+        $this->pdo->prepare('DELETE FROM technical_document_tables WHERE doc_id = ?')->execute([$doc]);
+        $n = 0;
+        foreach (array_slice(array_values($tables), 0, 10) as $i => $t) {
+            if (!is_array($t) || !is_array($t['header'] ?? null)) {
+                continue;
+            }
+            $header = json_encode(array_slice(array_map(static fn($h) => mb_substr((string) $h, 0, 80), array_values($t['header'])), 0, 40), JSON_UNESCAPED_UNICODE);
+            $rows = array_slice(array_values(array_filter((array) ($t['rows'] ?? []), 'is_array')), 0, 20);
+            $sample = json_encode(array_map(static fn($r) => array_slice(array_map(static fn($c) => mb_substr((string) $c, 0, 120), array_values($r)), 0, 40), $rows), JSON_UNESCAPED_UNICODE);
+            $this->pdo->prepare('INSERT INTO technical_document_tables (doc_id, position, heading, header, row_count, sample) VALUES (?,?,?,?,?,?)')
+                ->execute([$doc, $i, mb_substr(trim((string) ($t['heading'] ?? '')), 0, 200), (string) $header, max(0, min(1_000_000, (int) ($t['rowCount'] ?? count($rows)))), $sample === false || strlen($sample) > 60000 ? null : $sample]);
+            $n++;
+        }
+        return $n;
     }
 
     /** Wissenslücken: Referenzen, die nicht abgerufen werden konnten. @return list<array{catalog:string,url:string,status:string,fetched_at:string}> */

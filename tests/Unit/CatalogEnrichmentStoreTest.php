@@ -91,6 +91,20 @@ final class CatalogEnrichmentStoreTest extends TestCase
         $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM catalog_enrichment_results e JOIN catalogs k ON k.id = e.catalog_id WHERE k.catalog_key = 'tst-enr'")->fetchColumn());
     }
 
+    public function testStoresLifecycleOfEvaluationAndIgnoresInvalidValues(): void
+    {
+        $this->setup2('tst-enr');
+        $lc = ['ruleHash' => 'abcdef0123456789', 'linkPolicyHash' => 'off', 'factSchemaHash' => 'none', 'adapterVersion' => '1', 'evaluatedConfigHash' => '0123456789abcdef', 'evaluatedAt' => '2026-12-28T09:00:00Z'];
+        $q = "SELECT rule_hash, link_policy_hash, fact_schema_hash, adapter_version, evaluated_config_hash, evaluated_at, lifecycle_state FROM catalog_enrichment_results e JOIN catalogs k ON k.id = e.catalog_id WHERE k.catalog_key = 'tst-enr'";
+        $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => [['lifecycle' => $lc] + $this->res()]]);
+        $this->assertSame(['rule_hash' => 'abcdef0123456789', 'link_policy_hash' => 'off', 'fact_schema_hash' => 'none', 'adapter_version' => '1', 'evaluated_config_hash' => '0123456789abcdef', 'evaluated_at' => '2026-12-28 09:00:00', 'lifecycle_state' => 'complete'], $this->pdo->query($q)->fetch(\PDO::FETCH_ASSOC));
+        // ungültige Angaben: Spalten bleiben wie zuvor (nie geraten), Ergebnis wird trotzdem gespeichert
+        $bad = ['ruleHash' => 'zz', 'evaluatedConfigHash' => '0123456789abcdef'];
+        $r = $this->push->catalogs(1, ['op' => 'enrich', 'catalog' => 'tst-enr', 'results' => [['lifecycle' => $bad] + $this->res()]])['result'];
+        $this->assertSame(1, $r['stored']);
+        $this->assertSame('abcdef0123456789', $this->pdo->query($q)->fetch(\PDO::FETCH_ASSOC)['rule_hash']);
+    }
+
     public function testRejectsForeignHostsUnknownRulesUnknownRecordsAndOversize(): void
     {
         $this->setup2('tst-enr');

@@ -105,8 +105,9 @@ export async function runEnrichment(catalog, records, env = {}) {
       }
       for (const v of values) {
         if (halted.has(rule.id)) { lastCode = 'rate_limited'; break; }
-        const key = ckey(v); const c = cfg.cache?.enabled === false ? { hit: false } : cache.get(key, { ttlDays: rule.limits.cacheDays, negativeHours: cfg.cache?.negativeCacheHours ?? 6 });
+        const key = ckey(v); const c = cfg.cache?.enabled === false || env.noCache ? { hit: false } : cache.get(key, { ttlDays: rule.limits.cacheDays, negativeHours: cfg.cache?.negativeCacheHours ?? 6 });
         if (c.hit) { account({ code: c.ok ? 'ok' : (c.code ?? 'cached_failure'), requests: 0 }, true); if (c.ok) { entries.push(c.data.data); absorb(c.data); lastCode = 'ok'; } else lastCode = c.code ?? 'cached_failure'; continue; }
+        if (env.cacheOnly) { out.metrics.skipped++; lastCode = 'cache_miss'; continue; } // Reenrichment aus dem Cache: kein Abruf
         if (work >= rule.limits.maxPerRun || budget <= 0 || now() > deadline) { out.metrics.aborted ??= budget <= 0 ? 'maxRequestsPerRun' : now() > deadline ? 'maxRunSeconds' : null; lastCode = 'limit'; out.metrics.skipped++; continue; }
         const wait = (lastReq.get(rule.id) ?? 0) + rule.limits.minIntervalMs - now(); if (wait > 0) await sleep(wait);
         const r = await prov.run({ rule, value: v, rec, env: { ...env, now, sleep } });
@@ -114,7 +115,7 @@ export async function runEnrichment(catalog, records, env = {}) {
         if (r.code === 'ok') { entries.push(r.data); absorb(r); cache.set(key, true, { data: r.data, identifiers: r.identifiers, references: r.references, provenance: r.provenance }); }
         else { if (r.code === 'rate_limited') halted.add(rule.id); else if (NEGATIVE.has(r.code)) cache.set(key, false, null, r.code); }
       }
-      if (entries.length) { res.data = rule.type === 'article_url' ? entries[0] : entries; } else { Object.assign(res, { status: lastCode === 'limit' ? 'deferred' : 'failed', code: lastCode, ...(lastRetry != null ? { retryAfterMs: lastRetry } : {}) }); }
+      if (entries.length) { res.data = rule.type === 'article_url' ? entries[0] : entries; } else { Object.assign(res, { status: lastCode === 'limit' || lastCode === 'cache_miss' ? 'deferred' : 'failed', code: lastCode, ...(lastRetry != null ? { retryAfterMs: lastRetry } : {}) }); }
       done();
     }
   }

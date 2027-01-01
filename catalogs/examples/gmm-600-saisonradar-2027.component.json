@@ -1,0 +1,433 @@
+{
+    "kind": "blogsite.component-template",
+    "schemaVersion": 1,
+    "template": {
+        "id": "gmm-600-saisonradar-2027",
+        "name": "GMM 600 Saisonradar 2027",
+        "version": "1.0.0",
+        "description": "DEV-Testdefinition (synthetisch, deaktiviert): fortlaufender Saisonartikel aus Fakten und Dokumenten des GMM-600-Catalogs.",
+        "author": "",
+        "license": "CC0-1.0",
+        "tags": [
+            "motorsport",
+            "dev-test"
+        ]
+    },
+    "component": {
+        "type": "research",
+        "name": "GMM 600 Saisonradar 2027",
+        "description": "DEV-Testdefinition (synthetisch, deaktiviert): fortlaufender Saisonartikel aus Fakten und Dokumenten des GMM-600-Catalogs.",
+        "task": "Saisonstand der GMM 600 aus gespeicherten Fakten und Dokumenten zusammenfassen",
+        "instructions": "Rolle: Motorsport-Redakteur. Nutze ausschließlich die bereitgestellten Fakten (Meisterschaft, Rookie-Wertung, Laufergebnisse) und Dokumente aus dem Catalog; nenne zu jeder Zahl die Quelle. Erfinde nichts; fehlende Werte als unbekannt kennzeichnen. Gliederung: H2 Meisterschaftsstand, H2 Rookie-Wertung, H2 Letzte Läufe, H2 Reglementhinweise. Bei einer Aktualisierung nur geänderte Kapitel überarbeiten und eine Änderungszusammenfassung voranstellen.",
+        "research": {
+            "type": "detail",
+            "depth": "standard",
+            "period": "since_last",
+            "mode": "adaptive",
+            "output": "report",
+            "budgetEur": 1,
+            "deepLinks": false,
+            "asResearch": false,
+            "update": true,
+            "articleMode": "update",
+            "slugTemplate": "",
+            "webSearch": false,
+            "contextFormat": "legacy",
+            "chapterMode": "off",
+            "contextDelta": "off",
+            "enrichWaitSeconds": 0,
+            "rankProfile": ""
+        },
+        "catalogs": [
+            "example.gmm-600-facts"
+        ],
+        "schedule": {
+            "kind": "manual"
+        },
+        "delivery": "encrypted",
+        "maxCostEur": 1,
+        "maxRuntimeSeconds": 300
+    },
+    "catalogs": [
+        {
+            "schemaVersion": 2,
+            "id": "example.gmm-600-facts",
+            "name": "Beispiel: GMM 600 mit strukturierten Fakten (synthetische DEV-Testdefinition)",
+            "version": "1.0.0",
+            "category": "other",
+            "visibility": "public",
+            "retention_days": 90,
+            "history_days": 90,
+            "description": "Unified Knowledge (ADR-CATALOG-031): Deep Links, HTML-/PDF-Tabellen und Faktenschemas. Deaktiviert; Host www.gmm.example ist synthetisch (nur für Fixture-Tests, kein Abruf echter Seiten).",
+            "compatibility": {
+                "legacyLookup": false
+            },
+            "sources": [
+                {
+                    "id": "gmm-feed",
+                    "name": "GMM Feed (synthetisch)",
+                    "type": "rss",
+                    "url": "https://www.gmm.example/feed.xml",
+                    "trust": "community",
+                    "enabled": false,
+                    "rules": {
+                        "map": [],
+                        "filter": [],
+                        "detectLinks": false
+                    },
+                    "freshness": {
+                        "kind": "facts",
+                        "basis": "published",
+                        "severity": "warning"
+                    }
+                }
+            ],
+            "linkPolicy": {
+                "enabled": true,
+                "hosts": [
+                    "www.gmm.example"
+                ],
+                "paths": [
+                    "/"
+                ],
+                "exclude": [
+                    "/impressum",
+                    "/datenschutz"
+                ],
+                "types": [
+                    "html",
+                    "pdf"
+                ],
+                "maxLinks": 5,
+                "maxBytes": 500000,
+                "maxDepth": 2,
+                "maxRequests": 30
+            },
+            "factSchemas": [
+                {
+                    "type": "standing",
+                    "schemaVersion": 1,
+                    "dataClass": "fact",
+                    "naturalKey": [
+                        "season",
+                        "rank"
+                    ],
+                    "fields": [
+                        {
+                            "name": "season",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "rank",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "first_name",
+                            "type": "string",
+                            "required": true
+                        },
+                        {
+                            "name": "last_name",
+                            "type": "string",
+                            "required": true
+                        },
+                        {
+                            "name": "number",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "bike",
+                            "type": "string"
+                        },
+                        {
+                            "name": "points",
+                            "type": "decimal",
+                            "required": true
+                        }
+                    ],
+                    "extract": {
+                        "kind": "html.table",
+                        "urlMatch": "/standings-2026$",
+                        "select": {
+                            "id": "championship"
+                        },
+                        "columns": [
+                            {
+                                "name": "rank",
+                                "from": [
+                                    "Platz"
+                                ]
+                            },
+                            {
+                                "name": "first_name",
+                                "from": [
+                                    "Fahrer Vorname"
+                                ]
+                            },
+                            {
+                                "name": "last_name",
+                                "from": [
+                                    "Fahrer Nachname"
+                                ]
+                            },
+                            {
+                                "name": "number",
+                                "from": [
+                                    "Startnummer"
+                                ]
+                            },
+                            {
+                                "name": "bike",
+                                "from": [
+                                    "Motorrad"
+                                ]
+                            },
+                            {
+                                "name": "points",
+                                "from": [
+                                    "Punkte"
+                                ]
+                            }
+                        ],
+                        "constants": {
+                            "season": 2026
+                        },
+                        "locale": "de"
+                    }
+                },
+                {
+                    "type": "rookie_standing",
+                    "schemaVersion": 1,
+                    "dataClass": "fact",
+                    "naturalKey": [
+                        "season",
+                        "rank"
+                    ],
+                    "fields": [
+                        {
+                            "name": "season",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "rank",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "first_name",
+                            "type": "string",
+                            "required": true
+                        },
+                        {
+                            "name": "last_name",
+                            "type": "string",
+                            "required": true
+                        },
+                        {
+                            "name": "number",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "bike",
+                            "type": "string"
+                        },
+                        {
+                            "name": "points",
+                            "type": "decimal",
+                            "required": true
+                        }
+                    ],
+                    "extract": {
+                        "kind": "html.table",
+                        "urlMatch": "/rookie-2026$",
+                        "select": {
+                            "class": "rookies"
+                        },
+                        "columns": [
+                            {
+                                "name": "rank",
+                                "from": [
+                                    "Platz"
+                                ]
+                            },
+                            {
+                                "name": "first_name",
+                                "from": [
+                                    "Fahrer Vorname"
+                                ]
+                            },
+                            {
+                                "name": "last_name",
+                                "from": [
+                                    "Fahrer Nachname"
+                                ]
+                            },
+                            {
+                                "name": "number",
+                                "from": [
+                                    "Startnummer"
+                                ]
+                            },
+                            {
+                                "name": "bike",
+                                "from": [
+                                    "Motorrad"
+                                ]
+                            },
+                            {
+                                "name": "points",
+                                "from": [
+                                    "Punkte"
+                                ]
+                            }
+                        ],
+                        "constants": {
+                            "season": 2026
+                        },
+                        "locale": "de"
+                    }
+                },
+                {
+                    "type": "race_result",
+                    "schemaVersion": 1,
+                    "dataClass": "event",
+                    "naturalKey": [
+                        "race",
+                        "rank"
+                    ],
+                    "fields": [
+                        {
+                            "name": "race",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "rank",
+                            "type": "integer",
+                            "required": true
+                        },
+                        {
+                            "name": "rider",
+                            "type": "string",
+                            "required": true
+                        },
+                        {
+                            "name": "time_ms",
+                            "type": "duration"
+                        }
+                    ],
+                    "extract": {
+                        "kind": "pdf.table",
+                        "urlMatch": "lauf-01\\.pdf$",
+                        "headerStart": "Platz",
+                        "columns": [
+                            {
+                                "name": "rank",
+                                "from": [
+                                    "Platz"
+                                ]
+                            },
+                            {
+                                "name": "rider",
+                                "from": [
+                                    "Fahrer"
+                                ]
+                            },
+                            {
+                                "name": "time_ms",
+                                "from": [
+                                    "Zeit"
+                                ]
+                            }
+                        ],
+                        "constants": {
+                            "race": 1
+                        }
+                    }
+                }
+            ],
+            "enrichment": {
+                "enabled": false,
+                "execution": {
+                    "mode": "deterministic",
+                    "maxRequestsPerRun": 60,
+                    "maxDepth": 2,
+                    "maxConcurrency": 2,
+                    "maxRunSeconds": 120
+                },
+                "cache": {
+                    "enabled": true,
+                    "scope": "public-global",
+                    "negativeCacheHours": 6,
+                    "respectHttpCacheHeaders": true
+                },
+                "rules": []
+            },
+            "policy": {
+                "reviewRequired": true,
+                "autoPublish": false
+            }
+        }
+    ],
+    "_hilfe": {
+        "zweck": "Diese Datei beschreibt eine KI-Recherche vollständig: Aufgabe und Anweisungen der Komponente, das Recherche-Profil und die Catalogs mit allen Quellen. Sie enthält keine Zugangsdaten, keinen KI-Anbieter und keine Zuweisung – das legt, wer importiert, lokal fest. Beim Import bleibt alles deaktiviert; ein Administrator gibt es frei.",
+        "regeln_fuer_llm": [
+            "Gib ausschließlich gültiges JSON zurück, ohne Kommentare und ohne Text davor oder danach.",
+            "Behalte kind und schemaVersion unverändert. Entferne _hilfe nicht zwingend; sie wird beim Import ignoriert.",
+            "Erfinde keine URLs: nimm nur Feed-/API-Adressen, deren Existenz du sicher kennst oder die der Nutzer genannt hat. Alle Adressen müssen mit https:// beginnen.",
+            "Schreibe niemals Zugangsdaten, Tokens, API-Schlüssel, Passwörter oder Skripte in die Datei (werden abgelehnt).",
+            "Setze in jeder Quelle enabled auf false. Review ist Pflicht (policy.reviewRequired true, autoPublish false).",
+            "Instructions nennen Rolle, Datengrundlage (nur Catalog-Daten, keine Websuche), verbindliche Gliederung, Prioritäten/Bewertung und Regeln („erfinde nichts“, fehlende Angaben = unbekannt, Quellen mit Link)."
+        ],
+        "felder": {
+            "kind": "Immer „blogsite.component-template“.",
+            "schemaVersion": "Immer 1.",
+            "template.id": "Kennung der Vorlage: 3–60 Zeichen aus a–z, 0–9, Punkt, Bindestrich (z. B. „security.tagesradar“).",
+            "template.name": "Anzeigename (1–80 Zeichen).",
+            "template.version": "Versionsnummer x.y.z (z. B. 1.0.0); bei Änderungen erhöhen.",
+            "template.description": "Wofür die Recherche gedacht ist (bis 500 Zeichen).",
+            "template.author": "Autor oder Organisation (optional, bis 80 Zeichen).",
+            "template.license": "Lizenz der Vorlage, z. B. CC0-1.0 oder MIT (optional).",
+            "template.tags": "Bis zu 10 Schlagwörter (a–z, 0–9, Bindestrich).",
+            "component.type": "Immer „research“.",
+            "component.name": "Name der Komponente (1–80 Zeichen).",
+            "component.task": "Eine Zeile (bis 200 Zeichen): was recherchiert wird.",
+            "component.instructions": "Prompt der Recherche (bis 8000 Zeichen): Rolle, Datengrundlage, Gliederung, Bewertung, Regeln. Die Recherche hat keine Websuche; sie wertet nur die Catalog-Einträge aus.",
+            "component.research.type": "Recherchetyp. Erlaubt: security, azure, m365, apple, community, trend, detail, compare, release, custom.",
+            "component.research.depth": "Analysetiefe. Erlaubt: quick, standard, detail, deep (max. Einträge: {\"quick\":10,\"standard\":25,\"detail\":40,\"deep\":60}).",
+            "component.research.period": "Zeitraum. Erlaubt: since_last, 24h, 7d, 30d.",
+            "component.research.mode": "Ausführungsmodus. Erlaubt: no_ai, batch_preferred, batch_only, adaptive, live. „no_ai“ erzeugt nur einen regelbasierten Bericht ohne KI.",
+            "component.research.output": "Ergebnisform. Erlaubt: report, draft, digest, summary, releases.",
+            "component.research.budgetEur": "Höchstbudget je Lauf in Euro (0–100).",
+            "component.research.deepLinks": "true = Referenzlinks vertiefen (nur Hosts, die der Catalog über linkPolicy erlaubt).",
+            "component.research.asResearch": "true = Ergebnis bei der Freigabe als Artikel im Bereich KI-Recherche vorbelegen (veröffentlicht wird nie automatisch).",
+            "component.research.articleMode": "Artikel-Verhalten. Erlaubt: new, update, replace.",
+            "component.research.slugTemplate": "Optionale Namensvorlage der Artikeladresse (Platzhalter: {komponente}, {typ}, {titel}, {datum}, {monat}, {jahr}, {kw}). Bei update/replace nur {komponente}, {typ}, {jahr}. Leer = Standard.",
+            "component.research.webSearch": "true = begrenzte KI-Websuche zusätzlich zu den Catalogs (nur mit provider openai; Treffer unvertrauenswürdig, Quellenliste wird angehängt). Standard false.",
+            "component.catalogs": "Liste der Catalog-IDs, die die Recherche nutzt (höchstens 10). Jede ID sollte in „catalogs“ eingebettet sein oder beim Importeur schon existieren.",
+            "component.schedule": "Zeitplan: {\"kind\":\"manual\"} oder {\"kind\":\"daily\",\"at\":\"07:00\"} bzw. interval/weekly/cron laut Zeitplan-Formular; im Zweifel manual.",
+            "component.delivery": "„encrypted“ (Standard, Ergebnis verschlüsselt) oder „plain“ (Klartext, erscheint direkt unter KI-Texte freigeben).",
+            "component.maxCostEur / maxRuntimeSeconds": "Kosten- und Laufzeitgrenze je Lauf (Euro 0–100; Sekunden 10–3600).",
+            "catalogs[].id": "Catalog-ID: 3–60 Zeichen a–z, 0–9, Punkt, Bindestrich.",
+            "catalogs[].category": "Kategorie, z. B. security, cloud, ai, endpoint, other.",
+            "catalogs[].visibility": "„public“ (Ergebnisse dürfen zentral gespeichert werden) oder „private“ (Ergebnisse nur lokal beim Agent).",
+            "catalogs[].retention_days / history_days": "Aufbewahrung der Ergebnisse bzw. Historie in Tagen (1–730).",
+            "catalogs[].sources[]": "Quelle mit id (a–z0–9-), name, type (rss|atom|json|csv), url (https), trust (official|community|unknown; official = Behörde/Hersteller, community = Presse/Foren), enabled (immer false), rules.",
+            "catalogs[].sources[].rules": "Leeres Objekt für RSS/Atom. Für json: {\"items\":\"<Pfad zur Liste>\",\"map\":{\"external_id\":\"<Feld>\",\"title\":\"<Feld>\",\"summary\":\"<Feld>\",\"canonical_url\":\"<Feld>\",\"published_at\":\"<Feld>\"}}. Zuordnungsziele: external_id, title, summary, canonical_url, published_at, updated_at, effective_at, vendor, products, classification. Optional filters: [{\"field\":\"title\",\"op\":\"contains|not_contains|equals|word\",\"value\":\"…\"}].",
+            "catalogs[].sources[].lookup": "Nur für Lookup-Quellen (Detailabruf je Kennung): {\"keyType\":\"cve|ghsa\",\"sample\":\"CVE-2024-30051\",\"batch\":1-50,\"maxPerRun\":1-500,\"minIntervalMs\":0-60000,\"cacheDays\":1-30,\"priority\":1-100,\"stopIfFound\":true}. priority: kleinere Zahl läuft zuerst (Standard 50); stopIfFound: wurde die Kennung hier gefunden, fragen später laufende Lookups gleichen Kennungstyps sie nicht mehr ab. Die url enthält genau einmal {key} (nie im Host), type ist json. Die Kennungen stammen aus den anderen Quellen des Catalogs; der Agent fragt sie gedrosselt ab und speichert die Antworten als Anreicherung (classification „lookup“).",
+            "catalogs[].sources[].rules.map (Kennzahlen)": "Zusätzlich zu den Zuordnungszielen: „attr:<name>“ (bis 8, z. B. „attr:cvss“) legt eine Kennzahl ab; „references“ = „liste[].feld“ liest Verweis-URLs aus einer Liste.",
+            "catalogs[].sources[].rules.detectLinks": "Optional true: erkennt Verweis-URLs im Text des Eintrags (für die Link-Richtlinie).",
+            "catalogs[].sources[].display": "Optional, reine Daten: Darstellung der Einträge dieser Quelle im Recherche-Kontext. {\"badge\":\"Kennzeichen am Titel (≤60 Zeichen)\",\"summary\":\"Vorlage mit {summary}, {summary:percent}, {classification}, {classification:percent}, {attr:<name>} (≤240 Zeichen)\",\"hideClassification\":true}. Beispiel EPSS: \"EPSS-Wahrscheinlichkeit {summary:percent}, Perzentil {classification:percent}\". Damit steht die Logik im Catalog, nicht im Code.",
+            "catalogs[].sources[].attribution / terms_url": "Optional: Quellenhinweis (≤300 Zeichen, nur Text) und https-Adresse der Nutzungsbedingungen. Wird Berichten automatisch angehängt (nicht von der KI formuliert).",
+            "catalogs[].processing": "Verarbeitungsschritte aus: fetch, parse, validate, map, filter, normalize, deduplicate, enrich, score, ai, output, classify. Üblich: fetch, parse, map, filter, normalize, deduplicate.",
+            "catalogs[].linkPolicy": "Optional: {\"enabled\":true,\"hosts\":[\"example.org\"],\"paths\":[\"/advisory/\"],\"maxBytes\":200000} erlaubt dem Agent, Detailseiten dieser Hosts zu lesen.",
+            "catalogs[].policy": "Immer {\"reviewRequired\":true,\"autoPublish\":false}."
+        },
+        "nicht_enthalten": "Provider, Modell, Provider-Profil, Zugangsdaten, Empfängerschlüssel, MCP-Werkzeuge, Zuweisung an eine Runtime. Diese wählt der Administrator beim Freigeben."
+    }
+}

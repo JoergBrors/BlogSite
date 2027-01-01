@@ -15,7 +15,7 @@ final class AgentPush
 {
     public const GRANT_HOURS = 72;
     public const MAX_RESULT_BYTES = 8 * 1024 * 1024;
-    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'provider.models', 'azure.cert', 'probe', 'catalog.fetch', 'catalog.backfill', 'catalog.probe', 'engineering.run', 'adapter.test'];
+    public const KINDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'provider.models', 'azure.cert', 'probe', 'catalog.fetch', 'catalog.backfill', 'enrichment.run', 'catalog.probe', 'engineering.run', 'adapter.test'];
     public const COMMAND_TTL = 86400;
     private const KEY = '/^[a-z0-9][a-z0-9-]{1,27}$/';
     private const SCHEDULES = ['manual', 'interval', 'daily', 'weekly', 'cron', 'event'];
@@ -485,6 +485,22 @@ final class AgentPush
         if (($in['op'] ?? '') === 'enrich') { // Anreicherungsergebnisse eines öffentlichen V2-Catalogs ablegen (ADR-CATALOG-024); private nie
             return ['result' => (new \BlogSite\Catalog\EnrichmentStore($this->pdo, $this->now))->store($repo, $in)];
         }
+        if (($in['op'] ?? '') === 'facts') { // strukturierte Fakten (ADR-CATALOG-031, M7): nur öffentliche aktive Catalogs; Schema und Schlüssel werden serverseitig neu geprüft
+            $g = preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', (string) ($in['catalog'] ?? '')) === 1 ? $repo->get((string) $in['catalog']) : null;
+            if (!$g || !$g['enabled'] || ($g['definition']['visibility'] ?? '') !== 'public' || empty($g['definition']['factSchemas'])) {
+                throw new \InvalidArgumentException('Fakten nur für öffentliche, aktive Catalogs mit Faktenschema.');
+            }
+            $cid = $this->pdo->prepare('SELECT id FROM catalogs WHERE catalog_key = ?');
+            $cid->execute([(string) $in['catalog']]);
+            $url = (string) ($in['url'] ?? '');
+            if ($url !== '' && \BlogSite\Catalog\LinkPolicy::check($g['definition']['linkPolicy'] ?? null, $url) !== null) {
+                throw new \InvalidArgumentException('host_not_allowed'); // Herkunftsdokument muss der Link-Richtlinie entsprechen
+            }
+            return ['result' => (new \BlogSite\Knowledge\FactStore($this->pdo, $this->now))->ingest((int) $cid->fetchColumn(), $g['definition'], (array) ($in['facts'] ?? []), ['source' => (string) ($in['source'] ?? ''), 'url' => $url])];
+        }
+        if (($in['op'] ?? '') === 'enrich_run') { // Zähler eines administrativen Reenrichment-Laufs (ADR-CATALOG-031): nur auf dem zugewiesenen, offenen Lauf
+            return ['result' => (new \BlogSite\Catalog\EnrichmentRuns($this->pdo, $this->now))->agentReport($conn, $in)];
+        }
         if (($in['op'] ?? '') === 'enrich_cached') { // frisches öffentliches Ergebnis zur selben Adresse und Regelkonfiguration
             return ['cached' => (new \BlogSite\Catalog\EnrichmentStore($this->pdo, $this->now))->cached((string) ($in['url'] ?? ''), (string) ($in['configHash'] ?? ''), (int) ($in['maxAgeDays'] ?? 7))];
         }
@@ -567,7 +583,7 @@ final class AgentPush
                 return $j->report($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), (string) self::str($in['configHash'] ?? null, '/^[0-9a-f]{64}$/'), (string) ($in['kind'] ?? ''),
                     is_array($in['metrics'] ?? null) ? $in['metrics'] : [], is_array($in['findings'] ?? null) && array_is_list($in['findings']) ? $in['findings'] : [], ($in['simulated'] ?? true) !== false, (string) ($in['idempotencyKey'] ?? ''));
             case 'replay': // isolierter Server-Replay des Entwurfs (AP12): nichts wird gespeichert
-                return $j->replay($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), is_array($in['records'] ?? null) && array_is_list($in['records']) ? $in['records'] : [], is_array($in['enrichment'] ?? null) && array_is_list($in['enrichment']) ? $in['enrichment'] : [], is_array($in['documents'] ?? null) && array_is_list($in['documents']) ? $in['documents'] : [], is_array($in['documentFailures'] ?? null) && array_is_list($in['documentFailures']) ? $in['documentFailures'] : []);
+                return $j->replay($conn, $run, $tok(), self::int($in['version'] ?? null, 100000), is_array($in['records'] ?? null) && array_is_list($in['records']) ? $in['records'] : [], is_array($in['enrichment'] ?? null) && array_is_list($in['enrichment']) ? $in['enrichment'] : [], is_array($in['documents'] ?? null) && array_is_list($in['documents']) ? $in['documents'] : [], is_array($in['documentFailures'] ?? null) && array_is_list($in['documentFailures']) ? $in['documentFailures'] : [], is_array($in['facts'] ?? null) && array_is_list($in['facts']) ? $in['facts'] : []);
             case 'finish':
                 return $j->finish($conn, $run, $tok(), (string) ($in['state'] ?? ''), is_string($in['finding'] ?? null) ? $in['finding'] : null, is_array($in['used'] ?? null) ? $in['used'] : null, is_array($in['progress'] ?? null) ? $in['progress'] : null, is_array($in['steps'] ?? null) && array_is_list($in['steps']) ? $in['steps'] : null);
             default:

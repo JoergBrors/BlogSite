@@ -1,0 +1,260 @@
+{
+ "suite": "extraction-gmm",
+ "version": "1.0.0",
+ "description": "Unified Knowledge (ADR-CATALOG-031): html.table, pdf.text, pdf.table, reference.links gegen synthetische GMM-Fixtures. Offline, kein Netz, keine KI.",
+ "tests": [
+  {
+   "id": "table-multirow-header-decimal-comma",
+   "kind": "fixture",
+   "adapter": "html.table",
+   "input": {
+    "html": "<h2>Tabelle</h2><table id=\"t\"><thead><tr><th rowspan=\"2\">Platz</th><th colspan=\"2\">Fahrer</th><th rowspan=\"2\">Punkte</th></tr><tr><th>Vorname</th><th>Nachname</th></tr></thead><tbody><tr><td>1</td><td>Alex</td><td>Adler</td><td>250,5</td></tr><tr><td>2</td><td>Ben</td><td>Baum</td><td>245</td></tr><tr><td>x</td><td>Defekt</td><td>Zeile</td><td>1</td></tr></tbody></table><table id=\"guest\"><tr><th>Platz</th><th>Fahrer</th></tr><tr><td>1</td><td>Gast</td></tr></table>",
+    "spec": {
+     "select": {
+      "id": "t"
+     },
+     "locale": "de",
+     "columns": [
+      {
+       "name": "rank",
+       "from": [
+        "Platz"
+       ],
+       "type": "integer",
+       "required": true
+      },
+      {
+       "name": "first",
+       "from": [
+        "Fahrer Vorname"
+       ],
+       "required": true
+      },
+      {
+       "name": "last",
+       "from": [
+        "Fahrer Nachname"
+       ],
+       "required": true
+      },
+      {
+       "name": "points",
+       "from": [
+        "Punkte"
+       ],
+       "type": "decimal",
+       "required": true
+      }
+     ]
+    }
+   },
+   "expect": {
+    "code": "partial",
+    "counts": {
+     "valid": 2,
+     "invalid": 1,
+     "found": 3
+    },
+    "header": [
+     "Platz",
+     "Fahrer Vorname",
+     "Fahrer Nachname",
+     "Punkte"
+    ],
+    "first": {
+     "rank": 1,
+     "points": 250.5
+    }
+   }
+  },
+  {
+   "id": "table-guest-selected-separately",
+   "kind": "contract",
+   "adapter": "html.table",
+   "input": {
+    "html": "<h2>Tabelle</h2><table id=\"t\"><thead><tr><th rowspan=\"2\">Platz</th><th colspan=\"2\">Fahrer</th><th rowspan=\"2\">Punkte</th></tr><tr><th>Vorname</th><th>Nachname</th></tr></thead><tbody><tr><td>1</td><td>Alex</td><td>Adler</td><td>250,5</td></tr><tr><td>2</td><td>Ben</td><td>Baum</td><td>245</td></tr><tr><td>x</td><td>Defekt</td><td>Zeile</td><td>1</td></tr></tbody></table><table id=\"guest\"><tr><th>Platz</th><th>Fahrer</th></tr><tr><td>1</td><td>Gast</td></tr></table>",
+    "spec": {
+     "select": {
+      "id": "guest"
+     },
+     "columns": [
+      {
+       "name": "rank",
+       "from": [
+        "Platz"
+       ],
+       "type": "integer",
+       "required": true
+      },
+      {
+       "name": "rider",
+       "from": [
+        "Fahrer"
+       ],
+       "required": true
+      }
+     ]
+    }
+   },
+   "expect": {
+    "code": "ok",
+    "counts": {
+     "valid": 1
+    },
+    "first": {
+     "rider": "Gast"
+    }
+   }
+  },
+  {
+   "id": "table-missing-required-column",
+   "kind": "contract",
+   "adapter": "html.table",
+   "input": {
+    "html": "<h2>Tabelle</h2><table id=\"t\"><thead><tr><th rowspan=\"2\">Platz</th><th colspan=\"2\">Fahrer</th><th rowspan=\"2\">Punkte</th></tr><tr><th>Vorname</th><th>Nachname</th></tr></thead><tbody><tr><td>1</td><td>Alex</td><td>Adler</td><td>250,5</td></tr><tr><td>2</td><td>Ben</td><td>Baum</td><td>245</td></tr><tr><td>x</td><td>Defekt</td><td>Zeile</td><td>1</td></tr></tbody></table><table id=\"guest\"><tr><th>Platz</th><th>Fahrer</th></tr><tr><td>1</td><td>Gast</td></tr></table>",
+    "spec": {
+     "select": {
+      "id": "t"
+     },
+     "columns": [
+      {
+       "name": "x",
+       "from": [
+        "Gibt es nicht"
+       ],
+       "required": true
+      }
+     ]
+    }
+   },
+   "expect": {
+    "code": "no_columns"
+   }
+  },
+  {
+   "id": "table-none-found",
+   "kind": "regression",
+   "adapter": "html.table",
+   "input": {
+    "html": "<p>nichts</p>",
+    "spec": {
+     "columns": []
+    }
+   },
+   "expect": {
+    "code": "no_table"
+   }
+  },
+  {
+   "id": "pdf-text-layer",
+   "kind": "fixture",
+   "adapter": "pdf.text",
+   "input": {
+    "pdfBase64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNiAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxNTcgL0ZpbHRlciAvRmxhdGVEZWNvZGUgPj4Kc3RyZWFtCnicbcw7C8IwGIXhv3JGhYLfl17t1kI7OThkcosYNSXt0AuIv15K46XE+T3nKSV2NYMF5BUMAoGRCqSCIFtsqv6mz50ZrBlGjYOa5pUgkWwhm99Dsl8OR6vG5ypyTJ9aq3uv+1UO6ZtP2owenC6NfdSVwuoHiov9B7uJyPKIA6I1MuuxG/i6K6XuUKqp9e33NcujMCBe7Eq+APAgTBQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UaXRsZSAoRXJnZWJuaXNsaXN0ZSBMYXVmIDEpIC9Qcm9kdWNlciAoZml4dHVyZSkgPj4KZW5kb2JqCjYgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iagp4cmVmCjAgNwowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDQ3MCAwMDAwMCBuIAowMDAwMDAwNTQxIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNyAvUm9vdCAxIDAgUiAvSW5mbyA1IDAgUiA+PgpzdGFydHhyZWYKNjM4CiUlRU9GCg=="
+   },
+   "expect": {
+    "code": "ok",
+    "pages": 1,
+    "title": "Ergebnisliste Lauf 1",
+    "firstLine": "Ergebnisliste Lauf 1 2026"
+   }
+  },
+  {
+   "id": "pdf-scanned-not-extractable",
+   "kind": "contract",
+   "adapter": "pdf.text",
+   "input": {
+    "pdfBase64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvWE9iamVjdCA8PCAvSW0wIDYgMCBSID4+ID4+ID4+CmVuZG9iago0IDAgb2JqCjw8IC9MZW5ndGggMzYgPj4Kc3RyZWFtCnEgNTAwIDAgMCA1MDAgNTAgMTAwIGNtIC9JbTAgRG8gUQplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1RpdGxlIChTY2FuKSA+PgplbmRvYmoKNiAwIG9iago8PCAvVHlwZSAvWE9iamVjdCAvU3VidHlwZSAvSW1hZ2UgL1dpZHRoIDY0IC9IZWlnaHQgNjQgL0NvbG9yU3BhY2UgL0RldmljZUdyYXkgL0JpdHNQZXJDb21wb25lbnQgOCAvRmlsdGVyIC9GbGF0ZURlY29kZSAvTGVuZ3RoIDI3ID4+CnN0cmVhbQp4nO3BAQ0AAADCoPdPbQ8HFAAAANC5ARAAAAEKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgNwowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDUgMDAwMDAgbiAKMDAwMDAwMDMyOCAwMDAwMCBuIAowMDAwMDAwMzYzIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNyAvUm9vdCAxIDAgUiAvSW5mbyA1IDAgUiA+PgpzdGFydHhyZWYKNTU3CiUlRU9GCg=="
+   },
+   "expect": {
+    "code": "not_extractable",
+    "chars": 0,
+    "warnings": [
+     "image_only"
+    ]
+   }
+  },
+  {
+   "id": "pdf-not-a-pdf",
+   "kind": "fault",
+   "adapter": "pdf.text",
+   "input": {
+    "pdfBase64": "PGh0bWw+bmVpbjwvaHRtbD4="
+   },
+   "expect": {
+    "code": "not_pdf"
+   }
+  },
+  {
+   "id": "pdf-too-large",
+   "kind": "fault",
+   "adapter": "pdf.text",
+   "input": {
+    "pdfBase64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNiAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxNTcgL0ZpbHRlciAvRmxhdGVEZWNvZGUgPj4Kc3RyZWFtCnicbcw7C8IwGIXhv3JGhYLfl17t1kI7OThkcosYNSXt0AuIv15K46XE+T3nKSV2NYMF5BUMAoGRCqSCIFtsqv6mz50ZrBlGjYOa5pUgkWwhm99Dsl8OR6vG5ypyTJ9aq3uv+1UO6ZtP2owenC6NfdSVwuoHiov9B7uJyPKIA6I1MuuxG/i6K6XuUKqp9e33NcujMCBe7Eq+APAgTBQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UaXRsZSAoRXJnZWJuaXNsaXN0ZSBMYXVmIDEpIC9Qcm9kdWNlciAoZml4dHVyZSkgPj4KZW5kb2JqCjYgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iagp4cmVmCjAgNwowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDQ3MCAwMDAwMCBuIAowMDAwMDAwNTQxIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNyAvUm9vdCAxIDAgUiAvSW5mbyA1IDAgUiA+PgpzdGFydHhyZWYKNjM4CiUlRU9GCg==",
+    "limits": {
+     "maxBytes": 100
+    }
+   },
+   "expect": {
+    "code": "too_large"
+   }
+  },
+  {
+   "id": "pdf-table-positions",
+   "kind": "fixture",
+   "adapter": "pdf.table",
+   "input": {
+    "pdfBase64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNiAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxNTcgL0ZpbHRlciAvRmxhdGVEZWNvZGUgPj4Kc3RyZWFtCnicbcw7C8IwGIXhv3JGhYLfl17t1kI7OThkcosYNSXt0AuIv15K46XE+T3nKSV2NYMF5BUMAoGRCqSCIFtsqv6mz50ZrBlGjYOa5pUgkWwhm99Dsl8OR6vG5ypyTJ9aq3uv+1UO6ZtP2owenC6NfdSVwuoHiov9B7uJyPKIA6I1MuuxG/i6K6XuUKqp9e33NcujMCBe7Eq+APAgTBQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UaXRsZSAoRXJnZWJuaXNsaXN0ZSBMYXVmIDEpIC9Qcm9kdWNlciAoZml4dHVyZSkgPj4KZW5kb2JqCjYgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iagp4cmVmCjAgNwowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDQ3MCAwMDAwMCBuIAowMDAwMDAwNTQxIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNyAvUm9vdCAxIDAgUiAvSW5mbyA1IDAgUiA+PgpzdGFydHhyZWYKNjM4CiUlRU9GCg==",
+    "headerStart": "Platz"
+   },
+   "expect": {
+    "code": "ok",
+    "header": [
+     "Platz",
+     "Fahrer",
+     "Zeit"
+    ],
+    "rows": 2,
+    "first": [
+     "1",
+     "Alex Adler",
+     "28:41,001"
+    ]
+   }
+  },
+  {
+   "id": "references-base-tracking-policy",
+   "kind": "fixture",
+   "adapter": "reference.links",
+   "input": {
+    "html": "<base href=\"https://www.gmm.example/\"><nav><a href=\"/\">Start</a></nav><main><a href=\"/ergebnisse/2026/lauf-01?utm_source=x#top\">Bericht</a> <a href=\"/ergebnisse/2026/lauf-01.pdf\">Liste (PDF)</a> <a href=\"https://social.example/share\">Teilen</a></main>",
+    "pageUrl": "https://www.gmm.example/x",
+    "policy": {
+     "enabled": true,
+     "hosts": [
+      "www.gmm.example"
+     ],
+     "paths": [
+      "/ergebnisse/"
+     ],
+     "types": [
+      "html",
+      "pdf"
+     ],
+     "maxLinks": 5,
+     "maxBytes": 500000
+    }
+   },
+   "expect": {
+    "code": "ok",
+    "candidates": 4,
+    "eligible": 2,
+    "first": "https://www.gmm.example/ergebnisse/2026/lauf-01.pdf",
+    "skipped": {
+     "host_not_allowed": 1,
+     "path_not_allowed": 1
+    }
+   }
+  }
+ ]
+}

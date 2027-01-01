@@ -102,7 +102,7 @@ final class CatalogDiff
 
     private static function security(string $p, string $kind, mixed $before, mixed $after): bool
     {
-        if (preg_match('/(^|\.)(visibility|trust|hosts|allowedHosts|allowLive|types|paths|maxLinks|maxBytes)$/', $p) === 1 || str_starts_with($p, 'linkPolicy')) {
+        if (preg_match('/(^|\.)(visibility|trust|hosts|allowedHosts|allowLive|types|paths|exactPaths|exclude|maxLinks|maxBytes|maxDepth|maxRequests|maxTotalBytes|maxRunSeconds)$/', $p) === 1 || str_starts_with($p, 'linkPolicy')) {
             return true;
         }
         if (preg_match('/\.url$/', $p) === 1 && $kind !== 'removed') { // neue oder geänderte Adresse: anderer Host möglich

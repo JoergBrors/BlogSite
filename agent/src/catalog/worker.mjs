@@ -1,6 +1,6 @@
 // Catalog-Worker (ADR-CATALOG-011): holt aktive Catalogs vom Server, ruft aktive Quellen ab und liefert Datensätze öffentlicher Catalogs.
 // Private Catalogs werden nie hochgeladen (nur lokal gezählt). Zustand (Schema-Form, letzter Lauf) liegt lokal im Datenordner.
-import { fetchReference, selectLinks, linkPolicyHash } from './deeplink.mjs';
+import { fetchReference, selectLinks, linkPolicyHash, classifyDoc } from './deeplink.mjs';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { LocalStore, sourceHash } from './local-store.mjs';
@@ -10,6 +10,10 @@ import { runSource } from './engine.mjs';
 import { extractKeys, runLookup, dueKeys } from './lookup.mjs';
 import { runEnrichment } from './enrich/engine.mjs';
 import { configHash } from './enrich/cache.mjs';
+import { currentParts, contentHashOf } from './enrich/lifecycle.mjs';
+import { selectPairs } from './enrich/reenrich.mjs';
+import { extractFacts, uploadShape } from './facts-engine.mjs';
+import { adapterVersionOf } from '../adapters/registry.mjs';
 
 export class CatalogWorker {
   constructor({ api, dir, now = Date.now, log = () => {}, logger = null, fetchOpts = {}, sleep = undefined, listEveryMs = 600_000, sourceEveryMs = 3_600_000 }) {
@@ -76,20 +80,29 @@ export class CatalogWorker {
    * Gespeicherte Ergebnisse gelten nur für dieselbe Richtlinie (Hash); eine geänderte Richtlinie ruft neu ab. Messwerte je Zyklus in out.deeplinks (Zähler, nie Inhalte).
    */
   async #deepLinks(c, s, records, st, out, refsOf = () => []) {
-    const pol = c.definition.linkPolicy; st.docs ??= {}; let budget = 20 - (out.docs ?? 0); const ph = linkPolicyHash(pol);
+    const pol = c.definition.linkPolicy; st.docs ??= {}; let budget = (pol.maxRequests ?? 20) - (out.docs ?? 0); const ph = linkPolicyHash(pol); let usedBytes = 0; const byteCap = pol.maxTotalBytes ?? Infinity; const t0 = this.now(); const timeCap = (pol.maxRunSeconds ?? Infinity) * 1000;
     const m = (out.deeplinks ??= { candidates: 0, eligible: 0, requested: 0, ok: 0, failed: 0, cached: 0, persisted: 0, persistFailed: 0, skipped: {}, byCode: {} });
     for (const rec of records) {
       const sel = selectLinks(pol, [rec.canonical_url, ...(rec.evidence ?? []), ...refsOf(rec)]); m.candidates += sel.candidates; m.eligible += sel.eligible.length;
       for (const [k, n] of Object.entries(sel.skipped)) m.skipped[k] = (m.skipped[k] ?? 0) + n;
-      for (const url of sel.eligible) {
+      const queue = sel.eligible.map((url) => ({ url, depth: 1 })); const queued = new Set(sel.eligible);
+      while (queue.length) {
+        const { url, depth } = queue.shift();
         const seen = st.docs[url]; const age = this.now() - (seen?.at ?? 0);
         if (seen && seen.ph === ph && (seen.ok ? age < 7 * 86_400_000 : age < 86_400_000)) { m.cached++; continue; }
         if (budget <= 0) { m.skipped.budget = (m.skipped.budget ?? 0) + 1; continue; }
+        if (usedBytes >= byteCap) { m.skipped.bytes_budget = (m.skipped.bytes_budget ?? 0) + 1; continue; }
+        if (this.now() - t0 > timeCap) { m.skipped.time_budget = (m.skipped.time_budget ?? 0) + 1; continue; }
         budget--; out.docs = (out.docs ?? 0) + 1; m.requested++;
-        const r = await fetchReference(url, pol, this.fetchOpts);
+        const r = await fetchReference(url, pol, this.fetchOpts); usedBytes += r.bytes ?? 0; m.bytes = (m.bytes ?? 0) + (r.bytes ?? 0);
         st.docs[url] = { at: this.now(), ok: r.code === 'ok', ph };
-        if (r.code === 'ok') m.ok++; else { m.failed++; m.byCode[r.code] = (m.byCode[r.code] ?? 0) + 1; }
-        try { const a = await this.api('/api/connect/agent/catalogs', { op: 'document', catalog: c.key, source: rec._src ?? s?.id ?? '', ...(r.code === 'ok' ? { ...r.doc, status: 'ok' } : { url, status: r.code }) }); if (r.code === 'ok') { if ((a?.status ?? 200) < 300) m.persisted++; else m.persistFailed++; } } catch { delete st.docs[url]; if (r.code === 'ok') m.persistFailed++; }
+        if (r.code === 'ok') { m.ok++; if (depth < (pol.maxDepth ?? 1) && r.links) { const s2 = selectLinks(pol, r.links, { base: url }); for (const [k, n] of Object.entries(s2.skipped)) m.skipped[k] = (m.skipped[k] ?? 0) + n; m.candidates += s2.candidates; for (const u2 of s2.eligible) if (!queued.has(u2)) { queued.add(u2); queue.push({ url: u2, depth: depth + 1 }); m.eligible++; } } } else { m.failed++; m.byCode[r.code] = (m.byCode[r.code] ?? 0) + 1; }
+        const fx = r.code === 'ok' && c.definition.factSchemas?.length ? extractFacts(c.definition, { url, source: rec._src ?? s?.id ?? '', html: r.raw, pdf: r.rawPdf }) : null; const dc = fx?.schemas ? (c.definition.factSchemas.find((x) => x.extract && (!x.extract.urlMatch || new RegExp(x.extract.urlMatch).test(url)))?.dataClass ?? null) : null;
+        try { const a = await this.api('/api/connect/agent/catalogs', { op: 'document', catalog: c.key, source: rec._src ?? s?.id ?? '', ...(r.code === 'ok' ? { ...r.doc, status: 'ok', ...(dc ? { dataClass: dc } : {}), ...classifyDoc(pol, url, r.doc.title), ...(rec.canonical_url ? { parentUrl: rec.canonical_url } : {}) } : { url, status: r.code }) }); if (r.code === 'ok') { if ((a?.status ?? 200) < 300) m.persisted++; else m.persistFailed++; } } catch { delete st.docs[url]; if (r.code === 'ok') m.persistFailed++; }
+        if (fx?.schemas) { // strukturierte Fakten (ADR-CATALOG-031): Zähler je Lauf, Übertragung in Paketen zu 100, Server prüft erneut
+          const fm = (m.facts ??= { documents: 0, extracted: 0, rejectedRows: 0, conflicts: 0, duplicates: 0, inserted: 0, updated: 0, unchanged: 0, serverConflicts: 0, serverRejected: 0, failed: 0 }); fm.documents++; fm.extracted += fx.facts.length; fm.rejectedRows += fx.rejected.length; fm.conflicts += fx.conflicts.length; fm.duplicates += fx.duplicates;
+          for (let i = 0; i < fx.facts.length; i += 100) { try { const a = await this.api('/api/connect/agent/catalogs', { op: 'facts', catalog: c.key, source: rec._src ?? s?.id ?? '', url, facts: fx.facts.slice(i, i + 100).map(uploadShape) }); const x = a?.body?.result; if ((a?.status ?? 200) < 300 && x) { fm.inserted += x.inserted ?? 0; fm.updated += x.updated ?? 0; fm.unchanged += x.unchanged ?? 0; fm.serverConflicts += x.conflicts ?? 0; fm.serverRejected += x.rejected?.length ?? 0; } else fm.failed += Math.min(100, fx.facts.length - i); } catch { fm.failed += Math.min(100, fx.facts.length - i); } }
+        }
       }
     }
   }
@@ -172,41 +185,49 @@ export class CatalogWorker {
     };
   }
 
+  /** Ergebnis eines administrativen Reenrichment-Laufs an den Server melden (nur Zähler, keine Inhalte); Fehler stören nie den Lauf. */
+  async #reportRun(spec, state, counters) { try { await this.api('/api/connect/agent/catalogs', { op: 'enrich_run', catalog: spec.catalog, runId: spec.runId, state, counters }); } catch { /* Bericht später über Status */ } }
+  /** Administratives Reenrichment anfordern (Befehl enrichment.run, ADR-CATALOG-031): läuft beim nächsten Durchgang, nie automatisch. */
+  requestReenrich(spec) { (this.reenrich ??= new Map()).set(spec.catalog, spec); this.requestFetch(spec.catalog); }
+
   async #enrich(c, st, forced, out) {
-    const en = c.definition?.enrichment;
-    if (c.definition?.schemaVersion !== 2 || !en?.enabled) return;
+    const en = c.definition?.enrichment; const spec = this.reenrich?.get(c.key);
+    if (c.definition?.schemaVersion !== 2 || !en?.enabled) { if (spec) { this.reenrich.delete(c.key); await this.#reportRun(spec, 'failed', { code: 'enrichment_not_enabled' }); } return; }
     const pub = c.visibility === 'public'; const now = this.now();
+    if (spec && !pub) { this.reenrich.delete(c.key); await this.#reportRun(spec, 'failed', { code: 'catalog_not_public' }); return; }
     if (pub) await this.#flushOutbox(c, out, []); // früher nicht quittierte Ergebnisse zuerst (auch ohne neuen Lauf)
     const k = `${c.key}/@enrich`;
     const records = [];
     for (const o of c.definition.sources ?? []) { if (!o.enabled || o.lookup) continue; for (const r of (this.cache.get(`${c.key}/${o.id}`) ?? this.#fromStore(c, o))?.records ?? []) records.push({ ...r, _src: o.id }); }
-    if (!records.length) return;
+    if (!records.length) { if (spec) { this.reenrich.delete(c.key); await this.#reportRun(spec, 'completed', { inScope: 0, selected: 0, processed: 0 }); } return; }
     // Fällige Paare (Datensatz, Regel) aus der dauerhaften Warteschlange: nie Versuchtes zuerst, dann Rückstand/Wiederholung, zuletzt Abgelaufenes
-    const rules = (en.rules ?? []).filter((r) => r.enabled); const byRule = new Map(rules.map((r) => [r.id, r])); const ch = new Map(rules.map((r) => [r.id, configHash(r)]));
+    const rules = (en.rules ?? []).filter((r) => r.enabled && (!spec?.scope.rule || r.id === spec.scope.rule)); const byRule = new Map(rules.map((r) => [r.id, r])); const ch = new Map(rules.map((r) => [r.id, configHash(r)])); const cp = new Map(rules.map((r) => [r.id, currentParts(r, c.definition, adapterVersionOf)]));
     const rows = this.store.queueRows(c.key); const due = [];
-    for (const rec of records) {
+    for (const rec of spec ? [] : records) {
       let best = null;
-      for (const r of rules) { if (r.sourceIds?.length && !r.sourceIds.includes(rec._src)) continue; const row = rows.get(`${rec._src}|${rec.external_id}|${r.id}`); if (isDue(row, r, ch.get(r.id), now)) { const rk = rankOf(row); if (best === null || rk < best) best = rk; } }
+      for (const r of rules) { if (r.sourceIds?.length && !r.sourceIds.includes(rec._src)) continue; const row = rows.get(`${rec._src}|${rec.external_id}|${r.id}`); if (isDue(row, r, ch.get(r.id), now, cp.get(r.id), contentHashOf(rec))) { const rk = rankOf(row); if (best === null || rk < best) best = rk; } }
       if (best !== null) due.push({ rec, rank: best });
     }
+    let plan = null; if (spec) { plan = selectPairs(records, rules, rows, (r) => cp.get(r.id), spec, now); const seen = new Set(); for (const p of plan.pairs) { const kk = `${p.rec._src}|${p.rec.external_id}`; if (!seen.has(kk)) { seen.add(kk); due.push({ rec: p.rec, rank: 0 }); } } this.logger?.info('catalog.enrich.reenrich', { catalog: c.key, runId: spec.runId, mode: spec.mode, ...plan.counts }); if (spec.mode === 'dry_run' || !due.length) { this.reenrich.delete(c.key); await this.#reportRun(spec, 'completed', { ...plan.counts, processed: 0, dryRun: spec.mode === 'dry_run' }); return; } }
     const stats0 = this.store.queueStats(c.key);
     if (!due.length) { this.logger?.debug('catalog.enrich.queue', { catalog: c.key, due: 0, records: records.length, ...stats0 }); return; }
     const backlog = due.some((x) => x.rank <= 1);
-    if (!forced.has('*') && !forced.has(c.key) && now - (st.last[k] ?? 0) < (backlog ? Math.min(this.sourceEveryMs, BACKLOG_EVERY_MS) : this.sourceEveryMs)) return;
+    if (!spec && !forced.has('*') && !forced.has(c.key) && now - (st.last[k] ?? 0) < (backlog ? Math.min(this.sourceEveryMs, BACKLOG_EVERY_MS) : this.sourceEveryMs)) return;
     st.last[k] = now; out.ran++;
-    const bfl = this.backfill?.get(c.key); this.backfill?.delete(c.key); due.sort((x, y) => x.rank - y.rank); const batch = due.slice(0, bfl ?? MAX_DUE_RECORDS).map((x) => x.rec);
+    const bfl = this.backfill?.get(c.key); this.backfill?.delete(c.key); due.sort((x, y) => x.rank - y.rank); const batch = due.slice(0, spec?.limit ?? bfl ?? MAX_DUE_RECORDS).map((x) => x.rec); if (spec) this.reenrich.delete(c.key);
     this.store.queuePut(c.key, batch.flatMap((rec) => rules.filter((r) => !r.sourceIds?.length || r.sourceIds.includes(rec._src)).map((r) => ({ ...(rows.get(`${rec._src}|${rec.external_id}|${r.id}`) ?? { attempts: 0, nextMs: 0 }), source: rec._src, extId: rec.external_id, rule: r.id, state: 'running', configHash: ch.get(r.id) }))), now);
     const findSource = (cid, sid) => { const t = this.catalogs.find((x) => x.key === cid); const s = t?.definition?.sources?.find((x) => x.id === sid); return s ? { source: s, catalogEnabled: t.enabled !== false } : null; };
     const live = this.#liveStatus(c); // Live-Status für den Monitor: nur Zähler, nie Inhalte; Fehler dabei stören den Lauf nicht
     let res;
-    (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(c, batch, { ...this.fetchOpts, cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, ...(this.sleep ? { sleep: this.sleep } : {}), onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
+    (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(spec?.scope.rule ? { ...c, definition: { ...c.definition, enrichment: { ...en, rules: rules } } } : c, batch, { ...this.fetchOpts, ...(spec && ['force_fetch', 'full'].includes(spec.mode) ? { noCache: true } : {}), ...(spec?.mode === 'from_cache' ? { cacheOnly: true } : {}), cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, ...(this.sleep ? { sleep: this.sleep } : {}), onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
     this.lastEnrich = res;
     if (pub && c.definition?.linkPolicy?.enabled) { const refs = new Map(); for (const x of res.results ?? []) if (x.status === 'ok' && Array.isArray(x.references)) refs.set(`${x.source}|${x.externalId}`, [...(refs.get(`${x.source}|${x.externalId}`) ?? []), ...x.references.map((u) => (typeof u === 'string' ? u : u?.url)).filter(Boolean)]); const keep = (st.refs ??= {}); for (const [k, v] of refs) { delete keep[k]; keep[k] = [...new Set(v)].slice(0, 10); } for (const k of Object.keys(keep).slice(0, Math.max(0, Object.keys(keep).length - 500))) delete keep[k]; await this.#deepLinks(c, null, batch, st, out, (rec) => refs.get(`${rec._src}|${rec.external_id}`) ?? []); } // extrahierte Referenzen der Anreicherung sind Deep-Link-Kandidaten
-    const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = [];
+    if (spec) { const m = res.metrics; const st2 = (s) => res.results.filter((x) => x.status === s).length; await this.#reportRun(spec, 'completed', { ...plan.counts, processed: res.results.length, ok: st2('ok'), failed: st2('failed'), deferred: st2('deferred'), requests: m.requests, cacheHits: m.cacheHits, bytes: m.bytes, ms: m.ms, aborted: m.aborted ?? null }); }
+    const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = []; const batchHash = new Map(batch.map((b) => [`${b._src}|${b.external_id}`, contentHashOf(b)]));
     for (const x of res.results) {
       const rule = byRule.get(x.ruleId); if (!rule) continue;
-      next.push({ source: x.source, extId: x.externalId, rule: x.ruleId, ...nextRow(rows.get(`${x.source}|${x.externalId}|${x.ruleId}`), x, ch.get(x.ruleId), this.now(), { negativeHours: neg }) });
-      if (pub && uploadable(x.status)) items.push({ key: createHash('sha256').update(`${c.key}|${x.source}|${x.externalId}|${x.ruleId}`).digest('hex').slice(0, 32), source: x.source, external_id: x.externalId, rule: x.ruleId, status: x.status, code: x.code, configHash: ch.get(x.ruleId), schema: 2, data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance });
+      next.push({ source: x.source, extId: x.externalId, rule: x.ruleId, ...nextRow(rows.get(`${x.source}|${x.externalId}|${x.ruleId}`), x, ch.get(x.ruleId), this.now(), { negativeHours: neg, cur: cp.get(x.ruleId), contentHash: batchHash.get(`${x.source}|${x.externalId}`) ?? null }) });
+      if (pub && uploadable(x.status)) items.push({ key: createHash('sha256').update(`${c.key}|${x.source}|${x.externalId}|${x.ruleId}`).digest('hex').slice(0, 32), source: x.source, external_id: x.externalId, rule: x.ruleId, status: x.status, code: x.code, configHash: ch.get(x.ruleId), lifecycle: { ruleHash: cp.get(x.ruleId).rule, linkPolicyHash: cp.get(x.ruleId).linkPolicy, factSchemaHash: cp.get(x.ruleId).factSchema, adapterVersion: cp.get(x.ruleId).adapter, evaluatedConfigHash: cp.get(x.ruleId).eval, evaluatedAt: new Date(this.now()).toISOString() }, schema: 2, data: x.data, identifiers: x.identifiers, references: x.references, provenance: x.provenance });
     }
     this.store.queuePut(c.key, next, this.now());
     this.store.queuePrune(this.now() - 90 * DAY);

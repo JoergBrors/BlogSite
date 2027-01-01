@@ -683,6 +683,54 @@
     "tests/Unit/McpFullCoverageTest.php"
    ]
   },
+  "mcp.tool.catalog_get_enrichments": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_list_documents": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_get_document": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_search_documents": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_get_facts": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_search_facts": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_get_delta": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.catalog_get_statistics": {
+   "files": [
+    "tests/Unit/KnowledgeReadToolsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
   "mcp.tool.catalog_capabilities": {
    "files": [
     "tests/Unit/CatalogCapabilitiesTest.php",
@@ -885,6 +933,60 @@
     "tests/Unit/McpFullCoverageTest.php",
     "tests/Unit/ArticleContentServiceTest.php",
     "tests/e2e/article-content.mjs"
+   ]
+  },
+  "mcp.tool.enrichment_plan": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_request_run": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_run_status": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_run_report": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_cancel": {
+   "files": [
+    "tests/Unit/EnrichmentRunsTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "extract.html_table": {
+   "files": [
+    "agent/test/html-table.test.mjs",
+    "agent/test/adapter-extraction.test.mjs"
+   ]
+  },
+  "extract.pdf_text": {
+   "files": [
+    "agent/test/pdf.test.mjs",
+    "agent/test/adapter-extraction.test.mjs"
+   ]
+  },
+  "extract.pdf_table": {
+   "files": [
+    "agent/test/pdf.test.mjs",
+    "agent/test/adapter-extraction.test.mjs"
+   ]
+  },
+  "extract.reference_links": {
+   "files": [
+    "agent/test/deeplink-ext.test.mjs",
+    "agent/test/adapter-extraction.test.mjs"
    ]
   }
  }

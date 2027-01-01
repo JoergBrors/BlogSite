@@ -2,6 +2,7 @@
 import { iso } from './schedule.mjs';
 import { discoverModels } from './provider-models.mjs';
 import { runProbe } from './probes.mjs';
+import { validSpec } from './catalog/enrich/reenrich.mjs';
 import { probeSource, compactProbe } from './catalog/probe.mjs';
 import { HealthReporter, deriveCapabilities } from './runtime-health.mjs';
 
@@ -9,7 +10,7 @@ const API_MIN = 2;
 const parseUtc = (s) => { const t = Date.parse(s); return Number.isFinite(t) ? t : null; };
 
 /** Befehlsarten, die dieser Agent tatsächlich ausführt; wird gemeldet, damit der Server Fähigkeiten statt der Versionsnummer prüft (Entwicklungsstände tragen die Nummer des letzten Releases). */
-export const COMMANDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'probe', 'catalog.probe', 'catalog.fetch', 'catalog.backfill', 'engineering.run', 'azure.cert', 'provider.models', 'adapter.test'];
+export const COMMANDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_status', 'request_diagnostics', 'publish_definition', 'probe', 'catalog.probe', 'catalog.fetch', 'catalog.backfill', 'enrichment.run', 'engineering.run', 'azure.cert', 'provider.models', 'adapter.test'];
 
 export class PushClient {
   /** @param {{api:(path:string, body?:object)=>Promise<{status:number, body:any}>, db, repo, sched, outbox, version:string, now?:()=>number, log?:(m:string)=>void, diagnostics?:()=>object}} o */
@@ -139,6 +140,7 @@ export class PushClient {
       case 'cancel_run': { const bad = need(); if (bad) return bad; return { code: 'ok', data: { cancelled: this.sched.cancel(key) } }; }
       case 'refresh_status': return { code: 'ok' };
       case 'catalog.backfill': { let pp = {}; try { pp = typeof c.params === 'string' ? JSON.parse(c.params) : (c.params ?? {}); } catch { /* leer */ } const cat = typeof pp.catalog === 'string' && /^[a-z0-9][a-z0-9.-]{2,59}$/.test(pp.catalog) ? pp.catalog : null; const w = this.probeCtx().catalogs; if (!w || !cat) return { code: w ? 'invalid' : 'unsupported' }; w.requestBackfill(cat, pp.limit); return { code: 'ok' }; }
+      case 'enrichment.run': { let pp = {}; try { pp = typeof c.params === 'string' ? JSON.parse(c.params) : (c.params ?? {}); } catch { /* leer */ } const spec = validSpec(pp); const w = this.probeCtx().catalogs; if (!w?.requestReenrich) return { code: 'unsupported' }; if (!spec) return { code: 'invalid' }; w.requestReenrich(spec); return { code: 'ok', data: { runId: spec.runId, mode: spec.mode } }; }
       case 'catalog.fetch': { let pp = {}; try { pp = typeof c.params === 'string' ? JSON.parse(c.params) : (c.params ?? {}); } catch { /* leer */ } const cat = typeof pp.catalog === 'string' && /^[a-z0-9][a-z0-9.-]{2,59}$/.test(pp.catalog) ? pp.catalog : null; const w = this.probeCtx().catalogs; if (!w) return { code: 'unsupported' }; w.requestFetch(cat); return { code: 'ok' }; }
       case 'publish_definition': { const bad = need(); if (bad) return bad; this.publishQueue.push(key); return { code: 'ok' }; } // Senden folgt nach dem Befehlsdurchlauf
       case 'request_diagnostics': return { code: 'ok', data: this.#diag() };

@@ -13,7 +13,7 @@ final class CatalogSchema
     /** Quelltypen, die der Agent tatsächlich verarbeitet. html und opml sind (noch) keine Laufzeit-Quelltypen: OPML dient nur dem Import/Export von Feed-Sammlungen, HTML-Discovery ist nicht umgesetzt. */
     /** CSV-Trennzeichen (Quelltyp csv): Komma, Semikolon, Tabulator oder automatische Erkennung (mehrdeutig = Fehler). */
     /** Quellenspezifische Aktualität (einzige Wahrheit für Validierung und catalog_capabilities). */
-    public const FRESHNESS_KINDS = ['news', 'historical', 'events', 'reglements'];
+    public const FRESHNESS_KINDS = ['news', 'historical', 'events', 'reglements', 'facts', 'documents'];
     public const FRESHNESS_BASES = ['published', 'updated', 'verified', 'season', 'validity', 'none'];
     public const FRESHNESS_SEVERITIES = ['critical', 'error', 'warning'];
     public const FRESHNESS_MAX_AGE = [1, 3650];
@@ -97,10 +97,11 @@ final class CatalogSchema
         return ['schemaVersion' => 1, 'id' => $id, 'name' => $name, 'version' => $version, 'category' => $category, 'visibility' => $vis,
             'description' => mb_substr(trim((string) ($d['description'] ?? '')), 0, 300), 'retention_days' => $ret, 'history_days' => $hist,
             'sources' => $sources, 'processing' => $steps, 'policy' => ['reviewRequired' => true, 'autoPublish' => false]]
-            + (isset($d['linkPolicy']) ? ['linkPolicy' => self::linkPolicy((array) $d['linkPolicy'])] : []);
+            + (isset($d['linkPolicy']) ? ['linkPolicy' => self::linkPolicy((array) $d['linkPolicy'])] : [])
+            + (isset($d['factSchemas']) ? ['factSchemas' => FactSchemas::validate($d['factSchemas'])] : []); // ADR-CATALOG-031
     }
 
-    public const LINK_TYPES = ['html', 'json', 'text', 'markdown'];
+    public const LINK_TYPES = ['html', 'json', 'text', 'markdown', 'pdf'];
 
     /**
      * Link-Richtlinie für den Deep Link Fetcher (ADR-CATALOG-015): nur ausdrücklich freigegebene Hosts/Pfade/Typen. Standard: aus.
@@ -124,16 +125,94 @@ final class CatalogSchema
             }
             $paths[$x] = $x;
         }
+        // ADR-CATALOG-031 (M3): exakte Pfade, Ausschlüsse und Budgets – nur gesetzt, wenn angegeben (alte Richtlinien und ihre Hashes bleiben unverändert)
+        $lists = [];
+        foreach (['exactPaths', 'exclude'] as $k) {
+            if (!isset($p[$k])) {
+                continue;
+            }
+            $l = [];
+            foreach ((array) $p[$k] as $x) {
+                $x = trim((string) $x);
+                if (preg_match('#^/[A-Za-z0-9._~/-]{0,99}$#', $x) !== 1) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: ' . $k . ' ungültig.');
+                }
+                $l[$x] = $x;
+            }
+            if (count($l) > 20) {
+                throw new \InvalidArgumentException('Link-Richtlinie: höchstens 20 Einträge in ' . $k . '.');
+            }
+            $lists[$k] = array_values($l);
+        }
+        // Prioritäten und Klassifikation (Regressionskorrektur GMM): Textbausteine statt regulärer Ausdrücke (kein ReDoS); nur gesetzt, wenn angegeben
+        $token = static function (mixed $x, string $what): string {
+            $x = strtolower(trim((string) $x));
+            if (preg_match('#^[a-z0-9._~/-]{1,60}$#', $x) !== 1) {
+                throw new \InvalidArgumentException('Link-Richtlinie: ' . $what . ' ungültig (1–60 Zeichen a–z, 0–9, . _ ~ / -).');
+            }
+            return $x;
+        };
+        if (isset($p['excludePatterns'])) {
+            $l = [];
+            foreach ((array) $p['excludePatterns'] as $x) {
+                $l[$token($x, 'excludePatterns')] = true;
+            }
+            if (count($l) > 20) {
+                throw new \InvalidArgumentException('Link-Richtlinie: höchstens 20 Einträge in excludePatterns.');
+            }
+            $lists['excludePatterns'] = array_keys($l);
+        }
+        if (isset($p['prefer'])) {
+            $l = [];
+            foreach ((array) $p['prefer'] as $x) {
+                $w = is_array($x) ? filter_var($x['weight'] ?? 3, FILTER_VALIDATE_INT) : false;
+                if (!is_array($x) || $w === false || $w < -10 || $w > 10) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: prefer braucht {match, weight −10…10}.');
+                }
+                $l[] = ['match' => $token($x['match'] ?? '', 'prefer.match'), 'weight' => $w];
+            }
+            if (count($l) > 20) {
+                throw new \InvalidArgumentException('Link-Richtlinie: höchstens 20 Einträge in prefer.');
+            }
+            $lists['prefer'] = $l;
+        }
+        if (isset($p['classify'])) {
+            $c = is_array($p['classify']) ? $p['classify'] : [];
+            $o = [];
+            foreach (['docType', 'class'] as $k) {
+                foreach ((array) ($c[$k] ?? []) as $m => $v) {
+                    if (preg_match('/^[A-Za-z0-9_-]{1,24}$/', (string) $v) !== 1 || count($o[$k] ?? []) >= 20) {
+                        throw new \InvalidArgumentException('Link-Richtlinie: classify.' . $k . ' ungültig.');
+                    }
+                    $o[$k][$token($m, 'classify.' . $k)] = (string) $v;
+                }
+            }
+            if (!empty($c['season'])) {
+                $o['season'] = true;
+            }
+            $lists['classify'] = $o;
+        }
+        $budgets = [];
+        foreach (['maxDepth' => [1, 2], 'maxRequests' => [1, 100], 'maxTotalBytes' => [100_000, 20_000_000], 'maxRunSeconds' => [5, 300]] as $k => [$lo, $hi]) {
+            if (!isset($p[$k])) {
+                continue;
+            }
+            $v = filter_var($p[$k], FILTER_VALIDATE_INT);
+            if ($v === false || $v < $lo || $v > $hi) {
+                throw new \InvalidArgumentException('Link-Richtlinie: ' . $k . ' muss zwischen ' . $lo . ' und ' . $hi . ' liegen.');
+            }
+            $budgets[$k] = $v;
+        }
         $types = array_values(array_unique(array_map('strval', (array) ($p['types'] ?? ['html', 'json', 'text']))));
         if (!$types || array_diff($types, self::LINK_TYPES)) {
-            throw new \InvalidArgumentException('Link-Richtlinie: Dokumenttypen nur html, json, text, markdown.');
+            throw new \InvalidArgumentException('Link-Richtlinie: Dokumenttypen nur html, json, text, markdown, pdf.');
         }
         $links = (int) ($p['maxLinks'] ?? 2);
         $bytes = (int) ($p['maxBytes'] ?? 1_000_000);
         if (count($hosts) > 20 || count($paths) > 10 || $links < 1 || $links > 5 || $bytes < 50_000 || $bytes > 2_000_000) {
             throw new \InvalidArgumentException('Link-Richtlinie: höchstens 20 Hosts, 10 Pfade, 1–5 Links je Eintrag, 50 KB–2 MB je Abruf.');
         }
-        return ['enabled' => ($p['enabled'] ?? false) === true && $hosts !== [], 'hosts' => array_values($hosts), 'paths' => array_values($paths), 'types' => $types, 'maxLinks' => $links, 'maxBytes' => $bytes];
+        return ['enabled' => ($p['enabled'] ?? false) === true && $hosts !== [], 'hosts' => array_values($hosts), 'paths' => array_values($paths), 'types' => $types, 'maxLinks' => $links, 'maxBytes' => $bytes] + $lists + $budgets;
     }
 
     /** @param array<string,mixed> $s @param array<string,bool> $seen @return array<string,mixed> */

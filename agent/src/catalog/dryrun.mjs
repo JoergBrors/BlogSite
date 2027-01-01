@@ -8,7 +8,8 @@ import { runEnrichment } from './enrich/engine.mjs';
 import { analyzeBody } from './probe.mjs';
 import { findIdentifiersDetailed } from './enrich/extractors.mjs';
 import { buildContext, knowledgeText } from '../research/context.mjs';
-import { fetchReference, selectLinks, linkPolicyHash, normalizeLink } from './deeplink.mjs';
+import { fetchReference, selectLinks, linkPolicyHash, normalizeLink, classifyDoc } from './deeplink.mjs';
+import { extractFacts, uploadShape } from './facts-engine.mjs';
 
 export const STAGES = ['discovery', 'parsing', 'mapping', 'filtering', 'normalization', 'deduplication', 'lookup', 'enrichment', 'deeplinks', 'persistence', 'knowledge', 'mcp', 'llm_context'];
 export const STAGE_STATUS = ['ok', 'failed', 'skipped', 'simulated', 'blocked'];
@@ -88,7 +89,8 @@ export async function runDryRun(cat, o = {}) {
   }
   // Deep Links (ADR-CATALOG-015): Kandidaten aus canonical_url, Belegen UND den extrahierten Referenzen der Anreicherung; erst gegen die Richtlinie filtern, dann begrenzen.
   // Nachweis nur durch tatsächlich abgerufene Dokumente: ohne Abruf bleibt die Stufe skipped/failed, nie ok.
-  const lp = def.linkPolicy; const docsOut = []; const docFails = [];
+  const lp = def.linkPolicy; const docsOut = []; const docFails = []; const factsOut = []; // ADR-CATALOG-031: Fakten aus den abgerufenen Dokumenten (Schemas = Catalog-Daten)
+  const factTotals = { schemas: (def.factSchemas ?? []).length, documents: 0, documentsWithSchema: 0, tables: 0, extracted: 0, rejectedRows: 0, conflicts: 0, duplicates: 0, byType: {}, matched: {}, issues: [], missingRequired: 0, expired: 0, sample: [] };
   await timed('deeplinks', async (st) => {
     st.in = recs.length;
     if (!lp?.enabled) { st.status = 'skipped'; st.na = 'Deep Links nicht aktiviert (linkPolicy.enabled=false)'; return; }
@@ -106,21 +108,24 @@ export async function runDryRun(cat, o = {}) {
         budget--; totals.requested++; const b0 = used.bytes; const t0 = now(); const fromRef = refs.some((u) => normalizeLink(u) === url);
         const r = await fetchReference(url, lp, { ...fo, purpose: 'deeplink' }); const bytes = used.bytes - b0;
         totals.bytes += bytes; if (fromRef) totals.fromReferences++;
-        if (r.code === 'ok') { totals.ok++; docs.push({ url, code: 'ok', type: r.doc.type, bytes, ms: now() - t0, hash: r.doc.hash.slice(0, 12), sections: r.doc.sections.length, src: rec._src ?? null, ref: fromRef }); docsOut.push({ url, title: r.doc.title, type: r.doc.type, hash: r.doc.hash, sections: r.doc.sections.slice(0, 6).map((s) => ({ h: String(s.h ?? '').slice(0, 200), t: String(s.t ?? '').slice(0, 800) })), facts: (r.doc.facts ?? []).slice(0, 10), source: rec._src ?? '' }); }
+        if (r.code === 'ok') { totals.ok++; docs.push({ url, code: 'ok', type: r.doc.type, bytes, ms: now() - t0, hash: r.doc.hash.slice(0, 12), sections: r.doc.sections.length, truncated: r.doc.truncation?.truncated ?? null, ...classifyDoc(lp, url, r.doc.title), parent: !!rec.canonical_url, src: rec._src ?? null, ref: fromRef }); docsOut.push({ url, title: r.doc.title, type: r.doc.type, hash: r.doc.hash, sections: r.doc.sections.slice(0, 6).map((s) => ({ h: String(s.h ?? '').slice(0, 200), t: String(s.t ?? '').slice(0, 800) })), facts: (r.doc.facts ?? []).slice(0, 10), source: rec._src ?? '', truncation: r.doc.truncation, ...classifyDoc(lp, url, r.doc.title), ...(rec.canonical_url ? { parentUrl: rec.canonical_url } : {}), ...(r.doc.tables?.length ? { tables: r.doc.tables.slice(0, 5).map((t) => ({ ...t, rows: t.rows.slice(0, 5) })) } : {}), extraction: r.doc.extraction, adapterVersion: r.doc.adapterVersion, bytes: r.doc.bytes });
+          if (factTotals.schemas) { factTotals.documents++; const fx = extractFacts(def, { url, source: rec._src ?? '', html: r.raw, pdf: r.rawPdf }); if (fx.schemas) { factTotals.documentsWithSchema++; for (const t of fx.matchedTypes) factTotals.matched[t] = (factTotals.matched[t] ?? 0) + 1; factTotals.tables += fx.tables; factTotals.extracted += fx.facts.length; factTotals.rejectedRows += fx.rejected.length; factTotals.conflicts += fx.conflicts.length; factTotals.duplicates += fx.duplicates; factTotals.missingRequired += fx.rejected.filter((x) => x.reason.some((y) => /missing/.test(y))).length; for (const [t, n] of Object.entries(fx.byType)) factTotals.byType[t] = (factTotals.byType[t] ?? 0) + n; factTotals.issues.push(...fx.issues);
+            const today = new Date(now()).toISOString().slice(0, 10); for (const f of fx.facts) { const sch = def.factSchemas.find((x) => x.type === f.type); const u = sch?.validity?.untilField ? f.normalized[sch.validity.untilField] : null; if (u && u < today) factTotals.expired++; if (factsOut.length < 500) factsOut.push({ ...uploadShape(f), source: rec._src ?? '', url }); if (factTotals.sample.length < 5) factTotals.sample.push({ type: f.type, key: f.naturalKey }); } } } }
         else { totals.failed++; totals.byCode[r.code] = (totals.byCode[r.code] ?? 0) + 1; docs.push({ url, code: r.code, bytes, ms: now() - t0, src: rec._src ?? null, ref: fromRef }); docFails.push({ url, status: r.code, source: rec._src ?? '' }); }
       }
     }
     if (exhausted) st.gaps.push(`deeplink_budget:${totals.skipped.budget}`);
     for (const [c, n] of Object.entries(totals.byCode)) st.gaps.push(`deeplink_failed:${c}:${n}`);
-    st.requests = totals.requested; st.cacheHits = 0; st.out = { ...totals, documents: docs.slice(0, 20).map((d) => ({ ...d, url: d.url.slice(0, 200) })), cache: 'leer (Dry-Run)' };
+    factTotals.issues = factTotals.issues.slice(0, 20); st.requests = totals.requested; st.cacheHits = 0; st.out = { ...totals, ...(factTotals.schemas ? { facts: factTotals } : {}), documents: docs.slice(0, 20).map((d) => ({ ...d, url: d.url.slice(0, 200) })), cache: 'leer (Dry-Run)' };
     if (!totals.eligible) { st.status = 'failed'; st.errors.push('deeplink_no_eligible_links'); st.gaps.push(`deeplink_candidates:${totals.candidates}`, ...Object.entries(totals.skipped).map(([k, n]) => `deeplink_skipped:${k}:${n}`)); return; }
     st.status = totals.ok === 0 ? 'failed' : 'ok'; if (!totals.ok) st.errors.push('deeplink_no_document_fetched');
   });
   const keyed = recs.map((r) => ({ ...r, _key: r._src ? `${r._src}|${r.external_id}` : String(r.external_id) }));
   const sink = o.sink ?? memorySink();
-  await timed('persistence', async (st) => { st.in = keyed.length; const r = await sink.store(keyed, en.enriched ?? {}, { results: en.results ?? [], configHash: cat.configHash, documents: docsOut, documentFailures: docFails }); st.out = { stored: r.stored, rejected: r.rejected.length, ...(r.rejected.length ? { rejectedItems: r.rejected.slice(0, 10).map((x) => ({ id: String(x.id ?? '-').slice(0, 60), src: x.src ?? null, rule: x.rule ?? null, code: String(x.code ?? '').slice(0, 40), reason: x.reason ?? null })) } : {}) }; st.errors.push(...r.rejected.slice(0, 5).map((x) => x.code)); st.status = sink.simulated ? 'simulated' : (r.rejected.length ? 'failed' : 'ok'); });
+  await timed('persistence', async (st) => { st.in = keyed.length; const r = await sink.store(keyed, en.enriched ?? {}, { results: en.results ?? [], configHash: cat.configHash, documents: docsOut, documentFailures: docFails, facts: factsOut }); st.out = { stored: r.stored, rejected: r.rejected.length, ...(r.rejected.length ? { rejectedItems: r.rejected.slice(0, 10).map((x) => ({ id: String(x.id ?? '-').slice(0, 60), src: x.src ?? null, rule: x.rule ?? null, code: String(x.code ?? '').slice(0, 40), reason: x.reason ?? null })) } : {}) }; st.errors.push(...r.rejected.slice(0, 5).map((x) => x.code)); st.status = sink.simulated ? 'simulated' : (r.rejected.length ? 'failed' : 'ok'); });
   { // Server-Replay der Dokumente (Speicherung, Indexierung, MCP-Abruf) an die Stufe hängen; ohne Replay bleibt es unbelegt (persisted/mcp = null)
-    const dl = stages.deeplinks; const rd = sink.replay?.stages?.documents;
+    const dl = stages.deeplinks; const rd = sink.replay?.stages?.documents; const rf = sink.replay?.stages?.facts;
+    if (dl.out?.facts) { dl.out.facts.replay = rf ? { status: rf.status, submitted: rf.submitted ?? 0, inserted: rf.inserted ?? 0, updated: rf.updated ?? 0, unchanged: rf.unchanged ?? 0, conflicts: rf.conflicts ?? 0, stored: rf.stored ?? 0, rejected: rf.rejected ?? {}, ...(rf.mcp ? { mcp: { status: rf.mcp.status, tool: rf.mcp.tool, total: rf.mcp.total ?? 0, returned: rf.mcp.returned ?? 0 } } : {}) } : null; if (!rf && factsOut.length) dl.gaps.push('facts_replay_unverified'); }
     if (dl.out && docsOut.length) { dl.out.replay = rd ? { status: rd.status, stored: rd.stored, sections: rd.sections, rejected: rd.rejected, mcp: rd.mcp } : null; if (!rd) dl.gaps.push('deeplink_replay_unverified'); else if (rd.status === 'failed') { dl.status = 'failed'; dl.errors.push('deeplink_replay_failed'); } }
   }
   const items = keyed.map((r) => { const e = en.enriched?.[r._key]?.enrichment ?? {}; const own = findIdentifiersDetailed([r.external_id, r.title, r.summary].join('\n'), ['cve', 'ghsa', 'adv']).ids; const merged = {}; for (const src of [own, e.identifiers ?? {}]) for (const [t, vs] of Object.entries(src)) merged[t] = [...new Set([...(merged[t] ?? []), ...(vs ?? [])])]; // Kennungen aus dem Datensatz selbst und aus der Anreicherung
