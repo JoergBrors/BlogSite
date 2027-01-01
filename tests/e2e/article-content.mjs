@@ -39,7 +39,7 @@ try {
   ok(['article_get_content', 'article_get_outline', 'article_get_section', 'article_get_sources', 'article_get_media', 'article_get_version'].every((n) => tools.includes(n)) && !tools.some((n) => /create|revision|publish|draft|request/.test(n)), 'Public MCP: Lesewerkzeuge vorhanden, keine Schreibwerkzeuge');
   // Cursor: manipuliert, Versionswechsel, Rückzug
   const first = J(await send(base + '/content?limit=5000')); const c0 = first.nextCursor;
-  const bad = await send(base + '/content?cursor=' + encodeURIComponent(c0.slice(0, -3) + 'abc')); ok(bad.status === 400 && J(bad).error === 'cursor_invalid', 'manipulierter Cursor: 400 cursor_invalid');
+  const bad = await send(base + '/content?cursor=' + encodeURIComponent(c0.slice(0, -1) + (c0.endsWith('0') ? '1' : '0'))); ok(bad.status === 400 && J(bad).error === 'cursor_invalid', 'manipulierter Cursor: 400 cursor_invalid');
   php('article-content-seed.php', 'edit');
   const stale = await send(base + '/content?cursor=' + encodeURIComponent(c0)); ok(stale.status === 409 && J(stale).error === 'cursor_stale', 'Versionswechsel während der Paginierung: 409 cursor_stale');
   const fresh = J(await send(base + '/content?limit=5000')); const c1 = fresh.nextCursor;
