@@ -110,7 +110,8 @@ final class CatalogSchema
     public const TOP_KEYS = ['schemaVersion', 'id', 'name', 'version', 'category', 'visibility', 'description', 'retention_days', 'history_days', 'sources', 'processing', 'policy', 'linkPolicy', 'factSchemas', 'expectations', 'enrichment', 'compatibility'];
     public const LINK_POLICY_KEYS = ['enabled', 'hosts', 'paths', 'types', 'maxLinks', 'maxBytes', 'exactPaths', 'exclude', 'excludePatterns', 'prefer', 'classify', 'maxDepth', 'maxRequests', 'maxTotalBytes', 'maxRunSeconds'];
     public const PREFER_KEYS = ['match', 'weight'];
-    public const CLASSIFY_KEYS = ['docType', 'class', 'season'];
+    public const CLASSIFY_KEYS = ['docType', 'class', 'season', 'from', 'multiClass', 'seasonPattern'];
+    public const CLASSIFY_SOURCES = ['url', 'title', 'heading', 'caption'];
     public const EXPECT_KEYS = ['facts', 'documents'];
     public const EXPECT_DOC_KEYS = ['min', 'byClass', 'byDocType', 'byContentType', 'bySeason'];
 
@@ -266,6 +267,26 @@ final class CatalogSchema
             }
             if (!empty($c['season'])) {
                 $o['season'] = true;
+            }
+            if (isset($c['from'])) {
+                $f = is_array($c['from']) ? array_values(array_unique($c['from'])) : [];
+                if ($f === [] || array_diff($f, self::CLASSIFY_SOURCES) !== []) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.from nur ' . implode('|', self::CLASSIFY_SOURCES) . '.');
+                }
+                $o['from'] = $f;
+            }
+            if (isset($c['multiClass'])) {
+                if (!is_string($c['multiClass']) || preg_match('/^[A-Za-z0-9_-]{1,24}$/', $c['multiClass']) !== 1) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.multiClass ungültig.');
+                }
+                $o['multiClass'] = $c['multiClass'];
+            }
+            if (isset($c['seasonPattern'])) {
+                $sp = $c['seasonPattern'];
+                if (!is_string($sp) || $sp === '' || mb_strlen($sp) > 80 || @preg_match('/' . str_replace('/', '\\/', $sp) . '/i', '') === false || !str_contains($sp, '(')) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.seasonPattern braucht einen gültigen Ausdruck mit Gruppe für das Jahr (≤ 80 Zeichen).');
+                }
+                $o['seasonPattern'] = $sp;
             }
             $lists['classify'] = $o;
         }

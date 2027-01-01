@@ -16,10 +16,8 @@ import { extractHtmlLinks, selectLinks } from '../catalog/deeplink.mjs';
 export const TEST_KINDS = Object.freeze(['fixture', 'contract', 'integration', 'live', 'parity', 'regression', 'fault']);
 export const REGISTRY_VERSION = 1;
 
-const pkg = (() => { try { return JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')); } catch { return {}; } })();
-export const AGENT_VERSION = String(pkg.version ?? '0');
-/** Build-Commit nur aus Umgebung/build-info.json (sonst null = unbekannt, nie geraten). */
-export const BUILD_COMMIT = (() => { let c = process.env.AGENT_BUILD_COMMIT ?? null; if (!c) { try { c = JSON.parse(readFileSync(new URL('../../build-info.json', import.meta.url), 'utf8')).commit ?? null; } catch { /* nicht vorhanden */ } } return c ? String(c).slice(0, 40) : null; })();
+import { AGENT_VERSION, BUILD_COMMIT } from '../runtime-info.mjs';
+export { AGENT_VERSION, BUILD_COMMIT };
 
 const host = (u) => new URL(u).hostname;
 const CT = ['application/json', 'application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml', 'text/csv', 'text/html', 'text/plain'];

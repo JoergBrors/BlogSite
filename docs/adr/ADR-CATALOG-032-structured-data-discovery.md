@@ -16,3 +16,13 @@ Status: angenommen (nur DEV, keine Aktivierung, keine PROD-Änderung)
 
 ## Einschränkungen
 Keine Live-Abrufe der GMM-Seiten; PDF-Tabellen best effort. Laufzeitprüfung „unsupported config“ im Agent nutzt die JSON nur für Content-Types; die strikte Ablehnung erfolgt serverseitig beim Validieren/Import.
+
+## Nachtrag: Structured Data Regression (P0/P1)
+- **Spaltenmapping:** `position` (ab 1, nach Auflösung von colspan/rowspan), `join` + `separator` (Mehrspalten-Zusammenführung in ein string-Feld), `transform` (trim, collapse_space, lower, upper, replace, strip_prefix, strip_suffix, extract; feste Reihenfolge, kein Code, Muster ≤ 80 Zeichen). Leere Kopfzellen („#“) passen nie auf Namen; dafür gibt es `position`.
+- **Selektor-Alternativen:** `headerHasAny`, `headingAny`, `minColumns` neben `headerHas` (alle) und `heading`.
+- **Feldfehler:** verworfene Zeilen tragen `fields[{field, code, expected, sample}]` (Beispielwert ≤ 40 Zeichen); das Gate `facts_rows_valid` weist Feldfehler-Zähler und bis zu 10 Stichproben aus.
+- **Dokumente:** Medien und fremde Dateitypen (Bilder, Video, Archive, Skripte, Office) werden vor dem HTTP-Abruf mit `media_excluded` ausgeschlossen (PHP `LinkPolicy::MEDIA_EXTENSIONS` = Agent, Paritätstest); PDF nur bei erlaubtem Typ. `classify.from` (url, title, heading, caption), `classify.multiClass` (klassenübergreifend), Saison nur bei eindeutigem Jahr (Upload-Ordner zählen nie, mehrere Jahre ⇒ unbekannt) oder per `seasonPattern`.
+- **Report:** Gates `runtime_compatible` (Agent-Version gegen die von der Discovery geforderte Mindestversion; Build-Commit oder „unbekannt“) und `lifecycle_hashes` (Link-Richtlinien-Hash, Faktenschema-Hash, Adapter-Versionen); Expectations geben alle Einzelwerte aus.
+- **Runtime:** Agent 0.2.9; Build-Commit über `--build-arg BUILD_COMMIT=$(git rev-parse HEAD)` bzw. `AGENT_BUILD_COMMIT`. Ohne Angabe bleibt er ausdrücklich unbekannt.
+- Die GMM-Referenz nutzt Positionen 1–6 und Join für den vollständigen Fahrernamen; die Expectations (36/10, PDF ≥ 1) wurden nicht reduziert.
+- Nicht nachgewiesen: Live-Abruf der GMM-Seiten und die tatsächlich eingesetzte Runtime (0.2.9 muss noch bereitgestellt werden).

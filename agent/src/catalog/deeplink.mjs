@@ -27,11 +27,14 @@ export function linkPolicyHash(p) {
 }
 
 /** Prüfung einer Adresse gegen die Richtlinie – dieselbe Regel wie serverseitig (Host exakt, Pfad als Präfix; leere Pfadliste = alle Pfade). @returns {string|null} Fehlercode oder null */
+/** Dateiendungen, die nie als Dokument abgerufen werden (Bilder, Medien, Archive, Skripte, Office): Ausschluss VOR dem HTTP-Abruf (Spiegel: LinkPolicy::MEDIA_EXTENSIONS). PDF nur, wenn die Richtlinie den Typ pdf erlaubt. */
+export const MEDIA_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico', 'bmp', 'tif', 'tiff', 'avif', 'heic', 'mp3', 'wav', 'ogg', 'mp4', 'webm', 'mov', 'avi', 'mkv', 'zip', 'gz', 'tar', '7z', 'rar', 'exe', 'msi', 'dmg', 'css', 'js', 'map', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'];
 export function policyCheck(policy, url) {
   let u; try { u = new URL(url); } catch { return 'invalid'; }
   if (u.protocol !== 'https:' || u.username || u.password) return 'invalid';
   if (!(policy?.enabled && (policy.hosts ?? []).includes(u.hostname.toLowerCase()))) return 'host_not_allowed';
-  const path = u.pathname; if ((policy.exclude ?? []).some((x) => path.startsWith(x))) return 'excluded'; // Ausschlüsse gewinnen immer
+  const path = u.pathname; const ext = /\.([a-z0-9]{1,5})$/i.exec(path)?.[1]?.toLowerCase(); if (ext && MEDIA_EXTENSIONS.includes(ext)) return 'media_excluded'; if (ext === 'pdf' && !(policy.types ?? []).includes('pdf')) return 'type_not_allowed';
+  if ((policy.exclude ?? []).some((x) => path.startsWith(x))) return 'excluded'; // Ausschlüsse gewinnen immer
   const low = path.toLowerCase(); if ((policy.excludePatterns ?? []).some((x) => low.includes(x))) return 'excluded_pattern';
   const pre = policy.paths ?? []; const exact = policy.exactPaths ?? []; const trim = (x) => x.replace(/\/+$/, '');
   if ((pre.length || exact.length) && !exact.some((e) => trim(path) === trim(e)) && !pre.some((p) => path.startsWith(p))) return 'path_not_allowed';
@@ -65,10 +68,21 @@ export function selectLinks(policy, urls, o = {}) {
  * Dokumentklassifikation aus der Link-Richtlinie (`classify`): Dokumenttyp und Klasse über Textbausteine in Pfad/Titel, Saison als erste Jahreszahl 19xx/20xx in Pfad, sonst Titel.
  * Unbekanntes bleibt weggelassen (nie geraten). @returns {{docType?:string, docClass?:string, season?:number}}
  */
-export function classifyDoc(policy, url, title = '') {
-  const c = policy?.classify; if (!c) return {}; let path = ''; try { path = new URL(url).pathname; } catch { /* ohne Pfad */ } const hay = `${path} ${title}`.toLowerCase(); const out = {};
-  for (const [k, f] of [['docType', 'docType'], ['class', 'docClass']]) for (const [m, v] of Object.entries(c[k] ?? {})) if (hay.includes(m)) { out[f] = v; break; }
-  if (c.season) { const re = /(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/; const y = re.exec(path) ?? re.exec(title); if (y) out.season = Number(y[1]); }
+export const docCtx = (doc) => ({ heading: doc?.sections?.[0]?.h ?? '', caption: (doc?.tables ?? []).map((t) => t.heading ?? t.caption ?? '').join(' ') });
+export function classifyDoc(policy, url, title = '', ctx = {}) {
+  const c = policy?.classify; if (!c) return {}; let path = ''; try { path = new URL(url).pathname; } catch { /* ohne Pfad */ }
+  const parts = { url: path, title, heading: ctx.heading ?? '', caption: ctx.caption ?? '' }; const from = c.from?.length ? c.from : ['url', 'title']; const hay = from.map((k) => parts[k] ?? '').join(' ').toLowerCase(); const out = {};
+  for (const [k, f] of [['docType', 'docType'], ['class', 'docClass']]) {
+    const hits = [...new Set(Object.entries(c[k] ?? {}).filter(([m]) => hay.includes(m)).map(([, v]) => v))];
+    if (k === 'class' && c.multiClass && hits.length > 1) out.docClass = c.multiClass; // klassenübergreifendes Dokument: als solches ausweisen, nie eine Klasse raten
+    else if (hits.length) out[f] = hits[0];
+  }
+  if (c.season) { // Saison nie aus Upload-Ordnern (/uploads/2024/05/) oder mehrdeutig ableiten: nur ein eindeutiges Jahr in den gewählten Quellen
+    const re = /(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/g; const ys = new Set();
+    for (const k of from) { const t = k === 'url' ? path.replace(/\/uploads\/\d{4}\/\d{2}\//gi, '/') : parts[k]; for (const m of String(t).matchAll(re)) ys.add(Number(m[1])); }
+    if (c.seasonPattern) { try { const m = new RegExp(c.seasonPattern, 'i').exec(`${path} ${title}`); if (m?.[1]) { ys.clear(); ys.add(Number(m[1])); } } catch { /* ungültig: ignoriert */ } }
+    if (ys.size === 1) out.season = [...ys][0]; else if (ys.size > 1) out.seasonAmbiguous = [...ys].sort();
+  }
   return out;
 }
 

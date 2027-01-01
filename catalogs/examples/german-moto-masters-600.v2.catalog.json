@@ -309,12 +309,18 @@
       "dataClass": "fact",
       "naturalKey": [
         "season",
+        "class",
         "rank"
       ],
       "fields": [
         {
           "name": "season",
           "type": "integer",
+          "required": true
+        },
+        {
+          "name": "class",
+          "type": "string",
           "required": true
         },
         {
@@ -345,6 +351,14 @@
           "name": "points",
           "type": "decimal",
           "required": true
+        },
+        {
+          "name": "rider",
+          "type": "string",
+          "required": true,
+          "normalize": [
+            "collapse_space"
+          ]
         }
       ],
       "extract": {
@@ -352,50 +366,57 @@
         "urlMatch": "/ergebnisse_600ccm/?$",
         "select": {
           "headerHas": [
-            "Platz",
-            "Punkte"
-          ]
+            "Platz"
+          ],
+          "minColumns": 6
         },
         "columns": [
           {
             "name": "rank",
+            "position": 1,
             "from": [
               "Platz"
             ]
           },
           {
             "name": "first_name",
-            "from": [
-              "Fahrer Vorname"
-            ]
+            "position": 2
           },
           {
             "name": "last_name",
-            "from": [
-              "Fahrer Nachname"
-            ]
+            "position": 3
+          },
+          {
+            "name": "rider",
+            "join": [
+              2,
+              3
+            ],
+            "separator": " "
           },
           {
             "name": "number",
-            "from": [
-              "Startnummer"
+            "position": 4,
+            "transform": [
+              "trim",
+              {
+                "op": "strip_prefix",
+                "value": "#"
+              }
             ]
           },
           {
             "name": "bike",
-            "from": [
-              "Motorrad"
-            ]
+            "position": 5
           },
           {
             "name": "points",
-            "from": [
-              "Punkte"
-            ]
+            "position": 6
           }
         ],
         "constants": {
-          "season": 2026
+          "season": 2026,
+          "class": "600"
         },
         "locale": "de"
       }
@@ -406,12 +427,18 @@
       "dataClass": "fact",
       "naturalKey": [
         "season",
+        "class",
         "rank"
       ],
       "fields": [
         {
           "name": "season",
           "type": "integer",
+          "required": true
+        },
+        {
+          "name": "class",
+          "type": "string",
           "required": true
         },
         {
@@ -442,6 +469,14 @@
           "name": "points",
           "type": "decimal",
           "required": true
+        },
+        {
+          "name": "rider",
+          "type": "string",
+          "required": true,
+          "normalize": [
+            "collapse_space"
+          ]
         }
       ],
       "extract": {
@@ -449,50 +484,57 @@
         "urlMatch": "/rookie-of-the-year-600ccm/?$",
         "select": {
           "headerHas": [
-            "Platz",
-            "Punkte"
-          ]
+            "Platz"
+          ],
+          "minColumns": 6
         },
         "columns": [
           {
             "name": "rank",
+            "position": 1,
             "from": [
               "Platz"
             ]
           },
           {
             "name": "first_name",
-            "from": [
-              "Fahrer Vorname"
-            ]
+            "position": 2
           },
           {
             "name": "last_name",
-            "from": [
-              "Fahrer Nachname"
-            ]
+            "position": 3
+          },
+          {
+            "name": "rider",
+            "join": [
+              2,
+              3
+            ],
+            "separator": " "
           },
           {
             "name": "number",
-            "from": [
-              "Startnummer"
+            "position": 4,
+            "transform": [
+              "trim",
+              {
+                "op": "strip_prefix",
+                "value": "#"
+              }
             ]
           },
           {
             "name": "bike",
-            "from": [
-              "Motorrad"
-            ]
+            "position": 5
           },
           {
             "name": "points",
-            "from": [
-              "Punkte"
-            ]
+            "position": 6
           }
         ],
         "constants": {
-          "season": 2026
+          "season": 2026,
+          "class": "600"
         },
         "locale": "de"
       }

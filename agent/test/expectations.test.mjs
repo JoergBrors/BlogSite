@@ -15,7 +15,7 @@ test('36/10 Fakten und Dokumentabdeckung inkl. PDF: pass', () => {
 });
 test('verfehlte Zahlen und fehlendes PDF: fail mit Nachweis', () => {
   const r = expectationChecks(def, dl({ championship_standing: 37, rookie_standing: 9 }, [{ code: 'ok', docClass: '600', type: 'html' }, { code: 'ok', docClass: '125', type: 'html' }]));
-  assert.equal(v(r, 'expectations_facts'), 'fail'); assert.equal(r[0].evidence.length, 2);
+  assert.equal(v(r, 'expectations_facts'), 'fail'); assert.equal(r[0].evidence[0].values.length, 2); assert.equal(r[0].evidence[0].values.filter((x) => !x.ok).length, 2);
   assert.equal(v(r, 'expectations_documents'), 'fail'); assert.match(r[1].why, /byContentType:pdf/); assert.match(r[1].why, /byClass:600/);
 });
 test('Schema-Verzeichnis für den Agent liegt vor und weist application/pdf aus', () => {

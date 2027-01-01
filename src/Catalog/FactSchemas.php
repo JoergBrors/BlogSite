@@ -19,8 +19,11 @@ final class FactSchemas
     public const FIELD_KEYS = ['name', 'type', 'required', 'values', 'normalize'];
     public const VALIDITY_KEYS = ['fromField', 'untilField'];
     public const EXTRACT_KEYS = ['kind', 'urlMatch', 'sourceIds', 'select', 'columns', 'constants', 'locale', 'skipRowIf', 'headerStart', 'page'];
-    public const SELECT_KEYS = ['id', 'class', 'heading', 'index', 'headerHas'];
-    public const COLUMN_KEYS = ['name', 'from', 'loose'];
+    public const SELECT_KEYS = ['id', 'class', 'heading', 'index', 'headerHas', 'headerHasAny', 'headingAny', 'minColumns'];
+    public const COLUMN_KEYS = ['name', 'from', 'loose', 'position', 'join', 'separator', 'transform'];
+    public const TRANSFORM_OPS = ['trim', 'collapse_space', 'lower', 'upper', 'replace', 'strip_prefix', 'strip_suffix', 'extract'];
+    /** Parameter je Transformationsart (Objektform); einfache Arten sind Zeichenketten. */
+    public const TRANSFORM_PARAMS = ['replace' => ['find', 'with'], 'strip_prefix' => ['value'], 'strip_suffix' => ['value'], 'extract' => ['pattern', 'group']];
     public const FRESHNESS_KEYS = ['maxAgeDays', 'severity'];
     public const FRESHNESS_SEVERITIES = ['warning', 'error', 'critical'];
     /** Feldnormalisierung für Zeichenfelder (Agent und Server wenden dieselben Schritte an; idempotent). */
@@ -39,6 +42,47 @@ final class FactSchemas
     }
 
     /** Normalisierung eines Textwerts; gleiche Schritte wie agent/src/catalog/adapters/html-table.mjs. @param list<string> $ops */
+    /** @return list<string|array<string,mixed>> */
+    public static function transform(mixed $raw, string $where): array
+    {
+        if (!is_array($raw) || $raw === [] || count($raw) > 6) {
+            throw new \InvalidArgumentException('Faktenschema ' . $where . ': transform braucht 1–6 Schritte.');
+        }
+        $out = [];
+        foreach ($raw as $t) {
+            $op = is_array($t) ? (string) ($t['op'] ?? '') : (is_string($t) ? $t : '');
+            if (!in_array($op, self::TRANSFORM_OPS, true)) {
+                throw new \InvalidArgumentException('Faktenschema ' . $where . ': transform-Schritt ' . mb_substr($op, 0, 30) . ' nicht unterstützt.');
+            }
+            if (!isset(self::TRANSFORM_PARAMS[$op])) {
+                $out[] = $op;
+                continue;
+            }
+            $t = is_array($t) ? $t : [];
+            self::only($t, array_merge(['op'], self::TRANSFORM_PARAMS[$op]), 'Faktenschema ' . $where . ' transform ' . $op);
+            $o = ['op' => $op];
+            foreach (self::TRANSFORM_PARAMS[$op] as $p) {
+                if (!isset($t[$p])) {
+                    if ($p === 'group' || $p === 'with') {
+                        continue;
+                    }
+                    throw new \InvalidArgumentException('Faktenschema ' . $where . ': transform ' . $op . ' braucht ' . $p . '.');
+                }
+                $v = $t[$p];
+                $ok = $p === 'group' ? (is_int($v) && $v >= 0 && $v <= 9) : (is_string($v) && mb_strlen($v) <= ($p === 'pattern' ? 80 : 40) && ($v !== '' || $p === 'with'));
+                if ($ok && $p === 'pattern' && @preg_match('/' . str_replace('/', '\\/', $v) . '/u', '') === false) {
+                    $ok = false;
+                }
+                if (!$ok) {
+                    throw new \InvalidArgumentException('Faktenschema ' . $where . ': transform ' . $op . '.' . $p . ' ungültig.');
+                }
+                $o[$p] = $v;
+            }
+            $out[] = $o;
+        }
+        return $out;
+    }
+
     public static function normalizeText(string $v, array $ops): string
     {
         foreach ($ops as $op) {
@@ -207,7 +251,9 @@ final class FactSchemas
                 $sel[$k] = $v;
             } elseif ($k === 'index' && is_int($v) && $v >= 0 && $v < 100) {
                 $sel[$k] = $v;
-            } elseif ($k === 'headerHas' && is_array($v) && count($v) <= 10 && array_reduce($v, static fn($c, $x) => $c && is_string($x) && mb_strlen($x) <= 60, true)) {
+            } elseif ($k === 'minColumns' && is_int($v) && $v >= 1 && $v <= 60) {
+                $sel[$k] = $v;
+            } elseif (in_array($k, ['headerHas', 'headerHasAny', 'headingAny'], true) && is_array($v) && $v !== [] && count($v) <= 10 && array_reduce($v, static fn($c, $x) => $c && is_string($x) && $x !== '' && mb_strlen($x) <= 60, true)) {
                 $sel[$k] = array_values($v);
             } else {
                 throw new \InvalidArgumentException('Faktenschema ' . $type . ': select.' . (string) $k . ' ungültig.');
@@ -223,7 +269,36 @@ final class FactSchemas
                 throw new \InvalidArgumentException('Faktenschema ' . $type . ': Spalte verweist auf unbekanntes Feld ' . mb_substr($n, 0, 40) . '.');
             }
             $from = array_slice(array_values(array_filter(array_map('strval', (array) ($c['from'] ?? [])), static fn($x) => $x !== '' && mb_strlen($x) <= 80)), 0, 10);
-            $cols[] = ['name' => $n, 'from' => $from] + (($c['loose'] ?? false) === true ? ['loose' => true] : []);
+            $col = ['name' => $n, 'from' => $from] + (($c['loose'] ?? false) === true ? ['loose' => true] : []);
+            if (isset($c['position'])) {
+                if (!is_int($c['position']) || $c['position'] < 1 || $c['position'] > 60 || isset($c['join'])) {
+                    throw new \InvalidArgumentException('Faktenschema ' . $type . ': Spalte ' . $n . ': position 1–60 (nicht zusammen mit join).');
+                }
+                $col['position'] = $c['position'];
+            }
+            if (isset($c['join'])) {
+                $j = is_array($c['join']) ? array_values($c['join']) : [];
+                $ft = '';
+                foreach ($fields as $fd) {
+                    if (($fd['name'] ?? '') === $n) {
+                        $ft = (string) ($fd['type'] ?? '');
+                    }
+                }
+                if (count($j) < 2 || count($j) > 6 || $ft !== 'string' || array_reduce($j, static fn($ok, $r) => $ok && ((is_int($r) && $r >= 1 && $r <= 60) || (is_string($r) && $r !== '' && mb_strlen($r) <= 80)), true) !== true) {
+                    throw new \InvalidArgumentException('Faktenschema ' . $type . ': Spalte ' . $n . ': join braucht 2–6 Spaltenpositionen (1–60) oder Kopfnamen und ein string-Feld.');
+                }
+                $col['join'] = $j;
+            }
+            if (isset($c['separator'])) {
+                if (!isset($c['join']) || !is_string($c['separator']) || mb_strlen($c['separator']) > 5) {
+                    throw new \InvalidArgumentException('Faktenschema ' . $type . ': Spalte ' . $n . ': separator (≤ 5 Zeichen) nur mit join.');
+                }
+                $col['separator'] = $c['separator'];
+            }
+            if (isset($c['transform'])) {
+                $col['transform'] = self::transform($c['transform'], $type . ' Spalte ' . $n);
+            }
+            $cols[] = $col;
         }
         if ($cols === [] || count($cols) > 40) {
             throw new \InvalidArgumentException('Faktenschema ' . $type . ': extract.columns braucht 1–40 Spalten.');

@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { extractTable, VERSION as TABLE_V } from './adapters/html-table.mjs';
 import { parsePdf, pdfTable, VERSION as PDF_V } from './adapters/pdf.mjs';
-import { coerce } from './adapters/html-table.mjs';
+import { coerce, fieldError } from './adapters/html-table.mjs';
 
 export const FACT_ENGINE_V = '1';
 export const MAX_FACTS_PER_DOC = 500;
@@ -25,7 +25,7 @@ export const naturalKeyOf = (schema, n) => schema.naturalKey.map((k) => String(n
 
 const fieldOf = (schema, name) => schema.fields.find((f) => f.name === name);
 const specOf = (schema) => ({ select: schema.extract.select ?? {}, locale: schema.extract.locale ?? 'auto', ...(schema.extract.skipRowIf ? { skipRowIf: schema.extract.skipRowIf } : {}),
-  columns: schema.extract.columns.map((c) => { const f = fieldOf(schema, c.name) ?? {}; return { name: c.name, from: c.from ?? [], loose: c.loose, type: f.type, required: f.required === true, values: f.values, normalize: f.normalize }; }) });
+  columns: schema.extract.columns.map((c) => { const f = fieldOf(schema, c.name) ?? {}; return { name: c.name, from: c.from ?? [], loose: c.loose, type: f.type, required: f.required === true, values: f.values, normalize: f.normalize, ...(c.position != null ? { position: c.position } : {}), ...(c.join ? { join: c.join } : {}), ...(c.separator != null ? { separator: c.separator } : {}), ...(c.transform ? { transform: c.transform } : {}) }; }) });
 
 /** Zeilen → Fakten: Konstanten ergänzen, Pflichtfelder und Schlüsselfelder prüfen; fehlerhafte Zeilen werden einzeln mit Grund verworfen. */
 function toFacts(schema, rows, ctx) {
@@ -33,7 +33,7 @@ function toFacts(schema, rows, ctx) {
   for (const r of rows) {
     const n = {}; for (const f of schema.fields) n[f.name] = r.values[f.name] ?? consts[f.name] ?? null;
     const miss = schema.fields.filter((f) => f.required && (n[f.name] === null || n[f.name] === undefined || n[f.name] === '')).map((f) => f.name);
-    if (miss.length) { rejected.push({ row: r.provenance.row, reason: miss.map((m) => `missing:${m}`) }); continue; }
+    if (miss.length) { rejected.push({ row: r.provenance.row, reason: miss.map((m) => `missing:${m}`), fields: miss.map((m) => fieldError(m, 'missing', schema.fields.find((f) => f.name === m), n[m])) }); continue; }
     facts.push({ type: schema.type, schemaVersion: schema.schemaVersion, naturalKey: naturalKeyOf(schema, n), normalized: n, hash: factHash(n), provenance: { url: ctx.url, ...r.provenance }, source: ctx.source ?? '' });
   }
   return { facts, rejected };
@@ -53,7 +53,7 @@ export function extractFacts(def, doc) {
     let rows = []; let st = 'ok';
     if (s.extract.kind === 'html.table') {
       if (doc.html == null) { issues.push(`${s.type}:no_html`); continue; }
-      const r = extractTable(doc.html, specOf(s)); st = r.status; tables += r.status === 'no_table' ? 0 : 1; rows = r.rows; for (const x of r.rejected) rejected.push({ type: s.type, row: x.row, reason: x.reason }); for (const i of r.issues) issues.push(`${s.type}:${i}`);
+      const r = extractTable(doc.html, specOf(s)); st = r.status; tables += r.status === 'no_table' ? 0 : 1; rows = r.rows; for (const x of r.rejected) rejected.push({ type: s.type, row: x.row, reason: x.reason, fields: x.fields }); for (const i of r.issues) issues.push(`${s.type}:${i}`);
     } else if (s.extract.kind === 'pdf.table') {
       if (!doc.pdf) { issues.push(`${s.type}:no_pdf`); continue; }
       const p = parsePdf(doc.pdf); if (p.status !== 'ok' && p.status !== 'partial') { st = p.status; issues.push(`${s.type}:pdf_${p.status}`); }

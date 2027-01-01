@@ -2,6 +2,11 @@
 // Regeln: kein Durchschnitt (Gesamturteil = schlechtester Befund), kritische Befunde gleichen nichts aus, Unbekanntes bleibt `unknown` (nie 0),
 // jede Aussage trägt Stichproben mit Quelle als Beleg, Kosten sind geschätzt/gemessen getrennt und bei Unkenntnis `null`.
 import { readFileSync } from 'node:fs';
+import { AGENT_VERSION, BUILD_COMMIT } from '../runtime-info.mjs';
+import { VERSION as TABLE_VERSION } from './adapters/html-table.mjs';
+import { VERSION as PDF_VERSION } from './adapters/pdf.mjs';
+import { linkPolicyHash } from './deeplink.mjs';
+import { factSchemaHash } from './enrich/lifecycle.mjs';
 
 export const PROFILE = JSON.parse(readFileSync(new URL('./quality-profile.json', import.meta.url), 'utf8'));
 export const VERDICTS = ['pass', 'unknown', 'fail', 'not_applicable'];
@@ -60,18 +65,34 @@ export function expectationChecks(def, dl) {
   const out = [];
   if (!ex.facts) out.push(check({ id: 'expectations_facts', ...base, na: true, value: null, why: 'keine Faktenerwartung' }));
   else if (!ran || !dl.out?.facts) out.push(unknown('expectations_facts', 'Fakten nicht geprüft: Deep-Link-Stufe nicht ausgeführt (kein Nachweis, kein PASS)'));
-  else { const by = dl.out.facts.byType ?? {}; const bad = []; for (const [t, r] of Object.entries(ex.facts)) { const n = by[t] ?? 0; if (n < (r.min ?? 0) || (r.max != null && n > r.max)) bad.push({ type: t, found: n, min: r.min ?? 0, max: r.max ?? null }); }
-    out.push(check({ id: 'expectations_facts', ...base, value: bad.length, threshold: 0, op: 'max', critical: true, evidence: bad.length ? bad : [{ byType: by }], why: bad.length ? `Erwartete Faktenzahl verfehlt: ${bad.map((b) => `${b.type} ${b.found} (erwartet ${b.min}${b.max != null ? `–${b.max}` : '+'})`).join('; ')}` : 'erwartete Faktenzahlen je Typ erfüllt' })); }
+  else { const by = dl.out.facts.byType ?? {}; const bad = []; const all = []; for (const [t, r] of Object.entries(ex.facts)) { const n = by[t] ?? 0; const fail = n < (r.min ?? 0) || (r.max != null && n > r.max); all.push({ type: t, found: n, min: r.min ?? 0, max: r.max ?? null, ok: !fail }); if (fail) bad.push({ type: t, found: n, min: r.min ?? 0, max: r.max ?? null }); }
+    out.push(check({ id: 'expectations_facts', ...base, value: bad.length, threshold: 0, op: 'max', critical: true, evidence: [{ values: all, byType: by }], why: bad.length ? `Erwartete Faktenzahl verfehlt: ${bad.map((b) => `${b.type} ${b.found} (erwartet ${b.min}${b.max != null ? `–${b.max}` : '+'})`).join('; ')}` : 'erwartete Faktenzahlen je Typ erfüllt' })); }
   const dx = ex.documents;
   if (!dx) out.push(check({ id: 'expectations_documents', ...base, na: true, value: null, why: 'keine Dokumenterwartung' }));
   else if (!ran) out.push(unknown('expectations_documents', 'Dokumente nicht geprüft: Deep-Link-Stufe nicht ausgeführt (kein Nachweis, kein PASS)'));
-  else { const ok = (dl.out?.documents ?? []).filter((x) => x.code === 'ok'); const bad = [];
-    const need = (label, n, min) => { if (n < min) bad.push({ scope: label, found: n, min }); };
+  else { const ok = (dl.out?.documents ?? []).filter((x) => x.code === 'ok'); const bad = []; const all = [];
+    const need = (label, n, min) => { all.push({ scope: label, found: n, min, ok: n >= min }); if (n < min) bad.push({ scope: label, found: n, min }); };
     if (dx.min != null) need('gesamt', ok.length, dx.min);
     for (const [dim, key] of [['byClass', 'docClass'], ['byDocType', 'docType'], ['bySeason', 'season']]) for (const [v, r] of Object.entries(dx[dim] ?? {})) need(`${dim}:${v}`, ok.filter((x) => String(x[key]) === String(v)).length, r.min);
     for (const [v, r] of Object.entries(dx.byContentType ?? {})) need(`byContentType:${v}`, ok.filter((x) => (x.type ?? x.contentType) === v).length, r.min);
-    out.push(check({ id: 'expectations_documents', ...base, value: bad.length, threshold: 0, op: 'max', critical: true, evidence: bad, why: bad.length ? `Erwartete Dokumentabdeckung verfehlt: ${bad.map((b) => `${b.scope} ${b.found} (erwartet ≥${b.min})`).join('; ')}` : `Dokumentabdeckung erfüllt (${ok.length} Dokument(e))` })); }
+    out.push(check({ id: 'expectations_documents', ...base, value: bad.length, threshold: 0, op: 'max', critical: true, evidence: [{ values: all }], why: bad.length ? `Erwartete Dokumentabdeckung verfehlt: ${bad.map((b) => `${b.scope} ${b.found} (erwartet ≥${b.min})`).join('; ')}` : `Dokumentabdeckung erfüllt (${ok.length} Dokument(e))` })); }
   return out;
+}
+
+/** Vergleich x.y.z (fehlende Teile = 0). */
+const cmpVer = (a, b) => { const p = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0); const x = p(a); const y = p(b); for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0); return 0; };
+const MIN_AGENT = (() => { try { return JSON.parse(readFileSync(new URL('./structured-schemas.json', import.meta.url), 'utf8')).adapters.minimumAgentVersion ?? null; } catch { return null; } })();
+/**
+ * Nachweis der Runtime und der Lebenszyklus-Hashes im Report: Agent-Version gegen die von der Discovery geforderte Mindestversion,
+ * Build-Commit (unbekannt wird ausgewiesen, nie geraten), Adapter-Versionen sowie Link-Richtlinien- und Faktenschema-Hash der geprüften Konfiguration.
+ */
+export function runtimeChecks(def) {
+  const base = { scope: 'component' }; const ad = { 'html.table': TABLE_VERSION, 'pdf.text': PDF_VERSION, 'pdf.table': PDF_VERSION };
+  const lp = def?.linkPolicy?.enabled ? linkPolicyHash(def.linkPolicy) : 'off';
+  return [
+    check({ id: 'runtime_compatible', ...base, value: MIN_AGENT ? cmpVer(AGENT_VERSION, MIN_AGENT) >= 0 : null, critical: true, evidence: [{ agentVersion: AGENT_VERSION, required: MIN_AGENT, build: BUILD_COMMIT ?? 'unbekannt (AGENT_BUILD_COMMIT/BUILD_COMMIT nicht gesetzt)' }], why: MIN_AGENT ? `Agent ${AGENT_VERSION}, Capability verlangt mindestens ${MIN_AGENT}; Build-Commit ${BUILD_COMMIT ?? 'unbekannt'}` : 'Mindestversion der Capability nicht lesbar' }),
+    check({ id: 'lifecycle_hashes', ...base, na: !(def?.factSchemas?.length || def?.linkPolicy?.enabled), value: true, evidence: [{ linkPolicyHash: lp, factSchemaHash: factSchemaHash(def?.factSchemas), adapterVersions: ad }], why: 'Hashes der geprüften Konfiguration und Adapter-Versionen dieses Laufs (Grundlage der Stale-Erkennung)' }),
+  ];
 }
 
 export function factChecks(def, dl) {
@@ -85,7 +106,7 @@ export function factChecks(def, dl) {
   const withValidity = schemas.some((s) => s.validity?.untilField); const rp = f.replay;
   return [
     check({ id: 'facts_extracted', ...base, value: f.documentsWithSchema > 0 ? missingTypes.length === 0 : f.documents > 0 ? false : null, critical: true, evidence: [{ documents: f.documents, withSchema: f.documentsWithSchema, tables: f.tables, extracted: f.extracted, byType: f.byType, missingTypes, notMatchedInThisRun: unmatched, issues: f.issues.slice(0, 5) }], why: missingTypes.length ? `Kein Fakt für Schema ${missingTypes.join(', ')} extrahiert (Tabelle/URL/Spalten prüfen).` : f.documentsWithSchema ? `${f.extracted} Fakten aus ${f.documentsWithSchema} Dokument(en) gelesen${unmatched.length ? `; in diesem Lauf kein Dokument für ${unmatched.join(', ')}` : ''}.` : 'Kein abgerufenes Dokument passt zu einem Faktenschema (urlMatch/sourceIds prüfen).' }),
-    check({ id: 'facts_rows_valid', ...base, na: !total, value: total ? +(f.rejectedRows / total).toFixed(4) : null, threshold: 0.05, op: 'max', why: `${f.rejectedRows} von ${total} Zeilen verworfen (Einzelzeilenfehler)` }),
+    check({ id: 'facts_rows_valid', ...base, na: !total, value: total ? +(f.rejectedRows / total).toFixed(4) : null, threshold: 0.05, op: 'max', evidence: f.rejectedRows ? [{ fieldErrors: f.fieldErrors ?? {}, samples: (f.rejectedSamples ?? []).slice(0, 10) }] : [], why: `${f.rejectedRows} von ${total} Zeilen verworfen (Einzelzeilenfehler)${f.rejectedRows ? `; Feldfehler: ${Object.entries(f.fieldErrors ?? {}).slice(0, 6).map(([k, n]) => `${k}×${n}`).join(', ')}` : ''}` }),
     check({ id: 'facts_required_fields', ...base, value: f.missingRequired, threshold: 0, op: 'max', why: 'Zeilen ohne Pflichtfeld werden verworfen und hier gezählt' }),
     check({ id: 'facts_conflicts', ...base, value: f.conflicts + (rp?.conflicts ?? 0), threshold: 0, op: 'max', why: 'gleicher natürlicher Schlüssel mit abweichendem Inhalt (im Lauf bzw. gegen anderen Quelle)' }),
     check({ id: 'facts_freshness', ...base, na: !withValidity, value: withValidity ? f.expired : null, threshold: 0, op: 'max', why: withValidity ? `${f.expired} Fakt(en) mit abgelaufener Gültigkeit (validity.untilField < heute); Reglement-Fakten gelten nie automatisch als aktuell` : 'Kein Schema mit Gültigkeitsfeld: Aktualität der Fakten wird nicht bewertet' }),
@@ -194,6 +215,7 @@ export function evaluate(d, def, p = {}, o = {}) {
     ...docChecks(def, d.stages?.find((s) => s.stage === 'deeplinks')),
     ...factChecks(def, d.stages?.find((s) => s.stage === 'deeplinks')),
     ...expectationChecks(def, d.stages?.find((s) => s.stage === 'deeplinks')),
+    ...runtimeChecks(def),
     check({ id: 'mcp_availability', scope: 'component', value: mcpStage?.status === 'ok' && (mcpStage.out?.checked ?? 0) > 0 ? (mcpStage.out.ok === mcpStage.out.checked) : mcpStage?.status === 'failed' ? false : null, critical: false, threshold: null, why: mcpStage?.status === 'ok' ? `knowledge_get_item über den echten MCP-Pfad: ${mcpStage.out?.ok}/${mcpStage.out?.checked} Datensätze abrufbar` : mcpStage?.status === 'simulated' ? 'MCP-Stufe nur simuliert (kein Server-Replay): nicht nachgewiesen' : 'MCP-Stufe nicht ausgeführt: nicht nachgewiesen', evidence: mcpStage?.out?.checked !== undefined ? [{ tool: mcpStage.out.tool, checked: mcpStage.out.checked, ok: mcpStage.out.ok }] : [] }),
     check({ id: 'server_replay_consistent', scope: 'component', value: persStage?.status === 'simulated' || !persStage?.out ? null : persStage.out.rejected === 0 && persStage.out.stored === (d.records ?? 0), evidence: persStage?.out ? [{ stored: persStage.out.stored, rejected: persStage.out.rejected, records: d.records ?? 0 }] : [], why: 'Server-Replay hat genau die Datensätze des Dry-Runs übernommen' }),
     check({ id: 'persistence_executed', scope: 'component', value: d.stages?.find((s) => s.stage === 'persistence')?.status === 'simulated' ? null : d.stages?.find((s) => s.stage === 'persistence')?.status === 'ok', critical: false }),

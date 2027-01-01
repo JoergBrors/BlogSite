@@ -1,5 +1,6 @@
 # BlogSite Agent (ADR-CONNECT-004). Build-Kontext: Repository-Wurzel.
-#   docker build -f agent/Dockerfile -t blogsite-agent:dev .
+#   docker build -f agent/Dockerfile --build-arg BUILD_COMMIT=$(git rev-parse HEAD) -t blogsite-agent:dev .
+# BUILD_COMMIT macht den Build-Commit der Runtime nachweisbar (Capability-Discovery/Adapter-Gesundheit); ohne Angabe meldet die Runtime ihn ausdrücklich als unbekannt.
 # Das Image enthält keine Zugangsdaten. Schlüssel entstehen beim Koppeln im Volume /data; Provider-Schlüssel kommen zur Laufzeit per Umgebung/Secret.
 # Für Releases wird NODE_IMAGE auf Tag@Digest gesetzt (ADR-RELEASE-002/003).
 ARG NODE_IMAGE=node:22-slim
@@ -12,7 +13,8 @@ RUN cd runner && npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
  && cd ../agent && npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM ${NODE_IMAGE}
-ENV NODE_ENV=production AGENT_DATA_DIR=/data AGENT_UI_BIND=0.0.0.0 AGENT_UI_PORT=8787 AGENT_PROFILE=connect
+ARG BUILD_COMMIT=
+ENV AGENT_BUILD_COMMIT=${BUILD_COMMIT} NODE_ENV=production AGENT_DATA_DIR=/data AGENT_UI_BIND=0.0.0.0 AGENT_UI_PORT=8787 AGENT_PROFILE=connect
 WORKDIR /app
 COPY --from=deps /app/runner/node_modules runner/node_modules
 COPY --from=deps /app/agent/node_modules agent/node_modules

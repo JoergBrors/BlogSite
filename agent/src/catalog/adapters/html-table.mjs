@@ -1,7 +1,7 @@
 // Adapter html.table (ADR-CATALOG-031, M5): deterministische Tabellenextraktion aus HTML – generisch, ohne Seiten- oder GMM-Logik.
 // Bausteine: Tokenizer → Zellgitter (rowspan/colspan) → Kopfzeilen (auch mehrzeilig) → Spaltenzuordnung per Alias → typisierte, validierte Zeilen.
 // Zeilenfehler verwerfen nur die Zeile (mit Grund), nie die Tabelle; jede Zeile trägt Herkunft (Tabelle, Zeile). Werte werden nie erfunden: unlesbar ⇒ Fehler.
-export const VERSION = '1';
+export const VERSION = '2';
 export const LIMITS = Object.freeze({ maxTables: 30, maxRows: 5000, maxCols: 60, maxCells: 100_000, maxBytes: 2_000_000 });
 export const TYPES = Object.freeze(['string', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'duration', 'url', 'enum']);
 
@@ -49,6 +49,9 @@ export function selectTable(tables, sel = {}) {
   if (sel.id != null) c = c.filter((t) => t.id === sel.id);
   if (sel.class != null) c = c.filter((t) => String(t.class ?? '').split(/\s+/).includes(sel.class));
   if (sel.heading != null) c = c.filter((t) => norm(`${t.heading ?? ''} ${t.caption ?? ''}`).includes(norm(sel.heading)));
+  if (sel.headingAny?.length) c = c.filter((t) => sel.headingAny.some((h) => norm(`${t.heading ?? ''} ${t.caption ?? ''}`).includes(norm(h))));
+  if (sel.headerHasAny?.length) c = c.filter((t) => sel.headerHasAny.some((h) => norm(h) && t.header.some((x) => norm(x).includes(norm(h)))));
+  if (sel.minColumns != null) c = c.filter((t) => t.width >= sel.minColumns);
   if (sel.headerHas?.length) c = c.filter((t) => sel.headerHas.every((h) => t.header.some((x) => norm(x).includes(norm(h)))));
   if (sel.index != null) c = c.filter((t) => t.index === sel.index);
   return { table: c[0] ?? null, matches: c.length };
@@ -80,8 +83,25 @@ export function parseDuration(raw) {
 /** Feldnormalisierung für Zeichenfelder (gleiche Schritte wie src/Catalog/FactSchemas.php normalizeText). */
 export const NORMALIZE_OPS = ['trim', 'collapse_space', 'lower', 'upper'];
 export const applyNormalize = (v, ops = []) => ops.reduce((s, op) => (op === 'trim' ? s.trim() : op === 'collapse_space' ? s.replace(/[\s\u00a0]+/g, ' ').trim() : op === 'lower' ? s.toLowerCase() : op === 'upper' ? s.toUpperCase() : s), v);
+/** Konfigurierbare Transformationen vor der Typumwandlung (Reihenfolge wie angegeben; Grenzen: kein Code, Muster ≤ 80 Zeichen, Eingabe ≤ 400 Zeichen). */
+export const TRANSFORM_OPS = ['trim', 'collapse_space', 'lower', 'upper', 'replace', 'strip_prefix', 'strip_suffix', 'extract'];
+export function applyTransform(v, ops = []) {
+  let s = String(v ?? '').slice(0, 400);
+  for (const o of ops) {
+    const op = typeof o === 'string' ? o : o?.op;
+    if (op === 'trim') s = s.trim(); else if (op === 'collapse_space') s = s.replace(/[\s\u00a0]+/g, ' ').trim(); else if (op === 'lower') s = s.toLowerCase(); else if (op === 'upper') s = s.toUpperCase();
+    else if (op === 'replace' && typeof o.find === 'string' && o.find) s = s.split(o.find).join(String(o.with ?? ''));
+    else if (op === 'strip_prefix' && typeof o.value === 'string' && o.value && s.startsWith(o.value)) s = s.slice(o.value.length).trim();
+    else if (op === 'strip_suffix' && typeof o.value === 'string' && o.value && s.endsWith(o.value)) s = s.slice(0, -o.value.length).trim();
+    else if (op === 'extract' && typeof o.pattern === 'string' && o.pattern.length <= 80) { let m = null; try { m = new RegExp(o.pattern, 'u').exec(s); } catch { m = null; } s = m ? String(m[Number.isInteger(o.group) ? o.group : m.length > 1 ? 1 : 0] ?? '') : ''; }
+  }
+  return s;
+}
+const EXPECTED = { string: 'Text', integer: 'ganze Zahl', decimal: 'Dezimalzahl', boolean: 'Ja/Nein', date: 'Datum', datetime: 'Datum mit Uhrzeit', duration: 'Dauer mm:ss,ttt', url: 'https-URL', enum: 'Aufzählungswert' };
+/** Feldbezogener Fehler für den Quality Report: Feld, Code, erwarteter Typ, begrenzter Beispielwert (nie mehr als 40 Zeichen, nie Rohzeilen). */
+export const fieldError = (name, code, col, sample) => ({ field: name, code, expected: col?.type === 'enum' && col.values ? `${EXPECTED.enum}: ${col.values.slice(0, 6).join('|')}` : EXPECTED[col?.type ?? 'string'] ?? col?.type ?? 'string', sample: sample == null ? null : String(sample).slice(0, 40) });
 export function coerce(raw, col, locale = 'auto') {
-  const s = String(raw ?? '').trim(); if (s === '' || /^[-–—]$/.test(s)) return { empty: true };
+  const s = (col.transform?.length ? applyTransform(String(raw ?? '').trim(), col.transform) : String(raw ?? '')).trim(); if (s === '' || /^[-–—]$/.test(s)) return { empty: true };
   switch (col.type ?? 'string') {
     case 'string': return { value: applyNormalize(s, col.normalize) };
     case 'integer': { const r = parseDecimal(s, locale); if (r.error) return r; return Number.isInteger(r.value) ? r : { error: 'not_an_integer' }; }
@@ -107,22 +127,27 @@ export function extractTable(html, spec, lim = {}) {
   if (!table) return { status: 'no_table', rows: [], rejected: [], counts: { tables: tables.length, found: 0, valid: 0, invalid: 0 }, issues: tables.length ? ['no_match'] : ['no_tables'] };
   if (matches > 1) issues.push('multiple_tables_matched');
   const headerMap = {}; const used = new Set(); const missing = [];
+  const byName = (ref, loose) => { const n = norm(ref); if (!n) return -1; let i = table.header.findIndex((h, k) => !used.has(k) && norm(h) === n); if (i < 0 && loose) i = table.header.findIndex((h, k) => !used.has(k) && norm(h).endsWith(n)); return i; }; // leere Kopfzellen („#“) passen nie auf Namen: dafür gibt es `position`
+  const byRef = (ref, loose) => (Number.isInteger(ref) ? (ref >= 1 && ref <= table.width ? ref - 1 : -1) : byName(ref, loose));
   for (const col of spec.columns) {
-    const names = [col.name, ...(col.from ?? [])].map(norm); let idx = table.header.findIndex((h, i) => !used.has(i) && names.includes(norm(h)));
-    if (idx < 0) idx = table.header.findIndex((h, i) => !used.has(i) && names.some((n) => n && norm(h).endsWith(n)) && names.length > 0 && col.loose === true);
-    if (idx < 0) { if (col.required) missing.push(col.name); continue; } used.add(idx); headerMap[col.name] = idx;
+    let idxs;
+    if (col.join?.length) idxs = col.join.map((r) => byRef(r, col.loose === true));
+    else if (Number.isInteger(col.position)) idxs = [byRef(col.position)];
+    else { let i = -1; for (const r of [col.name, ...(col.from ?? [])]) { i = byName(r, false); if (i >= 0) break; } if (i < 0 && col.loose === true) for (const r of [col.name, ...(col.from ?? [])]) { i = byName(r, true); if (i >= 0) break; } idxs = [i]; }
+    if (idxs.some((i) => i < 0)) { if (col.required) missing.push(col.name); continue; }
+    idxs.forEach((i) => used.add(i)); headerMap[col.name] = idxs.length === 1 ? idxs[0] : idxs;
   }
   if (missing.length) return { status: 'no_columns', table: meta(table), headerMap, rows: [], rejected: [], counts: { tables: tables.length, found: table.rows.length, valid: 0, invalid: 0 }, issues: [...issues, ...missing.map((m) => `missing_column:${m}`)] };
   const rows = []; const rejected = []; const max = Math.min(spec.maxRows ?? LIMITS.maxRows, LIMITS.maxRows); const skip = spec.skipRowIf ? new RegExp(spec.skipRowIf, 'i') : null;
   table.rows.slice(0, max).forEach((raw, i) => {
     if (raw.every((c) => c === '') || (skip && skip.test(raw.join(' ')))) return;
-    const values = {}; const errs = [];
+    const values = {}; const errs = []; const fields = []; const cellOf = (h) => (Array.isArray(h) ? h.map((k) => raw[k] ?? '').filter((x) => x !== '').join(spec.columns.find((c) => headerMap[c.name] === h)?.separator ?? ' ') : raw[h]);
     for (const col of spec.columns) {
-      if (!(col.name in headerMap)) continue; const c = coerce(raw[headerMap[col.name]], col, spec.locale);
-      if (c.error) errs.push(`${col.name}:${c.error}`); else if (c.empty) { if (col.required) errs.push(`${col.name}:missing`); else values[col.name] = null; } else values[col.name] = c.value;
+      if (!(col.name in headerMap)) continue; const cell = cellOf(headerMap[col.name]); const c = coerce(cell, col, spec.locale);
+      if (c.error) { errs.push(`${col.name}:${c.error}`); fields.push(fieldError(col.name, c.error, col, cell)); } else if (c.empty) { if (col.required) { errs.push(`${col.name}:missing`); fields.push(fieldError(col.name, 'missing', col, cell)); } else values[col.name] = null; } else values[col.name] = c.value;
     }
-    if (errs.length) rejected.push({ row: i + 1, reason: errs, raw: raw.slice(0, 12).map((x) => x.slice(0, 80)) });
-    else rows.push({ values, provenance: { table: table.index, tableId: table.id, row: i + 1, cells: Object.fromEntries(Object.entries(headerMap).map(([k, c]) => [k, raw[c]?.slice(0, 120)])) } });
+    if (errs.length) rejected.push({ row: i + 1, reason: errs, fields, raw: raw.slice(0, 12).map((x) => x.slice(0, 80)) });
+    else rows.push({ values, provenance: { table: table.index, tableId: table.id, row: i + 1, cells: Object.fromEntries(Object.entries(headerMap).map(([k, c]) => [k, (Array.isArray(c) ? c.map((j) => raw[j]).join(' ') : raw[c])?.slice(0, 120)])) } });
   });
   if (table.rows.length > max) issues.push('truncated_rows');
   return { status: rejected.length ? 'partial' : 'ok', table: meta(table), headerMap, rows, rejected, counts: { tables: tables.length, found: table.rows.length, valid: rows.length, invalid: rejected.length }, issues };
