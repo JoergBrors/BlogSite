@@ -26,3 +26,13 @@ Keine Live-Abrufe der GMM-Seiten; PDF-Tabellen best effort. Laufzeitprüfung „
 - **Runtime:** Agent 0.2.9; Build-Commit über `--build-arg BUILD_COMMIT=$(git rev-parse HEAD)` bzw. `AGENT_BUILD_COMMIT`. Ohne Angabe bleibt er ausdrücklich unbekannt.
 - Die GMM-Referenz nutzt Positionen 1–6 und Join für den vollständigen Fahrernamen; die Expectations (36/10, PDF ≥ 1) wurden nicht reduziert.
 - Nicht nachgewiesen: Live-Abruf der GMM-Seiten und die tatsächlich eingesetzte Runtime (0.2.9 muss noch bereitgestellt werden).
+
+## Nachtrag: Document Classification Regression
+- **Diagnose je Dokument** (Gate `documents_classified`): fehlende Felder (docType/class/season), Konflikte (mehrere Jahre/Klassen, Eltern-Abweichung), verwendete Quelle je Feld (url, title, heading, caption, text, parent) und ignorierte Angaben (Upload-Ordner, Kurzjahr außerhalb des Bereichs). Das Gate bleibt FAIL, solange Pflichtfelder fehlen.
+- **Quellen:** `classify.from` (Priorität für Typ/Klasse: die erste Quelle mit Treffer entscheidet), `classify.seasonFrom` (Saison: alle Jahresangaben der gewählten Quellen; mehrere verschiedene ⇒ Saison unbekannt + Konflikt), neue Quelle `text` (PDF-/Seitentext, erste 4000 Zeichen).
+- **Zweistellige Jahre:** `classify.shortYears {century, min, max}` (nur mit `season`, Spanne ≤ 20 Jahre, nur Textquellen, gültiges Datum tt.mm.jj). Ohne Konfiguration nie geraten.
+- **Eltern-Übernahme:** `classify.inherit` übernimmt Felder nur von einem im selben Lauf vorliegenden, über `parentUrl` eindeutig verknüpften Dokument; abweichende eigene Werte bleiben (`parent_conflict`). Im Worker (Einzelablage je Dokument) gilt die Übernahme nicht; dort zählen die eigenen Signale.
+- **Datumsarten:** Veröffentlichungs- und Upload-Datum sind nie Saison; die Saison stammt nur aus den konfigurierten Quellen, die Gültigkeit ist ein eigenes Konzept.
+- **Anforderungen je Dokumenttyp:** `classify.requirements[docType] {require, notApplicable{feld: Begründung 8–160 Zeichen}, seasonMode required|not_applicable|cross_season|unknown_validity}`. Bei `unknown_validity` (z. B. Reglement) wird keine Saison erfunden; das Gate `documents_validity_known` bleibt UNKNOWN und zählt nie als PASS; die Reglement-Freshness-Warnung bleibt bestehen.
+- Gleiche Schlüssel-Konstanten für Validator und Schema-Verzeichnis (Drift-Test); `agent/src/catalog/structured-schemas.json` neu erzeugt.
+- **Nicht nachgewiesen:** tatsächliche Texte der drei GMM-Dokumente (Tests mit synthetischen Fixtures); Live-Lauf in DEV steht aus. Eine Anzeige der Klassifizierungsdiagnose in der Catalog-UI ist nicht umgesetzt; die UI erhält die neuen Felder beim Speichern der Link-Richtlinie.

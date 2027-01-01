@@ -68,22 +68,80 @@ export function selectLinks(policy, urls, o = {}) {
  * Dokumentklassifikation aus der Link-Richtlinie (`classify`): Dokumenttyp und Klasse über Textbausteine in Pfad/Titel, Saison als erste Jahreszahl 19xx/20xx in Pfad, sonst Titel.
  * Unbekanntes bleibt weggelassen (nie geraten). @returns {{docType?:string, docClass?:string, season?:number}}
  */
-export const docCtx = (doc) => ({ heading: doc?.sections?.[0]?.h ?? '', caption: (doc?.tables ?? []).map((t) => t.heading ?? t.caption ?? '').join(' ') });
-export function classifyDoc(policy, url, title = '', ctx = {}) {
-  const c = policy?.classify; if (!c) return {}; let path = ''; try { path = new URL(url).pathname; } catch { /* ohne Pfad */ }
-  const parts = { url: path, title, heading: ctx.heading ?? '', caption: ctx.caption ?? '' }; const from = c.from?.length ? c.from : ['url', 'title']; const hay = from.map((k) => parts[k] ?? '').join(' ').toLowerCase(); const out = {};
-  for (const [k, f] of [['docType', 'docType'], ['class', 'docClass']]) {
-    const hits = [...new Set(Object.entries(c[k] ?? {}).filter(([m]) => hay.includes(m)).map(([, v]) => v))];
-    if (k === 'class' && c.multiClass && hits.length > 1) out.docClass = c.multiClass; // klassenübergreifendes Dokument: als solches ausweisen, nie eine Klasse raten
-    else if (hits.length) out[f] = hits[0];
+export const docCtx = (doc) => ({ heading: doc?.sections?.[0]?.h ?? '', caption: (doc?.tables ?? []).map((t) => t.heading ?? t.caption ?? '').join(' '), text: (doc?.sections ?? []).map((x) => `${x.h ?? ''} ${x.t ?? ''}`).join(' ').slice(0, 4000) });
+export const CLASSIFY_FIELDS = Object.freeze(['docType', 'class', 'season']);
+const KEY_OF = { docType: 'docType', class: 'docClass', season: 'season' };
+const YEAR_RE = /(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/g;
+/** Zweistellige Jahre in Datumsangaben (tt.mm.jj): nur mit ausdrücklicher Konfiguration, Jahrhundert fest, zulässiger Bereich begrenzt; außerhalb ⇒ verworfen und ausgewiesen. */
+export function shortYearDates(text, cfg) {
+  const out = []; const rejected = []; if (!cfg) return { years: out, rejected };
+  for (const m of String(text).matchAll(/(?:^|[^0-9.])(\d{1,2})\.(\d{1,2})\.(\d{2})(?![0-9])/g)) {
+    const d = +m[1]; const mo = +m[2]; const yy = +m[3]; if (d < 1 || d > 31 || mo < 1 || mo > 12) continue;
+    if (yy >= cfg.min && yy <= cfg.max) out.push({ year: cfg.century + yy, raw: m[0].trim() }); else rejected.push({ raw: m[0].trim(), reason: 'short_year_out_of_range' });
   }
-  if (c.season) { // Saison nie aus Upload-Ordnern (/uploads/2024/05/) oder mehrdeutig ableiten: nur ein eindeutiges Jahr in den gewählten Quellen
-    const re = /(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/g; const ys = new Set();
-    for (const k of from) { const t = k === 'url' ? path.replace(/\/uploads\/\d{4}\/\d{2}\//gi, '/') : parts[k]; for (const m of String(t).matchAll(re)) ys.add(Number(m[1])); }
-    if (c.seasonPattern) { try { const m = new RegExp(c.seasonPattern, 'i').exec(`${path} ${title}`); if (m?.[1]) { ys.clear(); ys.add(Number(m[1])); } } catch { /* ungültig: ignoriert */ } }
-    if (ys.size === 1) out.season = [...ys][0]; else if (ys.size > 1) out.seasonAmbiguous = [...ys].sort();
+  return { years: out, rejected };
+}
+/**
+ * Klassifizierung mit feldbezogener Diagnose. Jedes Feld: Wert + Quelle (url|title|heading|caption|text) oder fehlend; Konflikte (mehrere Jahre/Klassen) werden ausgewiesen, nie aufgelöst;
+ * Upload-Ordner (/uploads/JJJJ/MM/) sind nie Saison; Veröffentlichungs- und Upload-Datum sind streng von Saison und Gültigkeit getrennt.
+ * @returns {{docType?:string, docClass?:string, season?:number, cls:{fields:Record<string,{value:any,source:string|null,via?:string}>, conflicts:object[], ignored:object[]}}}
+ */
+export function classifyDetail(policy, url, title = '', ctx = {}) {
+  const c = policy?.classify; const cls = { fields: {}, conflicts: [], ignored: [] }; if (!c) return { cls };
+  let path = ''; try { path = new URL(url).pathname; } catch { /* ohne Pfad */ }
+  const parts = { url: path, title, heading: ctx.heading ?? '', caption: ctx.caption ?? '', text: ctx.text ?? '' }; const from = c.from?.length ? c.from : ['url', 'title']; const out = {};
+  const upload = /\/uploads\/(\d{4})\/\d{2}\//i.exec(path); if (upload) cls.ignored.push({ field: 'season', value: Number(upload[1]), reason: 'upload_folder' });
+  for (const k of ['docType', 'class']) {
+    if (!c[k]) continue; let hits = new Map(); // die erste Quelle (Reihenfolge `from`) mit Treffer entscheidet; Konflikte nur innerhalb dieser Quelle, spätere Quellen überstimmen nie
+    for (const src of from) { const hay = String(parts[src] ?? '').toLowerCase(); const h = new Map(); for (const [m, v] of Object.entries(c[k])) if (hay.includes(m)) { const e = h.get(v) ?? []; e.push(src); h.set(v, e); } if (h.size) { hits = h; break; } }
+    const vals = [...hits.keys()];
+    if (k === 'class' && c.multiClass && vals.length > 1) { out.docClass = c.multiClass; cls.fields.class = { value: c.multiClass, source: [...hits.values()].flat()[0], via: 'multiClass' }; }
+    else if (vals.length > 1) cls.conflicts.push({ field: k, values: vals.map((v) => ({ value: v, sources: hits.get(v) })) });
+    else if (vals.length) { out[KEY_OF[k]] = vals[0]; cls.fields[k] = { value: vals[0], source: hits.get(vals[0])[0] }; }
   }
-  return out;
+  if (c.season) {
+    const seen = new Map(); const add = (y, src) => { const e = seen.get(y) ?? new Set(); e.add(src); seen.set(y, e); };
+    for (const src of (c.seasonFrom?.length ? c.seasonFrom : from)) { const t = src === 'url' ? path.replace(/\/uploads\/\d{4}\/\d{2}\//gi, '/') : String(parts[src] ?? ''); for (const m of t.matchAll(YEAR_RE)) add(Number(m[1]), src); if (src !== 'url') { const sd = shortYearDates(t, c.shortYears); for (const y of sd.years) add(y.year, src); for (const r of sd.rejected) cls.ignored.push({ field: 'season', value: r.raw, reason: r.reason }); } }
+    if (c.seasonPattern) { try { const m = new RegExp(c.seasonPattern, 'i').exec(`${path} ${title}`); if (m?.[1]) { seen.clear(); add(Number(m[1]), 'seasonPattern'); } } catch { /* ungültig: ignoriert */ } }
+    const ys = [...seen.keys()].sort();
+    if (ys.length === 1) { out.season = ys[0]; cls.fields.season = { value: ys[0], source: [...seen.get(ys[0])][0] }; }
+    else if (ys.length > 1) { out.seasonAmbiguous = ys; cls.conflicts.push({ field: 'season', values: ys.map((y) => ({ value: y, sources: [...seen.get(y)] })) }); }
+  }
+  return { ...out, cls };
+}
+/** Klassifizierung ohne Diagnose (Server-Upload und Altaufrufer): nur docType, docClass, season (+ seasonAmbiguous). */
+export function classifyDoc(policy, url, title = '', ctx = {}) { const { cls, ...o } = classifyDetail(policy, url, title, ctx); return o; }
+
+/** Anforderungen je Dokumenttyp: ohne Eintrag gilt alles Konfigurierte (docType/class/season); mit `requirements[docType]` nur `require`, der Rest ist mit Begründung „nicht anwendbar“. */
+export function classifyRequirements(policy, docType) {
+  const c = policy?.classify ?? {}; const wanted = CLASSIFY_FIELDS.filter((f) => (f === 'season' ? !!c.season : !!c[f]));
+  const r = docType ? c.requirements?.[docType] : null; if (!r) return { require: wanted, notApplicable: {}, seasonMode: 'required' };
+  const na = { ...(r.notApplicable ?? {}) }; return { require: (r.require ?? wanted).filter((f) => wanted.includes(f) && !na[f]), notApplicable: na, seasonMode: r.seasonMode ?? (na.season ? 'not_applicable' : 'required') };
+}
+/**
+ * Saison/Klasse/Typ aus eindeutig verknüpftem Eltern-Dokument übernehmen (`classify.inherit`): nur wenn das Elterndokument im selben Lauf vorliegt und das Feld dort belegt ist; abweichende eigene Werte bleiben und werden als Konflikt gekennzeichnet.
+ * Verändert die Einträge (docs[].cls.fields[f].via='parent') und gibt die Anzahl übernommener Felder zurück.
+ */
+export function inheritClassification(docs, policy) {
+  const inh = (policy?.classify?.inherit ?? []).filter((f) => CLASSIFY_FIELDS.includes(f)); if (!inh.length) return 0; let n = 0;
+  const byUrl = new Map(docs.filter((d) => d.code === 'ok' || d.code === undefined).map((d) => [d.url, d]));
+  for (const d of docs) {
+    const p = d.parentUrl && d.parentUrl !== d.url ? byUrl.get(d.parentUrl) : null; if (!p) continue; const diag = d.cls ?? { fields: {}, conflicts: [], ignored: [] }; // ohne cls (Upload-Form) nur Werte, keine Diagnose
+    for (const f of inh) {
+      const k = KEY_OF[f]; const pv = p[k]; if (pv === undefined || pv === null) continue;
+      if (d[k] === undefined || d[k] === null) { d[k] = pv; diag.fields[f] = { value: pv, source: 'parent', via: 'parent', parent: p.url }; n++; delete d.seasonAmbiguous; diag.conflicts = diag.conflicts.filter((x) => x.field !== f); }
+      else if (d[k] !== pv) diag.conflicts.push({ field: f, values: [{ value: d[k], sources: [diag.fields[f]?.source ?? 'own'] }, { value: pv, sources: ['parent'] }], kind: 'parent_conflict' });
+    }
+    if (d.cls) d.cls = diag;
+  }
+  return n;
+}
+/** Lücken je Dokument: fehlend (Pflicht laut Anforderungen und nicht belegt), nicht anwendbar (mit Begründung), Konflikte. Saisonübergreifende/unbekannte Gültigkeit wird ausdrücklich ausgewiesen, nie als Saison erfunden. */
+export function classificationGaps(policy, d) {
+  const req = classifyRequirements(policy, d.docType); const missing = req.require.filter((f) => d[KEY_OF[f]] === undefined || d[KEY_OF[f]] === null);
+  const conflicts = (d.cls?.conflicts ?? []).filter((x) => req.require.includes(x.field));
+  const validity = req.notApplicable.season || req.seasonMode !== 'required' ? (req.seasonMode === 'cross_season' ? 'cross_season' : req.seasonMode === 'unknown_validity' ? 'unknown' : 'not_applicable') : 'season';
+  return { url: d.url, docType: d.docType ?? null, missing, notApplicable: req.notApplicable, conflicts, validity, found: Object.fromEntries(Object.entries(d.cls?.fields ?? {}).map(([f, v]) => [f, { value: v.value, source: v.source, ...(v.parent ? { parent: v.parent } : {}) }])), ignored: d.cls?.ignored ?? [] };
 }
 
 /** @returns {Promise<{code:string, doc?:{url,title,type,hash,sections,facts}}>} Codes: ok, invalid, host_not_allowed, path_not_allowed, type_not_allowed, blocked, too_large, network, http_<n>, format */

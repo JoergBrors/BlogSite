@@ -184,7 +184,41 @@
       "class": {
         "600ccm": "600"
       },
-      "season": true
+      "season": true,
+      "from": [
+        "url",
+        "title",
+        "heading",
+        "caption"
+      ],
+      "seasonFrom": [
+        "url",
+        "title",
+        "heading",
+        "caption",
+        "text"
+      ],
+      "shortYears": {
+        "century": 2000,
+        "min": 20,
+        "max": 40
+      },
+      "inherit": [
+        "season",
+        "class"
+      ],
+      "requirements": {
+        "regulation": {
+          "require": [
+            "docType"
+          ],
+          "notApplicable": {
+            "class": "Reglement gilt klassenübergreifend für alle Rennklassen",
+            "season": "Gültigkeit des Reglements ist nicht je Saison maschinenlesbar belegt"
+          },
+          "seasonMode": "unknown_validity"
+        }
+      }
     }
   },
   "compatibility": {

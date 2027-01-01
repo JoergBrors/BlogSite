@@ -7,6 +7,7 @@ import { VERSION as TABLE_VERSION } from './adapters/html-table.mjs';
 import { VERSION as PDF_VERSION } from './adapters/pdf.mjs';
 import { linkPolicyHash } from './deeplink.mjs';
 import { factSchemaHash } from './enrich/lifecycle.mjs';
+import { classificationGaps } from './deeplink.mjs';
 
 export const PROFILE = JSON.parse(readFileSync(new URL('./quality-profile.json', import.meta.url), 'utf8'));
 export const VERDICTS = ['pass', 'unknown', 'fail', 'not_applicable'];
@@ -43,11 +44,13 @@ export function docChecks(def, dl) {
   if (!on) return ids.map((id) => check({ id, ...base, na: true, value: null, why: 'Link-Richtlinie nicht aktiv' }));
   const ok = docs.filter((x) => x.code === 'ok'); if (!dl || dl.status === 'skipped' || !ok.length) return ids.map((id) => check({ id, ...base, value: null, why: 'Keine abgerufenen Dokumente im Lauf: nicht belegt' }));
   const cl = lp.classify; const wantClass = !!cl?.class; const wantType = !!cl?.docType; const wantSeason = !!cl?.season;
-  const trunc = ok.filter((x) => x.truncated === true); const unclassified = ok.filter((x) => (wantClass && !x.docClass) || (wantType && !x.docType) || (wantSeason && !x.season)); const noParent = ok.filter((x) => !x.parent);
+  const gaps = ok.map((x) => classificationGaps(lp, x)); const gapped = gaps.filter((g) => g.missing.length || g.conflicts.length); const validityUnknown = gaps.filter((g) => g.validity === 'unknown'); const crossSeason = gaps.filter((g) => g.validity === 'cross_season');
+  const trunc = ok.filter((x) => x.truncated === true); const unclassified = gapped; const noParent = ok.filter((x) => !x.parent);
   const prefer = (lp.prefer ?? []).filter((p) => p.weight < 0).map((p) => p.match); const foreign = ok.filter((x) => prefer.some((m) => x.url.toLowerCase().includes(m)));
   return [
     check({ id: 'documents_not_truncated', ...base, value: trunc.length, threshold: 0, op: 'max', evidence: trunc.slice(0, 3).map((x) => ({ url: x.url })), why: trunc.length ? `${trunc.length} Dokument(e) ausdrücklich gekürzt (mehr als 200 Abschnitte); Kürzung ist in truncated/originalChars ausgewiesen` : 'kein Dokument gekürzt (lange Abschnitte werden verlustfrei geteilt)' }),
-    check({ id: 'documents_classified', ...base, na: !(wantClass || wantType || wantSeason), value: unclassified.length, threshold: 0, op: 'max', evidence: unclassified.slice(0, 3).map((x) => ({ url: x.url })), why: `${unclassified.length} von ${ok.length} Dokument(en) ohne Typ/Klasse/Saison laut linkPolicy.classify` }),
+    check({ id: 'documents_classified', ...base, na: !(wantClass || wantType || wantSeason), value: unclassified.length, threshold: 0, op: 'max', evidence: [{ documents: unclassified.slice(0, 20), classifiedOk: ok.length - unclassified.length, total: ok.length, notApplicableDeclared: gaps.filter((g) => Object.keys(g.notApplicable).length).length }], why: unclassified.length ? `${unclassified.length} von ${ok.length} Dokument(en) nicht vollständig klassifiziert: ${unclassified.slice(0, 5).map((g) => `${(() => { try { return new URL(g.url).pathname; } catch { return g.url; } })()} [fehlt ${g.missing.join('/') || '–'}${g.conflicts.length ? `; Konflikt ${g.conflicts.map((c) => `${c.field}=${c.values.map((v) => v.value).join('≠')}`).join(',')}` : ''}]`).join('; ')}` : `alle ${ok.length} Dokument(e) gemäß linkPolicy.classify klassifiziert (nicht anwendbare Felder mit Begründung: ${gaps.filter((g) => Object.keys(g.notApplicable).length).length})` }),
+    ...(cl?.requirements ? [check({ id: 'documents_validity_known', ...base, value: validityUnknown.length ? null : true, evidence: [{ unknownValidity: validityUnknown.map((g) => g.url).slice(0, 10), crossSeason: crossSeason.map((g) => g.url).slice(0, 10) }], why: validityUnknown.length ? `${validityUnknown.length} Dokument(e) mit unbekannter Gültigkeit (z. B. Reglement): keine Saison erfunden, nicht als PASS gewertet` : `Gültigkeit aller Dokumente belegt (${crossSeason.length} ausdrücklich saisonübergreifend)` })] : []),
     check({ id: 'documents_parent_linked', ...base, value: noParent.length, threshold: 0, op: 'max', evidence: noParent.slice(0, 3).map((x) => ({ url: x.url })), why: `${noParent.length} von ${ok.length} Dokument(en) ohne übergeordneten Datensatz (parentUrl)` }),
     check({ id: 'documents_in_scope', ...base, na: !prefer.length, value: foreign.length, threshold: 0, op: 'max', evidence: foreign.slice(0, 3).map((x) => ({ url: x.url })), why: `${foreign.length} Dokument(e) entsprechen abgewerteten Bausteinen (prefer mit negativem Gewicht)` }),
   ];

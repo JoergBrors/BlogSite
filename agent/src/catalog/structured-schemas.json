@@ -2121,14 +2121,31 @@
                                     "url",
                                     "title",
                                     "heading",
-                                    "caption"
+                                    "caption",
+                                    "text"
                                 ]
                             },
                             "default": [
                                 "url",
                                 "title"
                             ],
-                            "description": "Quellen der Klassifizierung: Adresse, Titel, erste Überschrift, Tabellenbeschriftung"
+                            "description": "Quellen für Typ und Klasse in Prioritätsreihenfolge: die erste Quelle mit Treffer entscheidet (Adresse, Titel, erste Überschrift, Tabellenbeschriftung, Text)"
+                        },
+                        "seasonFrom": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 5,
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "url",
+                                    "title",
+                                    "heading",
+                                    "caption",
+                                    "text"
+                                ]
+                            },
+                            "description": "Quellen nur für die Saison (Standard: from); z. B. zusätzlich text für PDF-Text und Tabellenbeschriftungen. Mehrere verschiedene Jahre in diesen Quellen ⇒ Saison unbekannt + Konflikt"
                         },
                         "multiClass": {
                             "type": "string",
@@ -2139,6 +2156,105 @@
                             "type": "string",
                             "maxLength": 80,
                             "description": "regulärer Ausdruck mit Gruppe 1 = Jahr, wenn die Adresse die Saison ausdrücklich kodiert (überstimmt die Jahressuche)"
+                        },
+                        "shortYears": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "century": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1900,
+                                        2000
+                                    ]
+                                },
+                                "min": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 99
+                                },
+                                "max": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 99
+                                }
+                            },
+                            "required": [
+                                "century",
+                                "min",
+                                "max"
+                            ],
+                            "description": "zweistellige Jahre in Datumsangaben (tt.mm.jj): nur mit season=true; Jahrhundert fest, zulässiger Bereich min–max (Spanne ≤ 20 Jahre), Werte außerhalb werden verworfen und im Report ausgewiesen. Gilt nur für Text-Quellen (title, heading, caption, text), nie für Adressen"
+                        },
+                        "inherit": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 3,
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "docType",
+                                    "class",
+                                    "season"
+                                ]
+                            },
+                            "description": "Felder, die ein Dokument von seinem eindeutig verknüpften Eltern-Dokument (parentUrl, im selben Lauf) übernimmt, wenn es sie selbst nicht belegt; abweichende Werte bleiben und werden als Konflikt gekennzeichnet"
+                        },
+                        "requirements": {
+                            "type": "object",
+                            "minProperties": 1,
+                            "maxProperties": 20,
+                            "propertyNames": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9._~/-]{1,60}$"
+                            },
+                            "additionalProperties": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "require": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "docType",
+                                                "class",
+                                                "season"
+                                            ]
+                                        },
+                                        "description": "Pflichtfelder für diesen Dokumenttyp (Standard: alle konfigurierten ohne notApplicable)"
+                                    },
+                                    "notApplicable": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                            "enum": [
+                                                "docType",
+                                                "class",
+                                                "season"
+                                            ]
+                                        },
+                                        "additionalProperties": {
+                                            "type": "string",
+                                            "minLength": 8,
+                                            "maxLength": 160
+                                        },
+                                        "description": "Feld → Begründung, warum es für diesen Dokumenttyp nicht anwendbar ist"
+                                    },
+                                    "seasonMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "required",
+                                            "not_applicable",
+                                            "cross_season",
+                                            "unknown_validity"
+                                        ],
+                                        "default": "required",
+                                        "description": "required = Saison Pflicht; not_applicable = keine Saison (Begründung nötig); cross_season = saisonübergreifend gültig; unknown_validity = Gültigkeit unbekannt (nie als PASS gewertet, Gate documents_validity_known bleibt unknown)"
+                                    }
+                                },
+                                "description": "Schlüssel = Dokumenttyp aus classify.docType"
+                            },
+                            "description": "Klassifizierungsanforderungen je Dokumenttyp; nicht anwendbare Felder brauchen eine nachvollziehbare Begründung"
                         }
                     }
                 },
@@ -2208,14 +2324,31 @@
                             "url",
                             "title",
                             "heading",
-                            "caption"
+                            "caption",
+                            "text"
                         ]
                     },
                     "default": [
                         "url",
                         "title"
                     ],
-                    "description": "Quellen der Klassifizierung: Adresse, Titel, erste Überschrift, Tabellenbeschriftung"
+                    "description": "Quellen für Typ und Klasse in Prioritätsreihenfolge: die erste Quelle mit Treffer entscheidet (Adresse, Titel, erste Überschrift, Tabellenbeschriftung, Text)"
+                },
+                "seasonFrom": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "url",
+                            "title",
+                            "heading",
+                            "caption",
+                            "text"
+                        ]
+                    },
+                    "description": "Quellen nur für die Saison (Standard: from); z. B. zusätzlich text für PDF-Text und Tabellenbeschriftungen. Mehrere verschiedene Jahre in diesen Quellen ⇒ Saison unbekannt + Konflikt"
                 },
                 "multiClass": {
                     "type": "string",
@@ -2226,6 +2359,105 @@
                     "type": "string",
                     "maxLength": 80,
                     "description": "regulärer Ausdruck mit Gruppe 1 = Jahr, wenn die Adresse die Saison ausdrücklich kodiert (überstimmt die Jahressuche)"
+                },
+                "shortYears": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "century": {
+                            "type": "integer",
+                            "enum": [
+                                1900,
+                                2000
+                            ]
+                        },
+                        "min": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 99
+                        },
+                        "max": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 99
+                        }
+                    },
+                    "required": [
+                        "century",
+                        "min",
+                        "max"
+                    ],
+                    "description": "zweistellige Jahre in Datumsangaben (tt.mm.jj): nur mit season=true; Jahrhundert fest, zulässiger Bereich min–max (Spanne ≤ 20 Jahre), Werte außerhalb werden verworfen und im Report ausgewiesen. Gilt nur für Text-Quellen (title, heading, caption, text), nie für Adressen"
+                },
+                "inherit": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "docType",
+                            "class",
+                            "season"
+                        ]
+                    },
+                    "description": "Felder, die ein Dokument von seinem eindeutig verknüpften Eltern-Dokument (parentUrl, im selben Lauf) übernimmt, wenn es sie selbst nicht belegt; abweichende Werte bleiben und werden als Konflikt gekennzeichnet"
+                },
+                "requirements": {
+                    "type": "object",
+                    "minProperties": 1,
+                    "maxProperties": 20,
+                    "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9._~/-]{1,60}$"
+                    },
+                    "additionalProperties": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "require": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "docType",
+                                        "class",
+                                        "season"
+                                    ]
+                                },
+                                "description": "Pflichtfelder für diesen Dokumenttyp (Standard: alle konfigurierten ohne notApplicable)"
+                            },
+                            "notApplicable": {
+                                "type": "object",
+                                "propertyNames": {
+                                    "enum": [
+                                        "docType",
+                                        "class",
+                                        "season"
+                                    ]
+                                },
+                                "additionalProperties": {
+                                    "type": "string",
+                                    "minLength": 8,
+                                    "maxLength": 160
+                                },
+                                "description": "Feld → Begründung, warum es für diesen Dokumenttyp nicht anwendbar ist"
+                            },
+                            "seasonMode": {
+                                "type": "string",
+                                "enum": [
+                                    "required",
+                                    "not_applicable",
+                                    "cross_season",
+                                    "unknown_validity"
+                                ],
+                                "default": "required",
+                                "description": "required = Saison Pflicht; not_applicable = keine Saison (Begründung nötig); cross_season = saisonübergreifend gültig; unknown_validity = Gültigkeit unbekannt (nie als PASS gewertet, Gate documents_validity_known bleibt unknown)"
+                            }
+                        },
+                        "description": "Schlüssel = Dokumenttyp aus classify.docType"
+                    },
+                    "description": "Klassifizierungsanforderungen je Dokumenttyp; nicht anwendbare Felder brauchen eine nachvollziehbare Begründung"
                 }
             }
         },
@@ -3039,8 +3271,36 @@
                         "heading",
                         "caption"
                     ],
+                    "seasonFrom": [
+                        "url",
+                        "title",
+                        "heading",
+                        "caption",
+                        "text"
+                    ],
                     "multiClass": "multi",
-                    "seasonPattern": "saison-(20\\d{2})"
+                    "seasonPattern": "saison-(20\\d{2})",
+                    "shortYears": {
+                        "century": 2000,
+                        "min": 20,
+                        "max": 40
+                    },
+                    "inherit": [
+                        "season",
+                        "class"
+                    ],
+                    "requirements": {
+                        "regulation": {
+                            "require": [
+                                "docType"
+                            ],
+                            "notApplicable": {
+                                "class": "Reglement gilt klassenübergreifend",
+                                "season": "Gültigkeit nicht je Saison belegt"
+                            },
+                            "seasonMode": "unknown_validity"
+                        }
+                    }
                 },
                 "maxDepth": 2,
                 "maxRequests": 30,
@@ -3069,8 +3329,36 @@
                     "heading",
                     "caption"
                 ],
+                "seasonFrom": [
+                    "url",
+                    "title",
+                    "heading",
+                    "caption",
+                    "text"
+                ],
                 "multiClass": "multi",
-                "seasonPattern": "saison-(20\\d{2})"
+                "seasonPattern": "saison-(20\\d{2})",
+                "shortYears": {
+                    "century": 2000,
+                    "min": 20,
+                    "max": 40
+                },
+                "inherit": [
+                    "season",
+                    "class"
+                ],
+                "requirements": {
+                    "regulation": {
+                        "require": [
+                            "docType"
+                        ],
+                        "notApplicable": {
+                            "class": "Reglement gilt klassenübergreifend",
+                            "season": "Gültigkeit nicht je Saison belegt"
+                        },
+                        "seasonMode": "unknown_validity"
+                    }
+                }
             }
         },
         "linkPolicyPrefer": {
@@ -3330,8 +3618,36 @@
                             "heading",
                             "caption"
                         ],
+                        "seasonFrom": [
+                            "url",
+                            "title",
+                            "heading",
+                            "caption",
+                            "text"
+                        ],
                         "multiClass": "multi",
-                        "seasonPattern": "saison-(20\\d{2})"
+                        "seasonPattern": "saison-(20\\d{2})",
+                        "shortYears": {
+                            "century": 2000,
+                            "min": 20,
+                            "max": 40
+                        },
+                        "inherit": [
+                            "season",
+                            "class"
+                        ],
+                        "requirements": {
+                            "regulation": {
+                                "require": [
+                                    "docType"
+                                ],
+                                "notApplicable": {
+                                    "class": "Reglement gilt klassenübergreifend",
+                                    "season": "Gültigkeit nicht je Saison belegt"
+                                },
+                                "seasonMode": "unknown_validity"
+                            }
+                        }
                     },
                     "maxDepth": 2,
                     "maxRequests": 30,

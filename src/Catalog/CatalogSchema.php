@@ -110,8 +110,12 @@ final class CatalogSchema
     public const TOP_KEYS = ['schemaVersion', 'id', 'name', 'version', 'category', 'visibility', 'description', 'retention_days', 'history_days', 'sources', 'processing', 'policy', 'linkPolicy', 'factSchemas', 'expectations', 'enrichment', 'compatibility'];
     public const LINK_POLICY_KEYS = ['enabled', 'hosts', 'paths', 'types', 'maxLinks', 'maxBytes', 'exactPaths', 'exclude', 'excludePatterns', 'prefer', 'classify', 'maxDepth', 'maxRequests', 'maxTotalBytes', 'maxRunSeconds'];
     public const PREFER_KEYS = ['match', 'weight'];
-    public const CLASSIFY_KEYS = ['docType', 'class', 'season', 'from', 'multiClass', 'seasonPattern'];
-    public const CLASSIFY_SOURCES = ['url', 'title', 'heading', 'caption'];
+    public const CLASSIFY_KEYS = ['docType', 'class', 'season', 'from', 'multiClass', 'seasonPattern', 'shortYears', 'inherit', 'requirements', 'seasonFrom'];
+    public const CLASSIFY_SOURCES = ['url', 'title', 'heading', 'caption', 'text'];
+    public const CLASSIFY_FIELDS = ['docType', 'class', 'season'];
+    public const SHORT_YEAR_KEYS = ['century', 'min', 'max'];
+    public const REQUIREMENT_KEYS = ['require', 'notApplicable', 'seasonMode'];
+    public const SEASON_MODES = ['required', 'not_applicable', 'cross_season', 'unknown_validity'];
     public const EXPECT_KEYS = ['facts', 'documents'];
     public const EXPECT_DOC_KEYS = ['min', 'byClass', 'byDocType', 'byContentType', 'bySeason'];
 
@@ -275,11 +279,75 @@ final class CatalogSchema
                 }
                 $o['from'] = $f;
             }
+            if (isset($c['seasonFrom'])) {
+                $f = is_array($c['seasonFrom']) ? array_values(array_unique($c['seasonFrom'])) : [];
+                if ($f === [] || array_diff($f, self::CLASSIFY_SOURCES) !== [] || empty($c['season'])) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.seasonFrom nur mit season=true und Quellen ' . implode('|', self::CLASSIFY_SOURCES) . '.');
+                }
+                $o['seasonFrom'] = $f;
+            }
             if (isset($c['multiClass'])) {
                 if (!is_string($c['multiClass']) || preg_match('/^[A-Za-z0-9_-]{1,24}$/', $c['multiClass']) !== 1) {
                     throw new \InvalidArgumentException('Link-Richtlinie: classify.multiClass ungültig.');
                 }
                 $o['multiClass'] = $c['multiClass'];
+            }
+            if (isset($c['shortYears'])) {
+                $sy = is_array($c['shortYears']) ? $c['shortYears'] : [];
+                FactSchemas::only($sy, self::SHORT_YEAR_KEYS, 'Link-Richtlinie classify.shortYears');
+                $cen = $sy['century'] ?? null;
+                $lo = $sy['min'] ?? null;
+                $hi = $sy['max'] ?? null;
+                if (!in_array($cen, [1900, 2000], true) || !is_int($lo) || !is_int($hi) || $lo < 0 || $hi > 99 || $lo > $hi || $hi - $lo > 20) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.shortYears braucht century 1900|2000 und min ≤ max (0–99, Spanne höchstens 20 Jahre).');
+                }
+                if (empty($c['season'])) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.shortYears gilt nur mit season=true.');
+                }
+                $o['shortYears'] = ['century' => $cen, 'min' => $lo, 'max' => $hi];
+            }
+            if (isset($c['inherit'])) {
+                $in = is_array($c['inherit']) ? array_values(array_unique($c['inherit'])) : [];
+                if ($in === [] || array_diff($in, self::CLASSIFY_FIELDS) !== []) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.inherit nur ' . implode('|', self::CLASSIFY_FIELDS) . '.');
+                }
+                $o['inherit'] = $in;
+            }
+            if (isset($c['requirements'])) {
+                $rq = is_array($c['requirements']) ? $c['requirements'] : [];
+                $types = array_values((array) ($o['docType'] ?? []));
+                if ($rq === [] || count($rq) > 20) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.requirements braucht 1–20 Dokumenttypen.');
+                }
+                $o['requirements'] = [];
+                foreach ($rq as $dt => $r) {
+                    $r = is_array($r) ? $r : [];
+                    FactSchemas::only($r, self::REQUIREMENT_KEYS, 'Link-Richtlinie classify.requirements.' . (string) $dt);
+                    if (!in_array((string) $dt, $types, true)) {
+                        throw new \InvalidArgumentException('Link-Richtlinie: classify.requirements.' . mb_substr((string) $dt, 0, 24) . ' verweist auf keinen Dokumenttyp aus classify.docType.');
+                    }
+                    $na = [];
+                    foreach ((array) ($r['notApplicable'] ?? []) as $f => $why) {
+                        if (!in_array($f, self::CLASSIFY_FIELDS, true) || !is_string($why) || mb_strlen(trim($why)) < 8 || mb_strlen($why) > 160) {
+                            throw new \InvalidArgumentException('Link-Richtlinie: notApplicable braucht je Feld (docType|class|season) eine Begründung (8–160 Zeichen).');
+                        }
+                        $na[$f] = trim($why);
+                    }
+                    $wanted = array_values(array_filter(self::CLASSIFY_FIELDS, static fn($f) => $f === 'season' ? !empty($c['season']) : !empty($c[$f])));
+                    $req = isset($r['require']) ? array_values(array_unique((array) $r['require'])) : array_values(array_diff($wanted, array_keys($na)));
+                    $mode = (string) ($r['seasonMode'] ?? (isset($na['season']) ? 'not_applicable' : 'required'));
+                    if ($mode !== 'required' && !isset($r['require'])) {
+                        $req = array_values(array_diff($req, ['season']));
+                    }
+                    if (array_diff($req, self::CLASSIFY_FIELDS) !== [] || array_intersect($req, array_keys($na)) !== [] || !in_array($mode, self::SEASON_MODES, true)
+                        || ($mode !== 'required' && in_array('season', $req, true)) || ($mode !== 'required' && !isset($na['season']) && $mode === 'not_applicable')) {
+                        throw new \InvalidArgumentException('Link-Richtlinie: classify.requirements.' . mb_substr((string) $dt, 0, 24) . ' widersprüchlich (require/notApplicable/seasonMode).');
+                    }
+                    if ($mode !== 'required' && $mode !== 'not_applicable' && !isset($na['season'])) {
+                        $na['season'] = $mode === 'cross_season' ? 'Gilt saisonübergreifend bis zur Änderung' : 'Gültigkeit je Saison nicht belegt (unbekannt)';
+                    }
+                    $o['requirements'][(string) $dt] = ['require' => $req, 'notApplicable' => $na, 'seasonMode' => $mode];
+                }
             }
             if (isset($c['seasonPattern'])) {
                 $sp = $c['seasonPattern'];

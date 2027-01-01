@@ -110,6 +110,50 @@ final class StructuredRegressionTest extends TestCase
         self::assertNull(\BlogSite\Catalog\LinkPolicy::check(['enabled' => true, 'hosts' => ['h.example'], 'types' => ['html', 'pdf']], 'https://h.example/a.pdf'));
     }
 
+    public function testClassificationConfigurationIsValidatedStrictly(): void
+    {
+        $lp = $this->catalog()['linkPolicy'];
+        $v = CatalogSchema::linkPolicy($lp);
+        self::assertSame(['century' => 2000, 'min' => 20, 'max' => 40], $v['classify']['shortYears']);
+        self::assertSame(['season', 'class'], $v['classify']['inherit']);
+        self::assertSame('unknown_validity', $v['classify']['requirements']['regulation']['seasonMode']);
+        self::assertSame(['docType'], $v['classify']['requirements']['regulation']['require']);
+        $with = static fn(array $c) => ['classify' => $c + $lp['classify']] + $lp;
+        $bad = [
+            'Jahrhundert' => ['shortYears' => ['century' => 1800, 'min' => 20, 'max' => 40]],
+            'Spanne zu groß' => ['shortYears' => ['century' => 2000, 'min' => 0, 'max' => 99]],
+            'min > max' => ['shortYears' => ['century' => 2000, 'min' => 40, 'max' => 20]],
+            'Fremdschlüssel shortYears' => ['shortYears' => ['century' => 2000, 'min' => 20, 'max' => 40, 'x' => 1]],
+            'inherit unbekannt' => ['inherit' => ['year']],
+            'seasonFrom unbekannt' => ['seasonFrom' => ['cookie']],
+            'requirements unbekannter Typ' => ['requirements' => ['minutes' => ['require' => ['docType']]]],
+            'Begründung fehlt' => ['requirements' => ['regulation' => ['require' => ['docType'], 'notApplicable' => ['season' => 'kurz']]]],
+            'Feld doppelt' => ['requirements' => ['regulation' => ['require' => ['season'], 'notApplicable' => ['season' => 'Gilt nicht je Saison']]]],
+            'seasonMode ohne Saison-Begründung' => ['requirements' => ['regulation' => ['seasonMode' => 'not_applicable']]],
+            'Pflicht-Saison bei cross_season' => ['requirements' => ['regulation' => ['require' => ['season'], 'seasonMode' => 'cross_season']]],
+            'Fremdschlüssel requirements' => ['requirements' => ['regulation' => ['require' => ['docType'], 'mode' => 'x']]],
+        ];
+        foreach ($bad as $name => $c) {
+            try {
+                CatalogSchema::linkPolicy($with($c));
+                self::fail($name . ' muss abgelehnt werden');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        try {
+            $noSeason = $lp;
+            unset($noSeason['classify']['season']);
+            CatalogSchema::linkPolicy($noSeason);
+            self::fail('shortYears ohne season muss abgelehnt werden');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringContainsString('season', $e->getMessage());
+        }
+        $cross = CatalogSchema::linkPolicy($with(['requirements' => ['regulation' => ['seasonMode' => 'cross_season']]]));
+        self::assertSame('Gilt saisonübergreifend bis zur Änderung', $cross['classify']['requirements']['regulation']['notApplicable']['season'], 'jede Nicht-Anwendbarkeit hat eine Begründung');
+        self::assertSame(['docType', 'class'], $cross['classify']['requirements']['regulation']['require']);
+    }
+
     public function testUnsupportedColumnAndTransformConfigurationIsRejected(): void
     {
         $base = $this->catalog()['factSchemas'][0];
