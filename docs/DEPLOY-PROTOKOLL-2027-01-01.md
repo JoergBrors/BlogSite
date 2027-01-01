@@ -1,6 +1,8 @@
 # Deploy-Protokoll Produktion: Stand `main` 20d4094
 
-Nichts davon ist ausgeführt. Ergänzt `docs/DEPLOY-CHECKLISTE-2027-01-01.md`. Jede Phase wird einzeln freigegeben. Belege aus den Trockenläufen (`deploy-strato`, `dry_run=true`): Lauf 53152866585 (ohne Agent-Pakete) und 53153088741 (mit Agent-Paketen), beide Stand `20d4094`, Paket-Prüfsumme OK, keine `.env`/Schlüssel/`router.php` im Paket.
+Nichts davon ist ausgeführt. Ergänzt `docs/DEPLOY-CHECKLISTE-2027-01-01.md` und `docs/DEPLOY-PHASE-A-ABHAKLISTE.md`. Jede Phase wird einzeln freigegeben. Belege aus den Trockenläufen (`deploy-strato`, `dry_run=true`): Lauf 53152866585 (ohne Agent-Pakete) und 53153088741 (mit Agent-Paketen), beide Stand `20d4094`, Paket-Prüfsumme OK, keine `.env`/Schlüssel/`router.php` im Paket.
+
+**Frischer Beleg (2027-01-01):** Trockenlauf Lauf 53154346067 für `main` 8327410 (Commit 8327410457cc3afcb9f78db24569d18084854003): `build` erfolgreich, `deploy` und `agent-msi` übersprungen; Paket trägt genau diesen Commit, Prüfsumme OK, keine `.env`/Schlüssel/`router.php`/`installed.lock`/`deploy.lock` in der Dateiliste. Vor dem echten Lauf für den dann aktuellen Stand erneut trocken laufen lassen; die Agent-Pakete stammen aus Lauf 53153088741 und werden bei einem Agent-Release neu gebaut und verglichen.
 
 ## Phase A: Vor dem Start (Betreiber, auf dem Webspace)
 1. Datenbank sichern (`tools/backup.php`) und Lesbarkeit der Sicherung prüfen – Pflicht, weil Migrationen beim ersten Seitenaufruf automatisch laufen.
