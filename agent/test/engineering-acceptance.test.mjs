@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runEngineering, sourceId } from '../src/catalog/engineer.mjs';
-import { runDryRun } from '../src/catalog/dryrun.mjs';
+import { runDryRun, fixtureFetch } from '../src/catalog/dryrun.mjs';
 import { evaluate } from '../src/catalog/quality.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..'); const NOW = Date.parse('2026-12-31T00:00:00Z'); const now = () => NOW;
@@ -51,7 +51,7 @@ test('Security Radar (synthetisch nach security-radar): drei Quellen, gleiche CV
       [G]: json([{ id: 'GHSA-aaaa-bbbb-cccc', title: 'Advisory CVE-2099-3001', html_url: 'https://github.com/advisories/1', published_at: '2026-12-20T10:00:00Z' }, { id: 'GHSA-dddd-eeee-ffff', title: 'Advisory CVE-2099-3002', html_url: 'https://github.com/advisories/2', published_at: '2026-12-21T10:00:00Z' }]),
       [S]: rss(item('Diary: CVE-2099-3001 exploited', 'https://isc.sans.edu/d1', 's1'), item('Diary: other', 'https://isc.sans.edu/d2', 's2')) } }));
   assert.equal(r.status, 'done'); assert.equal(r.draft.sources.length, 3);
-  const q = r.quality; const cons = q.component.checks.find((c) => c.id === 'source_consistency'); assert.ok(['pass', 'unknown'].includes(cons.verdict), 'Daten stimmen überein');
+  const q = r.quality; const cons = q.component.checks.find((c) => c.id === 'source_consistency'); assert.ok(['pass', 'unknown', 'not_applicable'].includes(cons.verdict), 'Daten stimmen überein (oder es gibt nichts Vergleichbares)');
   assert.ok(q.component.checks.find((c) => c.id === 'identifier_in_llm_context').value === 1);
 });
 
@@ -72,7 +72,10 @@ test('Szenario unvollständige Ergebnisse: fehlende Datumsangaben bleiben unbeka
 
 test('Szenario erschöpftes Budget und Wiederaufnahme sind in dieser Suite belegt (siehe engineer.test.mjs); Budget-Obergrenzen gelten für alle Fälle', async () => {
   const F = 'https://feeds.example/f';
-  const r = rec('budget', await runEngineering({ goal: 'Budget', catalogId: 'tst-eng-budget', urls: [F], now, budget: { maxRequests: 1 }, fixtures: { [F]: rss(item('A', 'https://feeds.example/a', 'a')) }, enrichmentRules: [RULE('feeds.example')] }));
+  const fx = { [F]: rss(item('A', 'https://feeds.example/a', 'a')) };
+  const fixture = await runEngineering({ goal: 'Budget', catalogId: 'tst-eng-budget', urls: [F], now, budget: { maxRequests: 1 }, fixtures: fx, enrichmentRules: [RULE('feeds.example')] });
+  assert.equal(fixture.used.requests, 0, 'Fixture-Zugriffe sind keine externen Requests');
+  const r = rec('budget', await runEngineering({ goal: 'Budget', catalogId: 'tst-eng-budget', urls: [F], now, mode: 'live', allowLive: true, fetchImpl: fixtureFetch(fx), resolve: async () => [{ address: '93.184.216.34', family: 4 }], budget: { maxRequests: 1 }, fixtures: {}, enrichmentRules: [RULE('feeds.example')] }));
   assert.equal(r.status, 'exhausted'); assert.match(r.finding, /budget_exhausted/);
 });
 

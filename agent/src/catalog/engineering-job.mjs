@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { runEngineering, fileState } from './engineer.mjs';
-import { toFindings } from './quality.mjs';
+import { toFindings, findingStats } from './quality.mjs';
 
 const EP = '/api/connect/agent/engineering';
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -13,7 +13,7 @@ const SAFE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 /** Zusammenfassung der Stufen eines Dry-Runs; simulierte Stufen werden als solche gemeldet (zählen nicht als bestanden). */
 export function dryMetrics(dry) {
   const stages = (dry.stages ?? []).map((s) => ({ stage: s.stage, status: s.status }));
-  return { mode: dry.mode, verdict: dry.verdict, stages, simulatedStages: stages.filter((s) => s.status === 'simulated').map((s) => s.stage), usage: dry.usage ?? null, isolation: dry.isolation ?? null };
+  return { mode: dry.mode, verdict: dry.verdict, stages, simulatedStages: stages.filter((s) => s.status === 'simulated').map((s) => s.stage), dataSource: dry.dataSource ?? null, simulation: dry.simulation ?? null, usage: dry.usage ?? null, isolation: dry.isolation ?? null };
 }
 
 /**
@@ -49,7 +49,8 @@ export async function runEngineeringJob(o) {
   if (c.body.status !== 'claimed') return { status: c.body.status }; // held (läuft anderswo), closed, cancelled
   const { token, input, budget, used } = c.body; const inp = input ?? {};
   let stop = null; let hbChain = Promise.resolve(); let lastHb = 0;
-  const hb = (st) => { hbChain = hbChain.then(async () => { const r = await call({ op: 'heartbeat', token, used: { requests: st.used.requests, seconds: st.used.seconds, iterations: st.used.iterations }, progress: { iteration: st.iteration, steps: st.steps.length, status: st.status, fixes: st.fixes.length, verdict: st.last?.quality?.verdict ?? null } }); if (r.ok && r.body.stop) stop = r.body.stop; else if (!r.ok && r.status !== 0) stop = 'lease_lost'; }); return hbChain; };
+  const usedOf = (st) => ({ requests: st.used.requests, seconds: st.used.seconds, iterations: st.used.iterations, fixtureHits: st.used.fixtureHits ?? 0, cacheHits: st.used.cacheHits ?? 0, wallMs: st.used.wallMs ?? 0, cycles: st.used.cycles ?? 0 }); // requests = externe Abrufe; cycles = Prüfdurchläufe; iterations = Nachbesserungsrunden
+  const hb = (st) => { hbChain = hbChain.then(async () => { const r = await call({ op: 'heartbeat', token, used: usedOf(st), progress: { iteration: st.iteration, steps: st.steps.length, status: st.status, fixes: st.fixes.length, verdict: st.last?.quality?.verdict ?? null } }); if (r.ok && r.body.stop) stop = r.body.stop; else if (!r.ok && r.status !== 0) stop = 'lease_lost'; }); return hbChain; };
   const state = o.dataDir ? fileState(join(o.dataDir, `eng-${o.runId}-${sha(inp).slice(0, 8)}.json`)) : null;
   const prior = state?.load() ?? null;
   const r = await runEngineering({
@@ -67,11 +68,13 @@ export async function runEngineeringJob(o) {
       const base = { version: d.body.version, configHash: d.body.configHash };
       const q = r.quality; const dry = r.lastDry ?? null;
       const idem = (k) => sha([o.runId, d.body.configHash, k]).slice(0, 40);
-      if (dry) await call({ op: 'report', token, ...base, kind: 'dryrun', metrics: { ...dryMetrics(dry), probes: Object.fromEntries(Object.entries(r.probes ?? {}).slice(0, 20).map(([k, p]) => [k, { code: p.code, verdict: p.verdict, runtimeType: p.runtimeType ?? null, itemsPath: p.itemsPath ?? null }])), terms: r.terms ?? [] }, findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : 'unknown' })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('dryrun') });
-      if (q) await call({ op: 'report', token, ...base, kind: 'quality', metrics: { verdict: q.verdict, summary: q.summary, blocking: q.blocking, unknown: q.unknown?.length ?? 0 }, findings: toFindings(q), simulated: !dry || (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('quality') });
+      if (dry) await call({ op: 'report', token, ...base, kind: 'dryrun', metrics: { ...dryMetrics(dry), probes: Object.fromEntries(Object.entries(r.probes ?? {}).slice(0, 20).map(([k, p]) => [k, { code: p.code, verdict: p.verdict, runtimeType: p.runtimeType ?? null, itemsPath: p.itemsPath ?? null }])), terms: r.terms ?? [] }, findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, scope: 'stage', verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : s.na ? 'not_applicable' : 'unknown', detail: s.na ?? (s.status === 'simulated' ? 'simuliert: nicht nachgewiesen' : s.status === 'skipped' ? 'nicht ausgeführt' : undefined), value: s.status, ...(s.errors?.length ? { evidence: s.errors.slice(0, 3).map((e) => ({ error: e })) } : {}) })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('dryrun') });
+      if (q) await call({ op: 'report', token, ...base, kind: 'quality', metrics: { verdict: q.verdict, summary: q.summary, blocking: q.blocking, unknown: q.unknown?.length ?? 0, unknownIds: (q.unknown ?? []).slice(0, 100), profile: q.profile, thresholds: q.thresholds, cost: q.cost, ...findingStats(q) }, findings: toFindings(q), simulated: !dry || (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('quality') });
     }
   }
-  const fin = await call({ op: 'finish', token, state: ['done', 'failed', 'exhausted', 'paused', 'cancelled'].includes(r.status) ? r.status : 'failed', finding: r.finding ?? null });
+  const finalState = ['done', 'failed', 'exhausted', 'paused', 'cancelled'].includes(r.status) ? r.status : 'failed';
+  // finaler Stand und Abschluss in einem Aufruf: der Server schreibt beides atomar (nie „running“ bei abgeschlossenem Auftrag)
+  const fin = await call({ op: 'finish', token, state: finalState, finding: r.finding ?? null, used: usedOf({ used: r.used ?? {} }), progress: { iteration: r.iteration ?? 0, steps: r.steps ?? 0, status: finalState, fixes: (r.fixes ?? []).length, verdict: r.verdict ?? null, final: true } });
   log(`engineering ${o.runId}: ${r.status}`);
   return { status: 'finished', state: fin.body?.state ?? r.status };
 }

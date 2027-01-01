@@ -4,8 +4,8 @@
 import { readFileSync } from 'node:fs';
 
 export const PROFILE = JSON.parse(readFileSync(new URL('./quality-profile.json', import.meta.url), 'utf8'));
-export const VERDICTS = ['pass', 'unknown', 'fail'];
-const RANK = { pass: 0, unknown: 1, fail: 2 };
+export const VERDICTS = ['pass', 'unknown', 'fail', 'not_applicable'];
+const RANK = { pass: 0, not_applicable: 0, unknown: 1, fail: 2 }; // not_applicable: Prüfung wird hier nicht benötigt (mit Begründung) – weder bestanden noch unbekannt
 const worst = (list) => list.reduce((w, c) => (RANK[c.verdict] > RANK[w] ? c.verdict : w), 'pass');
 const merge = (base, over) => { const o = structuredClone(base); for (const [k, v] of Object.entries(over ?? {})) o[k] = v && typeof v === 'object' && !Array.isArray(v) ? merge(o[k] ?? {}, v) : v; return o; };
 const rate = (n, d) => (d > 0 ? +(n / d).toFixed(3) : null);
@@ -15,7 +15,8 @@ const SECRETISH = /secret|passw|credential|api[-_]?key|token|authorization|beare
 /** @param {{id:string,scope:string,value:any,threshold?:any,op?:string,critical?:boolean,evidence?:any[],why?:string}} c */
 function check(c) {
   let verdict;
-  if (c.value === null || c.value === undefined) verdict = 'unknown';
+  if (c.na) verdict = 'not_applicable';
+  else if (c.value === null || c.value === undefined) verdict = 'unknown';
   else if (c.op === 'min') verdict = c.value >= c.threshold ? 'pass' : 'fail';
   else if (c.op === 'max') verdict = c.value <= c.threshold ? 'pass' : 'fail';
   else if (c.op === 'zero') verdict = c.value === 0 ? 'pass' : 'fail';
@@ -59,7 +60,7 @@ export function evaluate(d, def, p = {}, o = {}) {
     const total = (m.ok ?? 0) + (m.failed ?? 0); const rr = (def.enrichment?.rules ?? []).find((r) => r.id === id);
     const checks = [check({ id: 'failed_rate', scope: id, value: total ? rate(m.failed, total) : null, threshold: prof.rule.maxFailedRate, op: 'max', evidence: Object.entries(m.codes ?? {}).filter(([c]) => c !== 'ok').map(([code, n]) => ({ rule: id, code, n })) }),
       check({ id: 'provenance', scope: id, value: rr ? rr.output?.includeProvenance === true : null, critical: false }),
-      check({ id: 'cost_known', scope: id, value: null, why: 'Kosten der Regel (Requests/Bytes gemessen; Geldwert unbekannt)' })];
+      check({ id: 'cost_known', scope: id, na: true, value: null, why: 'Regel ohne Modellaufruf: Geldkosten entstehen nicht; Requests und Bytes sind gemessen' })];
     return { id, type: rr?.type ?? null, verdict: worst(checks.filter((c) => c.id !== 'cost_known')), measured: { requests: m.requests ?? 0, cacheHits: m.cacheHits ?? 0, bytes: m.bytes ?? 0, ms: m.ms ?? 0, ok: m.ok ?? 0, failed: m.failed ?? 0 }, checks, unknown: checks.filter((c) => c.verdict === 'unknown').map((c) => c.id) };
   });
   const PRIMARY = /^(CVE-\d{4}-\d{4,7}|GHSA(?:-[2-9cfghjmpqrvwx]{4}){3})$/i; // nur Datensätze, deren eigene Kennung die Schwachstelle ist, sind vergleichbar (Erwähnungen in Titeln anderer Beiträge nicht)
@@ -67,14 +68,16 @@ export function evaluate(d, def, p = {}, o = {}) {
   const conflicts = []; let multi = 0; for (const [k, list] of byId) { const srcs = new Set(list.map((x) => x.src)); if (srcs.size < 2) continue; multi++; const ds = list.map((x) => Date.parse(x.published ?? '')).filter(Number.isFinite); if (ds.length > 1 && Math.max(...ds) - Math.min(...ds) > 86_400_000) conflicts.push({ identifier: k, sources: [...srcs], note: 'abweichende Veröffentlichungsdaten' }); }
   const llm = d.stages?.find((s) => s.stage === 'llm_context'); const kn = d.stages?.find((s) => s.stage === 'knowledge');
   const idTotal = (llm?.out?.identifiersInContext ?? 0) + (llm?.out?.identifiersMissing ?? 0);
+  const mcpStage = d.stages?.find((s) => s.stage === 'mcp'); const persStage = d.stages?.find((s) => s.stage === 'persistence');
   const dryFailed = (d.stages ?? []).filter((s) => s.status === 'failed').map((s) => s.stage);
   const comp = [
     check({ id: 'chain_without_failed_stage', scope: 'component', value: d.code === 'ok' ? dryFailed.length === 0 : null, critical: true, evidence: dryFailed.map((s) => ({ stage: s })) }),
-    check({ id: 'identifier_in_llm_context', scope: 'component', value: idTotal ? rate(llm.out.identifiersInContext, idTotal) : null, threshold: prof.component.minIdentifierInContext, op: 'min' }),
-    check({ id: 'mcp_availability', scope: 'component', value: null, why: 'serverseitig (MCP) nicht im Dry-Run ausgeführt: unknown' }),
+    check({ id: 'identifier_in_llm_context', scope: 'component', na: !idTotal && !!llm && llm.status === 'ok', why: idTotal ? undefined : 'keine Kennungen im Bestand: nichts in den Kontext zu übernehmen', value: idTotal ? rate(llm.out.identifiersInContext, idTotal) : null, threshold: prof.component.minIdentifierInContext, op: 'min' }),
+    check({ id: 'mcp_availability', scope: 'component', value: mcpStage?.status === 'ok' && (mcpStage.out?.checked ?? 0) > 0 ? (mcpStage.out.ok === mcpStage.out.checked) : mcpStage?.status === 'failed' ? false : null, critical: false, threshold: null, why: mcpStage?.status === 'ok' ? `knowledge_get_item über den echten MCP-Pfad: ${mcpStage.out?.ok}/${mcpStage.out?.checked} Datensätze abrufbar` : mcpStage?.status === 'simulated' ? 'MCP-Stufe nur simuliert (kein Server-Replay): nicht nachgewiesen' : 'MCP-Stufe nicht ausgeführt: nicht nachgewiesen', evidence: mcpStage?.out?.checked !== undefined ? [{ tool: mcpStage.out.tool, checked: mcpStage.out.checked, ok: mcpStage.out.ok }] : [] }),
+    check({ id: 'server_replay_consistent', scope: 'component', value: persStage?.status === 'simulated' || !persStage?.out ? null : persStage.out.rejected === 0 && persStage.out.stored === (d.records ?? 0), evidence: persStage?.out ? [{ stored: persStage.out.stored, rejected: persStage.out.rejected, records: d.records ?? 0 }] : [], why: 'Server-Replay hat genau die Datensätze des Dry-Runs übernommen' }),
     check({ id: 'persistence_executed', scope: 'component', value: d.stages?.find((s) => s.stage === 'persistence')?.status === 'simulated' ? null : d.stages?.find((s) => s.stage === 'persistence')?.status === 'ok', critical: false }),
-    check({ id: 'source_consistency', scope: 'component', value: multi ? rate(conflicts.length, multi) : null, threshold: prof.component.maxConflictRate, op: 'max', evidence: conflicts }),
-    check({ id: 'requests_within_budget', scope: 'component', value: d.usage ? d.usage.requests : null, threshold: prof.component.maxRequests, op: 'max' }),
+    check({ id: 'source_consistency', scope: 'component', na: !multi && recs.length > 0, value: multi ? rate(conflicts.length, multi) : null, threshold: prof.component.maxConflictRate, op: 'max', evidence: multi ? conflicts : [{ comparableIdentifiers: 0, records: recs.length }], why: multi ? `${multi} Kennungen in mehreren Quellen verglichen, ${conflicts.length} Abweichungen` : 'keine Kennung kommt in mehreren Quellen vor: es gibt nichts zu vergleichen' }),
+    check({ id: 'requests_within_budget', scope: 'component', why: 'externe Requests (Fixture-Zugriffe zählen nicht)', value: d.usage ? (d.usage.externalRequests ?? d.usage.requests) : null, threshold: prof.component.maxRequests, op: 'max' }),
     check({ id: 'context_tokens', scope: 'component', value: llm?.out?.tokensEst ?? null, threshold: prof.component.maxContextTokens, op: 'max' }),
     check({ id: 'knowledge_items', scope: 'component', value: kn?.out?.items ?? null, threshold: 1, op: 'min' }),
     ...securityChecks(def),
@@ -83,12 +86,23 @@ export function evaluate(d, def, p = {}, o = {}) {
   const all = [...sources.map((s) => ({ verdict: s.verdict })), ...rules.map((r) => ({ verdict: r.verdict })), ...comp];
   const verdict = criticalFail.length ? 'fail' : worst(all);
   const unknown = [...sources.flatMap((s) => s.checks), ...rules.flatMap((r) => r.checks), ...comp].filter((c) => c.verdict === 'unknown').map((c) => `${c.scope}:${c.id}`);
-  const cost = { estimated: null, measured: { requests: d.usage?.requests ?? null, bytes: d.usage?.bytes ?? null, ms: (d.stages ?? []).reduce((a, s) => a + (s.ms ?? 0), 0) }, note: 'Geldkosten unbekannt (keine Modellaufrufe im Dry-Run); nicht als 0 gewertet.' };
-  return { profile: prof.id, verdict, blocking: criticalFail, unknown, sources, rules, component: { verdict: worst(comp), checks: comp }, cost, summary: { sources: sources.length, rules: rules.length, checks: sources.reduce((a, s) => a + s.checks.length, 0) + rules.reduce((a, r) => a + r.checks.length, 0) + comp.length, failed: [...sources.flatMap((s) => s.checks), ...rules.flatMap((r) => r.checks), ...comp].filter((c) => c.verdict === 'fail').length } };
+  const cost = { estimated: null, measured: { requests: d.usage?.externalRequests ?? d.usage?.requests ?? null, fixtureHits: d.usage?.fixtureHits ?? null, cacheHits: d.usage?.cacheHits ?? null, bytes: d.usage?.bytes ?? null, ms: (d.stages ?? []).reduce((a, s) => a + (s.ms ?? 0), 0) }, note: 'Geldkosten unbekannt (keine Modellaufrufe im Dry-Run); nicht als 0 gewertet.' };
+  return { profile: prof.id, thresholds: { freshness: prof.freshness, source: prof.source, rule: prof.rule, component: prof.component }, verdict, blocking: criticalFail, unknown, sources, rules, component: { verdict: worst(comp), checks: comp }, cost, summary: { sources: sources.length, rules: rules.length, checks: sources.reduce((a, s) => a + s.checks.length, 0) + rules.reduce((a, r) => a + r.checks.length, 0) + comp.length, failed: [...sources.flatMap((s) => s.checks), ...rules.flatMap((r) => r.checks), ...comp].filter((c) => c.verdict === 'fail').length } };
 }
 
-/** Findings-Form für EngineeringStore::saveReport (id, verdict, critical). Maximal 60, schlechteste zuerst. */
+export const MAX_FINDINGS = 500;
+const allChecks = (rep) => [...rep.sources.flatMap((s) => s.checks), ...rep.rules.flatMap((r) => r.checks), ...rep.component.checks];
+
+/** Findings-Form für EngineeringStore::saveReport: vollständig (bis MAX_FINDINGS), schlechteste zuerst, mit Messwert, Grenzwert, Vergleich und konkreten Belegen. */
 export function toFindings(rep) {
-  const rows = [...rep.sources.flatMap((s) => s.checks), ...rep.rules.flatMap((r) => r.checks.filter((c) => c.id !== 'cost_known')), ...rep.component.checks];
-  return rows.sort((a, b) => RANK[b.verdict] - RANK[a.verdict]).slice(0, 60).map((c) => ({ id: `${c.scope}:${c.id}`, verdict: c.verdict, ...(c.critical ? { critical: c.critical && c.verdict === 'fail' } : {}) }));
+  return allChecks(rep).sort((a, b) => RANK[b.verdict] - RANK[a.verdict]).slice(0, MAX_FINDINGS).map((c) => ({
+    id: `${c.scope}:${c.id}`, verdict: c.verdict, scope: c.scope, ...(c.critical ? { critical: c.critical && c.verdict === 'fail' } : {}),
+    ...(c.value !== undefined && c.value !== null ? { value: c.value } : {}), ...(c.threshold !== undefined && c.threshold !== null ? { threshold: c.threshold } : {}), ...(c.op ? { op: c.op } : {}),
+    ...(c.why ? { detail: String(c.why).slice(0, 300) } : {}), ...(c.evidence?.length ? { evidence: c.evidence.slice(0, 3) } : {}) }));
+}
+
+/** Gesamtzahl und Abschneidung, damit Berichte nie still unvollständig sind. */
+export function findingStats(rep) {
+  const rows = allChecks(rep); const by = { pass: 0, fail: 0, unknown: 0, not_applicable: 0 }; for (const c of rows) by[c.verdict]++;
+  return { findingsTotal: rows.length, findingsSent: Math.min(rows.length, MAX_FINDINGS), findingsTruncated: rows.length > MAX_FINDINGS, byVerdict: by };
 }

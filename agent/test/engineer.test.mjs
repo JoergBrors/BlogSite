@@ -5,6 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runEngineering, fileState, lightValidate } from '../src/catalog/engineer.mjs';
+import { fixtureFetch } from '../src/catalog/dryrun.mjs';
 
 const NOW = Date.parse('2026-12-31T00:00:00Z'); const now = () => NOW;
 const item = (n, d = 'Tue, 29 Dec 2026 10:00:00 GMT') => `<item><title>Patch CVE-2099-000${n}</title><link>https://news.example/a${n}</link><guid>g${n}</guid><pubDate>${d}</pubDate></item>`;
@@ -53,8 +54,13 @@ test('Qualitätsziel nicht erreichbar: Ende mit Befund und Handlungsempfehlung (
 
 test('Budgets: Request-Limit erschöpft sich mit Befund; Iterationslimit endet nachvollziehbar', async () => {
   const F = 'https://feeds.example/f';
-  const r = await runEngineering(base({ urls: [F], fixtures: { ...FX, [F]: feed(item(1), item(2)) }, enrichmentRules: [RULE], budget: { maxRequests: 1 } }));
-  assert.equal(r.status, 'exhausted'); assert.match(r.finding, /budget_exhausted/); assert.ok(r.recommendation);
+  const fx = { ...FX, [F]: feed(item(1), item(2)) };
+  // ACE-04: Fixture-Zugriffe sind keine externen Requests und verbrauchen das Request-Budget nicht
+  const fixture = await runEngineering(base({ urls: [F], fixtures: fx, enrichmentRules: [RULE], budget: { maxRequests: 1 } }));
+  assert.equal(fixture.status, 'done'); assert.equal(fixture.used.requests, 0); assert.ok(fixture.used.fixtureHits > 0); assert.ok(fixture.used.wallMs >= 0);
+  // echte (hier nachgestellte) Abrufe zählen gegen das Budget
+  const r = await runEngineering(base({ urls: [F], mode: 'live', allowLive: true, fetchImpl: fixtureFetch(fx), resolve: async () => [{ address: '93.184.216.34', family: 4 }], fixtures: {}, enrichmentRules: [RULE], budget: { maxRequests: 1 } }));
+  assert.equal(r.status, 'exhausted'); assert.match(r.finding, /budget_exhausted/); assert.ok(r.recommendation); assert.ok(r.used.requests > 1); assert.equal(r.used.fixtureHits, 0);
   const cap = await runEngineering(base({ urls: [F], fixtures: {}, budget: { maxRequests: 99999, maxIterations: 999 } }));
   assert.ok(cap.budget.maxRequests <= 500 && cap.budget.maxIterations <= 10, 'Obergrenzen gelten immer');
 });

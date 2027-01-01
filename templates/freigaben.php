@@ -57,6 +57,8 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
   <h3>Auftrag und Fortschritt</h3>
   <p>Zustand: <strong><?= V::e($d['job']['state']) ?></strong> · <?= $d['job']['dispatched'] ? 'am Agent bearbeitet (' . (int) $d['job']['attempts'] . ' Versuch(e))' : 'nicht einem Agent zugewiesen' ?> · Modus: <?= $d['job']['mode'] === 'live' ? 'echte Abrufe (für diesen Auftrag freigegeben)' : ($d['job']['mode'] === 'fixture' ? 'Fixtures/Replay (keine echten Abrufe)' : 'unbekannt') ?>
     <?= $d['job']['heartbeatAt'] ? ' · letztes Lebenszeichen ' . V::e($d['job']['heartbeatAt']) : '' ?></p>
+  <?php $us = is_array($d['job']['used'] ?? null) ? $d['job']['used'] : []; $bd = is_array($d['run']['budget'] ?? null) ? $d['run']['budget'] : []; ?>
+  <p class="meta">Verbrauch (getrennt erfasst): <strong><?= (int) ($us['requests'] ?? 0) ?></strong> externe Requests<?= isset($bd['maxRequests']) ? ' von höchstens ' . (int) $bd['maxRequests'] : '' ?> · <strong><?= (int) ($us['fixtureHits'] ?? 0) ?></strong> Fixture-Zugriffe (kein Netzwerk, zählen nicht zum Request-Budget) · <strong><?= (int) ($us['cacheHits'] ?? 0) ?></strong> Cache-Treffer · <?= (int) ($us['cycles'] ?? 0) ?> Prüfdurchläufe, <?= (int) ($us['iterations'] ?? 0) ?> Nachbesserungsrunden<?= isset($bd['maxIterations']) ? ' von ' . (int) $bd['maxIterations'] : '' ?> · Laufzeit <?= V::e(number_format(((int) ($us['wallMs'] ?? (($us['seconds'] ?? 0) * 1000))) / 1000, 1, ',', '.')) ?> s<?= isset($bd['maxSeconds']) ? ' von ' . (int) $bd['maxSeconds'] . ' s' : '' ?>.</p>
   <?php if ($d['run']['finding']): ?><p class="meta">Befund des Laufs: <?= V::e($d['run']['finding']) ?></p><?php endif; ?>
 
   <h3>Quellen und Prüfung</h3>
@@ -78,10 +80,18 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
   </tbody></table></div>
   <?php else: ?><ul><?php foreach ($d['changes'] as $c): ?><li><?= V::e($c) ?></li><?php endforeach; ?><?php if (!$d['changes']): ?><li class="meta">Keine Änderung.</li><?php endif; ?></ul><?php endif; ?>
 
+  <h3>Bewertung</h3>
+  <?php $rd = $d['readiness']; $rdText = ['not_ready' => 'nicht bereit', 'conditional' => 'bedingt bereit', 'ready' => 'bereit']; ?>
+  <ul class="meta">
+    <li><strong>Einreichbarkeit:</strong> <?= $rd['submittable'] ? 'ja (kein fehlgeschlagener Bericht)' : 'nein – ' . V::e(implode(', ', $rd['submitBlockers'])) ?></li>
+    <li><strong>Prüfvollständigkeit:</strong> <?= $rd['reviewComplete'] ? 'vollständig (alle Pflichtnachweise real und belegt)' : 'unvollständig – ' . V::e(implode(', ', $rd['reviewGaps'])) ?></li>
+    <li><strong>Aktivierungsbereitschaft:</strong> <?= V::e($rdText[$rd['activationReadiness']] ?? $rd['activationReadiness']) ?> – <?= V::e($rd['activationNote']) ?> Aktiviert wird nur durch eine Entscheidung im Cockpit.</li>
+  </ul>
+
   <h3>Berichte und Testnachweise</h3>
   <?php foreach (['config' => 'Konfigurationsprüfung', 'dryrun' => 'Dry-Run', 'quality' => 'Qualitätsbericht'] as $k => $name): $r = $d['reports'][$k] ?? null; ?>
     <p><strong><?= V::e($name) ?>:</strong>
-    <?php if (!$r): ?>nicht nachgewiesen<?php elseif (!$r['current']): ?>veraltet (gehört zu einer früheren Version)<?php else: ?><?= V::e($r['verdict']) ?> · <span class="meta"><?= V::e($r['createdAt']) ?> · <?= ($r['origin'] ?? '') === 'agent' ? 'vom Agent' : 'vom Server' ?> · <?= !empty($r['simulated']) ? 'enthält simulierte Stufen (nicht als real gezählt)' : 'real verarbeitet' ?></span><?php endif; ?></p>
+    <?php if (!$r): ?>nicht nachgewiesen<?php elseif (!$r['current']): ?>veraltet (gehört zu einer früheren Version)<?php else: ?><?= V::e($r['verdict']) ?> · <span class="meta"><?= V::e($r['createdAt']) ?> · <?= ($r['origin'] ?? '') === 'agent' ? 'vom Agent' : 'vom Server' ?> · <?= !empty($r['simulated']) ? 'enthält simulierte Stufen (nicht als real gezählt)' : 'real verarbeitet' ?><?= !empty($r['dataSource']) ? ' · Datenquelle: ' . ($r['dataSource']['mode'] === 'live' ? 'echte Abrufe' : 'Fixtures (kein Netzwerk)') . ', ' . (int) ($r['dataSource']['externalRequests'] ?? 0) . ' externe Requests, ' . (int) ($r['dataSource']['fixtureHits'] ?? 0) . ' Fixture-Zugriffe' : '' ?><?= $r['simulatedStages'] ? ' · simulierte Stufen: ' . V::e(implode(', ', $r['simulatedStages'])) : '' ?><?= isset($r['findingsTotal']) ? ' · ' . (int) $r['findingsTotal'] . ' Prüfpunkte' . (!empty($r['truncated']) ? ' (abgeschnitten!)' : '') : '' ?></span><?php endif; ?></p>
   <?php endforeach; ?>
 
   <?php if (count($d['versions']) > 1): ?>
@@ -91,7 +101,8 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
 
   <h3>Offene Befunde</h3>
   <?php if (!$d['findingsOpen']): ?><p class="meta">Keine fehlgeschlagenen oder nicht prüfbaren Punkte in den vorliegenden Berichten.</p><?php else: ?>
-  <ul><?php foreach ($d['findingsOpen'] as $f): ?><li><?= V::e($f['verdict']) ?> · <?= V::e($f['report']) ?>: <?= V::e($f['id']) ?><?= $f['msg'] !== '' ? ' – ' . V::e($f['msg']) : '' ?></li><?php endforeach; ?></ul><?php endif; ?>
+  <?php if ($d['findingsOpenTotal'] > count($d['findingsOpen'])): ?><p class="meta"><?= count($d['findingsOpen']) ?> von <?= (int) $d['findingsOpenTotal'] ?> offenen Punkten angezeigt; die vollständige Liste liefert der MCP-Bericht (quality_report_get, paginiert).</p><?php endif; ?>
+  <ul><?php foreach ($d['findingsOpen'] as $f): ?><li><?= V::e($f['verdict']) ?> · <?= V::e($f['report']) ?>: <?= V::e($f['id']) ?><?= $f['value'] !== null ? ' · Messwert ' . V::e(is_bool($f['value']) ? ($f['value'] ? 'ja' : 'nein') : (string) $f['value']) . ($f['threshold'] !== null ? ' (Grenze ' . V::e(['min' => 'mindestens', 'max' => 'höchstens', 'zero' => 'genau'][$f['op'] ?? ''] ?? '') . ' ' . V::e((string) $f['threshold']) . ')' : '') : '' ?><?= $f['msg'] !== '' ? ' – ' . V::e($f['msg']) : '' ?></li><?php endforeach; ?></ul><?php endif; ?>
 
   <h3>Kosten und Laufzeit</h3>
   <p>Geschätzt: unbekannt · Gemessen: <?= (int) $d['cost']['measured']['requests'] ?> Requests, <?= (int) $d['cost']['measured']['ms'] ?> ms. <span class="meta"><?= V::e($d['cost']['note']) ?></span></p>
