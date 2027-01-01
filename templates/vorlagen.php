@@ -11,7 +11,7 @@ $t = static fn(string $de, string $e) => $en ? $e : $de;
   <p><a href="/" data-nav>← <?= V::t('home.go') ?></a></p>
   <h1 data-focus tabindex="-1"><?= V::e($t('Vorlagen für KI-Recherchen und Catalogs', 'Templates for AI research and catalogs')) ?></h1>
   <p><?= V::e($t('Hier findest du leere, dokumentierte Vorlagen und ein Hilfe-Paket, mit dem ein KI-Assistent (LLM) eine passende Import-Datei erzeugen kann. Alles ist ohne Anmeldung abrufbar; die Dateien enthalten keine Zugangsdaten.', 'Empty, documented templates and a help kit that lets an AI assistant (LLM) create a matching import file. Everything is available without signing in; the files contain no credentials.')) ?></p>
-<?php if ($message !== ''): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 
   <h2><?= V::e($t('Downloads', 'Downloads')) ?></h2>
   <ul>

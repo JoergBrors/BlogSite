@@ -9,7 +9,7 @@ $roleName = static fn(string $roles): string => implode(', ', array_map(static f
 <h1>Zugriff verwalten</h1>
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => $kind === 'artikel' ? 'artikel' : 'entwuerfe']) ?>
 <p><a href="<?= V::e($back) ?>">← Zurück</a></p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <p class="lead"><?= $kind === 'artikel' ? 'Artikel „' . V::e($title) . '“' : 'Entwurf <code>' . V::e($ref) . '</code>' ?>. Besitzer: <strong><?= $owner ? V::e($short($owner)) : 'nicht erfasst (nur Administratoren und Reviewer verwalten den Zugriff)' ?></strong>.</p>
 <p class="meta">Administratoren und Reviewer haben auf alles Zugriff. Allen anderen gibst du hier gezielt <strong>Bearbeiten</strong> (Text ändern) oder <strong>Prüfen</strong> (freigeben oder zurückweisen). Wer mitbearbeitet hat, kann dieselbe Fassung nicht selbst freigeben. Benutzer erscheinen mit einer pseudonymen Kennung und ihren Rollen (es werden keine Namen gespeichert).</p>
 <h2>Zugewiesen</h2>

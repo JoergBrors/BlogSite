@@ -10,7 +10,7 @@ foreach (Settings::FIELDS as $k => $f) {
 <h1>Einstellungen</h1>
 <?= V::render('_admin-nav', ['active' => 'einstellungen']) ?>
 <p class="lead">Hier änderst du, was bisher nur im Setup möglich war. Geheimnisse werden nie angezeigt (leeres Feld = unverändert). Änderungen werden geprüft, in <code>config/.env</code> gespeichert und im Audit nur mit Schlüsselnamen protokolliert.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php if (!$writable): ?><p class="notice" role="alert">config/.env ist für den Webserver nicht beschreibbar – Änderungen sind hier nicht möglich.</p><?php endif; ?>
 <?php if ($shadowed): ?><p class="notice" role="status">Diese Werte stehen auch in <code>config/.env.local</code> und überschreiben die hier gespeicherten: <?= V::e(implode(', ', $shadowed)) ?>.</p><?php endif; ?>
 <nav class="set-jump" aria-label="Bereiche der Einstellungen">

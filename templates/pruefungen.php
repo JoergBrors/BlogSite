@@ -4,7 +4,7 @@ use BlogSite\View as V;
 <h1>Prüfungen</h1>
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'pruefungen']) ?>
 <p class="lead">Eingereichte Entwürfe anderer Autoren. Klartext-Entwürfe liest du direkt im Browser. Bei verschlüsselten lädst du das Chiffrat, importierst es in deiner Autoren-App (der Autor muss für dich verschlüsselt haben), prüfst den Text und bestätigst die dort angezeigte Prüfsumme.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php if (!$items): ?><p class="meta">Keine Entwürfe zur Prüfung.</p>
 <?php if (!empty($ownInReview)): ?><p class="notice" role="status"><strong><?= (int) $ownInReview ?> eigener Entwurf<?= $ownInReview === 1 ? '' : 'e' ?></strong> wartet<?= $ownInReview === 1 ? '' : 'en' ?> auf Prüfung. Das Vier-Augen-Prinzip verbietet, eigene Entwürfe selbst zu prüfen: Eine andere Person mit Prüfrecht (Reviewer oder Administrator) oder ein Benutzer, dem du die Prüfung unter „Entwürfe → Zugriff“ zugewiesen hast, muss freigeben. Du kannst den Entwurf unter „Entwürfe“ auch zurückziehen.<?php if ($identity->can('admin')): ?> Als Administrator kannst du das Vier-Augen-Prinzip unter <a href="/admin/einstellungen">Einstellungen → Sicherheit</a> ausschalten.<?php endif; ?></p><?php endif; ?>
 <?php else: ?>

@@ -10,7 +10,7 @@ $active = static fn($t) => $t['assigned_to'] && $t['assigned_at'] >= $limit;
 <h1>Agenten-Ergebnisse</h1>
 <p class="lead">Ergebnisse externer Agenten liegen als age-Chiffrat vor; der Server kann sie nicht lesen. <strong>Als Entwurf übernehmen</strong> legt eine Kopie des Chiffrats als dein Entwurf an (du bist dann Autor, die Prüfung übernimmt eine andere Person). Lokal öffnest du ihn mit deinem Schlüssel in der Autoren-App. Veröffentlicht wird erst nach Prüfung, Freigabe und Veröffentlichung durch Menschen.</p>
 <?php if (array_filter($tasks, static fn($t) => (int) ($t['is_plain'] ?? 0) === 1)): ?><p class="meta">Ergebnisse mit dem Zeichen <strong>Klartext</strong> sind nicht verschlüsselt (Einstellung der Komponente, nur solange die Verschlüsselungs-Richtlinie Klartext erlaubt). „Als Entwurf übernehmen“ legt dafür einen Klartext-Entwurf an, nicht verschlüsselt.</p><?php endif; ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php if (!$tasks): ?><p class="meta">Noch keine Ergebnisse.</p><?php else: ?>
 <table class="checks">
   <thead><tr><th>Aufgabe</th><th>Art</th><th>Agent</th><th>Eingegangen</th><th>Größe</th><th>Status</th><th>Aktionen</th></tr></thead>

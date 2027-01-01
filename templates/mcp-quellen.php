@@ -28,7 +28,7 @@ foreach ($names as $n) {
 ?>
 <h1>MCP-Quellen</h1>
 <?= V::render('_admin-nav', ['active' => 'mcp']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <details class="help"><summary>So funktioniert es</summary><div class="help-body">
   <ol class="meta"><li>Name und Adresse des MCP-Servers eintragen und „Prüfen“ wählen. Der Agent fragt den Server von seinem Netz aus ab.</li>
   <li>Ohne Anmeldung zeigt die Liste sofort die Werkzeuge. Verlangt der Server eine Anmeldung, meldest du dich lokal am Agent an (OAuth oder Schlüssel); diese Seite prüft dann selbständig weiter und listet die Werkzeuge, sobald der Agent sie meldet.</li>

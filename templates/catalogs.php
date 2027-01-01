@@ -3,7 +3,7 @@ use BlogSite\View as V;
 ?>
 <h1>Catalogs</h1>
 <?= V::render('_admin-nav', ['active' => 'catalogs']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?= V::render('_agent-offline', ['offline' => $offline ?? []]) ?>
 <details class="help"><summary>Hilfe</summary><div class="help-body"><p class="meta">Ein Catalog beschreibt, woher Informationen kommen, wie sie verarbeitet werden und wie lange Ergebnisse aufbewahrt werden. Er enthält weder Zugangsdaten noch Code. Neue Catalogs und ihre Quellen sind zunächst deaktiviert. Abruf und Verarbeitung laufen am Agent; auf dem Server liegen Definition, Ergebnisse und Historie. Ergebnisse werden nie automatisch veröffentlicht.</p></div></details>
 <?php if (empty($catalogs)): ?><p class="meta">Noch keine Catalogs angelegt.</p><?php else: ?>

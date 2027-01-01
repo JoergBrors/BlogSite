@@ -93,7 +93,7 @@ foreach ($membership as $cid => $names) {
 <h1>Azure und Verarbeitungsgruppen</h1>
 <?= V::render('_admin-nav', ['active' => 'azure']) ?>
 <p class="lead">Aufträge laufen über Azure Queue Storage: BlogSite darf nur senden, jede Runtime holt mit einer eigenen Identität und einem lokal erzeugten Zertifikat ab. Hier liegen nur Bezeichner – keine Schlüssel, kein Shared Key. BlogSite legt in Azure nichts an; die nötigen Schritte stehen weiter unten zum Kopieren.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>" tabindex="-1" id="meldung"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 
 <nav aria-label="Auf dieser Seite" class="meta"><a href="#verbindungen">Verbindungen</a> · <a href="#gruppen">Verarbeitungsgruppen</a><?php if ($sel > 0): ?> · <a href="#status">Einrichtungsstatus</a> · <a href="#test">Verbindungstest</a> · <a href="#runtimes">Runtimes</a> · <a href="#anleitung">Einrichtung in Azure</a><?php endif; ?></nav>
 

@@ -6,7 +6,7 @@ $fmt = static fn(int $b): string => number_format($b / 1024, 1, ',', '.') . ' KB
 ?>
 <h1>Archiv</h1>
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'archiv']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <p class="lead">Archivierte Artikel und Entwürfe. Beim Archivieren werden Texte, Medien und Entwurfsdaten als gzip-Paket abgelegt (verschlüsselte Entwürfe bleiben age-Chiffrat); Artikel lassen sich zurückholen. Bereits komprimierte Bilder sparen kaum Platz, Texte deutlich.</p>
 <?php if (!$items): ?><p class="meta">Das Archiv ist leer.</p><?php else: ?>
 <div class="table-scroll"><table class="checks">

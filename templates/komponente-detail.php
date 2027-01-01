@@ -12,7 +12,7 @@ $open = array_values(array_filter($assignments, static fn($a) => $a['state'] !==
 <?php foreach (\BlogSite\Connect\Hints::health($def) as $code): $h = \BlogSite\Connect\Hints::describe($code); ?>
 <div class="notice" role="alert"><strong>⚠ <?= V::e($h['title']) ?></strong><br>Die Komponente führt keine Läufe aus und verursacht keine Kosten, bis das behoben ist. <a href="<?= V::e($h['link']) ?>"><?= V::e($h['action']) ?></a></div>
 <?php endforeach; ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 
 <section class="mc-panel" data-panel="uebersicht" data-title="Übersicht">
 <h2>Zuweisung</h2>

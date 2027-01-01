@@ -7,7 +7,7 @@ $base = '/workspace/artikel/' . (int) $article['id'];
 ?>
 <h1>Versionen: <?= V::e($article['title']) ?></h1>
 <?= V::render('_redaktion-nav', ['identity' => $identity, 'tab' => 'artikel']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <p class="lead">Jede Veröffentlichung und jede Wiederherstellung legt eine neue Version an. Eine Wiederherstellung ersetzt nichts: Sie kopiert den damaligen Stand als neue Version („Wiederherstellung von vN“), alle bisherigen Versionen bleiben erhalten.</p>
 <p class="back-bar"><a class="btn btn-primary" href="/workspace/artikel">← Zurück zur Artikelübersicht</a><?php if ($diff !== null || $view !== null): ?><a class="btn" href="<?= $base ?>/versionen">← Zurück zum Verlauf</a><?php endif; ?></p>
 

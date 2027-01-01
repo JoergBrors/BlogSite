@@ -5,7 +5,7 @@ use BlogSite\View as V;
 <h1>KI-Provider</h1>
 <?= V::render('_admin-nav', ['active' => 'provider']) ?>
 <p class="lead">Ein Providerprofil beschreibt Anbieter, Modell, erlaubte Endpunkte und ein Kostenlimit. Den Schlüssel enthält es nie: Es nennt nur eine Referenz, unter der du den Schlüssel lokal an der Runtime hinterlegst (Umgebungsvariable <code>BLOGSITE_SECRET_&lt;REFERENZ&gt;</code> oder Docker-Secret). BlogSite kann ihn weder speichern noch lesen.</p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <?php
 $cur = null;
 foreach ($items as $it) { if ($it['name'] === ($edit ?? '')) { $cur = $it; } }

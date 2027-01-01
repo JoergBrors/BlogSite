@@ -6,7 +6,7 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
 ?>
 <h1>Freigaben</h1>
 <?= V::render('_admin-nav', ['active' => 'freigaben']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <p class="meta">Entwürfe von MCP-Agenten (Scope engineering:propose). Ein Entwurf ändert nichts, bis du ihn freigibst. Die Freigabe gilt nur für die hier gezeigte Konfigurationsversion (Hash); jede spätere Änderung erfordert eine neue Prüfung. Zusammengehörende Konfigurationen eines Laufs werden gemeinsam oder gar nicht aktiviert.</p>
 
 <section aria-labelledby="h-q">

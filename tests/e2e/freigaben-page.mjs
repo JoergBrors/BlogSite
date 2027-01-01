@@ -42,6 +42,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }); await ctx.addCookies([{ name: 'blogsite_dev', value: sid, domain: '127.0.0.1', path: '/', secure: false }]); const p = await ctx.newPage();
   await p.goto(`${WS}/admin/freigaben?draft=${draft}`); await p.locator('input[name=note]').first().fill('Bitte Live-Test ergänzen'); await p.locator('form[action="/admin/freigaben/nachbessern"] button').click(); await p.waitForLoadState('networkidle');
   ok(php('engineering-seed.php', 'status') === 'rework', 'Nachbearbeitung gesetzt (Status rework); keine Aktivierung');
+  { const tt = p.locator('.toast-region .toast'); await tt.first().waitFor({ timeout: 4000 }).catch(() => {}); const txt = await tt.count() ? await tt.first().innerText() : ''; ok(await tt.count() >= 1 && txt.trim().length > 3 && await p.locator('p.notice[data-toast]').first().isHidden(), `Freigabe-Cockpit: Statusmeldung als Toast statt Textblock („${txt.trim().slice(0, 50)}“)`); }
   await ctx.close();
   mkdirSync(`${ROOT}artifacts/capability-coverage`, { recursive: true }); writeFileSync(`${ROOT}artifacts/capability-coverage/freigaben-e2e.json`, JSON.stringify({ generated: new Date().toISOString(), synthetic: true, live: false, port: PORT, browser: 'msedge (Playwright)', checks: results }, null, 2));
 } catch (e) { if (!blocked) { console.log('FAIL Ausnahme: ' + e.message); failed++; } }

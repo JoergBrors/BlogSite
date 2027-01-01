@@ -6,7 +6,7 @@ $pending = $s['status'] === 'pending';
 ?>
 <h1>Einreichung Nr. <?= (int) $s['id'] ?> – Catalog</h1>
 <p><a href="/admin/komponenten/vorlagen">← Komponenten-Vorlagen</a></p>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <table class="checks"><tbody>
   <tr><th scope="row">Name</th><td><?= V::e((string) ($def['name'] ?? '')) ?> <code><?= V::e((string) ($def['id'] ?? '')) ?></code> · Version <?= V::e((string) ($def['version'] ?? '')) ?></td></tr>
   <tr><th scope="row">Beschreibung</th><td><?= V::e((string) ($def['description'] ?? '')) ?></td></tr>

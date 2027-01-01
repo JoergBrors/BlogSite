@@ -5,7 +5,7 @@ $hidden = '<input type="hidden" name="csrf" value="' . V::e($csrf) . '">';
 ?>
 <h1>Kostenmatrix</h1>
 <?= V::render('_admin-nav', ['active' => 'kostenmatrix']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true]) ?>
 <p class="meta">Öffentliche Listenpreise der KI-Anbieter als Daten (JSON, ohne Zugangsdaten). Hier einspielen; die Agents holen die aktive Version bei ihrem nächsten Abgleich. Mit den Installationspaketen und dem Docker-Image kommt eine Ausgangsfassung mit. Die Matrix ändert keine Kostenerfassung: gemessene Kosten kommen weiter aus den konfigurierten Preisen, unbekannte bleiben unbekannt.</p>
 
 <section aria-labelledby="h-cm-cur">
