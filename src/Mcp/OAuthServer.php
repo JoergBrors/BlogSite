@@ -125,7 +125,7 @@ final class OAuthServer
 
     /**
      * Prüft eine Autorisierungsanfrage. Ungültige client_id/redirect_uri → nie weiterleiten (redirectable=false).
-     * @param array<string,mixed> $q @return array{client:array<string,mixed>,redirect:string,scopes:list<string>,state:string,challenge:string}
+     * @param array<string,mixed> $q @return array{client:array<string,mixed>,redirect:string,scopes:list<string>,state:string,challenge:string,offerable:list<string>,requested:bool}
      * @throws OAuthException
      */
     public function validateAuthorize(array $q): array
@@ -146,14 +146,20 @@ final class OAuthServer
         if (isset($q['resource']) && $q['resource'] !== $this->resource()) {
             throw new OAuthException('invalid_target', 'resource muss ' . $this->resource() . ' sein.');
         }
-        $scopes = is_string($q['scope'] ?? null) && trim($q['scope']) !== '' ? preg_split('/\s+/', trim($q['scope'])) : Tokens::oauthScopes(); // ohne Angabe: alles Unterstützte anbieten; die Zustimmung kürzt auf die Rechte des Benutzers
+        $approved = (int) ($client['engineering_approved'] ?? 0) === 1;
+        $given = is_string($q['scope'] ?? null) && trim($q['scope']) !== '';
+        // Ohne scope-Angabe: Basis-Scopes plus die für diesen Client administrativ freigegebenen anbieten; die Zustimmung kürzt auf die Rechte des Benutzers.
+        $scopes = $given ? preg_split('/\s+/', trim($q['scope'])) : array_merge(Tokens::oauthScopes(), $approved ? Profiles::CLIENT_APPROVED : []);
         if (array_diff($scopes, Tokens::oauthKnownScopes())) {
             throw new OAuthException('invalid_scope');
         }
         if (array_intersect($scopes, Profiles::CLIENT_APPROVED) && (int) ($client['engineering_approved'] ?? 0) !== 1) {
             throw new OAuthException('invalid_scope', 'Dieser Client ist für engineering:propose nicht freigegeben (Administrator: MCP-Plattform → OAuth-Clients).'); // nie stillschweigend erweitern oder kürzen
         }
-        return ['client' => $client, 'redirect' => $redirect, 'scopes' => array_values(array_unique($scopes)), 'state' => $state, 'challenge' => $ch];
+        $scopes = array_values(array_unique($scopes));
+        // Freigegeben, aber nicht angefordert: wird nie still ergänzt, sondern auf der Zustimmungsseite ausdrücklich angeboten (Opt-in des Benutzers).
+        $offerable = $approved ? array_values(array_diff(Profiles::CLIENT_APPROVED, $scopes)) : [];
+        return ['client' => $client, 'redirect' => $redirect, 'scopes' => $scopes, 'state' => $state, 'challenge' => $ch, 'offerable' => $offerable, 'requested' => $given];
     }
 
     /** Einmal-Code nach Zustimmung eines angemeldeten Benutzers. @param list<string> $scopes */

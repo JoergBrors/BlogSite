@@ -34,12 +34,12 @@ trait McpRoutes
 
     private function mcpJson(int $status, ?array $body, array $headers = []): void
     {
-        http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         foreach ($headers as $h) {
             header($h);
         }
+        http_response_code($status); // nach den Headern: PHP setzt bei WWW-Authenticate sonst selbst 401
         if ($body !== null) {
             echo json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         }
@@ -92,6 +92,12 @@ trait McpRoutes
         return static fn(string $t): bool => $rows[$t] ?? (McpServer::catalog()[$t][3] ?? false);
     }
 
+    /** @return list<string> Bereiche der MCP-Plattform (URL-Parameter tab) */
+    private function mcpTabs(): array
+    {
+        return ['uebersicht', 'clients', 'berechtigungen', 'diagnose', 'sicherheit', 'tokens'];
+    }
+
     private function mcpEndpoint(string $method): void
     {
         $base = $this->mcpBase();
@@ -142,6 +148,14 @@ trait McpRoutes
         $req = json_decode($body, true);
         $tool = is_array($req) && ($req['method'] ?? '') === 'tools/call' && is_string($req['params']['name'] ?? null) ? $req['params']['name'] : (is_array($req) && is_string($req['method'] ?? null) ? $req['method'] : '?');
         $this->audit()->log('mcp.call', $status < 400 && !isset($out['error']) && empty($out['result']['isError']) ? 'success' : 'denied', $auth['oid'], substr((string) preg_replace('/[^a-z0-9_\/.]/i', '', $tool), 0, 40), isset($out['error']['message']) ? substr((string) $out['error']['message'], 0, 160) : (!empty($out['result']['isError']) ? substr((string) ($out['result']['content'][0]['text'] ?? ''), 0, 160) : null)); // nie Inhalte; nur die Fehlermeldung des Servers
+        $need = is_array($out) ? ($out['error']['data']['required_scope'] ?? null) : null;
+        if (is_string($need) && $need !== '*' && $status < 400) {
+            // Fehlender Scope: standardkonform 403 mit benötigtem Scope und Metadaten-Verweis, damit der Client gezielt neu autorisieren kann.
+            $need = implode(' ', array_values(array_unique(array_merge($auth['scopes'], [$need]))));
+            $this->mcpJson(403, $out, ['WWW-Authenticate: Bearer error="insufficient_scope", scope="' . $need . '", resource_metadata="' . $base . '/.well-known/oauth-protected-resource/mcp"']);
+            $this->mcpRetry();
+            return;
+        }
         $this->mcpJson($status, $out);
         $this->mcpRetry();
     }
@@ -222,13 +236,18 @@ trait McpRoutes
             return;
         }
         $allowed = array_values(array_filter($v['scopes'], static fn($s) => !in_array($s, Profiles::PERSONAL_ONLY, true) && Profiles::identityMay($id, $s))); // engineering:propose nur mit Rolle (workload.manage); die Clientfreigabe prüft validateAuthorize
+        $offer = array_values(array_filter($v['offerable'], static fn($s) => Profiles::identityMay($id, $s))); // nur, was die Rolle des Benutzers hergibt
         if ($method === 'POST') {
             if (!Session::csrfValid($_POST['csrf'] ?? null) || !$this->limiter()->allow('oauth-consent', $id->oid, 20, 60)) {
                 $this->plain(403, 'Ungültige Anfrage.');
                 return;
             }
             $sep = str_contains($v['redirect'], '?') ? '&' : '?';
-            $needsConfirm = (bool) array_intersect($allowed, Profiles::PRIVILEGED); // erhöhte Rechte nur mit ausdrücklicher Bestätigung
+            $viaOffer = $offer !== [] && ($_POST['extra_engineering'] ?? '') === '1'; // ausdrückliches Opt-in für einen freigegebenen, aber nicht angeforderten Scope
+            if ($viaOffer) {
+                $allowed = array_values(array_unique(array_merge($allowed, $offer)));
+            }
+            $needsConfirm = !$viaOffer && array_intersect($allowed, Profiles::PRIVILEGED) !== []; // erhöhte Rechte nur mit ausdrücklicher Bestätigung (das Opt-in gilt als solche)
             if (($_POST['decision'] ?? '') !== 'allow' || !$allowed || ($needsConfirm && ($_POST['confirm_privileged'] ?? '') !== '1')) {
                 $to = $v['redirect'] . $sep . http_build_query(['error' => 'access_denied'] + ($v['state'] !== '' ? ['state' => $v['state']] : []));
             } else {
@@ -240,7 +259,7 @@ trait McpRoutes
             $this->render('mcp-consent', 'Zustimmung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'done', 'client' => $v['client'], 'scopes' => $allowed, 'target' => $to, 'denied' => !str_contains($to, 'code=')]);
             return;
         }
-        $this->render('mcp-consent', 'Zugriff erlauben?', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'ask', 'client' => $v['client'], 'scopes' => $allowed, 'privileged' => array_values(array_intersect($allowed, Profiles::PRIVILEGED)), 'asked' => $v['scopes'], 'query' => array_intersect_key($q, array_flip(['response_type', 'client_id', 'redirect_uri', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource']))]);
+        $this->render('mcp-consent', 'Zugriff erlauben?', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'ask', 'client' => $v['client'], 'scopes' => $allowed, 'privileged' => array_values(array_intersect($allowed, Profiles::PRIVILEGED)), 'offer' => $offer, 'asked' => $v['scopes'], 'query' => array_intersect_key($q, array_flip(['response_type', 'client_id', 'redirect_uri', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource']))]);
     }
 
     /** Verwaltung: eigene Tokens für alle Angemeldeten, Clients/Freigaben/Gruppen/Aufträge für mcp.manage. */
@@ -327,7 +346,7 @@ trait McpRoutes
                     $on = $p('on') === '1';
                     $ok = $this->mcpOAuth()->setEngineeringApproval($p('client'), $on, $id->oid);
                     $this->audit()->log('mcp.client.engineering', $ok ? 'success' : 'denied', $id->oid, substr($p('client'), 0, 20), $on ? 'approved' : 'revoked');
-                    $_SESSION['flash'] = ['message' => $ok ? ($on ? 'Engineering für den Client freigegeben. Er muss die Verbindung neu autorisieren.' : 'Engineering-Freigabe entzogen; betroffene Tokens sind widerrufen.') : 'Client nicht gefunden.', 'ok' => $ok];
+                    $_SESSION['flash'] = ['message' => $ok ? ($on ? 'Engineering für den Client freigegeben. Er muss die Verbindung neu autorisieren.' : 'Engineering-Freigabe entzogen; betroffene Tokens sind widerrufen.') : 'Client nicht gefunden.', 'ok' => $ok] + ($ok && $on ? ['action' => ['label' => 'Einrichtung öffnen', 'href' => '/admin/mcp-plattform/einrichtung']] : []);
                 } elseif ($manage && $verb === 'client-neu') {
                     $tokens->revokeClient($p('client')); // erzwingt Neuautorisierung; Client bleibt aktiv
                     $this->audit()->log('mcp.client.reauth', 'success', $id->oid, substr($p('client'), 0, 20));
@@ -379,7 +398,16 @@ trait McpRoutes
             } catch (\InvalidArgumentException $e) {
                 $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
             }
-            $this->redirect('/admin/mcp-plattform');
+            $keep = array_filter(array_intersect_key($_POST, array_flip(['tab', 'page', 'kind', 'status', 'q', 'client'])), 'is_string');
+            if ($verb === 'token') {
+                $keep['tab'] = 'tokens'; // das neue Token wird im Bereich Zugänge angezeigt
+            }
+            if (!in_array($keep['tab'] ?? '', $this->mcpTabs(), true)) {
+                $keep = [];
+            } elseif ($keep['tab'] !== 'tokens') {
+                $keep = ['tab' => $keep['tab']];
+            }
+            $this->redirect('/admin/mcp-plattform' . ($keep !== [] ? '?' . http_build_query($keep) : '')); // Bereich und Filter bleiben nach Aktionen erhalten
             return;
         }
         $flash = $_SESSION['flash'] ?? null;
@@ -392,16 +420,33 @@ trait McpRoutes
             $ps = new ProfileSetup($pdo, $this->clock());
             $sel = is_string($_GET['profile'] ?? null) && Profiles::get($_GET['profile']) !== null ? $_GET['profile'] : ($ps->current()['profile'] ?? 'research_reader');
             $diag = new Diagnostics($pdo, $this->clock(), $this->mcpBase());
-            $this->render('mcp-einrichtung', 'MCP einrichten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true,
+            $this->render('mcp-einrichtung', 'MCP einrichten', ['identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'action' => $flash['action'] ?? null,
                 'profiles' => array_filter(Profiles::all(), static fn($x) => !empty($x['setup'])), 'selected' => $sel, 'plan' => $ps->plan($sel, $this->mcpBase()), 'checks' => $diag->system($sel, $ps->granted()), 'current' => $ps->current(), 'base' => $this->mcpBase(), 'canEngineering' => $id->can('workload.manage')]);
             return;
         }
         $grants = $this->mcpGranted();
-        $this->render('mcp-plattform', 'MCP-Plattform', ['components' => Db::pdo()->query('SELECT workload_key, name FROM workloads WHERE archived_at IS NULL ORDER BY name')->fetchAll(), 'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'newToken' => $flash['token'] ?? null,
-            'manage' => $manage, 'tokens' => $tokens->list($manage ? null : $id->oid), 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
-            'clients' => $manage ? (new Diagnostics($pdo, $this->clock(), $this->mcpBase()))->clients($grants) : [],
+        $tab = is_string($_GET['tab'] ?? null) && in_array($_GET['tab'], $manage ? $this->mcpTabs() : ['uebersicht', 'tokens'], true) ? $_GET['tab'] : 'uebersicht';
+        $str = static fn(string $k, int $n = 60): string => is_string($_GET[$k] ?? null) ? substr(trim($_GET[$k]), 0, $n) : '';
+        $tf = ['kind' => $str('kind', 10), 'status' => $str('status', 10), 'q' => $str('q'), 'client' => $str('client', 64)];
+        $per = 25;
+        $pg = max(1, min(10000, (int) ($_GET['page'] ?? 1)));
+        $tp = $tab === 'tokens' ? $tokens->page($manage ? null : $id->oid, $tf, $per, ($pg - 1) * $per) : ['rows' => [], 'total' => 0]; // Token-Historie nur im eigenen Bereich laden
+        $diag = new Diagnostics($pdo, $this->clock(), $this->mcpBase());
+        $clients = $manage && in_array($tab, ['uebersicht', 'clients', 'berechtigungen', 'diagnose'], true) ? $diag->clients($grants) : [];
+        $checks = $manage && $tab === 'diagnose' ? $diag->system('research_engineer', $grants) : [];
+        $runtime = null;
+        if ($manage && $tab === 'uebersicht') {
+            foreach ($diag->engineering() as $rc) {
+                if ($rc['id'] === 'eng.runtime') {
+                    $runtime = $rc;
+                }
+            }
+        }
+        $this->render('mcp-plattform', 'MCP-Plattform', ['components' => Db::pdo()->query('SELECT workload_key, name FROM workloads WHERE archived_at IS NULL ORDER BY name')->fetchAll(), 'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'action' => $flash['action'] ?? null, 'newToken' => $flash['token'] ?? null,
+            'manage' => $manage, 'tokens' => $tp['rows'], 'tokenTotal' => $tp['total'], 'tokenPage' => $pg, 'tokenPer' => $per, 'tf' => $tf, 'tab' => $tab, 'checks' => $checks, 'runtime' => $runtime, 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
+            'clients' => $clients,
             'profiles' => Profiles::all(), 'personalScopes' => Profiles::personalScopes($id), 'setupDue' => $manage ? (new ProfileSetup($pdo, $this->clock()))->needsReview() : false, 'canEngineering' => $id->can('workload.manage'),
-            'effective' => array_reduce($tokens->list($manage ? null : $id->oid), static function (array $c, array $t) use ($tokens) { if ($t['revoked_at'] === null && strtotime((string) $t['expires_at'] . ' UTC') > time()) { $sc = explode(' ', (string) $t['scopes']); $c[(int) $t['id']] = array_values($tokens->ownerScopes(['oid' => (string) $t['owner_oid'], 'scopes' => $sc])); } return $c; }, []),
+            'effective' => array_reduce($tp['rows'], static function (array $c, array $t) use ($tokens) { if ($t['revoked_at'] === null && strtotime((string) $t['expires_at'] . ' UTC') > time()) { $sc = explode(' ', (string) $t['scopes']); $c[(int) $t['id']] = array_values($tokens->ownerScopes(['oid' => (string) $t['owner_oid'], 'scopes' => $sc])); } return $c; }, []),
             'groups' => $manage ? $pdo->query('SELECT g.id, g.name, g.mcp_enabled, g.mcp_component, g.mcp_plain, q.queue_name FROM processing_groups g LEFT JOIN queues q ON q.group_id = g.id ORDER BY g.name')->fetchAll() : [],
             'jobs' => $manage ? $jobs->recent(30) : [], 'counts' => $manage ? $jobs->counts() : [], 'canWrite' => $id->can('draft.create'), 'base' => $this->mcpBase()]);
     }

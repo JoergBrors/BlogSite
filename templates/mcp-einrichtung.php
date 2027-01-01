@@ -4,7 +4,7 @@ use BlogSite\View as V;
 ?>
 <h1>MCP und KI-Integrationen einrichten</h1>
 <?= V::render('_admin-nav', ['active' => 'mcp-plattform']) ?>
-<?php if (!empty($message)): ?><p class="notice" role="<?= $ok ? 'status' : 'alert' ?>"><?= V::e($message) ?></p><?php endif; ?>
+<?= V::render('_flash', ['message' => $message ?? null, 'ok' => $ok ?? true, 'action' => $action ?? null]) ?>
 <p class="lead">Wähle ein Berechtigungsprofil. BlogSite zeigt, was sich ändert und was noch fehlt, bevor etwas angewendet wird. Du kannst den Dialog jederzeit wiederholen; wiederholtes Anwenden erzeugt keine Dopplungen und nimmt nie Rechte zurück, die du an anderer Stelle vergeben hast.</p>
 <?php if (!empty($current['profile'])): ?><p class="meta">Zuletzt angewendet: <strong><?= V::e((string) $current['profile']) ?></strong> (<?= V::e((string) $current['appliedAt']) ?> UTC).</p><?php endif; ?>
 <?php

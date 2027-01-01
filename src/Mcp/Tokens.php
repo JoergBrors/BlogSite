@@ -198,6 +198,50 @@ final class Tokens
     }
 
     /** @return list<array<string,mixed>> ohne Hash */
+    /**
+     * Seite der Zugangsliste mit Filtern (nur Metadaten, nie Token-Werte oder Hashes); die Übersicht lädt sie nicht.
+     * @param array{kind?:string,status?:string,q?:string,client?:string} $f @return array{rows:list<array<string,mixed>>,total:int}
+     */
+    public function page(?string $oid, array $f, int $limit, int $offset): array
+    {
+        $now = $this->ts(($this->now)());
+        $w = ' WHERE 1=1';
+        $p = [];
+        if ($oid !== null) {
+            $w .= ' AND owner_oid = ?';
+            $p[] = $oid;
+        }
+        if (in_array($f['kind'] ?? '', ['personal', 'access', 'refresh'], true)) {
+            $w .= ' AND kind = ?';
+            $p[] = $f['kind'];
+        }
+        $w .= match ($f['status'] ?? '') {
+            'active' => ' AND revoked_at IS NULL AND expires_at > ?',
+            'expired' => ' AND revoked_at IS NULL AND expires_at <= ?',
+            'revoked' => ' AND revoked_at IS NOT NULL',
+            default => '',
+        };
+        if (in_array($f['status'] ?? '', ['active', 'expired'], true)) {
+            $p[] = $now;
+        }
+        if (($f['client'] ?? '') !== '') {
+            $w .= ' AND client_id = ?';
+            $p[] = $f['client'];
+        }
+        if (($f['q'] ?? '') !== '') {
+            $w .= ' AND (label LIKE ? OR client_id LIKE ? OR owner_oid LIKE ?)';
+            $like = '%' . addcslashes(substr($f['q'], 0, 60), '%_\\') . '%';
+            array_push($p, $like, $like, $like);
+        }
+        $cs = 'SELECT COUNT(*) FROM mcp_tokens' . $w;
+        $c = $this->pdo->prepare($cs);
+        $c->execute($p);
+        $sql = 'SELECT id, kind, owner_oid, client_id, scopes, label, expires_at, revoked_at, last_used_at, created_at FROM mcp_tokens' . $w . ' ORDER BY created_at DESC, id DESC LIMIT ' . max(1, min(100, $limit)) . ' OFFSET ' . max(0, $offset);
+        $st = $this->pdo->prepare($sql);
+        $st->execute($p);
+        return ['rows' => $st->fetchAll(), 'total' => (int) $c->fetchColumn()];
+    }
+
     public function list(?string $oid, int $limit = 100): array
     {
         $sql = "SELECT id, kind, owner_oid, client_id, scopes, label, expires_at, revoked_at, last_used_at, created_at FROM mcp_tokens WHERE kind <> 'refresh'" . ($oid !== null ? ' AND owner_oid = ?' : '') . ' ORDER BY created_at DESC LIMIT ' . (int) $limit;

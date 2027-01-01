@@ -13,6 +13,8 @@ use PDO;
 final class Diagnostics
 {
     public const READY = 'READY';
+    /** Verständliche Bezeichnungen der Zustände für Oberflächen (technischer Code bleibt zusätzlich sichtbar). */
+    public const LABELS = ['READY' => 'Bereit', 'CONFIGURATION_REQUIRED' => 'Einrichtung erforderlich', 'SCOPE_MISSING' => 'Berechtigung fehlt (Scope)', 'ROLE_MISSING' => 'Berechtigung fehlt (App-Rolle)', 'CLIENT_APPROVAL_REQUIRED' => 'Administrative Freigabe fehlt', 'TOOL_DISABLED' => 'Werkzeuge deaktiviert', 'REAUTH_REQUIRED' => 'Neuautorisierung erforderlich', 'RUNTIME_UNAVAILABLE' => 'Runtime nicht erreichbar', 'VERSION_MISMATCH' => 'Version inkompatibel', 'BLOCKED' => 'Blockiert', 'UNKNOWN' => 'Prüfung noch nicht durchgeführt'];
     public const STATES = ['READY', 'CONFIGURATION_REQUIRED', 'SCOPE_MISSING', 'ROLE_MISSING', 'CLIENT_APPROVAL_REQUIRED', 'TOOL_DISABLED', 'REAUTH_REQUIRED', 'RUNTIME_UNAVAILABLE', 'VERSION_MISMATCH', 'BLOCKED'];
     /** Reihenfolge der Schwere (höher = gewichtiger); der schlechteste Befund bestimmt das Gesamturteil, kein Durchschnitt. */
     private const SEVERITY = ['READY' => 0, 'VERSION_MISMATCH' => 1, 'TOOL_DISABLED' => 2, 'RUNTIME_UNAVAILABLE' => 3, 'REAUTH_REQUIRED' => 4, 'CLIENT_APPROVAL_REQUIRED' => 5, 'SCOPE_MISSING' => 6, 'ROLE_MISSING' => 7, 'CONFIGURATION_REQUIRED' => 8, 'BLOCKED' => 9];
@@ -106,8 +108,8 @@ final class Diagnostics
         return $c;
     }
 
-    /** @return list<array<string,mixed>> */
-    private function engineering(): array
+    /** Engineering-Voraussetzungen (nur Datenbank, keine externen Aufrufe). @return list<array<string,mixed>> */
+    public function engineering(): array
     {
         $c = [];
         $has = (bool) $this->pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('eng_runs','eng_drafts','eng_reports','eng_approvals')")->fetchColumn();

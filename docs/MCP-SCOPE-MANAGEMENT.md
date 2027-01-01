@@ -65,3 +65,14 @@ Maßgeblich ist die **gemeldete Fähigkeit**: Der Agent meldet bei jeder Synchro
 - Geändert: Setup-Abschluss ist Schritt 14; Zugriffstoken mit Engineering-Scope laufen 15 Minuten.
 - Kompatibel: bestehende Clients, Tokens und Freigaben unverändert; neue privilegierte Werkzeuge standardmäßig aus.
 - Migrationen: 066, 067.
+
+## MCP-Cockpit, Scope-Aushandlung und Statusmeldungen (Überarbeitung)
+
+**OAuth-Scopes.** Ohne `scope`-Parameter bietet der Server die Basis-Scopes an, für administrativ freigegebene Clients zusätzlich `engineering:propose`; erteilt wird nur nach Zustimmung (Rolle `workload.manage`, ausdrückliche Bestätigung). Fordert ein Client nur Basis-Scopes an, obwohl er freigegeben ist, wird nichts still ergänzt: Die Zustimmungsseite bietet den Scope als eigenes Ankreuzfeld an (Opt-in, gilt als ausdrückliche Bestätigung); die Token-Antwort nennt den gewährten Scope. `catalog:admin` wird nie angeboten. Bestehende Tokens werden nicht erweitert. Ruft ein Client ein Werkzeug ohne den nötigen Scope auf, antwortet der Endpunkt mit HTTP 403 und `WWW-Authenticate: Bearer error="insufficient_scope", scope="…", resource_metadata="…"`, damit er gezielt neu autorisieren kann. Ob konkrete Clients (ChatGPT) dies selbstständig tun, ist nicht live geprüft.
+
+**Cockpit.** `/admin/mcp-plattform?tab=…` gliedert sich in Übersicht (Kennzahlen mit Verweisen, Handlungsbedarf), Clients und Verbindungen (Karten; technische Details und seltene Sicherheitsaktionen eingeklappt, Bestätigung per Pflichtfeld), Berechtigungen und Werkzeuggruppen (Gruppen mit freigegeben/wirksam, Suche), Verbindungsdiagnose (Soll-Ist je Client, Systemprüfungen mit verständlichen Zuständen und technischem Code), Sicherheit und Richtlinien (Aufträge, Verarbeitungsgruppe) sowie Tokens und Zugangshistorie (eigener Bereich, serverseitige Pagination mit 25 je Seite, Filter nach Art, Status, Suche; nie Token-Werte oder Hashes). Der Bereich steckt in der URL und bleibt bei Aktionen, Aktualisieren und Zurück erhalten; die Token-Historie wird nur im eigenen Bereich geladen. Technische Tabellen gibt es nicht mehr im Hauptbereich.
+
+**Statusmeldungen.** `templates/_flash.php` und `public/assets/js/toast.js` sind eine wiederverwendbare Toast-Komponente für alle Admin-Bereiche (fixiertes Overlay, Schließen, Escape, Fehler und Warnungen bleiben bis zur Bestätigung, Erfolg und Info blenden aus, keine Doppelmeldung, optionale Aktion). Ohne JavaScript bleibt die Meldung im Seitenfluss. Einbau bisher nur in MCP-Plattform und Einrichtungsassistent.
+
+**Noch offen:** geführte Client-Einrichtung als eigener Assistent, Neugestaltung der Zustimmungsseite über das Opt-in hinaus, Bereinigung abgelaufener Zugänge aus dem Cockpit, Toast in den übrigen Admin-Bereichen, Live-Test mit echten Clients.
+

@@ -130,13 +130,42 @@ final class McpScopeManagementTest extends TestCase
         $this->oauth->validateAuthorize($q);
     }
 
-    public function testDefaultScopeNeverIncludesEngineering(): void
+    public function testDefaultScopeDependsOnClientApproval(): void
     {
         $cid = $this->oauth->addClient('TstDefault', ['https://claude.ai/cb']);
+        [, $ch] = self::pkce();
+        $q = ['response_type' => 'code', 'client_id' => $cid, 'redirect_uri' => 'https://claude.ai/cb', 'code_challenge' => $ch, 'code_challenge_method' => 'S256'];
+        $v = $this->oauth->validateAuthorize($q);
+        $this->assertNotContains('engineering:propose', $v['scopes'], 'nicht freigegebener Client: nie Engineering');
+        $this->assertSame([], $v['offerable']);
+        $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
+        $v = $this->oauth->validateAuthorize($q);
+        $this->assertContains('engineering:propose', $v['scopes'], 'ohne scope-Parameter wird das Freigegebene angeboten (die Zustimmung bleibt beim Benutzer)');
+        $this->assertNotContains('catalog:admin', $v['scopes']);
+        $this->assertFalse($v['requested']);
+    }
+
+    public function testBaseOnlyRequestOffersApprovedScopeWithoutAddingIt(): void
+    {
+        $cid = $this->oauth->addClient('TstBase', ['https://claude.ai/cb']);
         $this->oauth->setEngineeringApproval($cid, true, 'tst-admin');
         [, $ch] = self::pkce();
-        $v = $this->oauth->validateAuthorize(['response_type' => 'code', 'client_id' => $cid, 'redirect_uri' => 'https://claude.ai/cb', 'code_challenge' => $ch, 'code_challenge_method' => 'S256']);
-        $this->assertNotContains('engineering:propose', $v['scopes']);
+        $v = $this->oauth->validateAuthorize(['response_type' => 'code', 'client_id' => $cid, 'redirect_uri' => 'https://claude.ai/cb', 'scope' => 'articles:read drafts:write', 'code_challenge' => $ch, 'code_challenge_method' => 'S256']);
+        $this->assertSame(['articles:read', 'drafts:write'], $v['scopes'], 'keine stille Erweiterung');
+        $this->assertSame(['engineering:propose'], $v['offerable'], 'wird auf der Zustimmungsseite ausdrücklich angeboten');
+        $this->assertTrue($v['requested']);
+        $cid2 = $this->oauth->addClient('TstBase2', ['https://claude.ai/cb']);
+        $v2 = $this->oauth->validateAuthorize(['response_type' => 'code', 'client_id' => $cid2, 'redirect_uri' => 'https://claude.ai/cb', 'scope' => 'articles:read', 'code_challenge' => $ch, 'code_challenge_method' => 'S256']);
+        $this->assertSame([], $v2['offerable'], 'ohne Clientfreigabe nichts anzubieten');
+    }
+
+    public function testMissingScopeAnswersWithRequiredScopeForInsufficientScope(): void
+    {
+        $src = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Mcp/McpServer.php');
+        $this->assertStringContainsString("'required_scope'", $src);
+        $routes = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Mcp/McpRoutes.php');
+        $this->assertStringContainsString('error="insufficient_scope"', $routes);
+        $this->assertStringContainsString('resource_metadata=', $routes);
     }
 
     public function testApprovedClientGetsShortLivedEngineeringToken(): void
