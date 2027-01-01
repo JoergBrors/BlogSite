@@ -295,6 +295,21 @@ final class CatalogTest extends TestCase
         }
     }
 
+    public function testSourceMaxRecordsIsValidatedAndKept(): void
+    {
+        $src = static fn(array $x) => ['sources' => [array_merge(['id' => 'feed-j', 'name' => 'J', 'type' => 'json', 'url' => 'https://example.org/a.json', 'trust' => 'official', 'enabled' => true, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'n']]], $x)]];
+        self::assertSame(500, CatalogSchema::validate($this->def('tst-mr', $src(['maxRecords' => 500])))['sources'][0]['maxRecords']);
+        self::assertArrayNotHasKey('maxRecords', CatalogSchema::validate($this->def('tst-mr', $src([])))['sources'][0], 'ohne Angabe bleibt der Standard des Agents');
+        foreach ([0, 501, -1, '200', 1.5, true] as $bad) {
+            try {
+                CatalogSchema::validate($this->def('tst-mr', $src(['maxRecords' => $bad])));
+                $this->fail('muss abgelehnt werden: ' . json_encode($bad));
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testSourceAttributionIsValidatedAndServedFromEnabledSourcesOnly(): void
     {
         $src = static fn(array $x) => ['sources' => [array_merge(['id' => 'feed-j', 'name' => 'J', 'type' => 'json', 'url' => 'https://example.org/a.json', 'trust' => 'official', 'enabled' => true, 'rules' => ['items' => 'x', 'map' => ['external_id' => 'id', 'title' => 'id']]], $x)]];

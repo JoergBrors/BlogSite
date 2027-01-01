@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { governedFetch } from '../gateway/fetch-governor.mjs';
 import { parseSource, normalizeItem, applyFilters } from './adapters.mjs';
 
-export const MAX_BODY = 5_000_000, MAX_RECORDS = 200;
+export const MAX_BODY = 5_000_000, MAX_RECORDS = 200, MAX_RECORDS_LIMIT = 500; // je Quelle über source.maxRecords bis 500 anhebbar (F-02), sonst 200
 const ACCEPT = { rss: 'application/rss+xml, application/xml, text/xml', atom: 'application/atom+xml, application/xml, text/xml', json: 'application/json', csv: 'text/csv, text/plain' };
 const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
@@ -47,5 +47,6 @@ export async function runSource(source, { fetchOpts: fo = {}, prevShape = null, 
   }
   if (parsed.items.length && !out.length && res.dropped === parsed.items.length && !(source.rules?.filter ?? []).length) return { ...res, code: 'schema' }; // Zuordnung liefert nichts (z. B. Feld umbenannt)
   out.sort((a, b) => String(b.published_at ?? '').localeCompare(String(a.published_at ?? '')));
-  res.records = out.slice(0, MAX_RECORDS); res.ms = Date.now() - t0; return res;
+  const cap = Number.isInteger(source.maxRecords) && source.maxRecords >= 1 ? Math.min(source.maxRecords, MAX_RECORDS_LIMIT) : MAX_RECORDS;
+  res.records = out.slice(0, cap); res.ms = Date.now() - t0; return res;
 }

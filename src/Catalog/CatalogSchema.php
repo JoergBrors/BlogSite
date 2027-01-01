@@ -180,6 +180,12 @@ final class CatalogSchema
         if ($lookup !== null) {
             $out['lookup'] = $lookup;
         }
+        if (isset($s['maxRecords'])) { // F-02: Obergrenze je Quelle und Lauf (Standard am Agent 200, höchstens 500)
+            if (!is_int($s['maxRecords']) || $s['maxRecords'] < 1 || $s['maxRecords'] > 500) {
+                throw new \InvalidArgumentException('Datensätze je Lauf (maxRecords): ganze Zahl von 1 bis 500: ' . $id);
+            }
+            $out['maxRecords'] = $s['maxRecords'];
+        }
         $attr = trim((string) ($s['attribution'] ?? '')); // Quellenhinweis (Nutzungsbedingungen des Anbieters), wird von Recherchen deterministisch angehängt
         if ($attr !== '') {
             if (mb_strlen($attr) > 300 || preg_match('/[<>\x00-\x1f]/u', $attr) === 1) {
