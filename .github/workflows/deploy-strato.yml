@@ -146,4 +146,4 @@ jobs:
           bye
           LFTP
       - name: Hinweis
-        run: echo "Übertragen. Neue Migrationen laufen nicht automatisch – im Setup/Betrieb bewusst anwenden (tools/migrate.php)."
+        run: echo "Übertragen. Neue Migrationen laufen automatisch beim ersten Seitenaufruf nach dem Deploy (App::autoMigrate, Sperre per GET_LOCK; Fehler werden nur geloggt). Vorher Datenbank sichern, danach schema_migrations und Log auf 'BlogSite migrate:' prüfen."

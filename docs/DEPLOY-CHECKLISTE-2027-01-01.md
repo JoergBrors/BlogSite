@@ -16,9 +16,9 @@ Nichts davon ist ausgeführt. Ausgeliefert wird nur über den Workflow `deploy-s
 6. Rechtlich: Die gespeicherte Markdown-Fassung jedes veröffentlichten Artikels wird maschinell abrufbar (Urheber-/Lizenzhinweise).
 
 ## 2. Ablauf
-1. Trockenlauf: `deploy-strato`, `confirm=DEPLOY`, `dry_run=true` (optional `agent_packages=true`); Dateiliste prüfen (keine `.env`, Schlüssel, `router.php`).
+1. Trockenlauf (ändert nichts am Server): `deploy-strato`, `confirm=DEPLOY`, `dry_run=true` (optional `agent_packages=true`); Dateiliste prüfen (keine `.env`, Schlüssel, `router.php`).
 2. Echter Lauf: `dry_run=false`; Freigabe in `strato-production`. Prüfsumme wird geprüft, Deploy-Sperre (503) während der Übertragung, ohne `config/`, ohne Löschen.
-3. Migrationen: Der Workflow nennt `tools/migrate.php` (nicht automatisch), ältere Doku nennt das Einspielen beim ersten Seitenaufruf. **Nicht verifiziert, welche Aussage gilt** – vor dem Deploy klären.
+3. Migrationen laufen **automatisch beim ersten Seitenaufruf** nach dem Deploy (`App::autoMigrate` → `Migrator::runIfPending`, nur bei installierter App; Serialisierung per `GET_LOCK('blogsite_migrate', 20)`, Dateien sortiert, je Datei Eintrag in `schema_migrations`). Fehler werden nur geloggt (`BlogSite migrate: <Fehlerklasse>`), die Seite zeigt nichts; eine abgebrochene Datei wird beim nächsten Aufruf erneut versucht. Die Sicherung aus Abschnitt 1 ist daher Pflicht. Nach dem ersten Aufruf prüfen: alle 69 Einträge in `schema_migrations`, Log ohne `BlogSite migrate:`. `tools/migrate.php` ist ein Dev-Werkzeug und nicht Teil des Ablaufs.
 
 ## 3. Nach dem Deploy
 - `bash tools/check-webroot.sh` (nur lesend).
