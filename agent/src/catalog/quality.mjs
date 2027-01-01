@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 export const PROFILE = JSON.parse(readFileSync(new URL('./quality-profile.json', import.meta.url), 'utf8'));
 export const VERDICTS = ['pass', 'unknown', 'fail', 'not_applicable'];
-const RANK = { pass: 0, not_applicable: 0, unknown: 1, fail: 2 }; // not_applicable: Prüfung wird hier nicht benötigt (mit Begründung) – weder bestanden noch unbekannt
+const RANK = { pass: 0, not_applicable: 0, unknown: 1, warn: 1.5, fail: 2 }; // warn: nichtkritische Qualitätswarnung (Schweregrad „warning“), blockiert nicht // not_applicable: Prüfung wird hier nicht benötigt (mit Begründung) – weder bestanden noch unbekannt
 const worst = (list) => list.reduce((w, c) => (RANK[c.verdict] > RANK[w] ? c.verdict : w), 'pass');
 const merge = (base, over) => { const o = structuredClone(base); for (const [k, v] of Object.entries(over ?? {})) o[k] = v && typeof v === 'object' && !Array.isArray(v) ? merge(o[k] ?? {}, v) : v; return o; };
 const rate = (n, d) => (d > 0 ? +(n / d).toFixed(3) : null);
@@ -51,15 +51,28 @@ export function evaluate(d, def, p = {}, o = {}) {
   const prof = merge(PROFILE, p); const now = o.now ?? Date.now(); const recs = d.recordsOut ?? [];
   const sources = (d.sources ?? []).map((s) => {
     const rs = recs.filter((r) => r.src === s.id); const n = rs.length; const dates = rs.map((r) => Date.parse(r.published ?? r.updated ?? '')).filter(Number.isFinite);
-    const age = dates.length ? +((now - Math.max(...dates)) / 86_400_000).toFixed(1) : null; const ev = (list) => list.slice(0, 3).map((r) => ({ src: s.id, id: r.id, url: r.url, title: r.title }));
+    const dayAge = (ds) => (ds.length ? +((now - Math.max(...ds)) / 86_400_000).toFixed(1) : null);
+    const age = dayAge(dates); const ev = (list) => list.slice(0, 3).map((r) => ({ src: s.id, id: r.id, url: r.url, title: r.title }));
     const sd = (def.sources ?? []).find((x) => x.id === s.id); const fixtureRun = d.mode === 'fixture';
     const hasMap = (f) => ['rss', 'atom'].includes(s.type) || Boolean(sd?.rules?.map?.[f]); // rss/atom liefern Adresse und Datum nativ; json/csv nur über das Mapping
     const identifierOnly = n > 0 && rs.every((r) => PRIMARY_ID.test(String(r.id ?? '').trim())); // Kennungsquelle (NVD, KEV, EPSS, CVE Program): Datensätze werden über die Kennung referenziert
     /** Ursache eines nicht bestandenen Datenqualitätschecks bestimmen und das Urteil ehrlich einordnen (Fixture ≠ reale Quelle, Konfiguration ≠ Daten). */
     const fr = sd?.freshness ?? null; const FRESH_DEFAULT = { news: prof.freshness.maxAgeDays, events: 365, reglements: 730 }; // historical: keine Aktualitätsgrenze
     const maxAge = fr?.maxAgeDays ?? FRESH_DEFAULT[fr?.kind] ?? prof.freshness.maxAgeDays;
+    const basis = fr?.basis ?? (fr?.kind === 'historical' ? 'none' : 'published'); // Bezugsdatum der Aktualität; Standard wie bisher: Veröffentlichungsdatum
+    const sev = fr?.severity ?? 'error'; // error (Standard, wie bisher: fail), warning (nichtkritisch, warn), critical (blockiert)
+    const fresh = (() => { // { value, threshold, why } je Strategie; verified_at/fetched_at gelten nie als inhaltliche Aktualisierung, außer die Quelle wählt basis=verified ausdrücklich
+      const ds = (f) => rs.map((r) => Date.parse(r[f] ?? '')).filter(Number.isFinite);
+      if (basis === 'none') return { na: true, why: 'Keine Altersgrenze für diese Quelle (historische Daten).' };
+      if (basis === 'updated') return { value: dayAge(rs.map((r) => Date.parse(r.updated ?? r.published ?? '')).filter(Number.isFinite)), threshold: maxAge, why: 'Bezug: Änderungsdatum (updated_at, sonst published_at).' };
+      if (basis === 'verified') return { value: s.verifiedAt ? 0 : null, threshold: maxAge, why: 'Bezug: letzte erfolgreiche Quellenprüfung (verified_at) – sagt nichts über den Inhalt aus.' };
+      if (basis === 'season') { const [fm, fd] = String(fr?.season?.from ?? '01-01').split('-').map(Number); const nd = new Date(now); let st = Date.UTC(nd.getUTCFullYear(), fm - 1, fd); if (st > now) st = Date.UTC(nd.getUTCFullYear() - 1, fm - 1, fd); const sinceStart = +((now - st) / 86_400_000).toFixed(1); return { value: age, threshold: sinceStart, why: `Bezug: Saison ab ${String(fr?.season?.from ?? '01-01')}: der neueste Eintrag muss seit Saisonbeginn (${sinceStart} Tage) entstanden sein.` }; }
+      if (basis === 'validity') { const e = ds('effective'); return { value: e.length ? (Math.max(...e) <= now ? dayAge(e) : null) : null, threshold: fr?.validityDays ?? 36500, why: `Bezug: Gültigkeit (effective_at${fr?.validityDays ? `, ${fr.validityDays} Tage` : ', unbefristet'}).` }; }
+      return { value: age, threshold: maxAge, why: 'Bezug: Veröffentlichungsdatum (published_at).' };
+    })();
     const classify = (c) => {
-      if (c.id === 'freshness_days' && fr?.kind === 'historical') return { ...c, verdict: 'not_applicable', cause: 'historical_source', why: 'Historische Quelle: keine Aktualitätsgrenze (quellenspezifisch konfiguriert).' };
+      if (c.id === 'freshness_days' && fresh.na) return { ...c, verdict: 'not_applicable', cause: 'historical_source', why: fresh.why };
+      if (c.id === 'freshness_days' && c.verdict === 'fail' && sev !== 'error') return { ...c, verdict: sev === 'warning' ? 'warn' : 'fail', severity: sev, ...(sev === 'critical' ? { critical: true } : {}), cause: 'freshness', field: FIELD_OF.freshness_days, why: `${fresh.why} Grenze überschritten (Schweregrad ${sev}).` };
       if (c.verdict !== 'fail') return c;
       const field = FIELD_OF[c.id] ?? null;
       if (c.id === 'reachable' && s.transport && !s.fixtureMissing) return { ...c, cause: 'transport', field: null, why: `Transportfehler (${s.transport.code}, Stufe ${s.transport.stage}, ${s.transport.retryable ? 'wiederholbar' : 'nicht wiederholbar'}): ${s.transport.hint} Laufzeit-/Transportbefund, kein Datenqualitätsfehler der Quelle.`, transport: s.transport };
@@ -73,7 +86,7 @@ export function evaluate(d, def, p = {}, o = {}) {
     const checks = [
       check({ id: 'reachable', scope: s.id, value: !/^(network|blocked|robots_disallowed|too_large|invalid|rate_limited|empty_response|lookup_needs_key|http_\d+)$/.test(s.code), critical: true, evidence: s.code === 'ok' || ['schema', 'format'].includes(s.code) ? [] : [{ src: s.id, code: s.code, ...(s.transport ? { transport: { code: s.transport.code, stage: s.transport.stage, retryable: s.transport.retryable, status: s.transport.status, bytes: s.transport.bytes, ms: s.transport.ms, attempts: s.transport.attempts, cause: s.transport.causes?.[0]?.code ?? null } } : {}) }] }),
       check({ id: 'records', scope: s.id, value: ['ok', 'schema'].includes(s.code) ? s.kept : null, threshold: prof.source.minRecords, op: 'min' }),
-      check({ id: 'freshness_days', scope: s.id, value: age, threshold: maxAge, op: 'max', evidence: ev(rs.slice(0, 1)) }),
+      check({ id: 'freshness_days', scope: s.id, value: fresh.na ? null : fresh.value, na: fresh.na, threshold: fresh.threshold ?? maxAge, op: 'max', why: fresh.why, evidence: ev(rs.slice(0, 1)) }),
       check({ id: 'date_coverage', scope: s.id, value: n ? rate(rs.filter((r) => r.published || r.updated).length, n) : null, threshold: prof.source.minDateCoverage, op: 'min', evidence: ev(rs.filter((r) => !r.published && !r.updated)) }),
       check({ id: 'url_coverage', scope: s.id, value: n ? rate(rs.filter((r) => r.url).length, n) : null, threshold: prof.source.minUrlCoverage, op: 'min', evidence: ev(rs.filter((r) => !r.url)) }),
       check({ id: 'duplicate_rate', scope: s.id, value: s.total ? rate(s.dups, s.total) : null, threshold: prof.source.maxDuplicateRate, op: 'max' }),
@@ -114,7 +127,7 @@ export function evaluate(d, def, p = {}, o = {}) {
   const verdict = criticalFail.length ? 'fail' : worst(all);
   const unknown = [...sources.flatMap((s) => s.checks), ...rules.flatMap((r) => r.checks), ...comp].filter((c) => c.verdict === 'unknown').map((c) => `${c.scope}:${c.id}`);
   const cost = { estimated: null, measured: { requests: d.usage?.externalRequests ?? d.usage?.requests ?? null, fixtureHits: d.usage?.fixtureHits ?? null, cacheHits: d.usage?.cacheHits ?? null, bytes: d.usage?.bytes ?? null, ms: (d.stages ?? []).reduce((a, s) => a + (s.ms ?? 0), 0) }, note: 'Geldkosten unbekannt (keine Modellaufrufe im Dry-Run); nicht als 0 gewertet.' };
-  return { profile: prof.id, thresholds: { freshness: prof.freshness, source: prof.source, rule: prof.rule, component: prof.component }, verdict, blocking: criticalFail, unknown, sources, rules, component: { verdict: worst(comp), checks: comp }, cost, summary: { sources: sources.length, rules: rules.length, checks: sources.reduce((a, s) => a + s.checks.length, 0) + rules.reduce((a, r) => a + r.checks.length, 0) + comp.length, failed: [...sources.flatMap((s) => s.checks), ...rules.flatMap((r) => r.checks), ...comp].filter((c) => c.verdict === 'fail').length } };
+  return { profile: prof.id, thresholds: { freshness: prof.freshness, source: prof.source, rule: prof.rule, component: prof.component }, verdict, blocking: criticalFail, unknown, sources, rules, component: { verdict: worst(comp), checks: comp }, cost, summary: { sources: sources.length, rules: rules.length, checks: sources.reduce((a, s) => a + s.checks.length, 0) + rules.reduce((a, r) => a + r.checks.length, 0) + comp.length, failed: [...sources.flatMap((s) => s.checks), ...rules.flatMap((r) => r.checks), ...comp].filter((c) => c.verdict === 'fail').length, warned: [...sources.flatMap((s) => s.checks), ...rules.flatMap((r) => r.checks), ...comp].filter((c) => c.verdict === 'warn').length } };
 }
 
 export const MAX_FINDINGS = 500;
@@ -123,7 +136,7 @@ const allChecks = (rep) => [...rep.sources.flatMap((s) => s.checks), ...rep.rule
 /** Findings-Form für EngineeringStore::saveReport: vollständig (bis MAX_FINDINGS), schlechteste zuerst, mit Messwert, Grenzwert, Vergleich und konkreten Belegen. */
 export function toFindings(rep) {
   return allChecks(rep).sort((a, b) => RANK[b.verdict] - RANK[a.verdict]).slice(0, MAX_FINDINGS).map((c) => ({
-    id: `${c.scope}:${c.id}`, verdict: c.verdict, scope: c.scope, ...(c.critical ? { critical: c.critical && c.verdict === 'fail' } : {}),
+    id: `${c.scope}:${c.id}`, verdict: c.verdict, scope: c.scope, ...(c.severity ? { severity: c.severity } : {}), ...(c.critical ? { critical: c.critical && c.verdict === 'fail' } : {}),
     ...(c.value !== undefined && c.value !== null ? { value: c.value } : {}), ...(c.threshold !== undefined && c.threshold !== null ? { threshold: c.threshold } : {}), ...(c.op ? { op: c.op } : {}),
     ...((c.why || c.cause) ? { detail: `${c.cause ? `[${c.cause}] ` : ''}${c.why ?? ''}`.trim().slice(0, 300) } : {}),
     ...(c.evidence?.length ? { evidence: c.evidence.slice(0, 3).map((e) => ({ ...(c.verdict !== 'pass' && c.scope !== 'component' ? { check: c.id, stage: STAGE_OF[c.id] ?? null, field: c.field ?? FIELD_OF[c.id] ?? null, measured: c.value ?? null, limit: c.threshold ?? null } : {}), ...e })) } : {}) }));
@@ -131,6 +144,6 @@ export function toFindings(rep) {
 
 /** Gesamtzahl und Abschneidung, damit Berichte nie still unvollständig sind. */
 export function findingStats(rep) {
-  const rows = allChecks(rep); const by = { pass: 0, fail: 0, unknown: 0, not_applicable: 0 }; for (const c of rows) by[c.verdict]++;
+  const rows = allChecks(rep); const by = { pass: 0, fail: 0, warn: 0, unknown: 0, not_applicable: 0 }; for (const c of rows) by[c.verdict]++;
   return { findingsTotal: rows.length, findingsSent: Math.min(rows.length, MAX_FINDINGS), findingsTruncated: rows.length > MAX_FINDINGS, byVerdict: by };
 }

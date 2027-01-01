@@ -130,4 +130,22 @@ final class CatalogImportTest extends TestCase
             }
         }
     }
+
+    public function testFreshnessStrategiesAndSeveritiesAreValidated(): void
+    {
+        $src = static fn(array $f) => [['id' => 'feed-a', 'name' => 'A', 'type' => 'rss', 'url' => 'https://example.org/a.xml', 'trust' => 'official', 'enabled' => true, 'freshness' => $f]];
+        $ok = ['kind' => 'events', 'basis' => 'season', 'severity' => 'warning', 'season' => ['from' => '03-01'], 'validityDays' => 400, 'maxAgeDays' => 200];
+        $got = CatalogSchema::validate($this->def('imp-fr2', $src($ok)))['sources'][0]['freshness'];
+        ksort($got);
+        ksort($ok);
+        $this->assertSame($ok, $got);
+        foreach ([['basis' => 'fetched'], ['severity' => 'fatal'], ['basis' => 'season', 'season' => ['from' => '13-40']], ['validityDays' => 0]] as $bad) {
+            try {
+                CatalogSchema::validate($this->def('imp-fr2', $src($bad)));
+                $this->fail('ungültige Freshness-Konfiguration akzeptiert');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

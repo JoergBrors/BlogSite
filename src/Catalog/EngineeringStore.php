@@ -13,7 +13,7 @@ final class EngineeringStore
     public const STATES = ['queued', 'running', 'paused', 'done', 'failed', 'cancelled', 'exhausted'];
     public const STEPS = ['analyze', 'discover', 'probe', 'draft', 'validate', 'dryrun', 'score', 'diagnose', 'revise', 'compare', 'propose'];
     public const LIMITS = ['maxIterations' => 10, 'maxRequests' => 500, 'maxSeconds' => 1800];
-    private const VERDICTS = ['pass', 'fail', 'unknown', 'not_applicable']; // not_applicable: Prüfung wird nicht benötigt (mit Begründung), weder bestanden noch unbekannt
+    private const VERDICTS = ['pass', 'fail', 'warn', 'unknown', 'not_applicable']; // not_applicable: Prüfung wird nicht benötigt (mit Begründung), weder bestanden noch unbekannt
 
     /** @param callable():\DateTimeImmutable $now */
     public function __construct(private \PDO $pdo, private $now)
@@ -231,6 +231,8 @@ final class EngineeringStore
             }
             if ($f['verdict'] === 'fail' || !empty($f['critical'])) {
                 $verdict = 'fail';
+            } elseif ($f['verdict'] === 'warn' && in_array($verdict, ['pass', 'unknown'], true)) {
+                $verdict = 'warn'; // nichtkritische Warnung: blockiert nicht, braucht aber eine ausdrückliche Administratorentscheidung
             } elseif ($f['verdict'] === 'unknown' && $verdict === 'pass') {
                 $verdict = 'unknown';
             }
@@ -241,6 +243,58 @@ final class EngineeringStore
         $this->pdo->prepare('INSERT INTO eng_reports (draft_id, config_hash, kind, verdict, metrics, findings, report_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
             ->execute([$draftId, $ch, $kind, $verdict, $m, $f, $rh, ($this->now)()->format('Y-m-d H:i:s')]);
         return ['verdict' => $verdict, 'reportHash' => $rh, 'configHash' => $ch];
+    }
+
+    /** Offene nichtkritische Warnungen (Urteil „warn“) der neuesten Berichte zur aktuellen Konfiguration. @return list<array{report:string,id:string,detail:string}> */
+    public function warnings(int $draftId, string $configHash): array
+    {
+        $st = $this->pdo->prepare('SELECT kind, findings FROM eng_reports WHERE draft_id = ? AND config_hash = ? ORDER BY id DESC');
+        $st->execute([$draftId, $configHash]);
+        $seen = [];
+        $out = [];
+        foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            if (isset($seen[$r['kind']])) {
+                continue;
+            }
+            $seen[$r['kind']] = true;
+            foreach ((array) json_decode((string) $r['findings'], true) as $f) {
+                if (($f['verdict'] ?? '') === 'warn' && empty($f['critical'])) {
+                    $out[] = ['report' => (string) $r['kind'], 'id' => (string) ($f['id'] ?? ''), 'detail' => (string) ($f['detail'] ?? '')];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string,array<string,mixed>> Entscheidungen zur aktuellen Konfiguration, je Befund-ID */
+    public function waivers(int $draftId, string $configHash): array
+    {
+        $st = $this->pdo->prepare('SELECT finding_id, reason, decided_by, created_at FROM eng_waivers WHERE draft_id = ? AND config_hash = ?');
+        $st->execute([$draftId, $configHash]);
+        $out = [];
+        foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $out[(string) $r['finding_id']] = $r;
+        }
+        return $out;
+    }
+
+    /** Nichtkritische Warnung ausdrücklich akzeptieren: nur Urteil „warn“ (nie fail/critical/Sicherheit/Runtime), Begründung Pflicht, gebunden an den Hash. */
+    public function waive(int $draftId, string $configHash, string $findingId, string $reason, string $admin): void
+    {
+        $d = $this->draftById($draftId);
+        if ((string) $d['config_hash'] !== $configHash) {
+            throw new \InvalidArgumentException('stale_hash: Die Konfiguration hat sich geändert; bitte neu laden.');
+        }
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 10) {
+            throw new \InvalidArgumentException('Begründung erforderlich (mindestens 10 Zeichen).');
+        }
+        $match = array_values(array_filter($this->warnings($draftId, $configHash), static fn($w) => $w['id'] === $findingId));
+        if ($match === []) {
+            throw new \InvalidArgumentException('not_waivable: Nur offene nichtkritische Warnungen lassen sich akzeptieren; Fehler, Sicherheits- und Laufzeitbefunde bleiben blockierend.');
+        }
+        $this->pdo->prepare('INSERT IGNORE INTO eng_waivers (draft_id, config_hash, finding_id, reason, decided_by, created_at) VALUES (?,?,?,?,?,?)')
+            ->execute([$draftId, $configHash, mb_substr($findingId, 0, 120), mb_substr($reason, 0, 400), mb_substr($admin, 0, 64), ($this->now)()->format('Y-m-d H:i:s')]);
     }
 
     /** Einreichen nur mit Bericht zur aktuellen Konfiguration und ohne fail. @return array<string,mixed> */

@@ -80,6 +80,24 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
   </tbody></table></div>
   <?php else: ?><ul><?php foreach ($d['changes'] as $c): ?><li><?= V::e($c) ?></li><?php endforeach; ?><?php if (!$d['changes']): ?><li class="meta">Keine Änderung.</li><?php endif; ?></ul><?php endif; ?>
 
+  <h3>Status auf einen Blick</h3>
+  <?php
+    $allF = []; foreach (['dryrun', 'quality'] as $k) { foreach (($d['reports'][$k]['findings'] ?? []) as $f) { $allF[] = $f + ['_r' => $k]; } }
+    $sum = static function (array $list): string { $c = ['fail' => 0, 'warn' => 0, 'unknown' => 0, 'pass' => 0]; foreach ($list as $f) { $v = $f['verdict'] ?? ''; if (isset($c[$v])) { $c[$v]++; } } return $c['fail'] ? 'Fehler (' . $c['fail'] . ')' : ($c['warn'] ? 'Warnung (' . $c['warn'] . ')' : ($c['unknown'] ? 'teilweise unbekannt (' . $c['unknown'] . ')' : ($list ? 'in Ordnung' : 'nicht geprüft'))); };
+    $tech = array_filter($allF, static fn($f) => str_starts_with((string) ($f['id'] ?? ''), 'stage:') || str_contains((string) ($f['id'] ?? ''), ':reachable') || str_starts_with((string) ($f['id'] ?? ''), 'security:') || str_contains((string) ($f['id'] ?? ''), 'chain_without'));
+    $fresh = array_filter($allF, static fn($f) => str_ends_with((string) ($f['id'] ?? ''), ':freshness_days'));
+    $enr = array_filter($allF, static fn($f) => ($f['_r'] ?? '') === 'dryrun' && in_array($f['id'] ?? '', ['stage:enrichment', 'stage:lookup'], true) || str_contains((string) ($f['id'] ?? ''), 'failed_rate'));
+    $dq = array_filter($allF, static fn($f) => ($f['_r'] ?? '') === 'quality' && !in_array($f, $fresh, true) && !in_array($f, $tech, true) && !in_array($f, $enr, true));
+  ?>
+  <div class="table-wrap" role="region" aria-label="Status auf einen Blick" tabindex="0"><table class="checks"><thead><tr><th scope="col">Bereich</th><th scope="col">Ergebnis</th></tr></thead><tbody>
+    <tr><td>Technischer Status (Abruf, Verarbeitung, Sicherheit)</td><td><?= V::e($sum($tech)) ?></td></tr>
+    <tr><td>Datenqualität</td><td><?= V::e($sum($dq)) ?></td></tr>
+    <tr><td>Aktualität</td><td><?= V::e($sum($fresh)) ?></td></tr>
+    <tr><td>Anreicherung</td><td><?= V::e($sum($enr)) ?></td></tr>
+    <tr><td>Freigabebereitschaft</td><td><?= V::e($rdText0 = ['not_ready' => 'nicht bereit', 'conditional' => 'bedingt bereit', 'ready' => 'bereit'][$d['readiness']['activationReadiness']] ?? $d['readiness']['activationReadiness']) ?><?= !empty($d['readiness']['acceptedWarnings']) ? ' · ' . (int) $d['readiness']['acceptedWarnings'] . ' Warnung(en) akzeptiert' : '' ?></td></tr>
+  </tbody></table></div>
+  <p class="meta">Warnungen (z. B. Aktualität) blockieren nicht, brauchen aber eine begründete Entscheidung; Fehler, Sicherheits- und Laufzeitbefunde bleiben immer blockierend. Vollständige Berichte: Abschnitt „Berichte und Testnachweise“ sowie MCP <code>quality_report_get</code>.</p>
+
   <h3>Bewertung</h3>
   <?php $rd = $d['readiness']; $rdText = ['not_ready' => 'nicht bereit', 'conditional' => 'bedingt bereit', 'ready' => 'bereit']; ?>
   <ul class="meta">
@@ -103,6 +121,20 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
   <?php if (!$d['findingsOpen']): ?><p class="meta">Keine fehlgeschlagenen oder nicht prüfbaren Punkte in den vorliegenden Berichten.</p><?php else: ?>
   <?php if ($d['findingsOpenTotal'] > count($d['findingsOpen'])): ?><p class="meta"><?= count($d['findingsOpen']) ?> von <?= (int) $d['findingsOpenTotal'] ?> offenen Punkten angezeigt; die vollständige Liste liefert der MCP-Bericht (quality_report_get, paginiert).</p><?php endif; ?>
   <ul><?php foreach ($d['findingsOpen'] as $f): ?><li><?= V::e($f['verdict']) ?> · <?= V::e($f['report']) ?>: <?= V::e($f['id']) ?><?= $f['value'] !== null ? ' · Messwert ' . V::e(is_bool($f['value']) ? ($f['value'] ? 'ja' : 'nein') : (string) $f['value']) . ($f['threshold'] !== null ? ' (Grenze ' . V::e(['min' => 'mindestens', 'max' => 'höchstens', 'zero' => 'genau'][$f['op'] ?? ''] ?? '') . ' ' . V::e((string) $f['threshold']) . ')' : '') : '' ?><?= $f['msg'] !== '' ? ' – ' . V::e($f['msg']) : '' ?></li><?php endforeach; ?></ul><?php endif; ?>
+
+  <?php if (!empty($d['readiness']['qualityWarnings']) || !empty($d['waivers'])): ?>
+  <h3>Nichtkritische Warnungen</h3>
+  <?php foreach ($d['readiness']['qualityWarnings'] as $w): ?>
+    <div class="card"><p><strong><?= V::e($w['id']) ?></strong> <span class="meta">(<?= V::e($w['report']) ?>)</span><br><?= V::e($w['detail']) ?></p>
+    <?php if (!empty($canManage) && $d['draft']['status'] === 'submitted'): ?>
+    <form method="post" action="/admin/freigaben/warnung" class="inline"><?= $hidden ?><input type="hidden" name="draft" value="<?= (int) $d['draft']['id'] ?>"><input type="hidden" name="hash" value="<?= V::e($d['draft']['configHash']) ?>"><input type="hidden" name="finding" value="<?= V::e($w['id']) ?>">
+      <label class="meta" for="wr-<?= (int) $d['draft']['id'] ?>-<?= V::e(md5($w['id'])) ?>">Begründung (mindestens 10 Zeichen, wird protokolliert)</label>
+      <input class="field" id="wr-<?= (int) $d['draft']['id'] ?>-<?= V::e(md5($w['id'])) ?>" name="reason" minlength="10" maxlength="400" required>
+      <button class="btn" type="submit">Warnung akzeptieren</button></form>
+    <?php endif; ?></div>
+  <?php endforeach; ?>
+  <?php foreach (($d['waivers'] ?? []) as $fid => $wv): ?><p class="meta">Akzeptiert: <?= V::e((string) $fid) ?> · <?= V::e($wv['created_at']) ?> · <?= V::e($wv['decided_by']) ?> · „<?= V::e($wv['reason']) ?>“</p><?php endforeach; ?>
+  <?php endif; ?>
 
   <h3>Kosten und Laufzeit</h3>
   <p>Geschätzt: unbekannt · Gemessen: <?= (int) $d['cost']['measured']['requests'] ?> Requests, <?= (int) $d['cost']['measured']['ms'] ?> ms. <span class="meta"><?= V::e($d['cost']['note']) ?></span></p>

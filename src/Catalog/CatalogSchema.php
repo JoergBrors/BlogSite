@@ -190,6 +190,34 @@ final class CatalogSchema
                 }
                 $f['maxAgeDays'] = $m;
             }
+            $basis = (string) ($s['freshness']['basis'] ?? '');
+            if ($basis !== '') { // Bezugsdatum der Aktualität; verified = letzte erfolgreiche Quellenprüfung (keine inhaltliche Aktualisierung)
+                if (!in_array($basis, ['published', 'updated', 'verified', 'season', 'validity', 'none'], true)) {
+                    throw new \InvalidArgumentException('Aktualitätsbezug ungültig: ' . $id);
+                }
+                $f['basis'] = $basis;
+            }
+            $sev = (string) ($s['freshness']['severity'] ?? '');
+            if ($sev !== '') {
+                if (!in_array($sev, ['critical', 'error', 'warning'], true)) {
+                    throw new \InvalidArgumentException('Schweregrad der Aktualität ungültig: ' . $id);
+                }
+                $f['severity'] = $sev;
+            }
+            if (isset($s['freshness']['season']) && is_array($s['freshness']['season'])) {
+                $from = (string) ($s['freshness']['season']['from'] ?? '');
+                if (preg_match('/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/', $from) !== 1) {
+                    throw new \InvalidArgumentException('Saisonbeginn im Format MM-TT: ' . $id);
+                }
+                $f['season'] = ['from' => $from];
+            }
+            if (isset($s['freshness']['validityDays'])) {
+                $vd = (int) $s['freshness']['validityDays'];
+                if ($vd < 1 || $vd > 36500) {
+                    throw new \InvalidArgumentException('Gültigkeit 1–36500 Tage: ' . $id);
+                }
+                $f['validityDays'] = $vd;
+            }
             $out['freshness'] = $f;
         }
         if ($lookup !== null) {

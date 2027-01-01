@@ -225,6 +225,9 @@ final class EngineeringJobs
             if (isset($f['scope']) && is_string($f['scope'])) {
                 $row['scope'] = mb_substr($f['scope'], 0, 80);
             }
+            if (in_array($f['severity'] ?? null, ['critical', 'error', 'warning', 'info'], true)) {
+                $row['severity'] = $f['severity'];
+            }
             foreach (['value', 'threshold'] as $k) { // Messwert und Grenzwert: nur Skalare
                 if (isset($f[$k]) && (is_int($f[$k]) || is_float($f[$k]) || is_bool($f[$k]))) {
                     $row[$k] = $f[$k];
