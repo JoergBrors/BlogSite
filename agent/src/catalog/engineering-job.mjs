@@ -29,7 +29,10 @@ export function remoteSink({ call, token, draft }) {
       const r = await call({ op: 'replay', token, version: d.body.version, records, enrichment: items }); if (!r.ok) return fail('replay_unreachable');
       if (r.body.status === 'blocked') return fail(r.body.code ?? 'blocked');
       sink.replay = r.body; const p = r.body.stages?.persistence ?? {}; const n = p.records ?? {};
-      const bad = (p.errors ?? []).map((e) => ({ id: '-', code: String(e).slice(0, 40) })).concat(Array.from({ length: p.enrichment?.rejected ?? 0 }, () => ({ id: '-', code: 'enrichment_rejected' })));
+      const byKey = new Map(items.map((i) => [i.key, i])); const safe = (v) => String(v ?? '').replace(/[^\x20-\x7E]/g, '?').slice(0, 60);
+      const itemized = (p.enrichment?.rejectedItems ?? []).map((x) => { const it = byKey.get(x.k); return { id: safe(it?.external_id ?? '-'), src: it ? safe(it.source) : null, rule: it ? safe(it.rule) : null, code: 'enrichment_rejected', reason: /^[a-z0-9_:.-]{1,40}$/.test(String(x.r)) ? String(x.r) : 'unknown' }; });
+      const firstReason = Object.keys(p.enrichment?.reasons ?? {})[0] ?? null; // ältere Server liefern nur Zähler je Grund
+      const bad = (p.errors ?? []).map((e) => ({ id: '-', code: String(e).slice(0, 40) })).concat(itemized, Array.from({ length: Math.max(0, (p.enrichment?.rejected ?? 0) - itemized.length) }, () => ({ id: '-', src: null, rule: null, code: 'enrichment_rejected', reason: firstReason })));
       if (r.body.status === 'error') bad.push({ id: '-', code: 'replay_error' });
       return { stored: (n.new ?? 0) + (n.changed ?? 0) + (n.same ?? 0), rejected: bad };
     } };
@@ -50,7 +53,8 @@ export async function runEngineeringJob(o) {
   const { token, input, budget, used } = c.body; const inp = input ?? {};
   let stop = null; let hbChain = Promise.resolve(); let lastHb = 0;
   const usedOf = (st) => ({ requests: st.used.requests, seconds: st.used.seconds, iterations: st.used.iterations, fixtureHits: st.used.fixtureHits ?? 0, cacheHits: st.used.cacheHits ?? 0, wallMs: st.used.wallMs ?? 0, cycles: st.used.cycles ?? 0 }); // requests = externe Abrufe; cycles = Prüfdurchläufe; iterations = Nachbesserungsrunden
-  const hb = (st) => { hbChain = hbChain.then(async () => { const r = await call({ op: 'heartbeat', token, used: usedOf(st), progress: { iteration: st.iteration, steps: st.steps.length, status: st.status, fixes: st.fixes.length, verdict: st.last?.quality?.verdict ?? null } }); if (r.ok && r.body.stop) stop = r.body.stop; else if (!r.ok && r.status !== 0) stop = 'lease_lost'; }); return hbChain; };
+  const stepsOf = (st) => (st.steps ?? []).slice(-200).map((s) => ({ step: s.step, iteration: s.iteration ?? 0, state: s.state ?? 'ok', ms: s.ms ?? 0, requests: s.requests ?? 0, ...(s.error ? { error: s.error } : {}) }));
+  const hb = (st) => { hbChain = hbChain.then(async () => { const r = await call({ op: 'heartbeat', token, used: usedOf(st), steps: stepsOf(st), progress: { iteration: st.iteration, steps: st.steps.length, status: st.status, fixes: st.fixes.length, verdict: st.last?.quality?.verdict ?? null } }); if (r.ok && r.body.stop) stop = r.body.stop; else if (!r.ok && r.status !== 0) stop = 'lease_lost'; }); return hbChain; };
   const state = o.dataDir ? fileState(join(o.dataDir, `eng-${o.runId}-${sha(inp).slice(0, 8)}.json`)) : null;
   const prior = state?.load() ?? null;
   const r = await runEngineering({
@@ -62,19 +66,21 @@ export async function runEngineeringJob(o) {
   });
   await hbChain;
   if (stop === 'lease_lost') return { status: 'lease_lost' }; // ein anderer Prozess hat übernommen; nichts mehr hochladen
+  const reportFailed = [];
   if (r.draft && inp.catalogId) {
     const d = await call({ op: 'draft', token, target: inp.catalogId, config: r.draft });
     if (d.ok) {
       const base = { version: d.body.version, configHash: d.body.configHash };
       const q = r.quality; const dry = r.lastDry ?? null;
       const idem = (k) => sha([o.runId, d.body.configHash, k]).slice(0, 40);
-      if (dry) await call({ op: 'report', token, ...base, kind: 'dryrun', metrics: { ...dryMetrics(dry), probes: Object.fromEntries(Object.entries(r.probes ?? {}).slice(0, 20).map(([k, p]) => [k, { code: p.code, verdict: p.verdict, runtimeType: p.runtimeType ?? null, itemsPath: p.itemsPath ?? null }])), terms: r.terms ?? [] }, findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, scope: 'stage', verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : s.na ? 'not_applicable' : 'unknown', detail: s.na ?? (s.status === 'simulated' ? 'simuliert: nicht nachgewiesen' : s.status === 'skipped' ? 'nicht ausgeführt' : undefined), value: s.status, ...(s.errors?.length ? { evidence: s.errors.slice(0, 3).map((e) => ({ error: e })) } : {}) })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('dryrun') });
-      if (q) await call({ op: 'report', token, ...base, kind: 'quality', metrics: { verdict: q.verdict, summary: q.summary, blocking: q.blocking, unknown: q.unknown?.length ?? 0, unknownIds: (q.unknown ?? []).slice(0, 100), profile: q.profile, thresholds: q.thresholds, cost: q.cost, ...findingStats(q) }, findings: toFindings(q), simulated: !dry || (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('quality') });
-    }
+      const up = async (b) => { let x = await call(b); if (!x.ok) x = await call(b); if (!x.ok) reportFailed.push(b.kind); return x.ok; }; // Upload prüfen, einmal wiederholen, Fehlschlag protokollieren
+      if (dry) await up({ op: 'report', token, ...base, kind: 'dryrun', metrics: { ...dryMetrics(dry), probes: Object.fromEntries(Object.entries(r.probes ?? {}).slice(0, 20).map(([k, p]) => [k, { code: p.code, verdict: p.verdict, runtimeType: p.runtimeType ?? null, itemsPath: p.itemsPath ?? null }])), terms: r.terms ?? [] }, findings: (dry.stages ?? []).map((s) => ({ id: `stage:${s.stage}`, scope: 'stage', verdict: s.status === 'failed' ? 'fail' : s.status === 'ok' ? 'pass' : s.na ? 'not_applicable' : 'unknown', detail: s.na ?? (s.status === 'simulated' ? 'simuliert: nicht nachgewiesen' : s.status === 'skipped' ? 'nicht ausgeführt' : undefined), value: s.status, ...(s.errors?.length ? { evidence: s.errors.slice(0, 3).map((e) => ({ error: e })) } : {}) })), simulated: (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('dryrun') });
+      if (q) await up({ op: 'report', token, ...base, kind: 'quality', metrics: { verdict: q.verdict, summary: q.summary, blocking: q.blocking, unknown: q.unknown?.length ?? 0, unknownIds: (q.unknown ?? []).slice(0, 100), profile: q.profile, thresholds: q.thresholds, cost: q.cost, ...findingStats(q), stopReason: r.stopReason ?? null, iterations: r.iteration ?? 0, sourceSummary: (r.sourceSummary ?? []).slice(0, 20) }, findings: toFindings(q), simulated: !dry || (dry.stages ?? []).some((s) => s.status === 'simulated'), idempotencyKey: idem('quality') });
+    } else { reportFailed.push('draft'); }
   }
   const finalState = ['done', 'failed', 'exhausted', 'paused', 'cancelled'].includes(r.status) ? r.status : 'failed';
   // finaler Stand und Abschluss in einem Aufruf: der Server schreibt beides atomar (nie „running“ bei abgeschlossenem Auftrag)
-  const fin = await call({ op: 'finish', token, state: finalState, finding: r.finding ?? null, used: usedOf({ used: r.used ?? {} }), progress: { iteration: r.iteration ?? 0, steps: r.steps ?? 0, status: finalState, fixes: (r.fixes ?? []).length, verdict: r.verdict ?? null, final: true } });
+  const fin = await call({ op: 'finish', token, state: finalState, finding: r.finding ?? (reportFailed.length ? `Berichte nicht vollständig hochgeladen: ${reportFailed.join(', ')}` : null), steps: stepsOf({ steps: r.stepLog ?? [] }), used: usedOf({ used: r.used ?? {} }), progress: { iteration: r.iteration ?? 0, steps: r.steps ?? 0, status: finalState, fixes: (r.fixes ?? []).length, verdict: r.verdict ?? null, final: true } });
   log(`engineering ${o.runId}: ${r.status}`);
   return { status: 'finished', state: fin.body?.state ?? r.status };
 }

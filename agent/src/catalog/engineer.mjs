@@ -10,6 +10,13 @@ import { evaluate } from './quality.mjs';
 import { termsReport } from '../gateway/fetch-governor.mjs';
 
 export const LIMITS = Object.freeze({ maxIterations: 10, maxRequests: 500, maxSeconds: 1800 });
+/** Abbruchgründe (Lauf beendet, ohne das Ziel erreicht zu haben): maschinenlesbar, damit Berichte begründen, ob weitere Iterationen sinnvoll wären. */
+export const STOP_REASONS = Object.freeze({ quality_reached: 'Qualitätsziel erreicht', no_applicable_fix: 'Keine weitere automatische Korrektur möglich; weitere Iterationen würden nichts ändern', max_iterations: 'Iterationsgrenze erreicht', no_usable_source: 'Keine brauchbare Quelle', invalid_draft: 'Entwurf ungültig', budget_exhausted: 'Budget erschöpft', cancelled_by_owner: 'Vom Besitzer abgebrochen', paused: 'Pausiert', internal_error: 'Interner Fehler im Schritt' });
+const STOP_DEFAULT = { done: 'quality_reached', exhausted: 'budget_exhausted', cancelled: 'cancelled_by_owner', paused: 'paused', failed: 'internal_error' };
+/** Je Quelle Urteil und Ursachenklassen nicht bestandener Prüfungen (Quellen werden einzeln bewertet: eine fehlerhafte blockiert die Bewertung der anderen nicht). */
+const sourceSummary = (st) => (st.last?.quality?.sources ?? []).map((s) => ({ id: s.id, verdict: s.verdict, causes: [...new Set(s.checks.filter((c) => c.verdict !== 'pass' && c.cause).map((c) => c.cause))] }));
+const causeSummary = (q) => { const n = {}; for (const c of [...q.sources.flatMap((s) => s.checks), ...q.rules.flatMap((r) => r.checks), ...q.component.checks]) if (c.cause && c.verdict !== 'pass' && c.verdict !== 'not_applicable') n[c.cause] = (n[c.cause] ?? 0) + 1; return Object.entries(n).map(([k, v]) => `${k}×${v}`).join(', '); };
+
 export const STEPS = ['analyze', 'discover', 'probe', 'draft', 'validate', 'dryrun', 'score', 'diagnose', 'revise', 'compare', 'propose'];
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'quelle';
@@ -40,12 +47,12 @@ export async function runEngineering(o) {
   const persist = () => { st.used.wallMs = priorMs + Math.max(0, now() - t0); st.used.seconds = Math.round(st.used.wallMs / 1000); st.used.cycles = st.history.length; try { o.persist?.(st); } catch { /* Sicherung darf den Lauf nie beenden */ } };
   const fx = o.mode === 'live' ? { fetchImpl: o.fetchImpl, resolve: o.resolve } : { fetchImpl: fixtureFetch(o.fixtures), resolve: async () => [{ address: '93.184.216.34', family: 4 }] };
   const validate = o.validate ?? lightValidate;
-  const end = (status, finding, recommendation) => { st.status = status; st.finding = finding ?? st.finding; st.recommendation = recommendation ?? st.recommendation; persist(); return result(); };
-  const result = () => ({ status: st.status, iteration: st.iteration, used: st.used, budget: b, draft: st.draft, probes: st.probes, terms: termsReport(st.draft), lastDry: st.last?.dry ?? null, mode: o.mode ?? 'fixture', quality: st.last?.quality ?? null, verdict: st.last?.quality?.verdict ?? null, history: st.history, fixes: st.fixes, steps: st.steps.length, finding: st.finding, recommendation: st.recommendation, compare: st.compare ?? null, activation: 'nur durch einen Administrator (Vorschlag, keine Aktivierung)' });
+  const end = (status, finding, recommendation, reason) => { st.stop = { reason: reason ?? STOP_DEFAULT[status] ?? status, iteration: st.iteration, maxIterations: b.maxIterations }; st.status = status; st.finding = finding ?? st.finding; st.recommendation = recommendation ?? st.recommendation; persist(); return result(); };
+  const result = () => ({ status: st.status, iteration: st.iteration, used: st.used, budget: b, draft: st.draft, probes: st.probes, terms: termsReport(st.draft), lastDry: st.last?.dry ?? null, mode: o.mode ?? 'fixture', quality: st.last?.quality ?? null, verdict: st.last?.quality?.verdict ?? null, history: st.history, fixes: st.fixes, steps: st.steps.length, stepLog: st.steps.slice(-200), stopReason: st.stop ?? null, sourceSummary: sourceSummary(st), finding: st.finding, recommendation: st.recommendation, compare: st.compare ?? null, activation: 'nur durch einen Administrator (Vorschlag, keine Aktivierung)' });
   /** Schritt mit Zwischenspeicher: gleiche Eingabe ⇒ keine Wiederholung (Fortsetzen, gezieltes Wiederholen). */
   const step = async (name, input, fn) => {
     const key = `${name}:${sha(input)}`; if (key in st.cache) { st.steps.push({ step: name, iteration: st.iteration, state: 'cached' }); return st.cache[key]; }
-    const r0 = st.used.requests; const t = now(); const out = await fn(); st.cache[key] = out; st.steps.push({ step: name, iteration: st.iteration, state: 'ok', ms: now() - t, requests: st.used.requests - r0 }); persist(); return out;
+    const r0 = st.used.requests; const t = now(); let out; try { out = await fn(); } catch (e) { st.steps.push({ step: name, iteration: st.iteration, state: 'failed', ms: now() - t, error: String(e?.code ?? e?.message ?? 'error').toLowerCase().replace(/[^a-z0-9_:.-]/g, '_').slice(0, 40) }); persist(); throw e; } st.cache[key] = out; st.steps.push({ step: name, iteration: st.iteration, state: 'ok', ms: now() - t, requests: st.used.requests - r0 }); persist(); return out;
   };
   const guard = () => {
     const s = o.shouldStop?.(st); if (s === 'cancel') return end('cancelled', 'Vom Besitzer abgebrochen.');
@@ -57,9 +64,10 @@ export async function runEngineering(o) {
   // analyze: Auftrag und vorhandene Konfiguration (Wiederverwendung vor Neubau)
   await step('analyze', { goal: o.goal, seed: sha(o.seed ?? null), urls: o.urls }, async () => ({ reuse: !!o.seed, urls: o.urls.length }));
   for (const u of o.urls) st.urls[sourceId(u)] ??= u;
+  try {
   while (true) {
     const stop = guard(); if (stop) return stop;
-    if (st.iteration >= b.maxIterations) return end('failed', `Qualitätsziel nach ${b.maxIterations} Iterationen nicht erreicht (${st.last?.quality?.blocking?.join(', ') || st.last?.quality?.verdict}).`, 'Quellen und Mapping manuell prüfen; offene Befunde im Bericht beachten.');
+    if (st.iteration >= b.maxIterations) return end('failed', `Qualitätsziel nach ${b.maxIterations} Iterationen nicht erreicht (${st.last?.quality?.blocking?.join(', ') || st.last?.quality?.verdict}).`, 'Quellen und Mapping manuell prüfen; offene Befunde im Bericht beachten.', 'max_iterations');
     // discover/probe: je URL, nur geänderte URLs werden neu geprüft
     const ids = Object.keys(st.urls);
     for (const id of ids) {
@@ -87,11 +95,11 @@ export async function runEngineering(o) {
     if (!st.draft.sources.length) { // keine Quelle brauchbar: Alternativen versuchen, sonst enden
       const dead = Object.entries(st.probes).filter(([, p]) => !p.runtimeType || !['usable', 'usable_with_gaps'].includes(p.verdict));
       const alts = dead.map(([sid]) => ({ sid, url: (o.alternatives?.[sid] ?? []).find((u) => !Object.values(st.urls).includes(u)) })).filter((x) => x.url);
-      if (!alts.length) return end('failed', `Keine brauchbare Quelle: ${dead.map(([sid, p]) => `${sid} (${p.code}/${p.verdict})`).join('; ') || 'keine URL'}; keine Alternative.`, 'Andere öffentliche Quelle angeben (nur rss, atom, json, csv sind laufzeitfähig); Zugriffsschutz wird nie umgangen.');
+      if (!alts.length) return end('failed', `Keine brauchbare Quelle: ${dead.map(([sid, p]) => `${sid} (${p.code}/${p.verdict})`).join('; ') || 'keine URL'}; keine Alternative.`, 'Andere öffentliche Quelle angeben (nur rss, atom, json, csv sind laufzeitfähig); Zugriffsschutz wird nie umgangen.', 'no_usable_source');
       for (const x of alts) { const f = { action: 'alternate_source', source: x.sid, url: x.url }; st.fixes.push(f); st.urls[x.sid] = x.url; delete st.probes[x.sid]; }
       st.history.push({ iteration: st.iteration, verdict: 'fail', blocking: ['no_usable_source'], unknown: 0, failed: dead.length }); st.iteration++; st.used.iterations++; persist(); continue;
     }
-    const errs = validate(st.draft); if (errs.length) return end('failed', `Entwurf ungültig: ${errs.slice(0, 3).join('; ')}`, 'Quelle/Typ prüfen: nur rss, atom, json, csv sind laufzeitfähig.');
+    const errs = validate(st.draft); if (errs.length) return end('failed', `Entwurf ungültig: ${errs.slice(0, 3).join('; ')}`, 'Quelle/Typ prüfen: nur rss, atom, json, csv sind laufzeitfähig.', 'invalid_draft');
     // dryrun + score
     const dry = await step('dryrun', { def: sha(st.draft), fx: o.mode === 'live' ? 'live' : sha(Object.keys(o.fixtures ?? {})), sink: !!o.makeSink }, async () => { const d = await runDryRun({ key: o.catalogId, visibility: 'public', definition: st.draft }, { mode: o.mode ?? 'fixture', allowLive: o.allowLive, fixtures: o.fixtures, fetchImpl: o.fetchImpl, resolve: o.resolve, limits: { maxRequests: o.mode === 'live' ? Math.max(1, b.maxRequests - st.used.requests) : (o.fixtureLimit ?? 500) }, ...(o.makeSink ? { sink: o.makeSink(st.draft) } : {}) }); st.used.requests += d.usage?.externalRequests ?? 0; st.used.fixtureHits += d.usage?.fixtureHits ?? 0; st.used.cacheHits += d.usage?.cacheHits ?? 0; return d; });
     const q = await step('score', { dry: sha(dry), p: sha(o.quality ?? null) }, async () => evaluate(dry, st.draft, o.quality, { now: now() }));
@@ -110,14 +118,24 @@ export async function runEngineering(o) {
           if (filteredAll) out.push({ action: 'remove_filter', source: s.id });
           else if (p?.mapping && Object.keys(p.mapping).length && !has('set_mapping')) out.push({ action: 'set_mapping', source: s.id, map: p.mapping });
         }
-        if (['date_coverage', 'url_coverage', 'freshness_days', 'duplicate_rate'].some((c) => failed(s.id, c))) out.push({ action: 'unfixable', source: s.id, why: 'Datenqualität der Quelle (kein Konfigurationsfehler)' });
+        for (const cid of ['date_coverage', 'url_coverage', 'freshness_days', 'duplicate_rate']) {
+          const c = q.sources.find((x) => x.id === s.id)?.checks.find((x) => x.id === cid); if (c?.verdict !== 'fail') continue;
+          const p = st.probes[s.id]; const sd = st.draft.sources.find((x) => x.id === s.id);
+          if (c.cause === 'config_mapping_missing' && c.field && p?.mapping?.[c.field] && !st.fixes.some((f) => f.source === s.id && f.action === 'set_mapping' && f.map?.[c.field])) out.push({ action: 'set_mapping', source: s.id, map: { ...(sd?.rules?.map ?? {}), [c.field]: p.mapping[c.field] } }); // bestehendes Mapping erweitern, nie ersetzen
+          else out.push({ action: 'unfixable', source: s.id, cause: c.cause ?? 'source_data', why: c.cause === 'config_mapping_missing' ? `${cid}: Mapping ohne ${c.field}, kein Kandidat in der Quelle (Konfiguration, kein Datenqualitätsfehler)` : `${cid}: Datenqualität der Quelle (kein Konfigurationsfehler)` });
+        }
       }
+      const chain = q.component.checks.find((c) => c.id === 'chain_without_failed_stage'); if (chain?.verdict === 'fail') out.push({ action: 'unfixable', source: '-', cause: 'runtime', why: chain.why ?? 'Laufzeit: Stufe fehlgeschlagen' }); // Laufzeit-/Server-Replay-Befund: nicht per Konfiguration behebbar
       for (const r of q.rules) if (r.verdict === 'fail' && !st.fixes.some((f) => f.action === 'disable_rule' && f.rule === r.id)) out.push({ action: 'disable_rule', rule: r.id, why: 'Fehlerquote über Schwelle' });
       return out;
     });
     const todo = fixes.filter((f) => f.action !== 'unfixable' && !st.fixes.some((x) => JSON.stringify(x) === JSON.stringify(f)));
-    if (!todo.length) { const why = fixes.filter((f) => f.action === 'unfixable').map((f) => `${f.source}: ${f.why}`).join('; '); return end('failed', `Qualitätsziel nicht erreichbar: ${q.blocking.join(', ') || 'Befunde offen'}${why ? ` (${why})` : ''}.`, 'Quelle ersetzen oder Qualitätsprofil bewusst anpassen; Details im Bericht.'); }
+    if (!todo.length) { const why = fixes.filter((f) => f.action === 'unfixable').map((f) => (f.source === '-' ? f.why : `${f.source}: ${f.why}`)).join('; '); const causes = causeSummary(q); return end('failed', `Qualitätsziel nicht erreichbar: ${q.blocking.join(', ') || 'Befunde offen'}${why ? ` (${why})` : ''}. Abbruch nach Iteration ${st.iteration + 1}/${b.maxIterations}: keine automatische Korrektur offen${causes ? `; Ursachen ${causes}` : ''}.`, 'Laufzeitbefund beheben bzw. Mapping/Quelle anpassen; Details im Bericht.', 'no_applicable_fix'); }
     for (const f of todo) { st.fixes.push(f); if (f.action === 'alternate_source') { st.urls[f.source] = f.url; delete st.probes[f.source]; } if (f.action === 'disable_rule' || f.action === 'set_mapping' || f.action === 'remove_filter') { /* wirkt im nächsten draft-Schritt */ } }
     st.iteration++; st.used.iterations++; st.steps.push({ step: 'revise', iteration: st.iteration, state: 'ok', fixes: todo.length }); persist();
+  }
+  } catch (e) { // unerwarteter Fehler: Schritte und Teilergebnisse bleiben erhalten und werden gemeldet
+    const code = String(e?.code ?? e?.message ?? 'error').toLowerCase().replace(/[^a-z0-9_:.-]/g, '_').slice(0, 40);
+    return end('failed', `Interner Fehler (${code}) nach ${st.steps.length} Schritten; bisherige Teilergebnisse sind gesichert.`, 'Lauf wiederholen; bleibt der Fehler, Laufprotokoll prüfen.', 'internal_error');
   }
 }

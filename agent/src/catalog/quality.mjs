@@ -39,12 +39,33 @@ export function securityChecks(def) {
   return out;
 }
 
+/** Ursachenklassen eines Befunds: unterscheiden Konfiguration, echte Quelldaten, unvollständige/fehlende Fixtures und Laufzeitfehler. */
+export const CAUSES = ['config_mapping_missing', 'source_data', 'fixture_incomplete', 'fixture_missing', 'runtime', 'not_applicable_identifier_source'];
+/** Pipeline-Stufe je Prüfung (für Belege). */
+const STAGE_OF = { reachable: 'parsing', records: 'parsing', freshness_days: 'normalization', date_coverage: 'normalization', url_coverage: 'normalization', duplicate_rate: 'deduplication', mapping_complete: 'mapping', failed_rate: 'enrichment', provenance: 'enrichment' };
+const FIELD_OF = { url_coverage: 'canonical_url', date_coverage: 'published_at', freshness_days: 'published_at', duplicate_rate: 'external_id', mapping_complete: 'mapping', records: 'records' };
+const PRIMARY_ID = /^(CVE-\d{4}-\d{4,7}|GHSA(?:-[2-9cfghjmpqrvwx]{4}){3})$/i;
+
 /** @param {object} d Ergebnis von runDryRun @param {object} def Definition @param {object} [p] Profilüberschreibung @param {{now?:number, probes?:object[]}} [o] */
 export function evaluate(d, def, p = {}, o = {}) {
   const prof = merge(PROFILE, p); const now = o.now ?? Date.now(); const recs = d.recordsOut ?? [];
   const sources = (d.sources ?? []).map((s) => {
     const rs = recs.filter((r) => r.src === s.id); const n = rs.length; const dates = rs.map((r) => Date.parse(r.published ?? r.updated ?? '')).filter(Number.isFinite);
     const age = dates.length ? +((now - Math.max(...dates)) / 86_400_000).toFixed(1) : null; const ev = (list) => list.slice(0, 3).map((r) => ({ src: s.id, id: r.id, url: r.url, title: r.title }));
+    const sd = (def.sources ?? []).find((x) => x.id === s.id); const fixtureRun = d.mode === 'fixture';
+    const hasMap = (f) => ['rss', 'atom'].includes(s.type) || Boolean(sd?.rules?.map?.[f]); // rss/atom liefern Adresse und Datum nativ; json/csv nur über das Mapping
+    const identifierOnly = n > 0 && rs.every((r) => PRIMARY_ID.test(String(r.id ?? '').trim())); // Kennungsquelle (NVD, KEV, EPSS, CVE Program): Datensätze werden über die Kennung referenziert
+    /** Ursache eines nicht bestandenen Datenqualitätschecks bestimmen und das Urteil ehrlich einordnen (Fixture ≠ reale Quelle, Konfiguration ≠ Daten). */
+    const classify = (c) => {
+      if (c.verdict !== 'fail') return c;
+      const field = FIELD_OF[c.id] ?? null;
+      if (s.fixtureMissing) return { ...c, verdict: 'unknown', cause: 'fixture_missing', why: 'Für diese Quelle fehlt der Fixture-Eintrag: nicht geprüft, kein Befund zur realen Quelle.' };
+      if (['url_coverage', 'date_coverage'].includes(c.id) && field && !hasMap(field)) {
+        if (c.id === 'url_coverage' && identifierOnly) return { ...c, verdict: 'not_applicable', cause: 'not_applicable_identifier_source', why: 'Kennungsquelle: Die Datensätze werden über ihre Kennung (z. B. CVE) referenziert; die Quelle liefert keine eigene Adresse.' };
+        return { ...c, cause: 'config_mapping_missing', field, why: `Das Mapping der Quelle enthält kein Feld ${field}; Konfiguration ergänzen (kein Datenqualitätsfehler der Quelle).` };
+      }
+      return { ...c, cause: 'source_data', field };
+    };
     const checks = [
       check({ id: 'reachable', scope: s.id, value: !/^(network|blocked|robots_disallowed|too_large|invalid|rate_limited|lookup_needs_key|http_\d+)$/.test(s.code), critical: true, evidence: s.code === 'ok' || ['schema', 'format'].includes(s.code) ? [] : [{ src: s.id, code: s.code }] }),
       check({ id: 'records', scope: s.id, value: ['ok', 'schema'].includes(s.code) ? s.kept : null, threshold: prof.source.minRecords, op: 'min' }),
@@ -53,7 +74,7 @@ export function evaluate(d, def, p = {}, o = {}) {
       check({ id: 'url_coverage', scope: s.id, value: n ? rate(rs.filter((r) => r.url).length, n) : null, threshold: prof.source.minUrlCoverage, op: 'min', evidence: ev(rs.filter((r) => !r.url)) }),
       check({ id: 'duplicate_rate', scope: s.id, value: s.total ? rate(s.dups, s.total) : null, threshold: prof.source.maxDuplicateRate, op: 'max' }),
       check({ id: 'mapping_complete', scope: s.id, value: s.code === 'schema' ? false : s.code === 'ok' ? (s.total ? s.invalid === 0 : null) : null, evidence: s.invalid ? [{ src: s.id, unmappable: s.invalid }] : [] }),
-    ];
+    ].map(classify);
     return { id: s.id, type: s.type, verdict: worst(checks), checks, unknown: checks.filter((c) => c.verdict === 'unknown').map((c) => c.id) };
   });
   const rules = Object.entries(d.rules ?? {}).map(([id, m]) => {
@@ -69,9 +90,11 @@ export function evaluate(d, def, p = {}, o = {}) {
   const llm = d.stages?.find((s) => s.stage === 'llm_context'); const kn = d.stages?.find((s) => s.stage === 'knowledge');
   const idTotal = (llm?.out?.identifiersInContext ?? 0) + (llm?.out?.identifiersMissing ?? 0);
   const mcpStage = d.stages?.find((s) => s.stage === 'mcp'); const persStage = d.stages?.find((s) => s.stage === 'persistence');
-  const dryFailed = (d.stages ?? []).filter((s) => s.status === 'failed').map((s) => s.stage);
+  const dryFailedStages = (d.stages ?? []).filter((s) => s.status === 'failed'); const dryFailed = dryFailedStages.map((s) => s.stage);
+  const chainEvidence = dryFailedStages.flatMap((s) => (s.out?.rejectedItems?.length ? s.out.rejectedItems.map((x) => ({ stage: s.stage, src: x.src, rule: x.rule, field: 'enrichment', measured: s.out.rejected, limit: 0, code: `${x.code}${x.reason ? ':' + x.reason : ''}`, ref: x.id })) : [{ stage: s.stage, field: null, measured: s.out?.rejected ?? s.errors?.length ?? null, limit: 0, code: s.errors?.[0] ?? 'stage_failed' }]));
+  const chainWhy = dryFailedStages.length ? `Laufzeit: ${dryFailedStages.map((s) => `${s.stage} (${[...new Set((s.out?.rejectedItems ?? []).map((x) => `${x.code}${x.reason ? ':' + x.reason : ''}`)).values(), ...(s.out?.rejectedItems?.length ? [] : (s.errors ?? []).slice(0, 2))].join(', ') || 'fehlgeschlagen'})`).join('; ')}. Kein Datenqualitätsfehler einer Quelle.` : undefined;
   const comp = [
-    check({ id: 'chain_without_failed_stage', scope: 'component', value: d.code === 'ok' ? dryFailed.length === 0 : null, critical: true, evidence: dryFailed.map((s) => ({ stage: s })) }),
+    { ...check({ id: 'chain_without_failed_stage', scope: 'component', value: d.code === 'ok' ? dryFailed.length === 0 : null, critical: true, evidence: chainEvidence, why: chainWhy }), ...(dryFailed.length ? { cause: 'runtime' } : {}) },
     check({ id: 'identifier_in_llm_context', scope: 'component', na: !idTotal && !!llm && llm.status === 'ok', why: idTotal ? undefined : 'keine Kennungen im Bestand: nichts in den Kontext zu übernehmen', value: idTotal ? rate(llm.out.identifiersInContext, idTotal) : null, threshold: prof.component.minIdentifierInContext, op: 'min' }),
     check({ id: 'mcp_availability', scope: 'component', value: mcpStage?.status === 'ok' && (mcpStage.out?.checked ?? 0) > 0 ? (mcpStage.out.ok === mcpStage.out.checked) : mcpStage?.status === 'failed' ? false : null, critical: false, threshold: null, why: mcpStage?.status === 'ok' ? `knowledge_get_item über den echten MCP-Pfad: ${mcpStage.out?.ok}/${mcpStage.out?.checked} Datensätze abrufbar` : mcpStage?.status === 'simulated' ? 'MCP-Stufe nur simuliert (kein Server-Replay): nicht nachgewiesen' : 'MCP-Stufe nicht ausgeführt: nicht nachgewiesen', evidence: mcpStage?.out?.checked !== undefined ? [{ tool: mcpStage.out.tool, checked: mcpStage.out.checked, ok: mcpStage.out.ok }] : [] }),
     check({ id: 'server_replay_consistent', scope: 'component', value: persStage?.status === 'simulated' || !persStage?.out ? null : persStage.out.rejected === 0 && persStage.out.stored === (d.records ?? 0), evidence: persStage?.out ? [{ stored: persStage.out.stored, rejected: persStage.out.rejected, records: d.records ?? 0 }] : [], why: 'Server-Replay hat genau die Datensätze des Dry-Runs übernommen' }),
@@ -98,7 +121,8 @@ export function toFindings(rep) {
   return allChecks(rep).sort((a, b) => RANK[b.verdict] - RANK[a.verdict]).slice(0, MAX_FINDINGS).map((c) => ({
     id: `${c.scope}:${c.id}`, verdict: c.verdict, scope: c.scope, ...(c.critical ? { critical: c.critical && c.verdict === 'fail' } : {}),
     ...(c.value !== undefined && c.value !== null ? { value: c.value } : {}), ...(c.threshold !== undefined && c.threshold !== null ? { threshold: c.threshold } : {}), ...(c.op ? { op: c.op } : {}),
-    ...(c.why ? { detail: String(c.why).slice(0, 300) } : {}), ...(c.evidence?.length ? { evidence: c.evidence.slice(0, 3) } : {}) }));
+    ...((c.why || c.cause) ? { detail: `${c.cause ? `[${c.cause}] ` : ''}${c.why ?? ''}`.trim().slice(0, 300) } : {}),
+    ...(c.evidence?.length ? { evidence: c.evidence.slice(0, 3).map((e) => ({ ...(c.verdict !== 'pass' && c.scope !== 'component' ? { check: c.id, stage: STAGE_OF[c.id] ?? null, field: c.field ?? FIELD_OF[c.id] ?? null, measured: c.value ?? null, limit: c.threshold ?? null } : {}), ...e })) } : {}) }));
 }
 
 /** Gesamtzahl und Abschneidung, damit Berichte nie still unvollständig sind. */

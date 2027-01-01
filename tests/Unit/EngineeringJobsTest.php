@@ -177,4 +177,24 @@ final class EngineeringJobsTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $push->engineering($this->b, ['op' => 'heartbeat', 'runId' => $id, 'token' => $c['token']]);
     }
+
+    public function testFinishPersistsStepsAndPlaceholderReportsOnEarlyAbortWithoutPass(): void
+    {
+        $id = $this->dispatched();
+        $c = $this->jobs()->claim($this->a, $id, 'x');
+        $this->jobs()->draft($this->a, $id, $c['token'], 'tst-eng-jobs', $this->cat());
+        $steps = [['step' => 'probe', 'iteration' => 0, 'state' => 'ok', 'ms' => 12], ['step' => 'nichtbekannt', 'state' => 'ok'], ['step' => 'dryrun', 'iteration' => 1, 'state' => 'failed', 'error' => 'internal_error']];
+        $r = $this->jobs()->finish($this->a, $id, $c['token'], 'failed', 'Abbruch', null, null, $steps);
+        self::assertSame('failed', $r['state']);
+        self::assertEqualsCanonicalizing(['dryrun', 'quality'], $r['placeholderReports']);
+        $n = $this->pdo->query("SELECT COUNT(*) FROM eng_steps WHERE run_id = '$id'")->fetchColumn();
+        self::assertSame(2, (int) $n, 'unbekannte Schrittnamen werden verworfen');
+        $rows = $this->pdo->query("SELECT r.kind, r.origin, r.simulated, r.verdict FROM eng_reports r JOIN eng_drafts d ON d.id = r.draft_id WHERE d.run_id = '$id'")->fetchAll(\PDO::FETCH_ASSOC);
+        self::assertCount(2, $rows);
+        foreach ($rows as $row) {
+            self::assertSame('server', $row['origin']);
+            self::assertSame(1, (int) $row['simulated']);
+            self::assertNotSame('pass', $row['verdict']);
+        }
+    }
 }

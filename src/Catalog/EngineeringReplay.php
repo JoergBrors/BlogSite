@@ -70,6 +70,7 @@ final class EngineeringReplay
                 $en['stored'] = (int) ($res['stored'] ?? 0);
                 $en['rejected'] = (int) ($res['rejected'] ?? 0);
                 $en['reasons'] = $res['reasons'] ?? [];
+                $en['rejectedItems'] = array_slice(array_values(array_map(static fn($a) => ['k' => (string) ($a['k'] ?? ''), 'r' => (string) ($a['r'] ?? '')], array_filter((array) ($res['acks'] ?? []), static fn($a) => ($a['s'] ?? '') === 'rejected'))), 0, 20);
             }
             $out['stages']['persistence'] = ($out['stages']['persistence'] ?? []) + ['status' => ($out['stages']['persistence']['errors'] ?? []) === [] && $en['rejected'] === 0 ? 'ok' : 'failed', 'records' => $stored, 'enrichment' => $en];
             // Knowledge: genau die Auswahl, die Recherche-Komponenten erhalten

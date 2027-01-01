@@ -33,8 +33,8 @@ export function memorySink() {
 export async function runDryRun(cat, o = {}) {
   const def = cat.definition ?? {}; const lim = { ...LIMITS, ...(o.limits ?? {}) }; const now = o.now ?? Date.now; const mode = o.mode ?? 'fixture';
   if (mode === 'live' && o.allowLive !== true) return { code: 'live_not_approved', stages: [], note: 'Live-GET-Abrufe brauchen eine ausdrückliche Freigabe je Auftrag (allowLive).' };
-  const used = { requests: 0, external: 0, fixture: 0, bytes: 0, refused: 0, byUrl: {}, methods: new Set() }; const bodies = new Map(); const tStart = now();
-  const base = mode === 'live' ? o.fetchImpl : (async (u) => { const f = o.fixtures?.[u] ?? o.fixtures?.[String(u).replace(/#.*$/, '')]; if (!f) throw Object.assign(new Error('fixture_missing'), { fixture: true }); return reply(f); });
+  const used = { requests: 0, external: 0, fixture: 0, bytes: 0, refused: 0, byUrl: {}, methods: new Set(), missingFixtures: new Set() }; const bodies = new Map(); const tStart = now();
+  const base = mode === 'live' ? o.fetchImpl : (async (u) => { const f = o.fixtures?.[u] ?? o.fixtures?.[String(u).replace(/#.*$/, '')]; if (!f) { used.missingFixtures.add(String(u)); throw Object.assign(new Error('fixture_missing'), { fixture: true }); } return reply(f); });
   const fetchImpl = async (u, init) => {
     if (used.requests >= lim.maxRequests) { used.refused++; throw new Error('Request-Limit des Dry-Runs erreicht'); }
     used.requests++; if (mode === 'live') used.external++; else used.fixture++; used.methods.add(String(init?.method ?? 'GET').toUpperCase()); used.byUrl[u] = (used.byUrl[u] ?? 0) + 1;
@@ -49,7 +49,7 @@ export async function runDryRun(cat, o = {}) {
   const all = []; const perSource = [];
   for (const s of srcs) {
     const before = used.requests; const r = await runSource(s, { fetchOpts: fo, retries: 0 });
-    perSource.push({ id: s.id, type: s.type, code: r.code, total: r.total, invalid: r.invalid, filtered: r.filtered, dups: r.dups, kept: r.records.length, requests: used.requests - before });
+    perSource.push({ id: s.id, type: s.type, code: r.code, total: r.total, invalid: r.invalid, filtered: r.filtered, dups: r.dups, kept: r.records.length, requests: used.requests - before, ...(mode !== 'live' && used.missingFixtures.has(String(s.url)) ? { fixtureMissing: true } : {}) });
     for (const rec of r.records) all.push({ ...rec, _src: s.id });
   }
   const sum = (k) => perSource.reduce((a, x) => a + (x[k] ?? 0), 0); const failedSrc = perSource.filter((x) => x.code !== 'ok');
@@ -74,7 +74,7 @@ export async function runDryRun(cat, o = {}) {
   }
   const keyed = recs.map((r) => ({ ...r, _key: r._src ? `${r._src}|${r.external_id}` : String(r.external_id) }));
   const sink = o.sink ?? memorySink();
-  await timed('persistence', async (st) => { st.in = keyed.length; const r = await sink.store(keyed, en.enriched ?? {}, { results: en.results ?? [], configHash: cat.configHash }); st.out = { stored: r.stored, rejected: r.rejected.length }; st.errors.push(...r.rejected.slice(0, 5).map((x) => x.code)); st.status = sink.simulated ? 'simulated' : (r.rejected.length ? 'failed' : 'ok'); });
+  await timed('persistence', async (st) => { st.in = keyed.length; const r = await sink.store(keyed, en.enriched ?? {}, { results: en.results ?? [], configHash: cat.configHash }); st.out = { stored: r.stored, rejected: r.rejected.length, ...(r.rejected.length ? { rejectedItems: r.rejected.slice(0, 10).map((x) => ({ id: String(x.id ?? '-').slice(0, 60), src: x.src ?? null, rule: x.rule ?? null, code: String(x.code ?? '').slice(0, 40), reason: x.reason ?? null })) } : {}) }; st.errors.push(...r.rejected.slice(0, 5).map((x) => x.code)); st.status = sink.simulated ? 'simulated' : (r.rejected.length ? 'failed' : 'ok'); });
   const items = keyed.map((r) => { const e = en.enriched?.[r._key]?.enrichment ?? {}; const own = findIdentifiersDetailed([r.external_id, r.title, r.summary].join('\n'), ['cve', 'ghsa', 'adv']).ids; const merged = {}; for (const src of [own, e.identifiers ?? {}]) for (const [t, vs] of Object.entries(src)) merged[t] = [...new Set([...(merged[t] ?? []), ...(vs ?? [])])]; // Kennungen aus dem Datensatz selbst und aus der Anreicherung
   return { ...r, knowledge: { identifiers: Object.entries(merged).flatMap(([t, vs]) => vs.map((v) => ({ type: t, value: v }))), references: (e.references ?? []).map((u) => ({ url: typeof u === 'string' ? u : u.url })), enrichmentStatus: e.status } }; });
   await timed('knowledge', (st) => { st.in = keyed.length; st.out = { items: items.length, withIdentifiers: items.filter((i) => i.knowledge.identifiers.length).length, withReferences: items.filter((i) => i.knowledge.references.length).length }; const rk = sink.replay?.stages?.knowledge; if (rk) { st.out = rk; st.status = rk.status === 'ok' ? 'ok' : 'failed'; if (rk.status !== 'ok') st.errors.push('knowledge_replay_failed'); } else st.status = sink.simulated ? 'simulated' : 'ok'; });

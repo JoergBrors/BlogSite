@@ -164,6 +164,9 @@ final class EngineeringJobs
         if (!$this->holds($r, $token)) {
             return ['stop' => 'lease_lost'];
         }
+        if (isset($in['steps']) && is_array($in['steps']) && array_is_list($in['steps'])) {
+            $this->store->syncSteps($runId, $in['steps']);
+        }
         $b = json_decode((string) $r['budget'], true);
         $u = json_decode((string) $r['used'], true);
         $u = $this->mergeUsed($u, (array) ($in['used'] ?? []));
@@ -255,7 +258,7 @@ final class EngineeringJobs
     }
 
     /** Abschluss: done/failed/exhausted/paused/cancelled; Lease wird freigegeben. @return array<string,mixed> */
-    public function finish(int $conn, string $runId, string $token, string $state, ?string $finding, ?array $used = null, ?array $progress = null): array
+    public function finish(int $conn, string $runId, string $token, string $state, ?string $finding, ?array $used = null, ?array $progress = null, ?array $steps = null): array
     {
         $r = $this->row($runId, $conn);
         if (!$this->holds($r, $token)) {
@@ -274,7 +277,11 @@ final class EngineeringJobs
         $p['final'] = true;
         $this->pdo->prepare("UPDATE eng_runs SET state = ?, finding = ?, used = ?, iteration = ?, progress = ?, claim_token = NULL, lease_until = NULL, updated_at = ? WHERE id = ? AND state IN ('running','queued','paused')")
             ->execute([$state, $finding !== null ? mb_substr($finding, 0, 500) : null, json_encode($u), (int) ($u['iterations'] ?? 0), mb_substr((string) json_encode($p), 0, 4000), $this->ts(), $runId]);
-        return ['applied' => true, 'state' => $state];
+        if ($steps !== null) {
+            $this->store->syncSteps($runId, $steps); // Schritte bleiben auch bei vorzeitigem Abbruch erhalten
+        }
+        $added = in_array($state, ['failed', 'exhausted', 'cancelled'], true) ? $this->store->ensureTerminalReports($runId, $state) : [];
+        return ['applied' => true, 'state' => $state] + ($added !== [] ? ['placeholderReports' => $added] : []);
     }
 
     /** Abbruch durch den Besitzer: Flag für den Agenten (beim nächsten Heartbeat) und sofort für nicht übernommene Aufträge. */
