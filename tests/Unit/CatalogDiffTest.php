@@ -68,8 +68,13 @@ final class CatalogDiffTest extends TestCase
         self::assertSame('Deep-Link-Richtlinie', $by['linkPolicy.hosts']['area']);
         self::assertTrue($by['linkPolicy.hosts']['security']);
         self::assertSame('support.apple.com', $by['linkPolicy.hosts']['before']);
-        self::assertSame('support.apple.com, example.org', $by['linkPolicy.hosts']['after']);
+        self::assertSame('example.org, support.apple.com', $by['linkPolicy.hosts']['after']);
         self::assertSame('Aufbewahrung', $by['retention_days']['area']);
+        $reordered = self::def();
+        $reordered['linkPolicy']['hosts'] = array_reverse(['support.apple.com', 'a.example']);
+        $same = self::def();
+        $same['linkPolicy']['hosts'] = ['a.example', 'support.apple.com'];
+        self::assertSame([], CatalogDiff::compare($same, $reordered)['entries'], 'reine Umsortierung von Host-Listen ist keine Änderung');
         self::assertSame('added', $by['enrichment.rules[r2].type']['kind']);
     }
 

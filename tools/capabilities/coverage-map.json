@@ -632,7 +632,9 @@
   "mcp.tool.engineering_start": {
    "files": [
     "tests/Unit/EngineeringToolsTest.php",
-    "tests/Unit/McpFullCoverageTest.php"
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/e2e/ace-apple.mjs"
    ]
   },
   "mcp.tool.engineering_status": {
@@ -680,7 +682,10 @@
   "mcp.tool.draft_diff": {
    "files": [
     "tests/Unit/EngineeringToolsTest.php",
-    "tests/Unit/McpFullCoverageTest.php"
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/Unit/CatalogDiffTest.php",
+    "tests/Unit/EngineeringWorkflowTest.php",
+    "tests/e2e/ace-apple.mjs"
    ]
   },
   "mcp.tool.draft_submit": {
@@ -722,7 +727,8 @@
   "mcp.tool.engineering_dispatch": {
    "files": [
     "tests/Unit/EngineeringWorkflowTest.php",
-    "tests/Unit/McpFullCoverageTest.php"
+    "tests/Unit/McpFullCoverageTest.php",
+    "tests/e2e/ace-apple.mjs"
    ]
   },
   "mcp.tool.engineering_overview": {

@@ -64,6 +64,10 @@ final class CatalogDiff
             }
             return;
         }
+        if (is_array($v) && array_is_list($v) && $v !== [] && array_filter($v, 'is_scalar') === $v && preg_match('/(^|\.)(hosts|allowedHosts|paths|types|allowedContentTypes|identifiers)$/', $path) === 1) {
+            $v = array_values(array_unique(array_map('strval', $v))); // Mengen: die Reihenfolge ist keine inhaltliche Änderung
+            sort($v);
+        }
         $out[$path] = $v;
     }
 
