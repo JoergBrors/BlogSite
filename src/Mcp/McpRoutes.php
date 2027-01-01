@@ -142,6 +142,14 @@ trait McpRoutes
         $req = json_decode($body, true);
         $tool = is_array($req) && ($req['method'] ?? '') === 'tools/call' && is_string($req['params']['name'] ?? null) ? $req['params']['name'] : (is_array($req) && is_string($req['method'] ?? null) ? $req['method'] : '?');
         $this->audit()->log('mcp.call', $status < 400 && !isset($out['error']) && empty($out['result']['isError']) ? 'success' : 'denied', $auth['oid'], substr((string) preg_replace('/[^a-z0-9_\/.]/i', '', $tool), 0, 40), isset($out['error']['message']) ? substr((string) $out['error']['message'], 0, 160) : (!empty($out['result']['isError']) ? substr((string) ($out['result']['content'][0]['text'] ?? ''), 0, 160) : null)); // nie Inhalte; nur die Fehlermeldung des Servers
+        $need = is_array($out) ? ($out['error']['data']['required_scope'] ?? null) : null;
+        if (is_string($need) && $need !== '*' && $status < 400) {
+            // Fehlender Scope: standardkonform 403 mit benötigtem Scope und Metadaten-Verweis, damit der Client gezielt neu autorisieren kann.
+            $need = implode(' ', array_values(array_unique(array_merge($auth['scopes'], [$need]))));
+            $this->mcpJson(403, $out, ['WWW-Authenticate: Bearer error="insufficient_scope", scope="' . $need . '", resource_metadata="' . $base . '/.well-known/oauth-protected-resource/mcp"']);
+            $this->mcpRetry();
+            return;
+        }
         $this->mcpJson($status, $out);
         $this->mcpRetry();
     }
@@ -222,13 +230,18 @@ trait McpRoutes
             return;
         }
         $allowed = array_values(array_filter($v['scopes'], static fn($s) => !in_array($s, Profiles::PERSONAL_ONLY, true) && Profiles::identityMay($id, $s))); // engineering:propose nur mit Rolle (workload.manage); die Clientfreigabe prüft validateAuthorize
+        $offer = array_values(array_filter($v['offerable'], static fn($s) => Profiles::identityMay($id, $s))); // nur, was die Rolle des Benutzers hergibt
         if ($method === 'POST') {
             if (!Session::csrfValid($_POST['csrf'] ?? null) || !$this->limiter()->allow('oauth-consent', $id->oid, 20, 60)) {
                 $this->plain(403, 'Ungültige Anfrage.');
                 return;
             }
             $sep = str_contains($v['redirect'], '?') ? '&' : '?';
-            $needsConfirm = (bool) array_intersect($allowed, Profiles::PRIVILEGED); // erhöhte Rechte nur mit ausdrücklicher Bestätigung
+            $viaOffer = $offer !== [] && ($_POST['extra_engineering'] ?? '') === '1'; // ausdrückliches Opt-in für einen freigegebenen, aber nicht angeforderten Scope
+            if ($viaOffer) {
+                $allowed = array_values(array_unique(array_merge($allowed, $offer)));
+            }
+            $needsConfirm = !$viaOffer && array_intersect($allowed, Profiles::PRIVILEGED) !== []; // erhöhte Rechte nur mit ausdrücklicher Bestätigung (das Opt-in gilt als solche)
             if (($_POST['decision'] ?? '') !== 'allow' || !$allowed || ($needsConfirm && ($_POST['confirm_privileged'] ?? '') !== '1')) {
                 $to = $v['redirect'] . $sep . http_build_query(['error' => 'access_denied'] + ($v['state'] !== '' ? ['state' => $v['state']] : []));
             } else {
@@ -240,7 +253,7 @@ trait McpRoutes
             $this->render('mcp-consent', 'Zustimmung', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'done', 'client' => $v['client'], 'scopes' => $allowed, 'target' => $to, 'denied' => !str_contains($to, 'code=')]);
             return;
         }
-        $this->render('mcp-consent', 'Zugriff erlauben?', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'ask', 'client' => $v['client'], 'scopes' => $allowed, 'privileged' => array_values(array_intersect($allowed, Profiles::PRIVILEGED)), 'asked' => $v['scopes'], 'query' => array_intersect_key($q, array_flip(['response_type', 'client_id', 'redirect_uri', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource']))]);
+        $this->render('mcp-consent', 'Zugriff erlauben?', ['identity' => $id, 'csrf' => Session::csrfToken(), 'step' => 'ask', 'client' => $v['client'], 'scopes' => $allowed, 'privileged' => array_values(array_intersect($allowed, Profiles::PRIVILEGED)), 'offer' => $offer, 'asked' => $v['scopes'], 'query' => array_intersect_key($q, array_flip(['response_type', 'client_id', 'redirect_uri', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource']))]);
     }
 
     /** Verwaltung: eigene Tokens für alle Angemeldeten, Clients/Freigaben/Gruppen/Aufträge für mcp.manage. */

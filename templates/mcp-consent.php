@@ -19,6 +19,8 @@ $labels = \BlogSite\Mcp\Tokens::SCOPES;
   <input type="hidden" name="csrf" value="<?= V::e($csrf) ?>">
   <?php if (!empty($privileged)): ?><p class="notice" role="alert"><strong>Erhöhte Rechte:</strong> <?= V::e(implode(', ', $privileged)) ?> erlaubt dem Client, in deinem Namen Catalog-Entwürfe zu erstellen, zu testen und zur Freigabe einzureichen. Aktiviert wird nie etwas; die Freigabe erfolgt durch einen Administrator im Cockpit. Die Zugriffsdauer ist kurz (15 Minuten, danach erneuert sich der Zugriff automatisch, solange die Freigabe besteht).</p>
   <label class="mc-check"><input type="checkbox" name="confirm_privileged" value="1" required> Ich bestätige die erhöhten Rechte ausdrücklich.</label><?php endif; ?>
+  <?php if (!empty($offer)): ?><p class="notice" role="status"><strong>Zusätzlich möglich:</strong> Ein Administrator hat diesen Client für <?= V::e(implode(', ', $offer)) ?> freigegeben, der Client hat den Scope aber nicht angefordert. Er wird nur erteilt, wenn du ihn unten ausdrücklich ankreuzt (Catalog-Entwürfe erstellen, testen und zur Freigabe einreichen; aktiviert wird nie etwas; kurze Zugriffsdauer von 15 Minuten).</p>
+  <label class="mc-check"><input type="checkbox" name="extra_engineering" value="1"> <?= V::e(implode(', ', $offer)) ?> zusätzlich erteilen (erhöhte Rechte, ausdrücklich bestätigt)</label><?php endif; ?>
   <?php foreach ($query as $k => $v): ?><input type="hidden" name="<?= V::e((string) $k) ?>" value="<?= V::e((string) $v) ?>"><?php endforeach; ?>
   <p><button class="btn btn-primary" type="submit" name="decision" value="allow"<?= $scopes ? '' : ' disabled' ?>>Erlauben</button>
      <button class="btn" type="submit" name="decision" value="deny" formnovalidate>Ablehnen</button></p>

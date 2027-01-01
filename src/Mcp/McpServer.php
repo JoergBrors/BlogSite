@@ -191,7 +191,12 @@ final class McpServer
         if (!isset(self::TOOLS[$name])) {
             return $this->err($id, -32602, 'Werkzeug unbekannt.');
         }
-        if (!self::scopeOk(self::TOOLS[$name][2], $auth) || !($this->granted)($name)) {
+        if (!self::scopeOk(self::TOOLS[$name][2], $auth)) {
+            $e = $this->err($id, -32602, 'Werkzeug nicht freigegeben oder Scope fehlt.');
+            $e['error']['data'] = ['required_scope' => self::TOOLS[$name][2]]; // die Route macht daraus 403 insufficient_scope (MCP-Autorisierung)
+            return $e;
+        }
+        if (!($this->granted)($name)) {
             return $this->err($id, -32602, 'Werkzeug nicht freigegeben oder Scope fehlt.');
         }
         $bad = $this->validate(self::TOOLS[$name][1], $args);
