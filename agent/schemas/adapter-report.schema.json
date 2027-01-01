@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blogsite.local/schemas/adapter-report.schema.json",
+  "title": "BlogSite Adapter-Testbericht (je Ausführung)",
+  "type": "object",
+  "required": ["executionId", "suite", "suiteVersion", "configHash", "startedAt", "finishedAt", "mode", "runtime", "overall", "counts", "results"],
+  "properties": {
+    "executionId": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "overall": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
+    "mode": { "enum": ["fixture", "live"] },
+    "runtime": { "type": "object", "required": ["agentVersion"], "properties": { "id": { "type": ["string", "null"] }, "agentVersion": { "type": "string" }, "build": { "type": ["string", "null"] } } },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["testId", "kind", "status", "executionId", "suite", "suiteVersion", "configHash", "startedAt", "finishedAt", "attempt", "mode", "contentHash"],
+        "properties": {
+          "status": { "enum": ["PASS", "FAIL", "UNKNOWN", "SKIPPED", "NOT_APPLICABLE"] },
+          "category": { "enum": ["runtime", "security", "transport", "parsing", "mapping", "data_quality", "configuration", "harness"] },
+          "code": { "type": "string" },
+          "expected": {}, "actual": {}, "deviations": { "type": "array" },
+          "cause": { "type": "array", "description": "bereinigte Ursachenkette (ohne Query-Parameter, Tokens, Stacktraces)" },
+          "measures": { "type": "object", "properties": { "ms": {}, "requests": {}, "fixtureHits": {}, "cacheHits": {}, "bytes": {}, "httpStatus": {} } },
+          "recommendation": { "type": ["string", "null"] },
+          "contentHash": { "type": "string", "description": "gleicher Inhalt = gleicher Hash (Deduplizierung); Referenz bleibt je executionId" }
+        }
+      }
+    }
+  }
+}
