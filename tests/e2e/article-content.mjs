@@ -26,7 +26,10 @@ try {
   ok(last.totalBytes === Buffer.byteLength(all, 'utf8') && last.totalChars === [...all].length, 'Bytes und Codepoints getrennt und korrekt');
   const pm = await mcp('article_get_content', { area: 'blog', slug: 'tst-e2e-acs-pub', limit: 40000, format: 'markdown' });
   ok(pm.result?.structuredContent?.contentHash === mdHash, 'Public MCP liefert denselben Hash wie REST');
-  const o = J(await send(base + '/outline')); ok(o.sections.map((s) => s.id).join() === 'einleitung-vorspann,titel,einleitung,ende', 'REST outline: stabile Abschnittskennungen');
+  const o = J(await send(base + '/outline')); ok(o.sections.map((s) => s.id).join() === 'einleitung-vorspann,titel,einleitung,änderungen-seit-dem-letzten-stand,ende', 'REST outline: stabile Abschnittskennungen (auch mit Umlauten)');
+  const um = await send(base + '/section/' + encodeURIComponent('änderungen-seit-dem-letzten-stand')); const umj = um.status === 200 ? J(um) : {};
+  ok(um.status === 200 && umj.sectionId === 'änderungen-seit-dem-letzten-stand' && crypto.createHash('sha256').update(umj.content, 'utf8').digest('hex') === umj.sectionHash, 'REST section: Kennung mit Umlaut (prozentkodiert) ist abrufbar');
+  ok((await send(base + '/section/' + encodeURIComponent('a b'))).status === 404 && (await send(base + '/section/' + encodeURIComponent('x.y'))).status === 404, 'REST section: ungültige Kennungen liefern 404');
   const s = J(await send(base + '/section/einleitung?limit=40000')); ok(crypto.createHash('sha256').update(s.content, 'utf8').digest('hex') === s.sectionHash && s.sectionHash === o.sections[2].sectionHash, 'REST section: sectionHash stimmt mit Outline überein');
   // ETag / 304
   const a = await send(base + '/version'); const etag = a.headers.etag;
