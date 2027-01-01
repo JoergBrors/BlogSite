@@ -34,6 +34,13 @@ switch ($argv[1] ?? '') {
         $o = new \BlogSite\Mcp\OAuthServer($pdo, $now, new \BlogSite\Mcp\Tokens($pdo, $now), $argv[2] ?? 'http://127.0.0.1:8770');
         echo $o->addClient('Tst E2E Client', ['https://claude.ai/cb']);
         break;
+    case 'bulk': // viele synthetische Zugänge (Besitzer tst-e2e-scope-admin) für Pagination und Filter
+        $tk = new \BlogSite\Mcp\Tokens($pdo, $now);
+        for ($i = 1; $i <= (int) ($argv[2] ?? 60); $i++) {
+            $tk->create($i % 3 === 0 ? 'access' : 'personal', 'tst-e2e-scope-admin', ['articles:read'], null, 'Tst Bulk ' . $i, 3600);
+        }
+        echo (int) $pdo->query("SELECT COUNT(*) FROM mcp_tokens WHERE owner_oid = 'tst-e2e-scope-admin'")->fetchColumn();
+        break;
     case 'approved':
         echo (int) $pdo->query("SELECT engineering_approved FROM mcp_clients WHERE name = 'Tst E2E Client'")->fetchColumn();
         break;

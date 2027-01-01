@@ -20,39 +20,44 @@ final class McpPageRenderTest extends TestCase
         set_error_handler(static function (int $no, string $msg): bool {
             throw new \ErrorException($msg, 0, $no);
         });
+        $expect = ['uebersicht' => ['Verbindung für KI-Clients', 'Handlungsbedarf', 'Verbundene Clients'], 'clients' => ['ChatGPT', 'Technische Details', 'Weitere Aktionen'], 'berechtigungen' => ['Review (Prüfhinweise)', 'Entwürfe und Überarbeitung', 'article_request_review', 'Gruppe einschalten'],
+            'diagnose' => ['Verbindungsdiagnose', 'Soll-Ist'], 'sicherheit' => ['Aufträge und Verarbeitungsgruppe', 'Verarbeitungsgruppe festlegen'], 'tokens' => ['Tokens und Zugangshistorie', 'Keine Zugänge']];
         try {
-            $html = View::render('mcp-plattform', $vars);
+            foreach ($expect as $tab => $texts) {
+                $html = View::render('mcp-plattform', ['tab' => $tab] + $vars);
+                foreach ($texts as $t) {
+                    self::assertStringContainsString($t, $html, $tab . ': ' . $t);
+                }
+                self::assertSame(3, substr_count($html, '<dialog '), 'Token, Client und Gruppe als Dialog');
+                self::assertSame(1, substr_count($html, 'aria-current="page"'), 'genau ein aktiver Bereich');
+                self::assertStringNotContainsString('Keine Komponente eingetragen', $html);
+                preg_match_all('/<(input|select|textarea)\b([^>]*)>/', $html, $m, PREG_SET_ORDER);
+                foreach ($m as $fl) {
+                    if (!str_contains($fl[2], 'type="hidden"') && !str_contains($fl[2], 'type="checkbox"')) { // Checkboxen stehen im umschließenden Label
+                        self::assertSame(1, preg_match('/\bid="([^"]+)"/', $fl[2], $id), 'Feld ohne id: ' . $fl[0]);
+                        self::assertStringContainsString('for="' . $id[1] . '"', $html);
+                    }
+                }
+            }
         } finally {
             restore_error_handler();
         }
-        foreach (['1. Verbindung für KI-Clients', '2. Zugang: Clients und Tokens', '3. Werkzeuge nach Themen', '4. Aufträge und Verarbeitungsgruppe', 'Review (Prüfhinweise)', 'Entwürfe und Überarbeitung', 'article_request_review', 'article_list_categories'] as $t) {
-            self::assertStringContainsString($t, $html);
-        }
-        self::assertSame(3, substr_count($html, '<dialog '), 'Token, Client und Gruppe als Dialog');
-        self::assertStringNotContainsString('Keine Komponente eingetragen', $html);
         foreach ([[['id' => 1, 'name' => 'test', 'mcp_enabled' => 1, 'mcp_component' => null, 'queue_name' => 'test'], 'Keine Komponente eingetragen'], [['id' => 1, 'name' => 'test', 'mcp_enabled' => 0, 'mcp_component' => null, 'queue_name' => 'test'], 'Aufträge sind ausgeschaltet']] as [$grp, $msg]) {
-            self::assertStringContainsString($msg, View::render('mcp-plattform', ['groups' => [$grp]] + $vars), 'Hinweis bei Fehlkonfiguration');
+            self::assertStringContainsString($msg, View::render('mcp-plattform', ['tab' => 'sicherheit', 'groups' => [$grp]] + $vars), 'Hinweis bei Fehlkonfiguration');
         }
-        self::assertStringContainsString('class="help"', $html);
-        preg_match_all('/<(input|select|textarea)\b([^>]*)>/', $html, $m, PREG_SET_ORDER);
-        foreach ($m as $f) {
-            if (!str_contains($f[2], 'type="hidden"') && !str_contains($f[2], 'type="checkbox"')) { // Checkboxen stehen im umschließenden Label
-                self::assertSame(1, preg_match('/\bid="([^"]+)"/', $f[2], $id), 'Feld ohne id: ' . $f[0]);
-                self::assertStringContainsString('for="' . $id[1] . '"', $html);
-            }
-        }
+        self::assertStringContainsString('class="help"', View::render('mcp-plattform', ['tab' => 'uebersicht'] + $vars));
     }
 
     public function testGroupComponentIsASelectAndWarnsWhenItNoLongerExists(): void
     {
         $vars = ['csrf' => 'x', 'message' => null, 'ok' => true, 'newToken' => null, 'manage' => true, 'tokens' => [], 'tools' => [], 'clients' => [], 'jobs' => [], 'counts' => [], 'canWrite' => true, 'base' => 'https://blog.example',
             'groups' => [['id' => 1, 'name' => 'test', 'mcp_enabled' => 1, 'mcp_component' => 'blor-review', 'queue_name' => 'test']], 'components' => [['workload_key' => 'schufter', 'name' => 'Schufter']]];
-        $html = View::render('mcp-plattform', $vars);
+        $html = View::render('mcp-plattform', ['tab' => 'sicherheit'] + $vars);
         self::assertStringContainsString('gibt es nicht mehr', $html);
         self::assertStringContainsString('<select class="field" id="dlg-gruppe-c"', $html);
         self::assertStringContainsString('Schufter (schufter)', $html);
         self::assertStringContainsString('blor-review (existiert nicht mehr)', $html);
-        $ok = View::render('mcp-plattform', ['groups' => [['mcp_component' => 'schufter'] + $vars['groups'][0]]] + $vars);
+        $ok = View::render('mcp-plattform', ['tab' => 'sicherheit', 'groups' => [['mcp_component' => 'schufter'] + $vars['groups'][0]]] + $vars);
         self::assertStringNotContainsString('gibt es nicht mehr', $ok);
     }
 }

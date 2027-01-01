@@ -25,11 +25,11 @@ try {
   const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1);
   for (const [w, h, n] of [[1280, 900, 'desktop'], [390, 844, 'mobil']]) {
     const [ctx, p] = await mk(sidA, w, h);
-    await p.goto(`${WS}/admin/mcp-plattform`);
+    await p.goto(`${WS}/admin/mcp-plattform?tab=clients`);
     ok(await p.locator('h1', { hasText: 'MCP-Plattform' }).count() === 1, `${n}: Seite lädt`);
-    ok(await p.locator('a', { hasText: 'Einrichtungsassistent' }).count() >= 1, `${n}: Einrichtungsassistent aus dem Cockpit erreichbar`);
-    const tr = p.locator('tr', { hasText: 'Tst E2E Client' });
-    ok(await tr.count() === 1 && /nicht freigegeben/.test(await tr.innerText()) && /nicht verbunden/.test(await tr.innerText()), `${n}: Client mit Status, Engineering „nicht freigegeben“`);
+    ok(await p.locator('a', { hasText: /^Einrichtung/ }).count() >= 1, `${n}: Einrichtung aus dem Cockpit erreichbar`);
+    const tr = p.locator('article.mc-client', { hasText: 'Tst E2E Client' });
+    ok(await tr.count() === 1 && /Nicht erteilt/.test(await tr.innerText()) && /nicht verbunden/.test(await tr.innerText()), `${n}: Client mit Status, Engineering „nicht freigegeben“`);
     ok(await noOverflow(p), `${n}: kein Seitenüberlauf (Plattform)`);
     await p.goto(`${WS}/admin/mcp-plattform#dlg-token`);
     const opts = await p.locator('#dlg-token-profile option').allInnerTexts();
@@ -57,9 +57,9 @@ try {
   const [ctx, p] = await mk(sidA);
   let r = await p.goto(`${WS}/oauth/authorize?${q('articles:read engineering:propose')}`); ok(r.status() === 400 && /ungültig/.test(await p.locator('body').innerText()), 'OAuth: Engineering ohne Clientfreigabe wird abgelehnt (400)');
   r = await p.goto(`${WS}/oauth/authorize?${q('articles:read catalog:admin')}`); ok(r.status() === 400, 'OAuth: catalog:admin wird nie vergeben (400)');
-  await p.goto(`${WS}/admin/mcp-plattform`); await p.locator('tr', { hasText: 'Tst E2E Client' }).locator('form[action="/admin/mcp-plattform/client-engineering"] button').click();
+  await p.goto(`${WS}/admin/mcp-plattform?tab=clients`); await p.locator('article.mc-client', { hasText: 'Tst E2E Client' }).locator('form[action="/admin/mcp-plattform/client-engineering"] button[type=submit]').first().click();
   ok(php('mcp-scope-seed.php', 'approved') === '1', 'Cockpit: Engineering-Freigabe für den Client gesetzt');
-  ok(/freigegeben/.test(await p.locator('tr', { hasText: 'Tst E2E Client' }).innerText()), 'Client-Zeile zeigt „freigegeben“');
+  ok(/Erteilt/.test(await p.locator('article.mc-client', { hasText: 'Tst E2E Client' }).innerText()) && /tab=clients/.test(p.url()), 'Client-Karte zeigt „Erteilt“; Bereich bleibt nach der Aktion erhalten');
   // Zentrale Statusmeldung (Toast): fixiert, auch bei gescrollter Seite sichtbar, mit Aktion, schließbar; ohne JavaScript im Seitenfluss
   { const tt = p.locator('.toast-region .toast-ok'); await tt.first().waitFor({ timeout: 4000 }).catch(() => {});
     ok(await tt.count() === 1 && /Engineering für den Client freigegeben/.test(await tt.innerText()), 'Toast: Erfolgsmeldung als Overlay');
@@ -79,6 +79,26 @@ try {
     ok(await p.locator('.toast-error').count() === 0, 'Toast: Fehler per Tastatur (Escape) bestätigt');
     const nj = await browser.newContext({ javaScriptEnabled: false }); await nj.addCookies(await p.context().cookies()); const pn = await nj.newPage();
     await pn.goto(`${WS}/admin/mcp-plattform`); ok(await pn.locator('.toast-region').count() === 0 && await pn.locator('p.notice[data-toast]').count() === 0, 'Ohne JavaScript: keine leere Overlay-Hülle (Meldung erscheint nach Aktion im Seitenfluss)'); await nj.close(); }
+  // MCP-Cockpit: Bereiche, Kennzahlen, Token-Bereich getrennt, Pagination und Filter, Screenshots (Desktop/Tablet/Smartphone)
+  { const tabs = ['uebersicht', 'clients', 'berechtigungen', 'diagnose', 'sicherheit', 'tokens'];
+    await p.goto(`${WS}/admin/mcp-plattform`);
+    ok(await p.locator('nav.mc-tabs a').count() === 6 && /Übersicht/.test(await p.locator('nav.mc-tabs a[aria-current=page]').innerText()), 'Cockpit: sechs Bereiche, Übersicht aktiv');
+    ok(await p.locator('.mc-kpi').count() === 5 && await p.locator('table').count() === 0, 'Übersicht: fünf Kennzahlen, keine Tabellen und keine Token-Liste');
+    await p.locator('.mc-kpi', { hasText: 'Verbundene Clients' }).click(); ok(/tab=clients/.test(p.url()), 'Kennzahl führt zu den Details (Clients)');
+    for (const t of tabs) { const r = await p.goto(`${WS}/admin/mcp-plattform?tab=${t}`); ok(r.status() === 200 && await noOverflow(p), `Bereich ${t}: lädt ohne Seitenüberlauf`); }
+    ok(await p.locator('.mc-tech[open]').count() === 0, 'Clients: technische Details standardmäßig eingeklappt');
+    await p.goto(`${WS}/admin/mcp-plattform?tab=berechtigungen`); await p.locator('[data-tool-filter]').fill('engineering_start'); ok(await p.locator('[data-tool-row]:visible').count() === 1, 'Werkzeugsuche filtert Gruppen und Werkzeuge');
+    ok(/^\d+$/.test(php('mcp-scope-seed.php', 'bulk', '60')), 'Seed: 60 synthetische Zugänge');
+    await p.goto(`${WS}/admin/mcp-plattform?tab=tokens`);
+    ok(await p.locator('tbody tr').count() === 25 && /Seite 1 von/.test(await p.locator('main').innerText()), 'Tokens: serverseitige Pagination (25 je Seite)');
+    await p.locator('.mc-pager a', { hasText: 'Weiter' }).click(); ok(/page=2/.test(p.url()) && /Seite 2 von/.test(await p.locator('main').innerText()), 'Tokens: Seite 2');
+    ok(!/[0-9a-f]{64}/.test(await p.locator('main').innerText()), 'Tokens: keine Token-Hashes oder -Werte in der Liste');
+    await p.goto(`${WS}/admin/mcp-plattform?tab=tokens&kind=access&status=active`); const kinds = await p.locator('tbody tr td:first-child').allInnerTexts(); ok(kinds.length > 0 && kinds.every((k) => /OAuth Access/.test(k)), 'Tokens: Filter nach Art und Status');
+    await p.locator('tbody form[action$="token-widerruf"] button').first().click(); ok(/tab=tokens/.test(p.url()) && /kind=access/.test(p.url()), 'Widerruf: Bereich und Filter bleiben erhalten');
+    await p.goto(`${WS}/admin/mcp-plattform?tab=clients`);
+    for (const [w, h, n] of [[1280, 900, 'desktop'], [820, 1100, 'tablet'], [390, 844, 'mobil']]) { const [c2, q2] = await mk(sidA, w, h);
+      for (const t of ['uebersicht', 'clients', 'tokens']) { await q2.goto(`${WS}/admin/mcp-plattform?tab=${t}`); ok(await noOverflow(q2), `${n}/${t}: kein horizontaler Überlauf`); await q2.screenshot({ path: `out/cockpit-${n}-${t}.png`, fullPage: false }); }
+      await q2.goto(`${WS}/admin/mcp-plattform?tab=clients`); await q2.keyboard.press('Tab'); ok(await q2.evaluate(() => !!document.activeElement && document.activeElement !== document.body), `${n}: Tastaturfokus erreichbar`); await c2.close(); } }
   // OAuth: nur Basis-Scopes angefordert, Client freigegeben → Engineering wird nur per ausdrücklichem Opt-in erteilt
   { await p.goto(`${WS}/oauth/authorize?${q('articles:read drafts:write')}`);
     ok(await p.locator('input[name=extra_engineering]').count() === 1 && /nicht angefordert/.test(await p.locator('main').innerText()), 'Zustimmung: freigegebener, nicht angeforderter Scope wird ausdrücklich angeboten');
@@ -103,7 +123,7 @@ try {
   ok(list.status === 200 && names(list).includes('mcp_diagnose') && !names(list).includes('engineering_start'), 'MCP: Diagnosewerkzeug sichtbar, Engineering-Werkzeuge ohne Freigabe nicht');
   let d = await rpc(tok.access_token, 'tools/call', { name: 'mcp_diagnose', arguments: { profile: 'catalog_engineer' } }); const dg = d.body?.result?.structuredContent?.diagnosis;
   ok(dg && dg.state === 'TOOL_DISABLED' && dg.effectiveScopes.includes('engineering:propose') && !JSON.stringify(d.body).includes(tok.access_token), 'Diagnose: TOOL_DISABLED, wirksame Scopes, keine Token-Werte');
-  await p.goto(`${WS}/admin/mcp-plattform`); await p.locator('form[action="/admin/mcp-plattform/werkzeuggruppe"]').filter({ has: p.locator('input[name=group][value=Engineering]') }).locator('input[name=confirm]').check();
+  await p.goto(`${WS}/admin/mcp-plattform?tab=berechtigungen`); await p.locator('details.mc-group').filter({ has: p.locator('input[name=group][value=Engineering]') }).locator('summary').first().click(); await p.locator('form[action="/admin/mcp-plattform/werkzeuggruppe"]').filter({ has: p.locator('input[name=group][value=Engineering]') }).locator('input[name=confirm]').check();
   await p.locator('form[action="/admin/mcp-plattform/werkzeuggruppe"]').filter({ has: p.locator('input[name=group][value=Engineering]') }).locator('button[value="1"]').click();
   ok(php('mcp-scope-seed.php', 'grant', 'engineering_start') === '1' && php('mcp-scope-seed.php', 'grant', 'draft_submit') === '1', 'Gruppenschalter: alle Engineering-Werkzeuge gesammelt eingeschaltet');
   list = await rpc(tok.access_token, 'tools/list'); const eng = ['engineering_start', 'engineering_status', 'engineering_resume', 'engineering_cancel', 'engineering_list', 'engineering_adopt', 'engineering_dispatch', 'engineering_overview', 'source_probe', 'source_probe_result', 'draft_save', 'draft_get', 'draft_list', 'draft_validate', 'draft_diff', 'draft_submit', 'quality_report_get'];
@@ -111,8 +131,8 @@ try {
   const call = (name, args = {}) => rpc(tok.access_token, 'tools/call', { name, arguments: args });
   const st = await call('engineering_start', { goal: 'E2E Apple Security Releases prüfen', idempotencyKey: 'e2e-scope-1' }); ok(st.body?.result?.isError === false, 'MCP tools/call: engineering_start über OAuth-Zugang' + (st.body?.result?.isError !== false ? ' [' + JSON.stringify(st.body).slice(0, 220) + ']' : ''));
   d = await call('mcp_diagnose', { profile: 'catalog_engineer' }); ok(d.body?.result?.structuredContent?.diagnosis?.state !== 'TOOL_DISABLED', 'Diagnose nach Freigabe: Werkzeuge nicht mehr TOOL_DISABLED');
-  ok(/Neu autorisieren lassen|Entziehen/.test(await (async () => { await p.goto(`${WS}/admin/mcp-plattform`); return p.locator('tr', { hasText: 'Tst E2E Client' }).innerText(); })()), 'Client-Zeile bietet Entziehen/Neuautorisieren');
-  await p.locator('tr', { hasText: 'Tst E2E Client' }).locator('form[action="/admin/mcp-plattform/client-engineering"] button').click();
+  ok(/Neu autorisieren lassen|Engineering entziehen/.test(await (async () => { await p.goto(`${WS}/admin/mcp-plattform?tab=clients`); return p.locator('article.mc-client', { hasText: 'Tst E2E Client' }).innerText(); })()), 'Client-Karte bietet Entziehen/Neuautorisieren');
+  await p.locator('article.mc-client', { hasText: 'Tst E2E Client' }).locator('details.mc-menu summary').click(); await p.locator('article.mc-client', { hasText: 'Tst E2E Client' }).locator('form[action="/admin/mcp-plattform/client-engineering"] input[name=confirm]').check(); await p.locator('article.mc-client', { hasText: 'Tst E2E Client' }).locator('form[action="/admin/mcp-plattform/client-engineering"] button').click();
   ok(php('mcp-scope-seed.php', 'approved') === '0', 'Entzug der Freigabe gespeichert');
   list = await rpc(tok.access_token, 'tools/list'); ok(list.status === 401, 'Nach Entzug: Zugriffstoken sofort wirkungslos (401)');
   const rf = await send('/oauth/token', 'POST', { 'content-type': 'application/x-www-form-urlencoded' }, new URLSearchParams({ grant_type: 'refresh_token', client_id: cid, refresh_token: tok.refresh_token }).toString()); ok(rf.status === 400, 'Nach Entzug: Refresh-Token liefert keinen neuen Zugriff');

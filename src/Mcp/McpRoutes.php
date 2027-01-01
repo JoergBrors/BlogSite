@@ -92,6 +92,12 @@ trait McpRoutes
         return static fn(string $t): bool => $rows[$t] ?? (McpServer::catalog()[$t][3] ?? false);
     }
 
+    /** @return list<string> Bereiche der MCP-Plattform (URL-Parameter tab) */
+    private function mcpTabs(): array
+    {
+        return ['uebersicht', 'clients', 'berechtigungen', 'diagnose', 'sicherheit', 'tokens'];
+    }
+
     private function mcpEndpoint(string $method): void
     {
         $base = $this->mcpBase();
@@ -392,7 +398,16 @@ trait McpRoutes
             } catch (\InvalidArgumentException $e) {
                 $_SESSION['flash'] = ['message' => $e->getMessage(), 'ok' => false];
             }
-            $this->redirect('/admin/mcp-plattform');
+            $keep = array_filter(array_intersect_key($_POST, array_flip(['tab', 'page', 'kind', 'status', 'q', 'client'])), 'is_string');
+            if ($verb === 'token') {
+                $keep['tab'] = 'tokens'; // das neue Token wird im Bereich Zugänge angezeigt
+            }
+            if (!in_array($keep['tab'] ?? '', $this->mcpTabs(), true)) {
+                $keep = [];
+            } elseif ($keep['tab'] !== 'tokens') {
+                $keep = ['tab' => $keep['tab']];
+            }
+            $this->redirect('/admin/mcp-plattform' . ($keep !== [] ? '?' . http_build_query($keep) : '')); // Bereich und Filter bleiben nach Aktionen erhalten
             return;
         }
         $flash = $_SESSION['flash'] ?? null;
@@ -410,11 +425,28 @@ trait McpRoutes
             return;
         }
         $grants = $this->mcpGranted();
+        $tab = is_string($_GET['tab'] ?? null) && in_array($_GET['tab'], $manage ? $this->mcpTabs() : ['uebersicht', 'tokens'], true) ? $_GET['tab'] : 'uebersicht';
+        $str = static fn(string $k, int $n = 60): string => is_string($_GET[$k] ?? null) ? substr(trim($_GET[$k]), 0, $n) : '';
+        $tf = ['kind' => $str('kind', 10), 'status' => $str('status', 10), 'q' => $str('q'), 'client' => $str('client', 64)];
+        $per = 25;
+        $pg = max(1, min(10000, (int) ($_GET['page'] ?? 1)));
+        $tp = $tab === 'tokens' ? $tokens->page($manage ? null : $id->oid, $tf, $per, ($pg - 1) * $per) : ['rows' => [], 'total' => 0]; // Token-Historie nur im eigenen Bereich laden
+        $diag = new Diagnostics($pdo, $this->clock(), $this->mcpBase());
+        $clients = $manage && in_array($tab, ['uebersicht', 'clients', 'berechtigungen', 'diagnose'], true) ? $diag->clients($grants) : [];
+        $checks = $manage && $tab === 'diagnose' ? $diag->system('research_engineer', $grants) : [];
+        $runtime = null;
+        if ($manage && $tab === 'uebersicht') {
+            foreach ($diag->engineering() as $rc) {
+                if ($rc['id'] === 'eng.runtime') {
+                    $runtime = $rc;
+                }
+            }
+        }
         $this->render('mcp-plattform', 'MCP-Plattform', ['components' => Db::pdo()->query('SELECT workload_key, name FROM workloads WHERE archived_at IS NULL ORDER BY name')->fetchAll(), 'identity' => $id, 'csrf' => Session::csrfToken(), 'message' => $flash['message'] ?? null, 'ok' => $flash['ok'] ?? true, 'action' => $flash['action'] ?? null, 'newToken' => $flash['token'] ?? null,
-            'manage' => $manage, 'tokens' => $tokens->list($manage ? null : $id->oid), 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
-            'clients' => $manage ? (new Diagnostics($pdo, $this->clock(), $this->mcpBase()))->clients($grants) : [],
+            'manage' => $manage, 'tokens' => $tp['rows'], 'tokenTotal' => $tp['total'], 'tokenPage' => $pg, 'tokenPer' => $per, 'tf' => $tf, 'tab' => $tab, 'checks' => $checks, 'runtime' => $runtime, 'tools' => array_map(static fn($n) => ['name' => $n, 'desc' => McpServer::catalog()[$n][0], 'scope' => McpServer::catalog()[$n][2], 'on' => $grants($n)], array_keys(McpServer::catalog())),
+            'clients' => $clients,
             'profiles' => Profiles::all(), 'personalScopes' => Profiles::personalScopes($id), 'setupDue' => $manage ? (new ProfileSetup($pdo, $this->clock()))->needsReview() : false, 'canEngineering' => $id->can('workload.manage'),
-            'effective' => array_reduce($tokens->list($manage ? null : $id->oid), static function (array $c, array $t) use ($tokens) { if ($t['revoked_at'] === null && strtotime((string) $t['expires_at'] . ' UTC') > time()) { $sc = explode(' ', (string) $t['scopes']); $c[(int) $t['id']] = array_values($tokens->ownerScopes(['oid' => (string) $t['owner_oid'], 'scopes' => $sc])); } return $c; }, []),
+            'effective' => array_reduce($tp['rows'], static function (array $c, array $t) use ($tokens) { if ($t['revoked_at'] === null && strtotime((string) $t['expires_at'] . ' UTC') > time()) { $sc = explode(' ', (string) $t['scopes']); $c[(int) $t['id']] = array_values($tokens->ownerScopes(['oid' => (string) $t['owner_oid'], 'scopes' => $sc])); } return $c; }, []),
             'groups' => $manage ? $pdo->query('SELECT g.id, g.name, g.mcp_enabled, g.mcp_component, g.mcp_plain, q.queue_name FROM processing_groups g LEFT JOIN queues q ON q.group_id = g.id ORDER BY g.name')->fetchAll() : [],
             'jobs' => $manage ? $jobs->recent(30) : [], 'counts' => $manage ? $jobs->counts() : [], 'canWrite' => $id->can('draft.create'), 'base' => $this->mcpBase()]);
     }
