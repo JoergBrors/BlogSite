@@ -117,7 +117,7 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
   const sched = new Scheduler({ db, repo, outbox, now, runAdapter, encrypt, log, logger: lg });
   const makeApi = apiFactory ?? (() => createApi({ baseUrl: conn.store.state().baseUrl, sign: conn.signer() }));
   const metrics = new Metrics({ dataDir: dir, now, running: () => (db.get("SELECT COUNT(*) AS n FROM runs WHERE state = 'running'")?.n ?? 0) });
-  const push = new PushClient({ api: async (p, b) => makeApi()(p, b), db, repo, sched, outbox, version, now, log, central, metrics, diagnostics: () => ({ profile, worker, logging: lg.status(), ...(process.env.AGENT_NAME ? { name: String(process.env.AGENT_NAME).replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60) } : {}) }), dataDir: dir, probeCtx: () => ({ central, queueFor, gateway, catalogs }) });
+  const push = new PushClient({ api: async (p, b) => makeApi()(p, b), db, repo, sched, outbox, version, now, log, central, metrics, worker: !!worker, diagnostics: () => ({ profile, worker, logging: lg.status(), ...(process.env.AGENT_NAME ? { name: String(process.env.AGENT_NAME).replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 60) } : {}) }), dataDir: dir, probeCtx: () => ({ central, queueFor, gateway, catalogs }) });
 
   const queueFor = (az) => {
     const kf = join(dir, 'azure.key'), cf = join(dir, 'azure.crt');
@@ -133,7 +133,7 @@ export function createRuntime({ logger = null, dir, conn, profile, worker, versi
   async function cycle() {
     beat = now();
     if (conn.paired) {
-      if (push.forceSync || push.lastSyncMs === null || now() - push.lastSyncMs >= syncMs) {
+      if (push.forceSync || push.lastSyncMs === null || now() - push.lastSyncMs >= push.healthReporter.nextDelayMs(syncMs)) { // Takt: Serverempfehlung innerhalb fester Grenzen, Backoff mit Jitter bei Fehlern
         const r = await push.sync();
         if (!r.ok && (r.status === 401 || r.status === 403) && now() - lastCheck > 60_000) { lastCheck = now(); await conn.check(); } // Statusanzeige (ausstehend/widerrufen) aktualisieren
       }

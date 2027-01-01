@@ -3,6 +3,7 @@ import { iso } from './schedule.mjs';
 import { discoverModels } from './provider-models.mjs';
 import { runProbe } from './probes.mjs';
 import { probeSource, compactProbe } from './catalog/probe.mjs';
+import { HealthReporter, deriveCapabilities } from './runtime-health.mjs';
 
 const API_MIN = 2;
 const parseUtc = (s) => { const t = Date.parse(s); return Number.isFinite(t) ? t : null; };
@@ -12,8 +13,9 @@ export const COMMANDS = ['run_now', 'pause', 'resume', 'cancel_run', 'refresh_st
 
 export class PushClient {
   /** @param {{api:(path:string, body?:object)=>Promise<{status:number, body:any}>, db, repo, sched, outbox, version:string, now?:()=>number, log?:(m:string)=>void, diagnostics?:()=>object}} o */
-  constructor({ api, db, repo, sched, outbox, version, now = Date.now, log = () => {}, diagnostics = () => ({}), central = null, metrics = null, dataDir = null, probeCtx = () => ({}) }) {
-    Object.assign(this, { api, db, repo, sched, outbox, version, now, log, diagnostics, central, metrics, dataDir, probeCtx });
+  constructor({ api, db, repo, sched, outbox, version, now = Date.now, log = () => {}, diagnostics = () => ({}), central = null, metrics = null, dataDir = null, probeCtx = () => ({}), worker = false, random = Math.random }) {
+    Object.assign(this, { api, db, repo, sched, outbox, version, now, log, diagnostics, central, metrics, dataDir, probeCtx, worker });
+    this.healthReporter = new HealthReporter({ now, random });
     this.blocked = false; this.publishQueue = []; this.lastSyncMs = null; this.lastOkMs = null; this.lastError = null; this.forceSync = true;
   }
 
@@ -22,7 +24,10 @@ export class PushClient {
   body() {
     const st = this.outbox.stats(), cp = this.central ? this.central.syncPart() : {};
     this.sentReleased = cp.released ?? [];
-    return { ...cp, ...(this.metrics ? { metrics: this.metrics.sample() } : {}), agent_version: this.version, commands: COMMANDS, scheduler: { state: this.state(), outbox_pending: st.pending, outbox_failed: st.failed },
+    let dbOk = true; try { this.db.get('SELECT 1 AS x'); } catch { dbOk = false; }
+    const caps = deriveCapabilities(COMMANDS, { worker: this.worker });
+    const v2 = this.healthReporter.part({ state: this.state(), outbox: st, dbOk, worker: this.worker, caps, build: String(this.version).slice(0, 40) });
+    return { ...cp, ...v2, ...(this.metrics ? { metrics: this.metrics.sample() } : {}), agent_version: this.version, commands: COMMANDS, scheduler: { state: this.state(), outbox_pending: st.pending, outbox_failed: st.failed },
       agents: this.sched.snapshot().map((a) => ({ key: a.key, config_version: a.version, provider: a.provider, model: a.model, paused: a.paused, schedule: a.schedule, next_run_utc: a.next_run_utc,
         last_started_utc: a.last_started_utc, last_success_utc: a.last_success_utc, last_error: a.last_error, running: a.running, pending_transfers: a.pending_transfers })) };
   }
@@ -30,11 +35,12 @@ export class PushClient {
   /** Synchronisation + Heartbeat + Befehle. @returns {Promise<{ok:boolean, status:number}>} */
   async sync() {
     this.lastSyncMs = this.now(); this.forceSync = false;
-    let r; try { r = await this.api('/api/connect/agent/sync', this.body()); } catch { this.lastError = 'network'; return { ok: false, status: 0 }; }
+    let r; try { r = await this.api('/api/connect/agent/sync', this.body()); } catch { this.lastError = 'network'; this.healthReporter.fail(); return { ok: false, status: 0 }; }
     if (r.status === 401 || r.status === 403) { this.blocked = true; this.lastError = 'rejected'; return { ok: false, status: r.status }; }
-    if (r.status !== 200 || !r.body) { this.lastError = `http_${r.status}`; return { ok: false, status: r.status }; }
+    if (r.status !== 200 || !r.body) { this.lastError = `http_${r.status}`; this.healthReporter.fail(); return { ok: false, status: r.status }; }
     if (!Number.isInteger(r.body.api) || r.body.api < API_MIN) { this.blocked = true; this.lastError = 'server_too_old'; return { ok: false, status: r.status }; }
     this.blocked = false; this.lastError = null; this.lastOkMs = this.now();
+    this.healthReporter.accept(r.body); // nur Anzeige und Sync-Takt, keine Rechte
     const until = parseUtc(r.body.grant?.valid_until); if (until) this.sched.setGrant(until);
     this.#applyCommands(Array.isArray(r.body.commands) ? r.body.commands : []);
     await this.#publishDefinitions();
