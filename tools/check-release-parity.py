@@ -39,6 +39,10 @@ mig = sorted(p.name for p in (root / "migrations").glob("*.sql"))
 nums = [m.split("_")[0] for m in mig]
 if nums != sorted(nums) or len(set(nums)) != len(nums):
     errors.append(f"Migrationsnummern nicht eindeutig/aufsteigend: {nums}")
+# Release-Image muss den Build-Commit erhalten (OP-10: sonst meldet die Runtime ihn als unbekannt)
+wf = (root / ".github" / "workflows" / "release-docker.yml").read_text(encoding="utf-8")
+if wf.count("BUILD_COMMIT=${{ github.sha }}") < 3:
+    errors.append("release-docker.yml reicht BUILD_COMMIT nicht in allen drei Docker-Builds durch")
 if errors:
     print("\n".join("FEHLER: " + e for e in errors)); sys.exit(1)
 print(f"Release-Skripte konsistent ({len(sh_tools())} Werkzeuge, {len(mig)} Migrationen)")
