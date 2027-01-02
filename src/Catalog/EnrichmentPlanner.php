@@ -82,11 +82,15 @@ final class EnrichmentPlanner
         $lp = $def['linkPolicy'] ?? null;
         $inScope = 0;
         $outScope = 0;
-        $dq = $this->pdo->prepare('SELECT url, scope_state FROM technical_documents WHERE catalog_id = ?');
+        $dq = $this->pdo->prepare('SELECT url, scope_state, quality_status FROM technical_documents WHERE catalog_id = ?');
         $dq->execute([$cid]);
         $docs = $dq->fetchAll();
+        $degraded = 0;
         foreach ($docs as $d) {
             LinkPolicy::check($lp, (string) $d['url']) === null ? $inScope++ : $outScope++;
+            if (in_array($d['quality_status'], ['degraded', 'unreliable'], true) && LinkPolicy::check($lp, (string) $d['url']) === null) {
+                $degraded++; // Text nicht verlässlich extrahiert: Neuextraktion nach Adapteränderung betrifft nur diese Dokumente
+            }
         }
 
         $runs = (new EnrichmentRuns($this->pdo, $this->now))->recent($key, 5);
@@ -112,6 +116,9 @@ final class EnrichmentPlanner
         if ($outScope > 0) {
             $reasons['documents_out_of_scope'] = $outScope;
         }
+        if ($degraded > 0) {
+            $reasons['documents_degraded'] = $degraded;
+        }
         if ($lastProven === null && $enabledRules !== []) {
             $reasons['no_completed_run'] = 1;
         }
@@ -124,7 +131,7 @@ final class EnrichmentPlanner
             'rules' => $rules === [] ? new \stdClass() : $rules,
             'results' => ['total' => $results, 'unproven' => $unproven],
             'facts' => ['current' => $facts, 'schemas' => count($expected)],
-            'documents' => ['total' => count($docs), 'inScope' => $inScope, 'outOfScope' => $outScope],
+            'documents' => ['total' => count($docs), 'inScope' => $inScope, 'outOfScope' => $outScope, 'degraded' => $degraded],
             'runs' => $runs, 'pendingProposals' => $pending,
             'recommended' => $verdict === 'STALE' ? ['mode' => 'stale_only', 'limit' => 100, 'note' => 'Nur betroffene Paare; Antrag mit enrichment_run_propose (planHash und baseVersion übernehmen), Freigabe im Cockpit.'] : null,
             'unknown' => ['adapterVersions' => 'nur am Agent bekannt (Runtime-Capabilities), hier nicht geraten'],

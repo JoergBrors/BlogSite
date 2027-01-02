@@ -166,7 +166,7 @@ final class EnrichmentPostActivationTest extends TestCase
         $this->doc('https://example.org/ok/a');
         $this->doc('https://example.org/old/b');
         $pl = new EnrichmentPlanner($this->pdo, fn() => $this->t);
-        $this->assertSame(['total' => 2, 'inScope' => 1, 'outOfScope' => 1], $pl->plan('tst-postact')['documents']);
+        $this->assertSame(['total' => 2, 'inScope' => 1, 'outOfScope' => 1, 'degraded' => 0], $pl->plan('tst-postact')['documents']);
         $r = $pl->reconcileScope('tst-postact');
         $this->assertSame(['inScope' => 1, 'outOfScope' => 1, 'changed' => 2], $r);
         $this->assertSame('out_of_scope', $this->pdo->query("SELECT scope_state FROM technical_documents WHERE url LIKE '%/old/b'")->fetchColumn());

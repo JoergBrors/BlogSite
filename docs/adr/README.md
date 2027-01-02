@@ -184,3 +184,4 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-MONITOR-002 – Catalog- und Research-Monitoring](ADR-MONITOR-002-catalog-research.md)
 - [ADR-MONITOR-003 – Batch- und Usage-Monitoring](ADR-MONITOR-003-batch-usage.md)
 - [ADR-CATALOG-033 – Reenrichment nach Aktivierung](ADR-CATALOG-033-post-activation-reenrichment.md)
+- [ADR-CATALOG-034 – PDF-Textqualität](ADR-CATALOG-034-pdf-extraction-quality.md)

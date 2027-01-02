@@ -284,7 +284,7 @@ final class KnowledgeQuery
         $tot = $this->pdo->prepare('SELECT COUNT(*) FROM technical_document_sections WHERE doc_id = ?');
         $tot->execute([$d['id']]);
         $total = (int) $tot->fetchColumn();
-        $mt = $this->pdo->prepare('SELECT truncated, original_chars, stored_chars, revision, extraction_status, index_status, doc_type, season, doc_class, parent_record_id FROM technical_documents WHERE id = ?');
+        $mt = $this->pdo->prepare('SELECT truncated, original_chars, stored_chars, revision, extraction_status, index_status, quality_status, quality_metrics, quality_causes, unreliable_pages, doc_type, season, doc_class, parent_record_id FROM technical_documents WHERE id = ?');
         $mt->execute([$d['id']]);
         $meta = $mt->fetch() ?: [];
         $s = $this->pdo->prepare('SELECT position, heading, body FROM technical_document_sections WHERE doc_id = ? AND position >= ? ORDER BY position LIMIT 10');
@@ -305,7 +305,7 @@ final class KnowledgeQuery
         return ['documentId' => (int) $d['id'], 'catalog' => (string) $d['catalog'], 'url' => (string) $d['url'], 'host' => (string) (parse_url((string) $d['url'], PHP_URL_HOST) ?: ''), 'title' => (string) $d['title'], 'type' => (string) $d['content_type'], 'status' => (string) $d['status'],
             'provenance' => ['catalog' => (string) $d['catalog'], 'sourceId' => (string) $d['source_id'], 'url' => (string) $d['url'], 'fetchedAt' => (string) $d['fetched_at'], 'contentHash' => (string) $d['content_hash'], 'recordId' => $d['parent_record_id'] !== null ? (int) $d['parent_record_id'] : null],
             'documentTruncated' => isset($meta['truncated']) && $meta['truncated'] !== null ? (bool) $meta['truncated'] : null, 'originalChars' => isset($meta['original_chars']) ? (int) $meta['original_chars'] : null, 'storedChars' => isset($meta['stored_chars']) ? (int) $meta['stored_chars'] : null,
-            'revision' => (int) ($meta['revision'] ?? 1), 'extractionStatus' => $meta['extraction_status'] ?? null, 'indexStatus' => $meta['index_status'] ?? null, 'docType' => $meta['doc_type'] ?? null, 'season' => isset($meta['season']) ? (int) $meta['season'] : null, 'docClass' => $meta['doc_class'] ?? null, 'parentRecordId' => isset($meta['parent_record_id']) ? (int) $meta['parent_record_id'] : null,
+            'quality' => self::qualityOf($meta), 'revision' => (int) ($meta['revision'] ?? 1), 'extractionStatus' => $meta['extraction_status'] ?? null, 'indexStatus' => $meta['index_status'] ?? null, 'docType' => $meta['doc_type'] ?? null, 'season' => isset($meta['season']) ? (int) $meta['season'] : null, 'docClass' => $meta['doc_class'] ?? null, 'parentRecordId' => isset($meta['parent_record_id']) ? (int) $meta['parent_record_id'] : null,
             'totalSections' => $total, 'returnedSections' => count($sections), 'sections' => $sections, 'truncated' => $next !== null && $next < $total, 'nextSection' => $next !== null && $next < $total ? $next : null, 'charsUsed' => $used];
     }
 
@@ -345,7 +345,7 @@ final class KnowledgeQuery
         $hash = preg_match('/^[0-9a-f]{64}$/', (string) ($in['hash'] ?? '')) === 1 ? (string) $in['hash'] : hash('sha256', $url . '|' . $status);
         $rec = isset($in['record']) && is_int($in['record']) ? $in['record'] : null;
         $now = $this->ts();
-        $prev = $this->pdo->prepare('SELECT id, content_hash, revision FROM technical_documents WHERE catalog_id = ? AND url_hash = ?'); // ADR-CATALOG-031: Revisionen nur bei geändertem Inhalt
+        $prev = $this->pdo->prepare('SELECT id, content_hash, revision, adapter_version FROM technical_documents WHERE catalog_id = ? AND url_hash = ?'); // ADR-CATALOG-031: Revisionen nur bei geändertem Inhalt
         $prev->execute([$catalogId, hash('sha256', $url)]);
         $was = $prev->fetch();
         $this->pdo->prepare('INSERT INTO technical_documents (catalog_id, source_id, url, url_hash, title, content_type, content_hash, fetched_at, status, parent_record_id) VALUES (?,?,?,?,?,?,?,?,?,?)
@@ -354,7 +354,7 @@ final class KnowledgeQuery
         $q = $this->pdo->prepare('SELECT id FROM technical_documents WHERE catalog_id = ? AND url_hash = ?');
         $q->execute([$catalogId, hash('sha256', $url)]);
         $doc = (int) $q->fetchColumn();
-        $this->documentMeta($doc, $in, $status, $hash, $was === false ? null : (string) $was['content_hash'], $was === false ? 0 : (int) $was['revision'], $now);
+        $this->documentMeta($doc, $in, $status, $hash, $was === false ? null : (string) $was['content_hash'], $was === false ? 0 : (int) $was['revision'], $now, $was === false || $was['adapter_version'] === null ? null : (string) $was['adapter_version']);
         $this->pdo->prepare('DELETE FROM technical_document_sections WHERE doc_id = ?')->execute([$doc]);
         $n = 0;
         if ($status === 'ok') {
@@ -444,18 +444,59 @@ final class KnowledgeQuery
         }
     }
 
-    private function documentMeta(int $doc, array $in, string $status, string $hash, ?string $oldHash, int $oldRev, string $now): void
+    /**
+     * Textqualität aus der Agent-Meldung (nur bekannte Schlüssel, feste Muster und Grenzen; Unbekanntes wird verworfen, nie ergänzt).
+     * @param array<string,mixed> $in @return array{status:string,metrics:string,causes:string,pages:string}|null
+     */
+    private static function cleanQuality(array $in): ?array
     {
-        $rev = $oldHash === null ? 1 : ($oldHash !== $hash && $status === 'ok' ? $oldRev + 1 : max(1, $oldRev));
+        $q = $in['quality'] ?? null;
+        if (!is_array($q) || !in_array($q['status'] ?? '', ['good', 'degraded', 'unreliable', 'empty'], true)) {
+            return null;
+        }
+        $m = [];
+        foreach (['pagesTotal', 'pagesWithText', 'pagesGood', 'pageCoverage', 'chars', 'controlRatio', 'replacementRatio', 'privateUseRatio', 'undecodedRatio', 'fontsTotal', 'fontsUndecodable'] as $k) {
+            if (isset($q['metrics'][$k]) && (is_int($q['metrics'][$k]) || is_float($q['metrics'][$k])) && $q['metrics'][$k] >= 0 && $q['metrics'][$k] < 1e10) {
+                $m[$k] = $q['metrics'][$k];
+            }
+        }
+        $c = array_values(array_unique(array_filter(array_map(static fn($x): string => is_string($x) && preg_match('/^[a-z0-9_:]{1,40}$/', $x) === 1 ? $x : '', array_slice((array) ($q['causes'] ?? []), 0, 12)))));
+        $p = array_values(array_unique(array_filter(array_map(static fn($x): int => is_int($x) && $x >= 1 && $x <= 100000 ? $x : 0, array_slice((array) ($q['unreliablePages'] ?? []), 0, 60)))));
+        return ['status' => (string) $q['status'], 'metrics' => (string) json_encode($m === [] ? new \stdClass() : $m), 'causes' => mb_substr(implode(',', $c), 0, 400), 'pages' => mb_substr(implode(',', $p), 0, 400)];
+    }
+
+    /** Qualität eines Dokuments für MCP/Cockpit; NULL-Status = nie bewertet (unbekannt, nicht „gut“). @param array<string,mixed> $r @return array<string,mixed> */
+    public static function qualityOf(array $r): array
+    {
+        $st = $r['quality_status'] ?? null;
+        return $st === null ? ['status' => 'unknown'] : ['status' => (string) $st, 'reliable' => $st === 'good', 'metrics' => json_decode((string) ($r['quality_metrics'] ?? '{}'), true) ?: new \stdClass(),
+            'causes' => ($r['quality_causes'] ?? '') === '' ? [] : explode(',', (string) $r['quality_causes']), 'unreliablePages' => ($r['unreliable_pages'] ?? '') === '' ? [] : array_map('intval', explode(',', (string) $r['unreliable_pages']))];
+    }
+
+    private function documentMeta(int $doc, array $in, string $status, string $hash, ?string $oldHash, int $oldRev, string $now, ?string $oldAdapter = null): void
+    {
+        $ad0 = is_string($in['adapterVersion'] ?? null) && preg_match('/^[A-Za-z0-9_.:-]{1,32}$/', $in['adapterVersion']) === 1 ? $in['adapterVersion'] : null;
+        $adapterChanged = $oldAdapter !== null && $ad0 !== null && $oldAdapter !== $ad0; // erneute Extraktion mit neuem Adapter: eigene Revision, die alte bleibt in der Historie
+        $rev = $oldHash === null ? 1 : (($oldHash !== $hash || $adapterChanged) && $status === 'ok' ? $oldRev + 1 : max(1, $oldRev));
+        $qual = self::cleanQuality($in);
+        $hasSections = false;
+        foreach ((array) ($in['sections'] ?? []) as $s) {
+            if (is_array($s) && is_string($s['t'] ?? null) && trim($s['t']) !== '') {
+                $hasSections = true;
+                break;
+            }
+        }
         $ext = in_array($in['extraction'] ?? '', ['ok', 'partial', 'not_extractable', 'failed'], true) ? (string) $in['extraction'] : ($status === 'ok' ? 'ok' : 'failed');
         $class = in_array($in['dataClass'] ?? '', \BlogSite\Catalog\FactSchemas::DATA_CLASSES, true) ? (string) $in['dataClass'] : null;
         $until = is_string($in['validUntil'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $in['validUntil']) === 1 ? $in['validUntil'] : null;
         $ad = is_string($in['adapterVersion'] ?? null) && preg_match('/^[A-Za-z0-9_.:-]{1,32}$/', $in['adapterVersion']) === 1 ? $in['adapterVersion'] : null;
         $bytes = isset($in['bytes']) && is_int($in['bytes']) && $in['bytes'] >= 0 ? min($in['bytes'], 2_000_000_000) : null;
         $this->pdo->prepare('UPDATE technical_documents SET revision = ?, extraction_status = ?, index_status = ?, adapter_version = ?, bytes = ?, data_class = ?, valid_until = ? WHERE id = ?')
-            ->execute([$rev, $ext, $status === 'ok' ? 'indexed' : 'none', $ad, $bytes, $class, $until, $doc]);
-        if ($status === 'ok' && ($oldHash === null || $oldHash !== $hash)) {
-            $this->pdo->prepare('INSERT INTO technical_document_revisions (doc_id, revision, content_hash, fetched_at) VALUES (?,?,?,?)')->execute([$doc, $rev, $hash, $now]);
+            ->execute([$rev, $qual !== null && $qual['status'] !== 'good' && $ext === 'ok' ? 'partial' : $ext, $status !== 'ok' || !$hasSections ? 'none' : ($qual !== null && $qual['status'] !== 'good' ? 'degraded' : 'indexed'), $ad, $bytes, $class, $until, $doc]);
+        $this->pdo->prepare('UPDATE technical_documents SET quality_status = ?, quality_metrics = ?, quality_causes = ?, unreliable_pages = ? WHERE id = ?')
+            ->execute([$qual['status'] ?? null, $qual['metrics'] ?? null, $qual['causes'] ?? null, $qual['pages'] ?? null, $doc]);
+        if ($status === 'ok' && ($oldHash === null || $oldHash !== $hash || $adapterChanged)) {
+            $this->pdo->prepare('INSERT INTO technical_document_revisions (doc_id, revision, content_hash, fetched_at, adapter_version, quality_status) VALUES (?,?,?,?,?,?)')->execute([$doc, $rev, $hash, $now, $ad, $qual['status'] ?? null]);
             $this->pdo->prepare('DELETE FROM technical_document_revisions WHERE doc_id = ? AND id NOT IN (SELECT id FROM (SELECT id FROM technical_document_revisions WHERE doc_id = ? ORDER BY id DESC LIMIT 20) x)')->execute([$doc, $doc]);
         }
     }

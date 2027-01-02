@@ -66,11 +66,11 @@ $more = static fn(array $d): string => !empty($d['nextOffset']) ? '<p><a class="
   <section aria-labelledby="h-wd"><h2 id="h-wd">Dokumente</h2>
     <?php if (empty($d['items'])): ?><p class="meta">Keine Dokumente gespeichert.</p><?php else: ?>
     <div class="table-wrap" role="region" aria-label="Dokumente" tabindex="0"><table class="table"><caption class="sr-only">Gespeicherte Dokumente</caption>
-      <thead><tr><th scope="col">Titel</th><th scope="col">Typ</th><th scope="col">Datenklasse</th><th scope="col">Rev.</th><th scope="col">Extraktion / Index</th><th scope="col">Abschnitte</th><th scope="col">Tabellen</th><th scope="col">Abgerufen</th></tr></thead>
+      <thead><tr><th scope="col">Titel</th><th scope="col">Typ</th><th scope="col">Datenklasse</th><th scope="col">Rev.</th><th scope="col">Extraktion / Index</th><th scope="col">Textqualität</th><th scope="col">Abschnitte</th><th scope="col">Tabellen</th><th scope="col">Abgerufen</th></tr></thead>
       <tbody>
       <?php foreach ($d['items'] as $x): ?>
         <tr><td><?= V::e((string) $x['title']) ?><br><span class="meta"><?= V::e((string) $x['url']) ?></span></td><td><?= V::e((string) $x['type']) ?></td><td><?= V::e((string) ($x['dataClass'] ?? '')) ?: '<span class="meta">unbekannt</span>' ?></td>
-          <td><?= (int) $x['revision'] ?></td><td><?= V::e((string) ($x['extractionStatus'] ?? 'unbekannt')) ?> / <?= V::e((string) ($x['indexStatus'] ?? 'unbekannt')) ?></td><td><?= (int) $x['sections'] ?></td><td><?= (int) $x['tables'] ?></td><td><?= V::e(substr((string) $x['fetchedAt'], 0, 16)) ?> UTC</td></tr>
+          <td><?= (int) $x['revision'] ?></td><td><?= V::e((string) ($x['extractionStatus'] ?? 'unbekannt')) ?> / <?= V::e((string) ($x['indexStatus'] ?? 'unbekannt')) ?></td><td><?php $q = (array) ($x['quality'] ?? ['status' => 'unknown']); $ql = ['good' => 'gut', 'degraded' => 'eingeschränkt', 'unreliable' => 'unzuverlässig', 'empty' => 'kein Text', 'unknown' => 'nicht bewertet'][$q['status'] ?? 'unknown'] ?? 'unbekannt'; ?><?= V::e($ql) ?><?php if (!empty($q['causes'])): ?><br><span class="meta"><?= V::e(implode(', ', (array) $q['causes'])) ?><?= !empty($q['unreliablePages']) ? ' · Seiten ' . V::e(implode(', ', array_slice((array) $q['unreliablePages'], 0, 12))) : '' ?></span><?php endif; ?><?php if (!empty($x['adapterVersion'])): ?><br><span class="meta">Adapter <?= V::e((string) $x['adapterVersion']) ?></span><?php endif; ?></td><td><?= (int) $x['sections'] ?></td><td><?= (int) $x['tables'] ?></td><td><?= V::e(substr((string) $x['fetchedAt'], 0, 16)) ?> UTC</td></tr>
       <?php endforeach; ?>
       </tbody></table></div>
     <?= $more($d) ?>

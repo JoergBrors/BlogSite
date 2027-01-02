@@ -3,7 +3,7 @@ use BlogSite\View as V;
 
 /** Reenrichment-Stand nach Aktivierung (Cockpit, Catalog-Reiter Anreicherung): nur was der Server sicher weiß; fehlender Nachweis gilt als veraltet. @var array<string,mixed> $plan */
 $verdict = ['CURRENT' => 'Aktuell', 'STALE' => 'Veraltet oder nicht nachgewiesen', 'NOT_APPLICABLE' => 'Nicht anwendbar'][$plan['verdict']] ?? 'Unbekannt';
-$why = ['evaluation_unproven' => 'Ergebnisse ohne nachgewiesenen Auswertungsstand', 'no_results' => 'Aktive Regeln ohne gespeicherte Ergebnisse', 'no_facts' => 'Faktenschemas ohne gespeicherte Fakten', 'documents_out_of_scope' => 'Dokumente außerhalb der aktuellen Link-Richtlinie', 'no_completed_run' => 'Noch kein abgeschlossener Reenrichment-Lauf'];
+$why = ['evaluation_unproven' => 'Ergebnisse ohne nachgewiesenen Auswertungsstand', 'no_results' => 'Aktive Regeln ohne gespeicherte Ergebnisse', 'no_facts' => 'Faktenschemas ohne gespeicherte Fakten', 'documents_out_of_scope' => 'Dokumente außerhalb der aktuellen Link-Richtlinie', 'documents_degraded' => 'Dokumente mit eingeschränkter oder unzuverlässiger Textqualität', 'no_completed_run' => 'Noch kein abgeschlossener Reenrichment-Lauf'];
 ?>
 <section class="mc-card" aria-labelledby="h-plan"><h2 id="h-plan">Reenrichment-Stand</h2>
   <p class="mc-help">Version <?= (int) $plan['version'] ?> · Plan-Hash <code><?= V::e($plan['planHash']) ?></code> · <?= V::e($verdict) ?></p>

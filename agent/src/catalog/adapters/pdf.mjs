@@ -1,9 +1,12 @@
 // Adapter pdf.text / pdf.table (ADR-CATALOG-031, M6): eigener, bewusst kleiner PDF-Textleser ohne Abhängigkeit (nur node:zlib).
 // Sicherheit: keine Skript-/Aktions-Auswertung (JavaScript, Launch, URI, EmbeddedFiles werden nie ausgeführt oder verfolgt), harte Grenzen für Bytes,
 // Objekte, Streams, Dekompressionsfaktor und Laufzeit; verschlüsselte oder nur aus Bildern bestehende Dokumente ⇒ eindeutiger Status statt Raten.
-// Nicht unterstützt (ehrlich gemeldet): Verschlüsselung, Objektströme/Xref-Ströme (PDF ≥1.5 komprimiert), Schriften ohne WinAnsi/ASCII-Kodierung (ToUnicode/CID), OCR.
+// Version 2 (P1 PDF Extraction Quality): Objektströme (PDF ≥1.5), Schrift-Ressourcen, ToUnicode-CMaps, CID-Schriften, Encoding/Differences und eine deterministische
+// Textqualitätsprüfung je Seite und Dokument. Nicht unterstützt (ehrlich gemeldet): Verschlüsselung, Schriften ohne ToUnicode bei CID/Identity (Ursache `cid_without_tounicode`), OCR.
 import { inflateSync } from 'node:zlib';
-export const VERSION = '1';
+import { describeFont, decodeWith } from './pdf-fonts.mjs';
+import { assessText, assessDocument } from './pdf-quality.mjs';
+export const VERSION = '2';
 export const LIMITS = Object.freeze({ maxBytes: 5_000_000, maxObjects: 20_000, maxStreamBytes: 2_000_000, maxInflateRatio: 50, maxPages: 100, maxRunMs: 5000, maxItems: 200_000 });
 
 const WIN = { 0x80: '€', 0x82: '‚', 0x84: '„', 0x85: '…', 0x91: '‘', 0x92: '’', 0x93: '“', 0x94: '”', 0x96: '–', 0x97: '—' };
@@ -29,6 +32,32 @@ function scanObjects(buf, L, t0) {
   }
   return { objs, truncated: false };
 }
+/** Objekte aus Objektströmen (`/Type /ObjStm`) in die Objekttabelle aufnehmen; bereits direkt definierte Objekte gewinnen nicht (Aktualisierungen: später = gültig). */
+function expandObjStm(objs, L, warn, t0) {
+  let added = 0; for (const [, o] of [...objs]) {
+    if (!/\/Type\s*\/ObjStm\b/.test(o.dict)) continue; if (/\/Predictor\s+(?!1\b)\d+/.test(o.dict)) { warn('object_stream_predictor_unsupported'); continue; }
+    const b = streamBytes(o, L, warn); const n = +(/\/N\s+(\d+)/.exec(o.dict)?.[1] ?? 0); const first = +(/\/First\s+(\d+)/.exec(o.dict)?.[1] ?? -1); if (!b || !n || first < 0 || n > 20_000) { warn('object_stream_failed'); continue; }
+    const head = b.toString('latin1', 0, first).trim().split(/\s+/).map(Number); const txt = b.toString('latin1');
+    for (let i = 0; i < n && 2 * i + 1 < head.length; i++) { if (objs.size + added >= L.maxObjects || Date.now() - t0 > L.maxRunMs) { warn('object_limit_or_time'); return; } const num = head[2 * i]; const off = first + head[2 * i + 1]; const end = 2 * i + 3 < head.length ? first + head[2 * i + 3] : txt.length; if (!Number.isFinite(num) || !(off >= first) || off > txt.length) continue; if (!objs.has(num) || objs.get(num).inObjStm) { objs.set(num, { dict: txt.slice(off, end), stream: null, inObjStm: true }); added++; } }
+  }
+}
+/** Wert eines Schlüssels aus einem Wörterbuchtext: direktes Wörterbuch/Array, Name oder aufgelöster Verweis (ein Schritt). */
+function balanced(t, open, close) { let d = 0; for (let i = 0; i < t.length; i++) { if (t.startsWith(open, i)) { d++; i += open.length - 1; } else if (t.startsWith(close, i)) { d--; i += close.length - 1; if (d === 0) return t.slice(0, i + 1); } } return t; }
+function valueOf(dict, key, objs) {
+  const m = new RegExp(`/${key}(?![A-Za-z0-9])\\s*`).exec(dict ?? ''); if (!m) return null; const rest = dict.slice(m.index + m[0].length);
+  if (rest.startsWith('<<')) return balanced(rest, '<<', '>>'); if (rest[0] === '[') return balanced(rest, '[', ']');
+  const r = /^(\d+)\s+\d+\s+R/.exec(rest); if (r) return objs.get(+r[1])?.dict ?? null; const nm = /^\/[^\s/<>\[\]()]+/.exec(rest); return nm ? nm[0] : null;
+}
+/** Schriften einer Seite (Ressourcen auch aus übergeordneten Seitenknoten geerbt): Name → Schriftbeschreibung; Beschreibungen werden je Objekt gemerkt. */
+function pageFonts(o, objs, L, warn, cache) {
+  let cur = o; let res = null; for (let d = 0; d < 10 && cur && !res; d++) { res = valueOf(cur.dict, 'Resources', objs); if (!res) cur = objs.get(ref(cur.dict, 'Parent')); }
+  const out = new Map(); const fd = res ? valueOf(res, 'Font', objs) : null; if (!fd) return out;
+  for (const m of fd.matchAll(/\/([^\s/<>\[\]()]+)\s+(\d+)\s+\d+\s+R/g)) {
+    const id = +m[2]; if (!cache.has(id)) { const fo = objs.get(id); cache.set(id, fo ? describeFont(m[1], fo.dict, { get: (d, k) => valueOf(d, k, objs), stream: (sid) => streamBytes(objs.get(sid), L, warn) }) : null); }
+    const f = cache.get(id); if (f) out.set(m[1], f);
+  }
+  return out;
+}
 const ref = (s, key) => { const m = new RegExp(`/${key}\\s+(\\d+)\\s+\\d+\\s+R`).exec(s); return m ? +m[1] : null; };
 function streamBytes(o, L, warn) {
   if (!o?.stream) return null; if (o.stream.length > L.maxStreamBytes) { warn('stream_too_large'); return null; }
@@ -50,15 +79,15 @@ function pageList(objs, L) {
 function contentIds(o) { const c = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(o.dict)?.[1] ?? ''; return [...c.matchAll(/(\d+)\s+\d+\s+R/g)].map((x) => +x[1]); }
 
 /** Inhaltsstrom → Textelemente {x, y, text, size}. Operatoren: BT/ET, Tf, Td, TD, Tm, T*, TL, Tj, TJ, ', ". Mehr wird nicht interpretiert. */
-function textItems(content, L, t0) {
-  const out = []; const toks = tokenize(content); const st = []; let x = 0, y = 0, lx = 0, ly = 0, lead = 0, size = 12; const push = (b) => { if (b.length) { const text = latin(b); if (text.trim()) out.push({ x, y, text, size }); } };
+function textItems(content, L, t0, ctx = { fonts: new Map(), stats: { codes: 0, undecoded: 0 }, used: new Set() }) {
+  const out = []; const toks = tokenize(content); const st = []; let x = 0, y = 0, lx = 0, ly = 0, lead = 0, size = 12, font = null; const push = (b) => { if (b.length) { const d = decodeWith(font, b); ctx.stats.codes += d.codes; ctx.stats.undecoded += d.undecoded; if (font) { ctx.used.add(font); font.codes += d.codes; font.undecoded += d.undecoded; } if (d.text.trim()) out.push({ x, y, text: d.text, size }); } };
   for (const t of toks) {
     if (out.length > L.maxItems || Date.now() - t0 > L.maxRunMs) break;
     if (t.k !== 'op') { st.push(t); if (st.length > 64) st.shift(); continue; }
     const n = (i) => Number(st.at(i)?.v ?? 0);
     switch (t.v) {
       case 'BT': x = y = lx = ly = 0; break;
-      case 'Tf': size = Math.abs(n(-1)) || size; break;
+      case 'Tf': size = Math.abs(n(-1)) || size; font = ctx.fonts.get(String(st.at(-2)?.v ?? '').replace(/^\//, '')) ?? null; break;
       case 'Tm': lx = x = n(-2); ly = y = n(-1); break;
       case 'Td': lx += n(-2); ly += n(-1); x = lx; y = ly; break;
       case 'TD': lead = -n(-1); lx += n(-2); ly += n(-1); x = lx; y = ly; break;
@@ -88,23 +117,60 @@ function tokenize(buf) { // minimal: Zahlen, (Strings), <Hex>, [Arrays], /Namen,
   return out;
 }
 
+const fallbacks = [];
+/**
+ * Optionalen Fallback-Textleser eintragen (z. B. ein etablierter Adapter, falls installiert; standardmäßig KEINER, keine neue Abhängigkeit).
+ * kind 'text': nur bei unzuverlässiger/eingeschränkter Textqualität; kind 'ocr': ausschließlich bei nicht textbasierten Dokumenten (image_only).
+ * `run(buffer)` liefert {pages:[{n,text}]}; das Ergebnis wird mit derselben Qualitätsprüfung bewertet und nur übernommen, wenn es besser ist.
+ */
+export function registerFallback(f) { if (f && typeof f.run === 'function' && ['text', 'ocr'].includes(f.kind) && /^[a-z0-9._-]{1,40}$/.test(String(f.name))) fallbacks.push(f); }
+export function clearFallbacks() { fallbacks.length = 0; }
+const RANK = { good: 3, degraded: 2, unreliable: 1, empty: 0 };
+function applyFallback(r, buf) {
+  const imageOnly = r.status === 'not_extractable' && r.warnings.includes('image_only'); const need = imageOnly ? 'ocr' : r.quality?.status !== 'good' && r.status !== 'not_extractable' ? 'text' : null; if (!need) return r;
+  for (const f of fallbacks.filter((x) => x.kind === need)) {
+    let o; try { o = f.run(buf); } catch { r.warnings.push(`fallback_failed:${f.name}`); continue; } if (!Array.isArray(o?.pages) || !o.pages.length) continue;
+    const pages = o.pages.map((p) => ({ n: p.n, text: String(p.text ?? ''), q: assessText(p.text) })); const q = assessDocument(pages.map((p) => ({ n: p.n, q: p.q })), { total: 0, undecodable: 0, causes: [] });
+    if ((RANK[q.status] ?? 0) <= (RANK[r.quality?.status] ?? -1)) continue;
+    const text = pages.map((p) => p.text).join('\n\f\n').trim(); q.fonts = []; q.adapter = `fallback:${f.name}`;
+    return { ...r, status: q.status === 'good' ? 'ok' : 'partial', pages: pages.map((p) => ({ n: p.n, items: [], text: p.text, quality: { status: p.q.status, chars: p.q.chars, controlRatio: p.q.controlRatio, replacementRatio: p.q.replacementRatio, undecodedRatio: 0, causes: p.q.causes } })), text, quality: q, warnings: [...r.warnings, `fallback:${f.name}`] };
+  }
+  return r;
+}
+
 /**
  * PDF lesen. @param {Buffer|Uint8Array} data @returns {{status:'ok'|'not_pdf'|'encrypted'|'not_extractable'|'too_large'|'unsupported'|'partial', pages:{n:number, items:{x:number,y:number,text:string,size:number}[], text:string}[], meta:{title:string|null, producer:string|null}, warnings:string[], text:string}}
  */
 export function parsePdf(data, lim = {}) {
+  const r = parsePdfCore(data, lim); return fallbacks.length && r.quality ? applyFallback(r, Buffer.from(data)) : r;
+}
+function parsePdfCore(data, lim = {}) {
   const L = { ...LIMITS, ...lim }; const t0 = Date.now(); const warnings = []; const warn = (w) => { if (!warnings.includes(w)) warnings.push(w); };
   const buf = Buffer.from(data); const none = (status) => ({ status, pages: [], meta: { title: null, producer: null }, warnings, text: '' });
   if (buf.length > L.maxBytes) return none('too_large'); if (buf.subarray(0, 1024).indexOf('%PDF-') < 0) return none('not_pdf');
   const { objs, truncated } = scanObjects(buf, L, t0); if (truncated) warn('object_limit_or_time');
-  if (/\/Encrypt\b/.test(buf.toString('latin1', Math.max(0, buf.length - 2048)))) return none('encrypted');
-  if ([...objs.values()].some((o) => /\/Type\s*\/ObjStm\b/.test(o.dict))) { warn('object_streams_unsupported'); if (![...objs.values()].some((o) => /\/Type\s*\/Page\b(?!s)/.test(o.dict))) return none('unsupported'); }
+  if (/\/Encrypt\b/.test(buf.toString('latin1', Math.max(0, buf.length - 2048))) || [...objs.values()].some((o) => /\/Type\s*\/XRef\b/.test(o.dict) && /\/Encrypt\b/.test(o.dict))) return none('encrypted');
+  const hadObjStm = [...objs.values()].some((o) => /\/Type\s*\/ObjStm\b/.test(o.dict)); if (hadObjStm) expandObjStm(objs, L, warn, t0);
+  if (!hadObjStm || ![...objs.values()].some((o) => /\/Type\s*\/Page\b(?!s)/.test(o.dict))) { if (hadObjStm) { warn('object_streams_unsupported'); return none('unsupported'); } }
   const info = [...objs.values()].find((o) => /\/(Title|Producer)\s*\(/.test(o.dict)); const lit = (k) => { const m = new RegExp(`/${k}\\s*\\(((?:\\\\.|[^\\\\)])*)\\)`).exec(info?.dict ?? ''); return m ? latin(unescapeLiteral(Buffer.from(m[1], 'latin1'))) : null; };
-  const pages = pageList(objs, L).map((p, i) => { const items = []; for (const id of contentIds(p.o)) { const b = streamBytes(objs.get(id), L, warn); if (b) items.push(...textItems(b, L, t0)); } return { n: i + 1, items, text: pageText(items), hasImage: contentIds(p.o).some((id) => /\bDo\b/.test(streamBytes(objs.get(id), L, () => {})?.toString('latin1') ?? '')) }; });
+  const fontCache = new Map(); const usedAll = new Set(); const fontCauses = new Set();
+  const pages = pageList(objs, L).map((p, i) => {
+    const items = []; const ctx = { fonts: pageFonts(p.o, objs, L, warn, fontCache), stats: { codes: 0, undecoded: 0 }, used: new Set() };
+    for (const id of contentIds(p.o)) { const b = streamBytes(objs.get(id), L, warn); if (b) items.push(...textItems(b, L, t0, ctx)); }
+    for (const f of ctx.used) usedAll.add(f);
+    const text = pageText(items);
+    return { n: i + 1, items, text, q: assessText(text, ctx.stats), hasImage: contentIds(p.o).some((id) => /\bDo\b/.test(streamBytes(objs.get(id), L, () => {})?.toString('latin1') ?? '')) };
+  });
   const text = pages.map((p) => p.text).join('\n\f\n').trim();
   const meta = { title: lit('Title'), producer: lit('Producer') };
+  const fonts = [...usedAll].map((f) => ({ name: f.name, base: f.base.replace(/^[A-Z]{6}\+/, ''), kind: f.kind, decodable: f.decodable && !(f.codes > 0 && f.undecoded / f.codes > 0.1), cause: f.cause, codes: f.codes, undecoded: f.undecoded }));
+  for (const f of fonts) if (!f.decodable && f.cause) fontCauses.add(f.cause); else if (!f.decodable) fontCauses.add('cid_unmapped');
+  const quality = assessDocument(pages.map((p) => ({ n: p.n, q: p.q })), { total: fonts.length, undecodable: fonts.filter((f) => !f.decodable).length, causes: [...fontCauses] }); quality.fonts = fonts.slice(0, 20);
+  const out = (pg) => pg.map(({ hasImage, q, ...x }) => ({ ...x, quality: { status: q.status, chars: q.chars, controlRatio: q.controlRatio, replacementRatio: q.replacementRatio, undecodedRatio: q.undecodedRatio, causes: q.causes } }));
   if (!pages.length) return { ...none('unsupported'), meta };
-  if (!text) { warn(pages.some((p) => p.hasImage) ? 'image_only' : 'no_text'); return { status: 'not_extractable', pages: pages.map(({ hasImage, ...p }) => p), meta, warnings, text: '' }; } // gescannt: OCR ist nicht Teil dieses Adapters
-  return { status: warnings.some((w) => w !== 'image_only') ? 'partial' : 'ok', pages: pages.map(({ hasImage, ...p }) => p), meta, warnings, text };
+  if (!text) { warn(pages.some((p) => p.hasImage) ? 'image_only' : 'no_text'); return { status: 'not_extractable', pages: out(pages), meta, warnings, text: '', quality }; } // gescannt: OCR ist nicht Teil dieses Adapters (optionaler Fallback, nur für nicht textbasierte Dokumente)
+  for (const c of quality.causes) if (quality.status !== 'good') warn(`quality:${c}`);
+  return { status: warnings.some((w) => w !== 'image_only') || quality.status !== 'good' ? 'partial' : 'ok', pages: out(pages), meta, warnings, text, quality };
 }
 
 /** Elemente zeilenweise gruppieren (gleiche y innerhalb Toleranz), Zeilen von oben nach unten, Zellen von links nach rechts. */
