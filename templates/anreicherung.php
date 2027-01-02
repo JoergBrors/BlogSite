@@ -19,7 +19,7 @@ $libIcons = ['article' => '▤', 'shield' => '◈', 'laptop' => '▭', 'cloud' =
     <tbody>
     <?php foreach ($ov['v2'] as $r): ?>
       <tr>
-        <td><a href="/admin/catalogs/<?= V::e($r['key']) ?>?tab=anreicherung"><strong><?= V::e($r['name']) ?></strong></a><br><span class="meta"><?= V::e($r['key']) ?><?= $r['enabled'] ? '' : ' · Catalog aus' ?></span></td>
+        <td><a href="/admin/catalogs/<?= V::e($r['key']) ?>?tab=anreicherung"><strong><?= V::e($r['name']) ?></strong></a><br><span class="meta"><?= V::e($r['key']) ?><?= $r['enabled'] ? '' : ' · Catalog aus' ?><?= !empty($r['is_template']) ? ' · aktive Vorlage (nicht öffentlich gelistet)' : '' ?></span></td>
         <td><?= V::e($r['visibility']) ?></td>
         <td><strong><?= $r['on'] ? 'an' : 'aus' ?></strong></td>
         <td><?= (int) $r['active'] ?> von <?= (int) $r['rules'] ?></td>
