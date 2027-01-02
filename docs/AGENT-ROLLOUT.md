@@ -53,6 +53,11 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
 - Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
 
+## Agent 0.2.11 (Version gesetzt, nicht veröffentlicht) – Build-Commit im Release-Image
+
+- Behebt OP-10: Das Release-Image 0.2.10 (Digest `sha256:5d0bd7aa15e601d702856620dadeef4ad9ba529bd5f5d4e85c91869ed7c77a1b`) hat einen leeren `AGENT_BUILD_COMMIT`, weil `release-docker` das Build-Argument `BUILD_COMMIT` nicht durchreichte; die Runtime meldete den Build-Commit deshalb als unbekannt. Der Workflow übergibt ihn jetzt in allen drei Builds (Scan, Trockenlauf, Veröffentlichung); der Job `scan` bricht ab, wenn `AGENT_BUILD_COMMIT` im gebauten Image nicht dem Commit des Laufs entspricht. `tools/check-release-parity.py` prüft die Durchreichung.
+- Sonst inhaltlich wie 0.2.10. Nicht getaggt, nicht veröffentlicht. 0.2.10 bleibt unveränderlich; Umstellung durch den Betreiber.
+
 ## Agent 0.2.10 (Version gesetzt, nicht veröffentlicht) – PDF-Textqualität
 
 - Neu gegenüber 0.2.9: PDF-Adapter Version 2 (Objektströme, ToUnicode/CID/Differences, Textqualitätsprüfung, optionaler Fallback-Haken), Berichte des Reenrichment-Laufs erst nach der Übertragung (ADR-CATALOG-033/034). Server-Migrationen 081 und 082 (beim ersten Seitenaufruf nach dem Deploy).
