@@ -222,7 +222,6 @@ export class CatalogWorker {
     (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(spec?.scope.rule ? { ...c, definition: { ...c.definition, enrichment: { ...en, rules: rules } } } : c, batch, { ...this.fetchOpts, ...(spec && ['force_fetch', 'full'].includes(spec.mode) ? { noCache: true } : {}), ...(spec?.mode === 'from_cache' ? { cacheOnly: true } : {}), cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, ...(this.sleep ? { sleep: this.sleep } : {}), onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
     this.lastEnrich = res;
     if (pub && c.definition?.linkPolicy?.enabled) { const refs = new Map(); for (const x of res.results ?? []) if (x.status === 'ok' && Array.isArray(x.references)) refs.set(`${x.source}|${x.externalId}`, [...(refs.get(`${x.source}|${x.externalId}`) ?? []), ...x.references.map((u) => (typeof u === 'string' ? u : u?.url)).filter(Boolean)]); const keep = (st.refs ??= {}); for (const [k, v] of refs) { delete keep[k]; keep[k] = [...new Set(v)].slice(0, 10); } for (const k of Object.keys(keep).slice(0, Math.max(0, Object.keys(keep).length - 500))) delete keep[k]; await this.#deepLinks(c, null, batch, st, out, (rec) => refs.get(`${rec._src}|${rec.external_id}`) ?? []); } // extrahierte Referenzen der Anreicherung sind Deep-Link-Kandidaten
-    if (spec) { const m = res.metrics; const st2 = (s) => res.results.filter((x) => x.status === s).length; await this.#reportRun(spec, 'completed', { ...plan.counts, processed: res.results.length, ok: st2('ok'), failed: st2('failed'), deferred: st2('deferred'), requests: m.requests, cacheHits: m.cacheHits, bytes: m.bytes, ms: m.ms, aborted: m.aborted ?? null }); }
     const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = []; const batchHash = new Map(batch.map((b) => [`${b._src}|${b.external_id}`, contentHashOf(b)]));
     for (const x of res.results) {
       const rule = byRule.get(x.ruleId); if (!rule) continue;
@@ -237,6 +236,10 @@ export class CatalogWorker {
       this.store.outboxPut(c.key, items, this.now());
       const runs = Object.entries(res.metrics.byRule).map(([rule, m]) => ({ rule, requests: m.requests, cacheHits: m.cacheHits, ok: m.ok, failed: m.failed, skipped: m.skipped, bytes: m.bytes, ms: m.ms, codes: m.codes }));
       sent = (await this.#flushOutbox(c, out, runs)).stored;
+    }
+    if (spec) { // Bericht erst NACH der Übertragung: gespeichert bestätigt (stored) statt nur „verarbeitet“; Zähler, nie Inhalte
+      const m = res.metrics; const st2 = (s) => res.results.filter((x) => x.status === s).length; const dl = out.deeplinks ?? {};
+      await this.#reportRun(spec, 'completed', { ...plan.counts, processed: res.results.length, ok: st2('ok'), failed: st2('failed'), deferred: st2('deferred'), requests: m.requests, cacheHits: m.cacheHits, bytes: m.bytes, ms: m.ms, aborted: m.aborted ?? null, stored: pub ? sent : 0, docsPersisted: dl.persisted ?? 0, docsPersistFailed: dl.persistFailed ?? 0, factsInserted: dl.facts?.inserted ?? 0, factsUpdated: dl.facts?.updated ?? 0 });
     }
     this.log(`Catalog ${c.key} (Anreicherung): ${res.results.length} Ergebnisse, ${res.metrics.requests} Abrufe, ${res.metrics.cacheHits} Cache-Treffer${pub ? `, ${sent} gespeichert bestätigt` : ', privat (nicht übertragen)'}${res.errors.length ? ', Fehler: ' + res.errors[0] : ''}`);
   }

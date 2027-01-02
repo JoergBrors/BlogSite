@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace BlogSite\Mcp;
 
-use BlogSite\Catalog\{CatalogDiff, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringStore, EnrichmentMonitor, EnrichmentRuns, ProfileRepository};
+use BlogSite\Catalog\{CatalogDiff, CatalogImport, CatalogRepository, CatalogSchema, CatalogSchemaV2, EngineeringStore, EnrichmentMonitor, EnrichmentPlanner, EnrichmentRunProposals, EnrichmentRuns, ProfileRepository};
 use BlogSite\Connect\{ConfigService, Probes};
 use BlogSite\Knowledge\KnowledgeQuery;
 use PDO;
@@ -20,7 +20,7 @@ final class CatalogAdminTools
     public const WRITE = ['catalog_update', 'catalog_rollback', 'enrichment_update_profile', 'enrichment_test', 'enrichment_plan', 'enrichment_request_run', 'enrichment_cancel'];
 
     /** Antragswerkzeuge: dürfen auch OAuth-Clients nutzen (Scope enrichment:propose), ändern aber nichts Aktives – nur ein Freigabeantrag entsteht. */
-    public const PROPOSE = ['enrichment_rule_propose'];
+    public const PROPOSE = ['enrichment_rule_propose', 'enrichment_run_propose'];
 
     private CatalogRepository $repo;
     private ProfileRepository $profiles;
@@ -52,6 +52,8 @@ final class CatalogAdminTools
             'enrichment_test' => $this->test((string) $a['key'], (string) $a['rule'], (string) ($a['url'] ?? ''), $by),
             'enrichment_status' => $this->status((int) ($a['days'] ?? 7), (string) ($a['key'] ?? ''), (string) ($a['rule'] ?? '')),
             'enrichment_rule_propose' => $this->ruleProposal($a, $oid),
+            'enrichment_plan_read' => (new EnrichmentPlanner($this->pdo, $this->now))->plan((string) $a['key']),
+            'enrichment_run_propose' => (new EnrichmentRunProposals($this->pdo, $this->now))->propose($a, $by),
             'enrichment_plan' => $this->runRequest($a, 'dry_run', $by),
             'enrichment_request_run' => $this->runRequest($a, (string) $a['mode'], $by),
             'enrichment_run_status' => isset($a['runId']) ? (new EnrichmentRuns($this->pdo, $this->now))->status((string) $a['runId']) : ['runs' => (new EnrichmentRuns($this->pdo, $this->now))->recent((string) ($a['key'] ?? ''), 10)],

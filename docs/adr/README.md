@@ -183,3 +183,4 @@ Status: **angenommen** (Freigabe 2026-12-19); Umsetzung je Phase, Stand im Plan.
 - [ADR-MONITOR-001 – Intelligence Cockpit](ADR-MONITOR-001-intelligence-cockpit.md)
 - [ADR-MONITOR-002 – Catalog- und Research-Monitoring](ADR-MONITOR-002-catalog-research.md)
 - [ADR-MONITOR-003 – Batch- und Usage-Monitoring](ADR-MONITOR-003-batch-usage.md)
+- [ADR-CATALOG-033 – Reenrichment nach Aktivierung](ADR-CATALOG-033-post-activation-reenrichment.md)

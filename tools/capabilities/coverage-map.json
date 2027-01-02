@@ -947,6 +947,18 @@
     "tests/Unit/McpFullCoverageTest.php"
    ]
   },
+  "mcp.tool.enrichment_plan_read": {
+   "files": [
+    "tests/Unit/EnrichmentPostActivationTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
+  "mcp.tool.enrichment_run_propose": {
+   "files": [
+    "tests/Unit/EnrichmentPostActivationTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
   "mcp.tool.enrichment_request_run": {
    "files": [
     "tests/Unit/EnrichmentRunsTest.php",
