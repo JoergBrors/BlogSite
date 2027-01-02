@@ -219,6 +219,51 @@ final class CatalogEnrichmentStoreTest extends TestCase
         $this->assertIsInt($s['cache_rate']);
     }
 
+    public function testActiveTemplatesAppearOnlyInInternalEnrichmentOverview(): void
+    {
+        $active = 'tst-ov-active-template';
+        $inactive = 'tst-ov-inactive-template';
+        $normal = 'tst-ov-normal';
+        $private = 'tst-ov-private';
+        $privateTemplate = 'tst-ov-private-template';
+        $this->repo->save($this->def($active), 'oid', true);
+        $this->repo->save($this->def($inactive), 'oid', true);
+        $this->repo->save($this->def($normal), 'oid');
+        $this->repo->save($this->def($private, 'private'), 'oid');
+        $this->repo->save($this->def($privateTemplate, 'private'), 'oid', true);
+        foreach ([$active, $normal, $private, $privateTemplate] as $key) {
+            $this->repo->setEnabled($key, true);
+        }
+
+        $mon = new \BlogSite\Catalog\EnrichmentMonitor($this->pdo, fn() => $this->t);
+        $overview = array_column($mon->overview()['v2'], null, 'key');
+        $activity = array_column($mon->activity(), null, 'key');
+        foreach ([$active, $normal, $private, $privateTemplate] as $key) {
+            self::assertArrayHasKey($key, $overview);
+            self::assertArrayHasKey($key, $activity);
+        }
+        self::assertArrayNotHasKey($inactive, $overview);
+        self::assertArrayNotHasKey($inactive, $activity);
+        self::assertTrue($overview[$active]['enabled']);
+        self::assertTrue($overview[$active]['on']);
+        self::assertTrue($overview[$active]['is_template']);
+        self::assertFalse($overview[$normal]['is_template']);
+        self::assertSame('private', $overview[$privateTemplate]['visibility']);
+
+        // Die Administrationsansicht ändert weder Vorlagenstatus noch öffentliche Freigabe.
+        self::assertTrue($this->repo->get($active)['is_template']);
+        $public = new \BlogSite\PublicCatalog($this->pdo);
+        $mcp = new \BlogSite\Catalog\EnrichmentMaster($this->pdo, fn() => $this->t);
+        foreach ([array_column($public->catalogs(), 'key'), array_column($mcp->catalogList(), 'key')] as $keys) {
+            self::assertContains($normal, $keys);
+            foreach ([$active, $inactive, $private, $privateTemplate] as $hidden) {
+                self::assertNotContains($hidden, $keys);
+            }
+        }
+        self::assertNull($public->items($active, '', '', '', '', 10));
+        self::assertNull($public->items($privateTemplate, '', '', '', '', 10));
+    }
+
     public function testComponentContextCarriesIdentifiersAndReferencesAsData(): void
     {
         $this->setup2('tst-enr');
