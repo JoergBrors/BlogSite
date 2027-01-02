@@ -53,6 +53,14 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
 - Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
 
+## Agent 0.2.12 (Release vorbereitet, nicht veröffentlicht) – Security Radar Quality Gates
+
+- Gegenüber 0.2.11: vollständiger isolierter Server-Replay bis 200 Datensätze, nachvollziehbare Enrichment-Quittungen, getrennte Status für aufgeschobene/fehlgeschlagene Anreicherungen, kompakter Kennungsindex und CET/CEST-Datumsnormalisierung (PR #122, Engine-Revision `2027-01-02-quality-1`).
+- Version/Lockfile stehen auf 0.2.12. Tag `agent-v0.2.12` neu anlegen, nie bestehende Tags oder 0.2.11-Artefakte überschreiben. Paket-/Imagebau und Deployment bleiben freigabepflichtig.
+- Support-Downloads nennen 0.2.12; Server-Deploy nur zusammen mit den neuen MSI-/DEB-Paketen (`deploy-strato`, `agent_packages=true`), erst nach grünem CI und geprüftem Trockenlauf. Docker separat über `release-docker` mit Version 0.2.12 und `latest=false`; den resultierenden unveränderlichen Digest vor Umstellung prüfen.
+- Nach Server-Deploy und Installation des passenden Agent-Pakets/Images: Datenvolumen/Kopplung unverändert lassen; Cockpit muss 0.2.12 und Engine-Revision `2027-01-02-quality-1` melden. Erst dann Security-Radar-Entwurf erneut live testen.
+- Rückfall: 0.2.11-Paket bzw. dessen unveränderter Image-Digest. Der alte Agent bleibt mit dem neuen Server kompatibel; Engineering-Quality-Nachweis benötigt 0.2.12. Keine Catalog-Aktivierung durch Release/Deploy.
+
 ## Agent 0.2.11 (Version gesetzt, nicht veröffentlicht) – Build-Commit im Release-Image
 
 - Behebt OP-10: Das Release-Image 0.2.10 (Digest `sha256:5d0bd7aa15e601d702856620dadeef4ad9ba529bd5f5d4e85c91869ed7c77a1b`) hat einen leeren `AGENT_BUILD_COMMIT`, weil `release-docker` das Build-Argument `BUILD_COMMIT` nicht durchreichte; die Runtime meldete den Build-Commit deshalb als unbekannt. Der Workflow übergibt ihn jetzt in allen drei Builds (Scan, Trockenlauf, Veröffentlichung); der Job `scan` bricht ab, wenn `AGENT_BUILD_COMMIT` im gebauten Image nicht dem Commit des Laufs entspricht. `tools/check-release-parity.py` prüft die Durchreichung.
