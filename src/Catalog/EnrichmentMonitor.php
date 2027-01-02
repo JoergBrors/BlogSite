@@ -56,12 +56,13 @@ final class EnrichmentMonitor
         $run = $this->pdo->prepare('SELECT SUM(r.n_ok) AS ok, SUM(r.n_failed) AS failed, MAX(r.created_at) AS last_at FROM catalog_enrichment_runs r JOIN catalogs c ON c.id = r.catalog_id WHERE c.catalog_key = ? AND r.created_at >= ?');
         $out = ['v2' => [], 'v1' => []];
         foreach ($repo->all() as $c) {
-            if ($c['is_template']) {
+            // Importierte Vorlagen können aktiv laufen; sie gehören dann zur internen Betriebsübersicht.
+            if ($c['is_template'] && !$c['enabled']) {
                 continue;
             }
             $g = $repo->get((string) $c['catalog_key']);
             $def = $g['definition'] ?? [];
-            $row = ['key' => (string) $c['catalog_key'], 'name' => (string) $c['name'], 'visibility' => (string) $c['visibility'], 'enabled' => (bool) $c['enabled']];
+            $row = ['key' => (string) $c['catalog_key'], 'name' => (string) $c['name'], 'visibility' => (string) $c['visibility'], 'enabled' => (bool) $c['enabled'], 'is_template' => (bool) $c['is_template']];
             if ((int) ($def['schemaVersion'] ?? 1) !== 2) {
                 $out['v1'][] = $row;
                 continue;
@@ -113,7 +114,8 @@ final class EnrichmentMonitor
         $last = $this->pdo->prepare('SELECT e.rule_id, e.kind, e.n_ok, e.n_failed, e.n_skipped, e.requests, e.cache_hits, e.ms, e.created_at FROM catalog_enrichment_runs e JOIN (SELECT rule_id, MAX(id) AS mid FROM catalog_enrichment_runs WHERE catalog_id = ? GROUP BY rule_id) m ON m.mid = e.id WHERE e.catalog_id = ? ORDER BY e.created_at DESC LIMIT 12');
         $out = [];
         foreach ($repo->all() as $c) {
-            if ($c['is_template']) {
+            // Importierte Vorlagen können aktiv laufen; sie gehören dann zur internen Betriebsübersicht.
+            if ($c['is_template'] && !$c['enabled']) {
                 continue;
             }
             $g = $repo->get((string) $c['catalog_key']);
