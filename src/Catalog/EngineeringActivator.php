@@ -156,7 +156,19 @@ final class EngineeringActivator
             }
             throw new \RuntimeException('activation_failed: ' . $e->getMessage(), 0, $e);
         }
-        return ['activated' => count($applied), 'items' => $applied];
+        // Nach der Aktivierung: nachvollziehbarer Reenrichment-Plan (nur lesend; gestartet wird nichts, Antrag und Freigabe bleiben getrennt)
+        $re = [];
+        foreach ($applied as $s) {
+            if (!empty($s['key']) && is_string($s['key'])) {
+                try {
+                    $p = (new EnrichmentPlanner($this->pdo, $this->now))->plan($s['key']);
+                    $re[$s['key']] = ['verdict' => $p['verdict'], 'planHash' => $p['planHash'], 'version' => $p['version'], 'staleReasons' => $p['staleReasons']];
+                } catch (\Throwable) {
+                    // Plan ist ergänzend; die Aktivierung ist bereits abgeschlossen
+                }
+            }
+        }
+        return ['activated' => count($applied), 'items' => $applied, 'reenrichment' => $re];
     }
 
     /** Aktivierungszustände der Anreicherungsregeln: gewünscht (Entwurf) gegen aktuell aktiv. @param array<string,mixed> $cfg @param array<string,mixed> $active @return list<array{id:string,before:?bool,after:bool}> */

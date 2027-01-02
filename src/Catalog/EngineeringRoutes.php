@@ -47,7 +47,7 @@ trait EngineeringRoutes
                     }
                     $r = $act->approve((string) $d['draft']['runId'], $hashes, $id->oid, null, ($_POST['ack'] ?? '') === '1');
                     $this->audit()->log('engineering.approve', 'success', $id->oid, (string) $draft, (string) $r['activated']);
-                    $_SESSION['flash'] = ['message' => $r['activated'] . ' Konfiguration(en) freigegeben und aktiviert. Wiederherstellen ist möglich.', 'ok' => true];
+                    $_SESSION['flash'] = ['message' => $r['activated'] . ' Konfiguration(en) freigegeben und aktiviert. Wiederherstellen ist möglich.' . (array_filter($r['reenrichment'] ?? [], static fn($x) => ($x['verdict'] ?? '') === 'STALE') !== [] ? ' Reenrichment nötig: Ergebnisse sind nicht nachgewiesen aktuell (Catalog, Reiter Anreicherung; Lauf per Antrag und Freigabe).' : ''), 'ok' => true];
                 } elseif ($verb === 'ablehnen' || $verb === 'nachbessern') {
                     $act->decide($draft, $verb === 'ablehnen' ? 'rejected' : 'rework', $hash, $id->oid, $note);
                     $this->audit()->log('engineering.' . $verb, 'success', $id->oid, (string) $draft);

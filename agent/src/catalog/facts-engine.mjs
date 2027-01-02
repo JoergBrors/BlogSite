@@ -57,6 +57,7 @@ export function extractFacts(def, doc) {
     } else if (s.extract.kind === 'pdf.table') {
       if (!doc.pdf) { issues.push(`${s.type}:no_pdf`); continue; }
       const p = parsePdf(doc.pdf); if (p.status !== 'ok' && p.status !== 'partial') { st = p.status; issues.push(`${s.type}:pdf_${p.status}`); }
+      else if (p.pages[(s.extract.page ?? 1) - 1]?.quality?.status === 'unreliable') { st = 'text_unreliable'; issues.push(`${s.type}:pdf_page_unreliable`); } // unzuverlässig dekodierter Text ist nie Faktenquelle
       else { const pg = p.pages[(s.extract.page ?? 1) - 1]; const t = pg ? pdfTable(pg, { headerStart: s.extract.headerStart ?? null }) : { status: 'no_table', header: [], rows: [] }; st = t.status; tables += t.status === 'no_table' ? 0 : 1;
         const idx = Object.fromEntries(s.extract.columns.map((c) => [c.name, t.header.findIndex((h) => [c.name, ...(c.from ?? [])].some((a) => a.toLowerCase() === h.toLowerCase()))]));
         const sp = specOf(s); t.rows.forEach((raw, i) => { const values = {}; const errs = []; for (const col of sp.columns) { const k = idx[col.name]; if (k < 0) { if (col.required) errs.push(`${col.name}:missing_column`); continue; } const c = coerce(raw[k], col, sp.locale); if (c.error) errs.push(`${col.name}:${c.error}`); else if (c.empty) { if (col.required) errs.push(`${col.name}:missing`); } else values[col.name] = c.value; }

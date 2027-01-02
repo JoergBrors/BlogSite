@@ -1,5 +1,6 @@
 // Catalog-Worker (ADR-CATALOG-011): holt aktive Catalogs vom Server, ruft aktive Quellen ab und liefert Datensätze öffentlicher Catalogs.
 // Private Catalogs werden nie hochgeladen (nur lokal gezählt). Zustand (Schema-Form, letzter Lauf) liegt lokal im Datenordner.
+import { VERSION as PDF_V } from './adapters/pdf.mjs';
 import { docCtx, fetchReference, selectLinks, linkPolicyHash, classifyDoc } from './deeplink.mjs';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
@@ -89,13 +90,14 @@ export class CatalogWorker {
       while (queue.length) {
         const { url, depth } = queue.shift();
         const seen = st.docs[url]; const age = this.now() - (seen?.at ?? 0);
-        if (seen && seen.ph === ph && (seen.ok ? age < 7 * 86_400_000 : age < 86_400_000)) { m.cached++; continue; }
+        if (seen && seen.ph === ph && (!/\.pdf(?:$|[?#])/i.test(url) || seen.av === PDF_V) && // geänderter PDF-Adapter: nur betroffene PDFs neu extrahieren (Adapterversion im Cache)
+           (seen.ok ? age < 7 * 86_400_000 : age < 86_400_000)) { m.cached++; continue; }
         if (budget <= 0) { m.skipped.budget = (m.skipped.budget ?? 0) + 1; continue; }
         if (usedBytes >= byteCap) { m.skipped.bytes_budget = (m.skipped.bytes_budget ?? 0) + 1; continue; }
         if (this.now() - t0 > timeCap) { m.skipped.time_budget = (m.skipped.time_budget ?? 0) + 1; continue; }
         budget--; out.docs = (out.docs ?? 0) + 1; m.requested++;
         const r = await fetchReference(url, pol, this.fetchOpts); usedBytes += r.bytes ?? 0; m.bytes = (m.bytes ?? 0) + (r.bytes ?? 0);
-        st.docs[url] = { at: this.now(), ok: r.code === 'ok', ph };
+        st.docs[url] = { at: this.now(), ok: r.code === 'ok', ph, ...(/\.pdf(?:$|[?#])/i.test(url) ? { av: PDF_V } : {}) };
         if (r.code === 'ok') { m.ok++; if (depth < (pol.maxDepth ?? 1) && r.links) { const s2 = selectLinks(pol, r.links, { base: url }); for (const [k, n] of Object.entries(s2.skipped)) m.skipped[k] = (m.skipped[k] ?? 0) + n; m.candidates += s2.candidates; for (const u2 of s2.eligible) if (!queued.has(u2)) { queued.add(u2); queue.push({ url: u2, depth: depth + 1 }); m.eligible++; } } } else { m.failed++; m.byCode[r.code] = (m.byCode[r.code] ?? 0) + 1; }
         const fx = r.code === 'ok' && c.definition.factSchemas?.length ? extractFacts(c.definition, { url, source: rec._src ?? s?.id ?? '', html: r.raw, pdf: r.rawPdf }) : null; const dc = fx?.schemas ? (c.definition.factSchemas.find((x) => x.extract && (!x.extract.urlMatch || new RegExp(x.extract.urlMatch).test(url)))?.dataClass ?? null) : null;
         try { const a = await this.api('/api/connect/agent/catalogs', { op: 'document', catalog: c.key, source: rec._src ?? s?.id ?? '', ...(r.code === 'ok' ? { ...r.doc, status: 'ok', ...(dc ? { dataClass: dc } : {}), ...classifyDoc(pol, url, r.doc.title, docCtx(r.doc)), ...(rec.canonical_url ? { parentUrl: rec.canonical_url } : {}) } : { url, status: r.code }) }); if (r.code === 'ok') { if ((a?.status ?? 200) < 300) m.persisted++; else m.persistFailed++; } } catch { delete st.docs[url]; if (r.code === 'ok') m.persistFailed++; }
@@ -222,7 +224,6 @@ export class CatalogWorker {
     (this.enriching ??= new Set()).add(c.key); try { res = await runEnrichment(spec?.scope.rule ? { ...c, definition: { ...c.definition, enrichment: { ...en, rules: rules } } } : c, batch, { ...this.fetchOpts, ...(spec && ['force_fetch', 'full'].includes(spec.mode) ? { noCache: true } : {}), ...(spec?.mode === 'from_cache' ? { cacheOnly: true } : {}), cacheStore: (st.enrich ??= {}), findSource, lookupDone: (id) => ((st.lookups ??= {})[id] ??= {}), now: this.now, ...(this.sleep ? { sleep: this.sleep } : {}), onProgress: live.update }); } finally { this.enriching.delete(c.key); await live.end(); }
     this.lastEnrich = res;
     if (pub && c.definition?.linkPolicy?.enabled) { const refs = new Map(); for (const x of res.results ?? []) if (x.status === 'ok' && Array.isArray(x.references)) refs.set(`${x.source}|${x.externalId}`, [...(refs.get(`${x.source}|${x.externalId}`) ?? []), ...x.references.map((u) => (typeof u === 'string' ? u : u?.url)).filter(Boolean)]); const keep = (st.refs ??= {}); for (const [k, v] of refs) { delete keep[k]; keep[k] = [...new Set(v)].slice(0, 10); } for (const k of Object.keys(keep).slice(0, Math.max(0, Object.keys(keep).length - 500))) delete keep[k]; await this.#deepLinks(c, null, batch, st, out, (rec) => refs.get(`${rec._src}|${rec.external_id}`) ?? []); } // extrahierte Referenzen der Anreicherung sind Deep-Link-Kandidaten
-    if (spec) { const m = res.metrics; const st2 = (s) => res.results.filter((x) => x.status === s).length; await this.#reportRun(spec, 'completed', { ...plan.counts, processed: res.results.length, ok: st2('ok'), failed: st2('failed'), deferred: st2('deferred'), requests: m.requests, cacheHits: m.cacheHits, bytes: m.bytes, ms: m.ms, aborted: m.aborted ?? null }); }
     const neg = en.cache?.negativeCacheHours ?? 6; const next = []; const items = []; const batchHash = new Map(batch.map((b) => [`${b._src}|${b.external_id}`, contentHashOf(b)]));
     for (const x of res.results) {
       const rule = byRule.get(x.ruleId); if (!rule) continue;
@@ -237,6 +238,10 @@ export class CatalogWorker {
       this.store.outboxPut(c.key, items, this.now());
       const runs = Object.entries(res.metrics.byRule).map(([rule, m]) => ({ rule, requests: m.requests, cacheHits: m.cacheHits, ok: m.ok, failed: m.failed, skipped: m.skipped, bytes: m.bytes, ms: m.ms, codes: m.codes }));
       sent = (await this.#flushOutbox(c, out, runs)).stored;
+    }
+    if (spec) { // Bericht erst NACH der Übertragung: gespeichert bestätigt (stored) statt nur „verarbeitet“; Zähler, nie Inhalte
+      const m = res.metrics; const st2 = (s) => res.results.filter((x) => x.status === s).length; const dl = out.deeplinks ?? {};
+      await this.#reportRun(spec, 'completed', { ...plan.counts, processed: res.results.length, ok: st2('ok'), failed: st2('failed'), deferred: st2('deferred'), requests: m.requests, cacheHits: m.cacheHits, bytes: m.bytes, ms: m.ms, aborted: m.aborted ?? null, stored: pub ? sent : 0, docsPersisted: dl.persisted ?? 0, docsPersistFailed: dl.persistFailed ?? 0, factsInserted: dl.facts?.inserted ?? 0, factsUpdated: dl.facts?.updated ?? 0 });
     }
     this.log(`Catalog ${c.key} (Anreicherung): ${res.results.length} Ergebnisse, ${res.metrics.requests} Abrufe, ${res.metrics.cacheHits} Cache-Treffer${pub ? `, ${sent} gespeichert bestätigt` : ', privat (nicht übertragen)'}${res.errors.length ? ', Fehler: ' + res.errors[0] : ''}`);
   }

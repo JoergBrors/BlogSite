@@ -97,6 +97,9 @@ final class EnrichmentMaster
             if ($d['id'] !== $target) {
                 throw new \InvalidArgumentException('Die ID der Definition muss dem Ziel-Catalog entsprechen.');
             }
+        } elseif ($kind === 'run') {
+            // Antrag auf Reenrichment-Lauf: Bindung und Scope wurden von EnrichmentRunProposals geprüft; hier nur Zielcatalog
+            $this->catalog($target);
         } else {
             throw new \InvalidArgumentException('Art unbekannt.');
         }
@@ -128,7 +131,9 @@ final class EnrichmentMaster
         $msg = 'Vorschlag abgelehnt.';
         if ($apply) {
             $payload = (array) json_decode((string) $p['payload'], true);
-            if ($p['kind'] === 'profile') {
+            if ($p['kind'] === 'run') {
+                $msg = (new EnrichmentRunProposals($this->pdo, $this->now))->approve($p, $oid)['message'];
+            } elseif ($p['kind'] === 'profile') {
                 $s = $this->profiles->save(['id' => (string) $p['target']] + $payload, $oid);
                 $msg = 'Profil „' . $s['id'] . '“ als Version ' . $s['version'] . ' übernommen.';
             } else {

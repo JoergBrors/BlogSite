@@ -196,8 +196,10 @@ export async function fetchReference(url, policy, { fetchImpl, resolve, observe,
   if (type === 'pdf') { // eigener Minimal-Parser (ADR-CATALOG-031): gescannt/verschlüsselt/zu groß ⇒ eindeutiger Code, nie erfundener Text
     const p = parsePdf(r.body ?? Buffer.alloc(0), { maxBytes: policy.maxBytes ?? 1_000_000 }); const map = { not_extractable: 'not_extractable', encrypted: 'encrypted', too_large: 'too_large', not_pdf: 'format', unsupported: 'pdf_unsupported' };
     if (map[p.status]) return { code: map[p.status], bytes: r.body?.length ?? 0 };
-    const sections = p.pages.filter((x) => x.text).map((x) => ({ h: `Seite ${x.n}`, t: x.text.slice(0, 20_000) })); if (!sections.length) return { code: 'not_extractable', bytes: r.body?.length ?? 0 };
-    return { code: 'ok', doc: { url: u.href, title: p.meta.title || u.pathname.split('/').pop() || u.hostname, type: 'pdf', hash: createHash('sha256').update(r.body).digest('hex'), sections, facts: [], extraction: p.status === 'partial' ? 'partial' : 'ok', adapterVersion: PDF_V, bytes: r.body.length, pages: p.pages.length }, bytes: r.body.length, rawPdf: r.body };
+    // Nur verlässlich dekodierte Seiten werden indexiert (nie als LLM-Kontext/Faktenquelle); unzuverlässige Seiten bleiben mit Ursache und Seitenzahl in `quality` ausgewiesen, nichts wird still entfernt
+    const sections = p.pages.filter((x) => x.text && x.quality?.status !== 'unreliable').map((x) => ({ h: `Seite ${x.n}`, t: x.text.slice(0, 20_000) })); if (!sections.length && p.quality?.status !== 'unreliable') return { code: 'not_extractable', bytes: r.body?.length ?? 0 };
+    const quality = p.quality ? { status: p.quality.status, metrics: p.quality.metrics, causes: p.quality.causes.slice(0, 12), unreliablePages: p.quality.unreliablePages.slice(0, 60) } : undefined;
+    return { code: 'ok', doc: { url: u.href, title: p.meta.title || u.pathname.split('/').pop() || u.hostname, type: 'pdf', hash: createHash('sha256').update(r.body).digest('hex'), sections, facts: [], extraction: p.status === 'partial' ? 'partial' : 'ok', adapterVersion: PDF_V, bytes: r.body.length, pages: p.pages.length, ...(quality ? { quality } : {}) }, bytes: r.body.length, rawPdf: r.body };
   }
   const d = type === 'html' ? htmlToDoc(r.text) : type === 'json' ? jsonToDoc(r.text) : textToDoc(r.text, type === 'markdown');
   if (!d || !d.sections.length) return { code: 'format' };

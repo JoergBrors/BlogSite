@@ -17,7 +17,7 @@ final class EnrichmentRuns
     public const MAX_LIMIT = 500;
     public const EXPIRE_SECONDS = 86400;
     private const SCOPE = ['source' => '/^[a-z0-9][a-z0-9-]{1,38}$/', 'rule' => '/^[a-z][a-z0-9-]{1,38}$/', 'record' => '/^[a-z0-9][a-z0-9._:-]{0,127}$/i', 'adapter' => '/^[a-z][a-z0-9-]{1,38}$/', 'evaluatedConfigHash' => '/^[0-9a-f]{16}$/'];
-    private const COUNTERS = ['inScope', 'selected', 'processed', 'ok', 'failed', 'deferred', 'requests', 'cacheHits', 'bytes', 'ms', 'overBudget'];
+    private const COUNTERS = ['inScope', 'selected', 'processed', 'ok', 'failed', 'deferred', 'requests', 'cacheHits', 'bytes', 'ms', 'overBudget', 'stored', 'docsPersisted', 'docsPersistFailed', 'factsInserted', 'factsUpdated'];
     private CatalogRepository $repo;
 
     /** @param callable():\DateTimeImmutable $now */
@@ -29,7 +29,7 @@ final class EnrichmentRuns
     /**
      * Lauf beauftragen (mode dry_run = Plan). @param array<string,mixed> $scope @return array<string,mixed>
      */
-    public function request(string $catalog, string $mode, array $scope, int $limit, string $by, ?string $idem = null): array
+    public function request(string $catalog, string $mode, array $scope, int $limit, string $by, ?string $idem = null, ?int $proposalId = null, ?int $version = null, ?string $planHash = null): array
     {
         if (!in_array($mode, self::MODES, true)) {
             throw new \InvalidArgumentException('Modus unbekannt (erlaubt: ' . implode(', ', self::MODES) . ').');
@@ -38,14 +38,7 @@ final class EnrichmentRuns
         if (!$c || !$c['enabled'] || (int) ($c['definition']['schemaVersion'] ?? 1) !== 2 || empty($c['definition']['enrichment']['enabled']) || ($c['definition']['visibility'] ?? 'public') !== 'public') {
             throw new \InvalidArgumentException('Reenrichment nur für aktive öffentliche Catalogs mit aktiver Anreicherung.');
         }
-        $clean = [];
-        foreach ($scope as $k => $v) {
-            if (!isset(self::SCOPE[$k]) || !is_string($v) || preg_match(self::SCOPE[$k], $v) !== 1) {
-                throw new \InvalidArgumentException('Scope ungültig: ' . (string) $k);
-            }
-            $clean[$k] = $v;
-        }
-        ksort($clean);
+        $clean = self::cleanScope($scope);
         $limit = max(1, min(self::MAX_LIMIT, $limit));
         $key = hash('sha256', json_encode([$catalog, $mode, $clean, $limit, $idem], JSON_UNESCAPED_SLASHES));
         $this->expire();
@@ -66,11 +59,25 @@ final class EnrichmentRuns
         $id = self::ulid();
         $now = ($this->now)()->format('Y-m-d H:i:s');
         $cmd = (new AgentPush($this->pdo, $this->now))->enqueueCommand($rt, null, 'enrichment.run', $by, ['runId' => $id, 'catalog' => $catalog, 'mode' => $mode, 'scope' => $clean === [] ? new \stdClass() : $clean, 'limit' => $limit]);
-        $this->pdo->prepare('INSERT INTO enrichment_runs (id, catalog_key, mode, scope, budget, state, idem_key, connection_id, command_id, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$id, $catalog, $mode, (string) json_encode($clean === [] ? new \stdClass() : $clean), (string) json_encode(['records' => $limit]), 'queued', $key, $rt, $cmd, substr($by, 0, 64), $now]);
+        $this->pdo->prepare('INSERT INTO enrichment_runs (id, catalog_key, mode, scope, budget, state, idem_key, connection_id, command_id, created_by, created_at, proposal_id, catalog_version, plan_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$id, $catalog, $mode, (string) json_encode($clean === [] ? new \stdClass() : $clean), (string) json_encode(['records' => $limit]), 'queued', $key, $rt, $cmd, substr($by, 0, 64), $now, $proposalId, $version, $planHash]);
         $st = $this->pdo->prepare('SELECT * FROM enrichment_runs WHERE id = ?');
         $st->execute([$id]);
         return $this->view((array) $st->fetch()) + ['reused' => false];
+    }
+
+    /** Scope strikt prüfen (nur bekannte Schlüssel, feste Muster). @param array<string,mixed> $scope @return array<string,string> */
+    public static function cleanScope(array $scope): array
+    {
+        $clean = [];
+        foreach ($scope as $k => $v) {
+            if (!isset(self::SCOPE[$k]) || !is_string($v) || preg_match(self::SCOPE[$k], $v) !== 1) {
+                throw new \InvalidArgumentException('Scope ungültig: ' . (string) $k);
+            }
+            $clean[$k] = $v;
+        }
+        ksort($clean);
+        return $clean;
     }
 
     /** Was der Server sicher weiß: Zahl gespeicherter Ergebnisse und wie viele ihren Auswertungsstand kennen (NULL = unbekannt, nie „aktuell“ geraten). @return array<string,mixed> */
@@ -157,6 +164,13 @@ final class EnrichmentRuns
         }
         $c['dryRun'] = ($raw['dryRun'] ?? false) === true;
         $this->pdo->prepare("UPDATE enrichment_runs SET state = ?, counters = ?, finished_at = ? WHERE id = ? AND state = 'queued'")->execute([$state, (string) json_encode($c), ($this->now)()->format('Y-m-d H:i:s'), $id]);
+        if ($state === 'completed' && !$c['dryRun']) { // Scope-Abgleich nach einem echten Lauf: nicht mehr zulässige Dokumente werden markiert, nie gelöscht
+            try {
+                (new EnrichmentPlanner($this->pdo, $this->now))->reconcileScope((string) $r['catalog_key']);
+            } catch (\Throwable) {
+                // Markierung ist ergänzend; der gemeldete Lauf bleibt gültig und der nächste Plan zeigt den Stand
+            }
+        }
         return ['accepted' => true];
     }
 
@@ -175,7 +189,8 @@ final class EnrichmentRuns
     private function view(array $r): array
     {
         return ['runId' => $r['id'], 'catalog' => $r['catalog_key'], 'mode' => $r['mode'], 'state' => $r['state'], 'scope' => json_decode((string) $r['scope'], true) ?: new \stdClass(), 'budget' => json_decode((string) $r['budget'], true),
-            'counters' => $r['counters'] !== null ? json_decode((string) $r['counters'], true) : null, 'createdAt' => $r['created_at'], 'finishedAt' => $r['finished_at']];
+            'counters' => $r['counters'] !== null ? json_decode((string) $r['counters'], true) : null, 'createdAt' => $r['created_at'], 'finishedAt' => $r['finished_at'],
+            'binding' => ['proposalId' => $r['proposal_id'] ?? null, 'catalogVersion' => $r['catalog_version'] ?? null, 'planHash' => $r['plan_hash'] ?? null]];
     }
 
     private static function ulid(): string

@@ -179,7 +179,7 @@ final class KnowledgeReadTools
         $c = $this->pdo->prepare("SELECT COUNT(*) FROM technical_documents d WHERE {$cond}");
         $c->execute($p);
         $total = (int) $c->fetchColumn();
-        $st = $this->pdo->prepare("SELECT d.id, d.source_id, d.url, d.title, d.content_type, d.fetched_at, d.revision, d.extraction_status, d.index_status, d.data_class, d.valid_until, d.bytes, d.truncated, d.original_chars, d.stored_chars, d.doc_type, d.season, d.doc_class, d.parent_record_id,
+        $st = $this->pdo->prepare("SELECT d.id, d.source_id, d.url, d.title, d.content_type, d.fetched_at, d.revision, d.extraction_status, d.index_status, d.quality_status, d.quality_metrics, d.quality_causes, d.unreliable_pages, d.adapter_version, d.data_class, d.valid_until, d.bytes, d.truncated, d.original_chars, d.stored_chars, d.doc_type, d.season, d.doc_class, d.parent_record_id,
             (SELECT COUNT(*) FROM technical_document_sections s WHERE s.doc_id = d.id) AS sections, (SELECT COUNT(*) FROM technical_document_tables t WHERE t.doc_id = d.id) AS tables_n
             FROM technical_documents d WHERE {$cond} ORDER BY d.fetched_at DESC, d.id DESC LIMIT " . (int) $limit . ' OFFSET ' . (int) $offset);
         $st->execute($p);
@@ -187,7 +187,7 @@ final class KnowledgeReadTools
         $rows = [];
         foreach ($st->fetchAll() as $r) {
             $rows[] = self::pick(['documentId' => (int) $r['id'], 'url' => (string) $r['url'], 'title' => self::text((string) $r['title']), 'type' => (string) $r['content_type'], 'sourceId' => (string) $r['source_id'],
-                'revision' => (int) $r['revision'], 'extractionStatus' => $r['extraction_status'], 'indexStatus' => $r['index_status'], 'dataClass' => $r['data_class'], 'validUntil' => $r['valid_until'],
+                'revision' => (int) $r['revision'], 'extractionStatus' => $r['extraction_status'], 'indexStatus' => $r['index_status'], 'adapterVersion' => $r['adapter_version'], 'quality' => \BlogSite\Knowledge\KnowledgeQuery::qualityOf($r), 'dataClass' => $r['data_class'], 'validUntil' => $r['valid_until'],
                 'bytes' => $r['bytes'] === null ? null : (int) $r['bytes'], 'truncated' => $r['truncated'] === null ? null : (bool) $r['truncated'], 'originalChars' => $r['original_chars'] === null ? null : (int) $r['original_chars'], 'storedChars' => $r['stored_chars'] === null ? null : (int) $r['stored_chars'],
                 'docType' => $r['doc_type'], 'season' => $r['season'] === null ? null : (int) $r['season'], 'class' => $r['doc_class'], 'parentRecordId' => $r['parent_record_id'] === null ? null : (int) $r['parent_record_id'], 'sections' => (int) $r['sections'], 'tables' => (int) $r['tables_n'], 'fetchedAt' => (string) $r['fetched_at']], $keep);
         }
