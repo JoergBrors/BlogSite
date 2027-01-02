@@ -54,8 +54,8 @@ trait EngineeringRoutes
                     $_SESSION['flash'] = ['message' => $verb === 'ablehnen' ? 'Entwurf abgelehnt.' : 'Nachbearbeitung angefordert.', 'ok' => true];
                 } elseif ($verb === 'warnung') {
                     $store = new EngineeringStore(Db::pdo(), $this->clock());
-                    $store->waive($draft, $hash, mb_substr(trim((string) ($_POST['finding'] ?? '')), 0, 120), (string) ($_POST['reason'] ?? ''), $id->oid);
-                    $this->audit()->log('engineering.waive', 'success', $id->oid, (string) $draft, mb_substr((string) ($_POST['finding'] ?? ''), 0, 80));
+                    $store->waive($draft, $hash, mb_substr(trim((string) ($_POST['finding'] ?? '')), 0, 120), EngineeringStore::WAIVER_REASONS[(string) ($_POST['reason_code'] ?? '')] ?? throw new \InvalidArgumentException('Bitte eine Begründung aus der Liste auswählen.'), $id->oid);
+                    $this->audit()->log('engineering.waive', 'success', $id->oid, (string) $draft, mb_substr((string) ($_POST['finding'] ?? ''), 0, 60) . ':' . (string) $_POST['reason_code']);
                     $_SESSION['flash'] = ['message' => 'Warnung mit Begründung akzeptiert (gebunden an diese Konfigurationsversion). Fehler und Sicherheitsbefunde bleiben blockierend.', 'ok' => true];
                 } elseif ($verb === 'ueberwachen') {
                     $mon = new EngineeringMonitor(Db::pdo(), $this->clock());
