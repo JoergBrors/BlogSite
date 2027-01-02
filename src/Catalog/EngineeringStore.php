@@ -278,6 +278,15 @@ final class EngineeringStore
         return $out;
     }
 
+    /** Auswahl der Begründungen für das Akzeptieren nichtkritischer Warnungen (Code → protokollierter Text); kein Freitext. */
+    public const WAIVER_REASONS = [
+        'source_rarely_updated' => 'Quelle wird laut Betreiber nur selten aktualisiert; die Aktualitätsgrenze passt nicht zur Quelle.',
+        'historical_source' => 'Historische Quelle: ein Alter über der Grenze ist fachlich erwartet.',
+        'regulation_cross_season' => 'Regelwerk gilt saisonübergreifend bis zur nächsten Änderung.',
+        'fixed_in_next_version' => 'Wird in einer Folgeversion der Konfiguration nachgebessert.',
+        'dev_test_only' => 'Nur Testkonfiguration in der Entwicklungsumgebung, keine produktive Wirkung.',
+    ];
+
     /** Nichtkritische Warnung ausdrücklich akzeptieren: nur Urteil „warn“ (nie fail/critical/Sicherheit/Runtime), Begründung Pflicht, gebunden an den Hash. */
     public function waive(int $draftId, string $configHash, string $findingId, string $reason, string $admin): void
     {

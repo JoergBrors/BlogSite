@@ -128,8 +128,8 @@ $lbl = ['submitted' => 'zur Freigabe', 'approved' => 'freigegeben', 'rejected' =
     <div class="card"><p><strong><?= V::e($w['id']) ?></strong> <span class="meta">(<?= V::e($w['report']) ?>)</span><br><?= V::e($w['detail']) ?></p>
     <?php if (!empty($canManage) && $d['draft']['status'] === 'submitted'): ?>
     <form method="post" action="/admin/freigaben/warnung" class="inline"><?= $hidden ?><input type="hidden" name="draft" value="<?= (int) $d['draft']['id'] ?>"><input type="hidden" name="hash" value="<?= V::e($d['draft']['configHash']) ?>"><input type="hidden" name="finding" value="<?= V::e($w['id']) ?>">
-      <label class="meta" for="wr-<?= (int) $d['draft']['id'] ?>-<?= V::e(md5($w['id'])) ?>">Begründung (mindestens 10 Zeichen, wird protokolliert)</label>
-      <input class="field" id="wr-<?= (int) $d['draft']['id'] ?>-<?= V::e(md5($w['id'])) ?>" name="reason" minlength="10" maxlength="400" required>
+      <label class="meta" for="wr-<?= (int) $d['draft']['id'] ?>-<?= V::e(md5($w['id'])) ?>">Begründung (Auswahl, wird protokolliert)</label>
+      <select class="field" id="wr-<?= (int) $d['draft']['id'] ?>-<?= V::e(md5($w['id'])) ?>" name="reason_code" required><option value="">Bitte auswählen …</option><?php foreach (\BlogSite\Catalog\EngineeringStore::WAIVER_REASONS as $code => $text): ?><option value="<?= V::e($code) ?>"><?= V::e($text) ?></option><?php endforeach; ?></select>
       <button class="btn" type="submit">Warnung akzeptieren</button></form>
     <?php endif; ?></div>
   <?php endforeach; ?>
