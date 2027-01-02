@@ -75,7 +75,7 @@ final class EngineeringReplayTest extends TestCase
         $def = $this->def(true);
         $second = $def['enrichment']['rules'][0];
         $second['id'] = 'art2';
-        $second['output']['target'] = 'enrichment.article2';
+        $second['output']['target'] = 'enrichment.article_second';
         $def['enrichment']['rules'][] = $second;
         $records = $enrich = [];
         for ($i = 1; $i <= 200; $i++) {
