@@ -97,7 +97,9 @@ export function normalizeItem(item, source, map = {}, { feed = false, detectLink
     if (de) { const [, d, m, y, hh = '0', mi = '0', ss = '0'] = de; const t = Date.UTC(+y, +m - 1, +d, +hh, +mi, +ss); const o = new Date(t); return o.getUTCDate() === +d && o.getUTCMonth() === +m - 1 && +hh < 24 && +mi < 60 ? o.toISOString() : null; }
     if (/^\d{1,2}\/\d{1,2}\/\d{2,4}/.test(s)) return null;
     const naive = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s); // ohne Zone: als UTC lesen
-    const t = Date.parse(naive ? s.replace(' ', 'T') + 'Z' : s); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+    // CERT-EU liefert RFC822 mit expliziter CET/CEST-Zone. Nur diese beiden eindeutigen Endungen übersetzen, keine andere Zone raten.
+    const zoned = s.replace(/\s(CET|CEST)$/, (_, zone) => zone === 'CET' ? ' +0100' : ' +0200');
+    const t = Date.parse(naive ? s.replace(' ', 'T') + 'Z' : zoned); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
   const attributes = {}; // Zielfelder attr:<name> (Kennzahlen wie CVSS/EPSS), höchstens 8, nur Skalare
   for (const t of Object.keys(m)) { const a = /^attr:([a-z][a-z0-9_]{0,19})$/.exec(t); if (a && Object.keys(attributes).length < 8) { const v = get(t); if (v !== '') attributes[a[1]] = clean(v, 120); } }
   const evidence = []; // Verweise: Zielfeld references (Pfad[].feld) und – bei detectLinks – https-Adressen aus der Zusammenfassung

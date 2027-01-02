@@ -21,7 +21,7 @@ function server(over = {}) {
       case 'heartbeat': hb++; return { status: 200, body: { stop: over.stopAt && hb >= over.stopAt ? over.stop : null } };
       case 'draft': return { status: 200, body: { version: 1, configHash: 'a'.repeat(64) } };
       case 'report': return { status: 200, body: { stored: true } };
-      case 'replay': if (over.replay === false) return { status: 503, body: {} }; return { status: 200, body: over.replayBody ?? { status: 'ok', isolated: true, committed: false, stages: { persistence: { status: 'ok', records: { new: 2, changed: 0, same: 0 }, enrichment: { stored: 0, rejected: 0 } }, knowledge: { status: 'ok', items: 2 }, mcp: { status: 'ok', tool: 'knowledge_get_item', checked: 2, ok: 2 } }, items: [{ id: 1, title: 'R1', summary: '', url: 'https://example.org/r1', source: 'x', identifiers: [], references: [] }] } };
+      case 'replay': if (over.replay === false) return { status: 503, body: {} }; return { status: 200, body: over.replayBody ?? { status: 'ok', isolated: true, committed: false, stages: { persistence: { status: 'ok', records: { new: 2, changed: 0, same: 0 }, enrichment: { stored: 0, rejected: 0 } }, knowledge: { status: 'ok', items: 2 }, mcp: { status: 'ok', tool: 'knowledge_get_item', checked: 2, ok: 2 } }, items: [{ id: 1, title: 'R1', summary: '', url: 'https://example.org/r1', source: 'x', identifiers: [], references: [] }, { id: 2, title: 'R2', summary: '', url: 'https://example.org/r2', source: 'x', identifiers: [], references: [] }] } };
       case 'finish': return { status: 200, body: { applied: true, state: body.state } };
       default: return { status: 400, body: {} };
     }
@@ -93,4 +93,13 @@ test('AP13: erneutes Testen — Seed (Entwurfsversion/aktive Definition) und ber
   await run(s);
   const hb = s.calls.filter((c) => c.op === 'heartbeat').at(-1); assert.ok(hb.used.requests >= 98 && hb.used.iterations >= 2, 'Verbrauch ist kumulativ');
   const fin = s.calls.at(-1); assert.ok(['exhausted', 'done', 'failed'].includes(fin.state)); const dr = s.calls.find((c) => c.op === 'draft'); if (dr) assert.equal(dr.config.name, 'Seed', 'Seed ist die Ausgangskonfiguration');
+});
+
+
+test('alter Replay-Server darf bei stiller Record-/Knowledge-Kürzung nicht als bestanden gelten', async () => {
+  const s = server({ replayBody: { status: 'ok', stages: { persistence: { status: 'ok', records: { new: 1, changed: 0, same: 0 }, enrichment: { stored: 0, rejected: 0 } }, knowledge: { status: 'ok', items: 1 }, mcp: { status: 'ok', checked: 1, ok: 1 } }, items: [{ id: 1, title: 'R1' }] } });
+  await run(s);
+  const report = s.calls.find((c) => c.op === 'report' && c.kind === 'dryrun');
+  assert.equal(report.metrics.stages.find((s) => s.stage === 'persistence').status, 'failed');
+  assert.equal(report.metrics.verdict, 'fail');
 });

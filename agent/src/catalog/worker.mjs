@@ -236,7 +236,7 @@ export class CatalogWorker {
     let sent = 0;
     if (pub) { // nur öffentliche Catalogs: Ergebnisse (ohne Rohinhalte) und Messwerte an den Server; privat bleibt am Agent
       this.store.outboxPut(c.key, items, this.now());
-      const runs = Object.entries(res.metrics.byRule).map(([rule, m]) => ({ rule, requests: m.requests, cacheHits: m.cacheHits, ok: m.ok, failed: m.failed, skipped: m.skipped, bytes: m.bytes, ms: m.ms, codes: m.codes }));
+      const runs = Object.entries(res.metrics.byRule).map(([rule, m]) => ({ rule, requests: m.requests, cacheHits: m.cacheHits, ok: m.ok, failed: m.failed + (m.unavailable ?? 0), skipped: m.skipped + (m.deferred ?? 0), bytes: m.bytes, ms: m.ms, codes: m.codes }));
       sent = (await this.#flushOutbox(c, out, runs)).stored;
     }
     if (spec) { // Bericht erst NACH der Übertragung: gespeichert bestätigt (stored) statt nur „verarbeitet“; Zähler, nie Inhalte

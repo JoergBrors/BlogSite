@@ -70,6 +70,36 @@ final class EngineeringReplayTest extends TestCase
         self::assertSame($before, [$this->cnt('SELECT COUNT(*) FROM catalogs'), $this->cnt('SELECT COUNT(*) FROM catalog_records'), $this->cnt('SELECT COUNT(*) FROM catalog_versions')], 'keine produktiven Schreibzugriffe');
     }
 
+    public function testFull200RecordAnd400EnrichmentReplayNeverSilentlyTruncates(): void
+    {
+        $def = $this->def(true);
+        $second = $def['enrichment']['rules'][0];
+        $second['id'] = 'art2';
+        $second['output']['target'] = 'enrichment.article2';
+        $def['enrichment']['rules'][] = $second;
+        $records = $enrich = [];
+        for ($i = 1; $i <= 200; $i++) {
+            $id = 'r' . $i;
+            $url = 'https://example.org/' . $id;
+            $cve = 'CVE-2099-' . (1000 + $i);
+            $records[] = ['_src' => 's1', 'external_id' => $id, 'title' => 'Release ' . $cve, 'summary' => 'Fix', 'canonical_url' => $url, 'published_at' => '2026-12-01T10:00:00Z', 'trust_level' => 'official'];
+            foreach (['art', 'art2'] as $rule) {
+                $enrich[] = ['source' => 's1', 'external_id' => $id, 'rule' => $rule, 'status' => 'ok', 'code' => 'ok', 'schema' => 2, 'key' => hash('sha256', $id . $rule), 'data' => ['url' => $url, 'title' => $id], 'identifiers' => ['cve' => [$cve]], 'references' => [], 'provenance' => [['url' => $url, 'at' => '2026-12-31T10:00:00Z']]];
+            }
+        }
+        $r = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($def, $records, $enrich);
+        self::assertSame('ok', $r['status'], json_encode($r['stages']));
+        self::assertSame(200, $r['stages']['persistence']['records']['new']);
+        self::assertSame(400, $r['stages']['persistence']['enrichment']['stored']);
+        self::assertSame(0, $r['stages']['persistence']['enrichment']['rejected']);
+        self::assertSame('ok', $r['stages']['persistence']['status']);
+        self::assertSame(200, $r['stages']['knowledge']['items']);
+        self::assertCount(200, $r['items']);
+        self::assertSame(0, $r['leftover']);
+        $over = (new EngineeringReplay($this->pdo, fn() => $this->t))->run($def, array_merge($records, [$records[0]]), []);
+        self::assertSame(['error', 'replay_limit_exceeded'], [$over['status'], $over['code']]);
+    }
+
     public function testDeepLinkDocumentsAreStoredIndexedAndReadableViaMcpThenRolledBack(): void
     {
         $def = $this->def(true);
