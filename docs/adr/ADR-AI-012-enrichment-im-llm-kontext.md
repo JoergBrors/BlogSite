@@ -13,3 +13,6 @@ Status: umgesetzt auf Branch `feature/enrichment-e2e`, nicht deployt; wirkt erst
 
 ## Grenzen
 Der Snapshot-Zeitpunkt der Auswahl ist der Planzeitpunkt (`plan.now`); eine eigene Snapshot-Kennung des Servers gibt es nicht. Pipeline-Monitoring (ADR-MONITOR-004) und die Kompatibilitätsmatrix sind nicht umgesetzt.
+
+## Kennungsabdeckung im kompakten Kontext (2027-01-02)
+Der kompakte Kontext enthält bei ausreichendem Zeichenbudget einen begrenzten Index validierter Kennungen aus den Eingabedatensätzen. Details können weiterhin ausgelassen sein; die Zahl ausgelassener Kennungen und Detaildatensätze wird explizit ausgewiesen. Der Engineering-Report vergleicht die vollständige Stichprobe gegen den tatsächlichen Text und weist Rücklese-, Detail- und Kennungsabdeckung getrennt aus; die 100-%-Schwelle bleibt unverändert. Regression: `agent/test/context-enrichment.test.mjs`.

@@ -79,3 +79,19 @@ test('F-25: Deep-Link-Dokumente erscheinen begrenzt im Kontext, Fehler als nicht
   assert.ok(!t.includes('Doc 4'), 'höchstens 3 Dokumente');
   assert.ok(t.length < 1700, 'Länge begrenzt');
 });
+
+
+test('Kennungsindex hält auch aus Platzgründen ausgelassene Detailkennungen im kompakten Kontext sichtbar', () => {
+  const entries = Array.from({ length: 60 }, (_, j) => {
+    const id = 'CVE-2099-' + String(1000 + j);
+    return { title: id, external_id: id, source: 'feed', summary: 'Beschreibung '.repeat(60), knowledge: { identifiers: [{ type: 'cve', value: id }] } };
+  });
+  const result = buildContext(entries, { format: 'compact', maxChars: 10000 });
+  assert.ok(result.omitted.records > 0);
+  assert.equal(result.identifierIndex.omitted, 0);
+  for (const e of entries) assert.ok(result.text.includes(e.external_id));
+  assert.match(result.text, /Details ggf. ausgelassen/);
+  const short = buildContext(entries, { format: 'compact', maxChars: 1500 });
+  assert.ok(short.identifierIndex.omitted > 0);
+  assert.ok(short.omitted.records > 0);
+});

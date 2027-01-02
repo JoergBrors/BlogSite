@@ -190,11 +190,16 @@ export function evaluate(d, def, p = {}, o = {}) {
     return { id: s.id, type: s.type, appliedFreshness: applied, verdict: worst(checks), checks, unknown: checks.filter((c) => c.verdict === 'unknown').map((c) => c.id) };
   });
   const rules = Object.entries(d.rules ?? {}).map(([id, m]) => {
-    const total = (m.ok ?? 0) + (m.failed ?? 0); const rr = (def.enrichment?.rules ?? []).find((r) => r.id === id);
-    const checks = [check({ id: 'failed_rate', scope: id, value: total ? rate(m.failed, total) : null, threshold: prof.rule.maxFailedRate, op: 'max', evidence: Object.entries(m.codes ?? {}).filter(([c]) => c !== 'ok').map(([code, n]) => ({ rule: id, code, n })) }),
+    const total = (m.ok ?? 0) + (m.failed ?? 0) + (m.unavailable ?? 0); const rr = (def.enrichment?.rules ?? []).find((r) => r.id === id);
+    // Aufgeschoben ist nicht fehlgeschlagen. Unavailable bleibt als erfolgloser tatsächlicher Versuch im Nenner/Zähler.
+    // Ohne ausgeführten Versuch: unknown statt falschem PASS; alle Status bleiben als Messwerte sichtbar.
+    const failures = (m.failed ?? 0) + (m.unavailable ?? 0);
+    const evidence = Object.entries(m.statusCodes ? { ...m.statusCodes.failed, ...m.statusCodes.unavailable } : (m.codes ?? {})).filter(([c]) => !['ok', 'limit', 'cache_miss', 'no_input', 'condition_false'].includes(c)).map(([code, n]) => ({ rule: id, code, n }));
+    const counts = { attempted: total, ok: m.ok ?? 0, failed: m.failed ?? 0, unavailable: m.unavailable ?? 0, deferred: m.deferred ?? 0, skipped: m.skipped ?? 0, noInput: m.statusCodes?.skipped?.no_input ?? m.codes?.no_input ?? 0 };
+    const checks = [check({ id: 'failed_rate', scope: id, value: total ? rate(failures, total) : null, threshold: prof.rule.maxFailedRate, op: 'max', evidence: [...evidence.slice(0, 2), counts], why: `Ausgeführt: ${total}; erfolgreich: ${counts.ok}; fehlgeschlagen: ${counts.failed}; nicht verfügbar: ${counts.unavailable}; aufgeschoben: ${counts.deferred}; übersprungen: ${counts.skipped} (davon ohne Eingangsdaten: ${counts.noInput}).` }),
       check({ id: 'provenance', scope: id, value: rr ? rr.output?.includeProvenance === true : null, critical: false }),
       check({ id: 'cost_known', scope: id, na: true, value: null, why: 'Regel ohne Modellaufruf: Geldkosten entstehen nicht; Requests und Bytes sind gemessen' })];
-    return { id, type: rr?.type ?? null, verdict: worst(checks.filter((c) => c.id !== 'cost_known')), measured: { requests: m.requests ?? 0, cacheHits: m.cacheHits ?? 0, bytes: m.bytes ?? 0, ms: m.ms ?? 0, ok: m.ok ?? 0, failed: m.failed ?? 0 }, checks, unknown: checks.filter((c) => c.verdict === 'unknown').map((c) => c.id) };
+    return { id, type: rr?.type ?? null, verdict: worst(checks.filter((c) => c.id !== 'cost_known')), measured: { requests: m.requests ?? 0, cacheHits: m.cacheHits ?? 0, bytes: m.bytes ?? 0, ms: m.ms ?? 0, ok: m.ok ?? 0, failed: m.failed ?? 0, unavailable: m.unavailable ?? 0, deferred: m.deferred ?? 0, skipped: m.skipped ?? 0, attempted: total, noInput: counts.noInput }, checks, unknown: checks.filter((c) => c.verdict === 'unknown').map((c) => c.id) };
   });
   const PRIMARY = /^(CVE-\d{4}-\d{4,7}|GHSA(?:-[2-9cfghjmpqrvwx]{4}){3})$/i; // nur Datensätze, deren eigene Kennung die Schwachstelle ist, sind vergleichbar (Erwähnungen in Titeln anderer Beiträge nicht)
   const byId = new Map(); for (const r of recs) { const m = PRIMARY.exec(String(r.id ?? '').trim()); if (m) { const k = String(r.id).toUpperCase(); (byId.get(k) ?? byId.set(k, []).get(k)).push(r); } }
@@ -207,7 +212,7 @@ export function evaluate(d, def, p = {}, o = {}) {
   const chainWhy = dryFailedStages.length ? `Laufzeit: ${dryFailedStages.map((s) => `${s.stage} (${[...new Set((s.out?.rejectedItems ?? []).map((x) => `${x.code}${x.reason ? ':' + x.reason : ''}`)).values(), ...(s.out?.rejectedItems?.length ? [] : (s.errors ?? []).slice(0, 2))].join(', ') || 'fehlgeschlagen'})`).join('; ')}. Kein Datenqualitätsfehler einer Quelle.` : undefined;
   const comp = [
     { ...check({ id: 'chain_without_failed_stage', scope: 'component', value: d.code === 'ok' ? dryFailed.length === 0 : null, critical: true, evidence: chainEvidence, why: chainWhy }), ...(dryFailed.length ? { cause: 'runtime' } : {}) },
-    check({ id: 'identifier_in_llm_context', scope: 'component', na: !idTotal && !!llm && llm.status === 'ok', why: idTotal ? undefined : 'keine Kennungen im Bestand: nichts in den Kontext zu übernehmen', value: idTotal ? rate(llm.out.identifiersInContext, idTotal) : null, threshold: prof.component.minIdentifierInContext, op: 'min' }),
+    check({ id: 'identifier_in_llm_context', scope: 'component', na: !idTotal && !!llm && llm.status === 'ok', why: idTotal ? undefined : 'keine Kennungen im Bestand: nichts in den Kontext zu übernehmen', value: idTotal ? rate(llm.out.identifiersInContext, idTotal) : null, threshold: prof.component.minIdentifierInContext, op: 'min', evidence: llm?.out ? [{ identifiers: idTotal, included: llm.out.identifiersInContext, missing: llm.out.identifiersMissing, readBackItems: llm.out.readBackItems, includedItems: llm.out.itemsInContext, omitted: llm.out.omitted, identifierIndex: llm.out.identifierIndex }] : [] }),
     (() => { // Deep Links: Nachweis nur durch tatsächlich abgerufene, gespeicherte und über MCP lesbare Dokumente (keine Aussage ohne Ausführung)
       const dl = d.stages?.find((s) => s.stage === 'deeplinks'); const o = dl?.out; const on = !!dl && dl.status !== 'skipped';
       if (!on) return check({ id: 'deeplink_documents', scope: 'component', na: true, value: null, why: dl?.na ?? 'Deep Links nicht geprüft (linkPolicy nicht aktiviert oder Stufe nicht ausgeführt)' });

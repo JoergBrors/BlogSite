@@ -17,8 +17,8 @@ use BlogSite\Mcp\{Jobs, McpServer, ResearchTools};
  */
 final class EngineeringReplay
 {
-    public const MAX_RECORDS = 100;
-    public const MAX_ENRICH = 400;
+    public const MAX_RECORDS = 200; // identisch mit der maximalen Dry-Run-Stichprobe am Agent
+    public const MAX_ENRICH = self::MAX_RECORDS * CatalogSchemaV2::MAX_RULES;
     public const MAX_DOCS = 20;
     public const MAX_FACTS = 500;
 
@@ -36,8 +36,10 @@ final class EngineeringReplay
         if (($definition['visibility'] ?? 'public') !== 'public') {
             return ['status' => 'blocked', 'code' => 'private_not_replayed', 'note' => 'Private Catalogs werden nicht zentral wiedergegeben.'];
         }
-        $records = array_slice($records, 0, self::MAX_RECORDS);
-        $enrich = array_slice($enrich, 0, self::MAX_ENRICH);
+        // Eine zu große Stichprobe ist ein expliziter Fehler, niemals eine teilweise grüne Übernahme.
+        if (count($records) > self::MAX_RECORDS || count($enrich) > self::MAX_ENRICH) {
+            return ['status' => 'error', 'code' => 'replay_limit_exceeded', 'submitted' => ['records' => count($records), 'enrichment' => count($enrich)], 'limits' => ['records' => self::MAX_RECORDS, 'enrichment' => self::MAX_ENRICH]];
+        }
         $key = 'replay-' . bin2hex(random_bytes(6));
         $definition['id'] = $key;
         $definition['visibility'] = 'public';
@@ -68,17 +70,33 @@ final class EngineeringReplay
             }
             $en = ['stored' => 0, 'rejected' => 0, 'reasons' => []];
             if ($enrich !== [] && (int) ($definition['schemaVersion'] ?? 1) === 2) {
-                $res = (new EnrichmentStore($this->pdo, $this->now))->store($repo, ['catalog' => $key, 'results' => array_map(static fn($x) => ['source' => (string) ($x['source'] ?? '')] + $x, $enrich)]);
-                $en['stored'] = (int) ($res['stored'] ?? 0);
-                $en['rejected'] = (int) ($res['rejected'] ?? 0);
-                $en['reasons'] = $res['reasons'] ?? [];
-                $en['rejectedItems'] = array_slice(array_values(array_map(static fn($a) => ['k' => (string) ($a['k'] ?? ''), 'r' => (string) ($a['r'] ?? '')], array_filter((array) ($res['acks'] ?? []), static fn($a) => ($a['s'] ?? '') === 'rejected'))), 0, 20);
+                $enrichStore = new EnrichmentStore($this->pdo, $this->now);
+                $en['rejectedItems'] = [];
+                foreach (array_chunk($enrich, EnrichmentStore::MAX_RESULTS) as $batch) {
+                    $res = $enrichStore->store($repo, ['catalog' => $key, 'results' => array_map(static fn($x) => ['source' => (string) ($x['source'] ?? '')] + $x, $batch)]);
+                    $en['stored'] += (int) ($res['stored'] ?? 0);
+                    $en['rejected'] += (int) ($res['rejected'] ?? 0);
+                    foreach (($res['reasons'] ?? []) as $reason => $n) {
+                        $en['reasons'][$reason] = ($en['reasons'][$reason] ?? 0) + (int) $n;
+                    }
+                    $rejectedItems = array_values(array_map(static fn($a) => ['k' => (string) ($a['k'] ?? ''), 'r' => (string) ($a['r'] ?? '')], array_filter((array) ($res['acks'] ?? []), static fn($a) => ($a['s'] ?? '') === 'rejected')));
+                    $en['rejectedItems'] = array_slice(array_merge($en['rejectedItems'], $rejectedItems), 0, 20);
+                    if (count($res['acks'] ?? []) !== count($batch)) {
+                        $out['stages']['persistence']['errors'][] = 'incomplete_enrichment_ack';
+                    }
+                }
+                if ($en['stored'] + $en['rejected'] !== count($enrich)) {
+                    $out['stages']['persistence']['errors'][] = 'incomplete_enrichment_replay';
+                }
+            }
+            if ($stored['new'] + $stored['changed'] + $stored['same'] !== count($records) || $stored['dropped'] !== 0) {
+                $out['stages']['persistence']['errors'][] = 'incomplete_record_replay';
             }
             $out['stages']['persistence'] = ($out['stages']['persistence'] ?? []) + ['status' => ($out['stages']['persistence']['errors'] ?? []) === [] && $en['rejected'] === 0 ? 'ok' : 'failed', 'records' => $stored, 'enrichment' => $en];
-            // Knowledge: genau die Auswahl, die Recherche-Komponenten erhalten
-            $items = (new KnowledgeQuery($this->pdo, $this->now))->select([$key], '', min(200, max(1, count($records))), 'full');
-            $out['stages']['knowledge'] = ['status' => count($items) > 0 || $records === [] ? 'ok' : 'failed', 'items' => count($items), 'withIdentifiers' => count(array_filter($items, static fn($i) => !empty($i['identifiers']))), 'withReferences' => count(array_filter($items, static fn($i) => !empty($i['references'])))];
-            $out['items'] = array_map(static fn($i) => array_intersect_key($i, array_flip(['id', 'title', 'summary', 'url', 'published_at', 'updated_at', 'source', 'source_id', 'vendor', 'classification', 'trust_level', 'identifiers', 'references', 'facts', 'knowledge', 'enrichmentHash', 'enrich', 'attributes', 'relevance_score', 'evidence_count'])), array_slice($items, 0, self::MAX_RECORDS));
+            // Vollständiger Replay derselben Knowledge-Projektion, ohne die produktiven Auswahl-/Zeitgrenzen zu ändern.
+            $items = (new KnowledgeQuery($this->pdo, $this->now))->select([$key], '', max(1, count($records)), 'full', true);
+            $out['stages']['knowledge'] = ['status' => count($items) === count($records) ? 'ok' : 'failed', 'items' => count($items), 'withIdentifiers' => count(array_filter($items, static fn($i) => !empty($i['identifiers']))), 'withReferences' => count(array_filter($items, static fn($i) => !empty($i['references'])))];
+            $out['items'] = array_map(static fn($i) => array_intersect_key($i, array_flip(['id', 'external_id', 'title', 'summary', 'url', 'published_at', 'updated_at', 'source', 'source_id', 'vendor', 'classification', 'trust_level', 'identifiers', 'references', 'facts', 'knowledge', 'enrichmentHash', 'enrich', 'attributes', 'relevance_score', 'evidence_count'])), $items);
             $out['stages']['documents'] = $this->documents($repo, $key, $definition, $documents, $documentFailures);
             $out['stages']['facts'] = $this->facts($repo, $key, $definition, $facts);
             // MCP: über das echte Werkzeug (JSON-RPC-Pfad von McpServer) für den ersten Eintrag

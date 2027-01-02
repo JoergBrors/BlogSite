@@ -85,3 +85,29 @@ test('toFindings: schlechteste zuerst; critical nur bei tatsächlichem Fehler', 
   const g = await run(mk([S('f')]), FX({ 'https://feeds.example/f': feed(item(1), item(2)) }));
   assert.ok(toFindings(g.q).every((x) => !x.critical), 'gute Prüfungen tragen kein critical-Flag');
 });
+
+
+test('Security Radar: Deferred durch Abrufbudget sind kein Fetch-Fehler, bleiben aber sichtbar', async () => {
+  const rule = { ...RULE, limits: { ...RULE.limits, maxPerRun: 1 } };
+  const cat = mk([S('f')], [rule]);
+  const { d, q } = await run(cat, FX({ 'https://feeds.example/f': feed(item(1), item(2)) }));
+  assert.equal(d.rules.art.ok, 1);
+  assert.equal(d.rules.art.failed, 0);
+  assert.equal(d.rules.art.deferred, 1);
+  assert.equal(chk(q, 'failed_rate', 'art').value, 0);
+  assert.match(chk(q, 'failed_rate', 'art').why, /aufgeschoben: 1/);
+  const none = evaluate({ ...d, rules: { art: { ok: 0, failed: 0, deferred: 2, skipped: 0, codes: { limit: 2 } } } }, cat.definition, undefined, { now: NOW });
+  assert.equal(chk(none, 'failed_rate', 'art').verdict, 'unknown', 'kein tatsächlicher Versuch ist kein PASS');
+  const error = evaluate({ ...d, rules: { art: { ok: 1, failed: 1, deferred: 8, skipped: 1, codes: { ok: 1, http_500: 1, limit: 8, no_input: 1 }, statusCodes: { ok: { ok: 1 }, failed: { http_500: 1 }, deferred: { limit: 8 }, skipped: { no_input: 1 } } } } }, cat.definition, undefined, { now: NOW });
+  assert.equal(chk(error, 'failed_rate', 'art').value, 0.5);
+  assert.equal(chk(error, 'failed_rate', 'art').verdict, 'fail');
+  assert.match(chk(error, 'failed_rate', 'art').why, /ohne Eingangsdaten: 1/);
+});
+
+test('CERT-EU RFC822: CET/CEST sind explizite UTC-Abweichungen', async () => {
+  const fx = { 'https://feeds.example/f': feed(item(1, 'Mon, 21 Dec 2026 16:48:57 CET'), item(2, 'Fri, 21 Aug 2026 16:48:57 CEST')) };
+  const { d, q } = await run(mk([S('f')], []), fx);
+  assert.equal(chk(q, 'date_coverage', 'f').value, 1);
+  assert.equal(d.recordsOut[0].published, '2026-12-21T15:48:57.000Z');
+  assert.equal(d.recordsOut[1].published, '2026-08-21T14:48:57.000Z');
+});

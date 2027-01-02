@@ -62,13 +62,26 @@ export function buildContext(rawItems, { maxChars = 55_000, summaryChars = 600, 
   const ids = new Map(); if (compact) for (const i of items) { const k = i.source ?? i.source_id; if (k && !ids.has(k)) ids.set(k, 's' + (ids.size + 1)); }
   const legend = compact ? `${LEGEND} Quellen: ${[...ids].map(([k, v]) => `${v}=${clean(k, 60)}`).join('; ')}.` : '';
   const line = compact ? (i) => compactLine(i, summaryChars, ids) : (i) => lineOf(i, summaryChars);
-  const head = stats(items, { since, now }) + (legend ? ' ' + legend : ''); const kept = []; let used = head.length;
+  // Kompakter Kennungsindex: auch bei ausgelassenen Detailzeilen bleiben validierte Kennungen sichtbar.
+  // Explizit begrenzt; fehlende Detailzeilen und ggf. gekürzte Kennungen werden weiterhin ausgewiesen.
+  const indexPattern = /\b(?:CVE-\d{4}-\d{4,7}|GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|ADV\d{6}|CWE-\d{1,5})\b/gi;
+  const indexed = compact ? [...new Set(rawItems.flatMap((i) => {
+    const known = (i.knowledge?.identifiers ?? i.identifiers ?? []).map((x) => typeof x === 'string' ? x : x.value);
+    return ([...known, i.external_id, i.title, i.summary, ...Object.values(i.attributes ?? {})].join(' ').match(indexPattern) ?? []).map((v) => /^GHSA-/i.test(v) ? 'GHSA-' + v.slice(5).toLowerCase() : v.toUpperCase());
+  }))] : [];
+  const head0 = stats(items, { since, now }) + (legend ? ' ' + legend : '');
+  const indexPrefix = ' Kennungsindex (Details ggf. ausgelassen; über die Quelle/MCP nachladen): ';
+  const indexLimit = Math.max(0, Math.min(Math.floor(maxChars * 0.2), maxChars - head0.length - 200));
+  const indexKept = []; let indexChars = indexPrefix.length + 64;
+  for (const id of indexed) { if (indexChars + id.length + 2 > indexLimit) break; indexKept.push(id); indexChars += id.length + 2; }
+  const index = indexKept.length ? indexPrefix + indexKept.join(', ') + (indexKept.length < indexed.length ? `; ${indexed.length - indexKept.length} weitere Kennungen ausgelassen.` : '.') : '';
+  const head = head0 + index; const kept = []; let used = head.length;
   for (const i of items) { const n = line(i).length + 1; if (used + n > maxChars) break; kept.push(i); used += n; }
   const omittedEnriched = items.slice(kept.length).filter((i) => (i.knowledge?.results ?? []).length > 0).length;
   const low = lowItems > 0 && items.length < lowItems ? ` Hinweis zur Datenbasis: Im Zeitraum gibt es nur ${items.length} Eintrag${items.length === 1 ? '' : 'e'} (erwartet mindestens ${lowItems}). Weise im Bericht ausdrücklich auf die dünne Datenlage hin und ergänze nichts, was nicht in den Daten steht.` : '';
   const inc = enrichPending > 0 ? ` Hinweis: Die Anreicherung der Datenquellen ist noch nicht abgeschlossen (${enrichPending} offen); Angaben zu Kennungen und Details können unvollständig sein.` : '';
   const header = `${head}${kept.length < items.length ? ` Wegen der Kontextgrenze sind nur ${kept.length} von ${items.length} Einträgen enthalten${omittedEnriched ? ` (ausgelassen: ${omittedEnriched} angereicherte Einträge)` : ''}.` : ''}${low}${inc}`;
-  return { items: kept, header, text: header + '\n\n' + kept.map(line).join('\n'), dropped: items.length - kept.length, omitted: { records: items.length - kept.length, enriched: omittedEnriched }, chars: used, tokensEst: estimateTokens(used, charsPerToken), format: compact ? 'compact' : 'legacy', duplicates: rawItems.length - items.length };
+  return { items: kept, header, text: header + '\n\n' + kept.map(line).join('\n'), dropped: items.length - kept.length, omitted: { records: items.length - kept.length, enriched: omittedEnriched }, chars: used, tokensEst: estimateTokens(used, charsPerToken), format: compact ? 'compact' : 'legacy', duplicates: rawItems.length - items.length, identifierIndex: { total: indexed.length, included: indexKept.length, omitted: indexed.length - indexKept.length } };
 }
 
 /** Aktualisierungsmodus: bisheriger Artikel als Datenblock und Zusatzanweisung (nach dem Setzen von catalog_docs aufrufen). */

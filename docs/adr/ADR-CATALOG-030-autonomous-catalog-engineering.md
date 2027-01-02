@@ -10,3 +10,10 @@ Status: **Entwurf** (Umsetzung AP1–AP10 lokal fertig, Abnahme synthetisch) (Br
 
 ## Folgen
 Neue Tabellen `eng_*` (Migration 064, additiv), Agent-Befehl `catalog.probe`, Quality Gate, Zustandsautomat, Cockpit-Bereich „Freigaben“. Keine Änderung aktiver Konfigurationen ohne Administrator.
+
+## Regressionskorrektur: Security-Radar-Pilot 2.0.4 (2027-01-02)
+- Agent-Dry-Run und isolierter Server-Replay verarbeiten dieselbe Stichprobe bis 200 Datensätze; eine Überschreitung wird ausdrücklich abgelehnt. Anreicherungen werden im Replay innerhalb derselben Rollback-Transaktion in begrenzten Store-Batches ausgewertet und alle Quittungen gezählt. Produktionsseitige Request-Limits und Knowledge-Auswahl bleiben unverändert.
+- Eine vollständige Knowledge-Projektion ist nur für den isolierten Replay-Catalog in einer Transaktion möglich. Persistenz- und Knowledge-Stufe werden bei fehlender Übernahme nicht als bestanden gezählt.
+- `deferred` (Budget/Cache) und `skipped` (z. B. kein Eingang) sind keine fehlgeschlagenen Abrufe. `unavailable` bleibt ein erfolgloser tatsächlicher Versuch. Ergebnis und Evidence unterscheiden die Status; ohne tatsächlichen Versuch bleibt die Fehlerrate UNKNOWN. Keine Änderung der Quality-Profile.
+- Eindeutige CET/CEST-Endungen in RFC822-RSS-Datumswerten werden explizit in UTC-Offsets überführt.
+- Engine-Revision `2027-01-02-quality-1` trennt frühere Cache-Ergebnisse. Regressionen: `agent/test/quality.test.mjs`, `agent/test/context-enrichment.test.mjs`, `tests/Unit/EngineeringReplayTest.php`. Keine produktive Aktivierung durch die Änderung.

@@ -39,8 +39,12 @@ export function remoteSink({ call, token, draft }) {
       const itemized = (p.enrichment?.rejectedItems ?? []).map((x) => { const it = byKey.get(x.k); return { id: safe(it?.external_id ?? '-'), src: it ? safe(it.source) : null, rule: it ? safe(it.rule) : null, code: 'enrichment_rejected', reason: /^[a-z0-9_:.-]{1,40}$/.test(String(x.r)) ? String(x.r) : 'unknown' }; });
       const firstReason = Object.keys(p.enrichment?.reasons ?? {})[0] ?? null; // ältere Server liefern nur Zähler je Grund
       const bad = (p.errors ?? []).map((e) => ({ id: '-', code: String(e).slice(0, 40) })).concat(itemized, Array.from({ length: Math.max(0, (p.enrichment?.rejected ?? 0) - itemized.length) }, () => ({ id: '-', src: null, rule: null, code: 'enrichment_rejected', reason: firstReason })));
-      if (r.body.status === 'error') bad.push({ id: '-', code: 'replay_error' });
-      return { stored: (n.new ?? 0) + (n.changed ?? 0) + (n.same ?? 0), rejected: bad };
+      if (r.body.status === 'error') bad.push({ id: '-', code: String(r.body.code ?? 'replay_error').slice(0, 40) });
+      const stored = (n.new ?? 0) + (n.changed ?? 0) + (n.same ?? 0);
+      if (stored !== records.length || (n.dropped ?? 0) > 0) bad.push({ id: '-', code: 'incomplete_record_replay' });
+      if ((p.enrichment?.stored ?? 0) + (p.enrichment?.rejected ?? 0) !== items.length) bad.push({ id: '-', code: 'incomplete_enrichment_replay' });
+      if (!Array.isArray(r.body.items) || r.body.items.length !== records.length) bad.push({ id: '-', code: 'incomplete_knowledge_replay' });
+      return { stored, rejected: bad };
     } };
   return sink;
 }

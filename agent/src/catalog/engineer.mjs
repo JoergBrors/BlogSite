@@ -41,7 +41,7 @@ export function lightValidate(def) {
  *   budget?:object, profile?:object, state?:object|null, persist?:(st:object)=>void, shouldStop?:(st:object)=>('pause'|'cancel'|null), validate?:(def:object)=>string[], now?:()=>number, quality?:object}} o
  */
 /** Revision der Auswertungslogik: erhöhen, wenn sich Ergebnisse gleicher Eingaben ändern können (entwertet Zwischenspeicher alter Stände). */
-export const ENGINE_REV = '2027-01-01-transport-1';
+export const ENGINE_REV = '2027-01-02-quality-1';
 export async function runEngineering(o) {
   const now = o.now ?? Date.now; const b = Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, Math.max(1, Math.min(v, Number(o.budget?.[k] ?? v)))]));
   const st = o.state ?? { goal: o.goal, status: 'running', iteration: o.used0?.iterations ?? 0, used: { requests: o.used0?.requests ?? 0, fixtureHits: o.used0?.fixtureHits ?? 0, cacheHits: o.used0?.cacheHits ?? 0, seconds: o.used0?.seconds ?? 0, wallMs: o.used0?.wallMs ?? (o.used0?.seconds ?? 0) * 1000, iterations: o.used0?.iterations ?? 0 }, cache: {}, probes: {}, draft: null, base: o.seed ?? null, history: [], steps: [], fixes: [], urls: {}, finding: null, recommendation: null, startedAt: now() };
