@@ -53,6 +53,12 @@ Nur Vorbereitung. Nichts davon ist ausgeführt: kein Tag, kein Release, kein Pak
 - Auswirkung: Läufe mit zu knappem Limit kosten bis zu doppelt so viel (beide Versuche werden berechnet) oder schlagen sichtbar fehl, statt einen abgeschnittenen Artikel zur Freigabe zu bringen. Bereits gespeicherte abgeschnittene Artikel bleiben und müssen per Aktualisierungslauf neu erzeugt werden.
 - Version in `agent/package.json` und Lockfile: **0.2.3** (Tag `agent-v0.2.3` und Pakete erst nach Freigabe). Support-Seiten nennen bis zum Release 0.2.0.
 
+## Agent 0.2.10 (Version gesetzt, nicht veröffentlicht) – PDF-Textqualität
+
+- Neu gegenüber 0.2.9: PDF-Adapter Version 2 (Objektströme, ToUnicode/CID/Differences, Textqualitätsprüfung, optionaler Fallback-Haken), Berichte des Reenrichment-Laufs erst nach der Übertragung (ADR-CATALOG-033/034). Server-Migrationen 081 und 082 (beim ersten Seitenaufruf nach dem Deploy).
+- Nur DEV: nicht getaggt, kein Release-Image. Lokales Image (`agent/Dockerfile`, `BUILD_COMMIT`) gebaut; Umstellung der Runtime „Testdocker“ nur durch den Betreiber, das Datenvolumen `/data` bleibt.
+- Rückfall: Image/Version 0.2.9; die Server-Spalten bleiben ungenutzt, alter Agent ignoriert sie.
+
 ## Agent 0.2.8 (Version gesetzt, Release vorbereitet) – Runtime Health V2, Adapter-Tests
 
 - Noch nicht versioniert, getaggt oder veröffentlicht. Der Agent-Teil (`agent/src/runtime-health.mjs`) meldet Fähigkeiten, Komponentenzustand und Zeit, wertet die Antwort des Servers nur zur Anzeige und zum Sync-Takt aus und zeigt die Matrix im lokalen Cockpit. Reihenfolge: Server zuerst (Migration 070 läuft automatisch), danach Agent. Ein Agent 0.2.7 bleibt kompatibel; er meldet nur `commands`. Bericht: [RUNTIME-HEALTH-V2](RUNTIME-HEALTH-V2.md).
