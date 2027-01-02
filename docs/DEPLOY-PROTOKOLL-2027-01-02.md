@@ -26,3 +26,26 @@ Der Produktiv-Agent wurde **nicht** ausgeliefert. Quellstand 0.2.10 liegt in `ma
 
 ## Rückweg
 Fehler nach dem Deploy: vorherigen Stand über denselben Workflow erneut deployen (Migrationen 081/082 sind additiv, die Spalten bleiben ungenutzt). Migration fehlgeschlagen oder unklar: nicht wiederholen, aus der Sicherung (Phase A) zurückspielen.
+
+## Nachtrag: Agent-Pakete 0.2.11 ausgeliefert (2027-01-02)
+Der Abschnitt „Agent“ oben beschreibt den Stand beim ersten Deploy und ist für die Download-Pakete überholt. Ausgelöst auf ausdrückliche Anweisung des Betreibers.
+
+| Lauf | Stand | Ergebnis |
+|---|---|---|
+| `deploy-strato` 53232509364 (`dry_run=true`, `agent_packages=true`) | `main` 45634c8 | `agent-msi` und `build` erfolgreich, `deploy` übersprungen. Pakete 0.2.11 gebaut, Prüfsummen im Lauf „OK“, Inhalt des Artefakts lesend geprüft (Version 0.2.11, keine `.pem`/`.key`/`.env`). |
+| `deploy-strato` 53232898117 (`dry_run=false`, `agent_packages=true`) | `main` 45634c8 | `agent-msi`, `build` und `deploy` erfolgreich. Freigabe in `strato-production` vom Betreiber erteilt, von uns nicht geprüft. |
+
+Online unter `https://brors.org/downloads/agent/` (nur lesend geprüft, beide Dateien heruntergeladen und gegen die veröffentlichten `.sha256` geprüft, „OK“):
+
+| Paket | Größe (Byte) | SHA-256 |
+|---|---|---|
+| `blogsite-agent-0.2.11-x64.msi` | 29803476 | `f55cc3aa2fe8e156b8224384963ce2d3754bed4f23792fb156df96f31ebed3a3` |
+| `blogsite-agent_0.2.11_amd64.deb` | 30632232 | `1559c2e4c39dcaf0688cd7b1d8ab410d383e0640a52edf56b2ab93b46a95ab07` |
+
+Antworten: beide 200, `Content-Disposition: attachment`, `nosniff`; Verzeichnis `/downloads/agent/` 404. Seite: Startseite 200, Admin 302, `/tools/migrate.php` und `/config/.env` 403, `tools/check-webroot.sh` bestanden. Maßgeblich sind die Prüfsummen der online liegenden Dateien; Trockenlauf und lokale Builds (msi `19956a31…`, deb `2711a363…`) haben wegen neuer Builds andere Werte.
+
+Das Docker-Image ist getrennt veröffentlicht: `ghcr.io/joergbrors/blogsite-agent:0.2.11@sha256:3b6f1371e9163bf770407ef40e39cea0ad820d7660e5a0d96e30d49d8128fe67` (Digest, Provenance, cosign und Start geprüft).
+
+**Nicht geprüft:** Installation und Start der Pakete (Windows und Debian), Update über eine bestehende Installation, Migrationen 081/082 und neue Admin-Funktionen auf Produktion, ob die Support-Seite „Agent installieren“ auf 0.2.11 verweist, Umstellung des Produktiv-Agents und der Runtime „Testdocker“. Die Pakete sind nicht signiert (SmartScreen warnt).
+
+**Rückweg:** Vorherigen Stand über denselben Workflow erneut deployen; die Pakete in `public/downloads/agent/` werden dabei nicht gelöscht (nie remote löschen), ältere Versionen bleiben erreichbar.
