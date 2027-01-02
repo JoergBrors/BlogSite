@@ -17,7 +17,9 @@ const SAFE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 /** Zusammenfassung der Stufen eines Dry-Runs; simulierte Stufen werden als solche gemeldet (zählen nicht als bestanden). */
 export function dryMetrics(dry) {
   const stages = (dry.stages ?? []).map((s) => ({ stage: s.stage, status: s.status }));
-  return { mode: dry.mode, verdict: dry.verdict, stages, simulatedStages: stages.filter((s) => s.status === 'simulated').map((s) => s.stage), dataSource: dry.dataSource ?? null, simulation: dry.simulation ?? null, usage: dry.usage ?? null, isolation: dry.isolation ?? null };
+  const dl = (dry.stages ?? []).find((s) => s.stage === 'deeplinks')?.out ?? null; // strukturierte Evidence: vollständig, paginierbar über engineering_evidence (nie als Text gekürzt)
+  const evidence = dl ? { classification: (dl.classification ?? []).slice(0, 60), factSamples: (dl.facts?.samples ?? []).slice(0, 30) } : undefined;
+  return { ...(evidence ? { evidence } : {}), mode: dry.mode, verdict: dry.verdict, stages, simulatedStages: stages.filter((s) => s.status === 'simulated').map((s) => s.stage), dataSource: dry.dataSource ?? null, simulation: dry.simulation ?? null, usage: dry.usage ?? null, isolation: dry.isolation ?? null };
 }
 
 /**

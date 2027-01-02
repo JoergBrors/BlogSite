@@ -158,7 +158,7 @@ final class DocumentRegressionTest extends TestCase
         $d = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/catalogs/examples/german-moto-masters-600.v2.catalog.json'), true);
         $v = CatalogSchema::validate($d);
         self::assertSame('blogsite.german-moto-masters-600-v2', $v['id']);
-        self::assertSame(['standing', 'rookie_standing', 'race_result'], array_column($v['factSchemas'], 'type'));
+        self::assertSame(['championship_standing', 'rookie_standing', 'race_result'], array_column($v['factSchemas'], 'type'));
         self::assertContains('pdf', $v['linkPolicy']['types']);
         foreach ($v['sources'] as $s) {
             self::assertFalse($s['enabled']);

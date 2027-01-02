@@ -54,7 +54,7 @@ test('G05 PDF-Kette: Link auf der Seite → zulässig → Abruf application/pdf 
 });
 
 test('G06 Tabellen am echten Catalog: 36 Meisterschafts- und 10 Rookie-Fakten (Kopfzeilen-Selektor), Gasttabelle und defekte Zeile nicht vermischt', () => {
-  const s = extractFacts(real, { url: `${H}/ergebnisse_600ccm/`, source: 'gmm-results', html: fx('standings-2026.html') }); assert.equal(s.byType.standing, 36); assert.equal(s.rejected.length, 1);
+  const s = extractFacts(real, { url: `${H}/ergebnisse_600ccm/`, source: 'gmm-results', html: fx('standings-2026.html') }); assert.equal(s.byType.championship_standing, 36); assert.equal(s.rejected.length, 1);
   const r = extractFacts(real, { url: `${H}/rookie-of-the-year-600ccm/`, source: 'gmm-results', html: fx('rookie-2026.html') }); assert.equal(r.byType.rookie_standing, 10);
   assert.equal(extractFacts(real, { url: `${H}/rennbericht-600ccm-lauf-1-2026/`, source: 'gmm-news', html: fx('race-01.html') }).facts.length, 0, 'keine Fakten von Seiten ohne passendes Schema');
 });

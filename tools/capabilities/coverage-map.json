@@ -842,6 +842,12 @@
     "tests/e2e/ace-apple.mjs"
    ]
   },
+  "mcp.tool.engineering_evidence": {
+   "files": [
+    "tests/Unit/EvidenceTest.php",
+    "tests/Unit/McpFullCoverageTest.php"
+   ]
+  },
   "mcp.tool.engineering_overview": {
    "files": [
     "tests/Unit/EngineeringWorkflowTest.php",

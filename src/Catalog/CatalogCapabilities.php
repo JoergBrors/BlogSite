@@ -14,8 +14,11 @@ final class CatalogCapabilities
     public const DETAILS = ['summary', 'standard', 'full'];
 
     /** @param list<string> $mcpTools Namen der registrierten MCP-Werkzeuge */
-    public static function build(array $mcpTools, string $detail = 'standard'): array
+    public static function build(array $mcpTools, string $detail = 'standard', string $section = ''): array
     {
+        if ($section === 'structured_data') {
+            return ['capabilityVersion' => self::VERSION, 'detail' => 'full', 'structuredData' => StructuredDataSchemas::build()];
+        }
         $detail = in_array($detail, self::DETAILS, true) ? $detail : 'standard';
         $runtime = CatalogSchema::RUNTIME_SOURCE_TYPES;
         $out = [
@@ -56,7 +59,7 @@ final class CatalogCapabilities
                 'paginationModes' => CatalogSchemaV2::PAGINATION_MODES,
                 'limits' => ['maxRules' => CatalogSchemaV2::MAX_RULES, 'paginationMaxPages' => CatalogSchemaV2::PAGINATION_MAX_PAGES, 'paginationMaxResults' => CatalogSchemaV2::PAGINATION_MAX_RESULTS, 'defaultRetentionDays' => CatalogSchema::DEFAULT_RETENTION],
             ],
-            'deepLinks' => ['linkTypes' => CatalogSchema::LINK_TYPES, 'contentTypes' => CatalogSchemaV2::CONTENT_TYPES, 'extractFlags' => CatalogSchemaV2::EXTRACT_FLAGS, 'mcpRead' => ['knowledge_search_documents', 'knowledge_get_document']],
+            'deepLinks' => ['linkTypes' => CatalogSchema::LINK_TYPES, 'contentTypes' => array_values(array_unique(array_merge(...array_values(CatalogSchema::LINK_CONTENT_TYPES)))), 'enrichmentContentTypes' => CatalogSchemaV2::CONTENT_TYPES, 'extractFlags' => CatalogSchemaV2::EXTRACT_FLAGS, 'mcpRead' => ['knowledge_search_documents', 'knowledge_get_document']],
             'inputFields' => CatalogSchemaV2::INPUT_FIELDS,
             'conditions' => CatalogSchemaV2::WHEN_OPS,
             'pipelineSteps' => CatalogSchema::STEPS,
@@ -74,6 +77,7 @@ final class CatalogCapabilities
             $out['tests'] = ['enrichment_test', 'catalog_validate', 'enrichment_validate', 'catalog_diff'];
         }
         if ($detail === 'full') {
+            $out['structuredData'] = StructuredDataSchemas::build();
             $out['schemas'] = ['catalogSchemaVersions' => [1, 2], 'forbiddenKeysPattern' => 'Schlüssel mit secret/password/credential/api key/token/script/exec/eval werden abgelehnt'];
         }
         return $out;

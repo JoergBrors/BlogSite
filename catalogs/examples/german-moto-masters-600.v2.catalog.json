@@ -42,9 +42,9 @@
     },
     {
       "id": "gmm-results",
-      "name": "Offizielle 600er-Ergebnisse, Rookie, Rennberichte und Reglement",
+      "name": "Offizielle 600er-Ergebnisse, Rookie und Rennberichte",
       "type": "json",
-      "url": "https://www.german-moto-masters.de/wp-json/wp/v2/pages?slug=ergebnisse_600ccm,rookie-of-the-year-600ccm,rennberichte,reglement&_fields=id,link,title,content,date_gmt,modified_gmt",
+      "url": "https://www.german-moto-masters.de/wp-json/wp/v2/pages?slug=ergebnisse_600ccm,rookie-of-the-year-600ccm,rennberichte&_fields=id,link,title,content,date_gmt,modified_gmt",
       "trust": "official",
       "enabled": false,
       "rules": {
@@ -68,6 +68,37 @@
       "attribution": "German Moto Masters – offizielle Informationen; Ergebnisse und Termine anhand der Originalquelle prüfen.",
       "display": {
         "badge": "GMM – Ergebnisse und Reglement"
+      }
+    },
+    {
+      "id": "gmm-reglement",
+      "name": "Reglement (eigene Aktualität, gilt nie automatisch als aktuell)",
+      "type": "json",
+      "url": "https://www.german-moto-masters.de/wp-json/wp/v2/pages?slug=reglement&_fields=id,link,title,content,date_gmt,modified_gmt",
+      "trust": "official",
+      "enabled": false,
+      "rules": {
+        "map": {
+          "external_id": "link",
+          "title": "title.rendered",
+          "summary": "content.rendered",
+          "canonical_url": "link",
+          "published_at": "date_gmt",
+          "updated_at": "modified_gmt",
+          "attr:wp_id": "id"
+        },
+        "filter": []
+      },
+      "freshness": {
+        "kind": "reglements",
+        "basis": "validity",
+        "validityDays": 365,
+        "severity": "warning"
+      },
+      "maxRecords": 5,
+      "attribution": "German Moto Masters – offizielle Informationen; Ergebnisse und Termine anhand der Originalquelle prüfen.",
+      "display": {
+        "badge": "GMM – Reglement"
       }
     }
   ],
@@ -153,7 +184,78 @@
       "class": {
         "600ccm": "600"
       },
-      "season": true
+      "season": true,
+      "from": [
+        "url",
+        "title",
+        "heading",
+        "caption"
+      ],
+      "seasonFrom": [
+        "url",
+        "title",
+        "heading",
+        "caption",
+        "parent",
+        "textPattern",
+        "text"
+      ],
+      "shortYears": {
+        "century": 2000,
+        "min": 20,
+        "max": 40
+      },
+      "inherit": [
+        "season",
+        "class"
+      ],
+      "requirements": {
+        "regulation": {
+          "require": [
+            "docType"
+          ],
+          "notApplicable": {
+            "class": "Reglement gilt klassenübergreifend für alle Rennklassen",
+            "season": "Gültigkeit des Reglements ist nicht je Saison maschinenlesbar belegt"
+          },
+          "seasonMode": "unknown_validity"
+        }
+      },
+      "seasonTextPattern": "(?:saison|season)\\s+(20\\d{2})",
+      "docTypePriority": [
+        "regulation",
+        "schedule",
+        "standings",
+        "results",
+        "report",
+        "riders"
+      ],
+      "textContext": {
+        "window": 30,
+        "historical": [
+          "rückblick",
+          "historie",
+          "historisch",
+          "archiv",
+          "vorjahr",
+          "vorjahres",
+          "seit ",
+          "in den jahren",
+          "früher"
+        ],
+        "publication": [
+          "veröffentlicht",
+          "erschienen",
+          "publiziert",
+          "geschrieben am"
+        ],
+        "validity": [
+          "gültig ab",
+          "gültig bis",
+          "gilt ab",
+          "gilt bis"
+        ]
+      }
     }
   },
   "compatibility": {
@@ -273,17 +375,23 @@
   },
   "factSchemas": [
     {
-      "type": "standing",
+      "type": "championship_standing",
       "schemaVersion": 1,
       "dataClass": "fact",
       "naturalKey": [
         "season",
+        "class",
         "rank"
       ],
       "fields": [
         {
           "name": "season",
           "type": "integer",
+          "required": true
+        },
+        {
+          "name": "class",
+          "type": "string",
           "required": true
         },
         {
@@ -314,6 +422,14 @@
           "name": "points",
           "type": "decimal",
           "required": true
+        },
+        {
+          "name": "rider",
+          "type": "string",
+          "required": true,
+          "normalize": [
+            "collapse_space"
+          ]
         }
       ],
       "extract": {
@@ -321,50 +437,57 @@
         "urlMatch": "/ergebnisse_600ccm/?$",
         "select": {
           "headerHas": [
-            "Platz",
-            "Punkte"
-          ]
+            "Platz"
+          ],
+          "minColumns": 6
         },
         "columns": [
           {
             "name": "rank",
+            "position": 1,
             "from": [
               "Platz"
             ]
           },
           {
             "name": "first_name",
-            "from": [
-              "Fahrer Vorname"
-            ]
+            "position": 2
           },
           {
             "name": "last_name",
-            "from": [
-              "Fahrer Nachname"
-            ]
+            "position": 3
+          },
+          {
+            "name": "rider",
+            "join": [
+              2,
+              3
+            ],
+            "separator": " "
           },
           {
             "name": "number",
-            "from": [
-              "Startnummer"
+            "position": 4,
+            "transform": [
+              "trim",
+              {
+                "op": "strip_prefix",
+                "value": "#"
+              }
             ]
           },
           {
             "name": "bike",
-            "from": [
-              "Motorrad"
-            ]
+            "position": 5
           },
           {
             "name": "points",
-            "from": [
-              "Punkte"
-            ]
+            "position": 6
           }
         ],
         "constants": {
-          "season": 2026
+          "season": 2026,
+          "class": "600"
         },
         "locale": "de"
       }
@@ -375,12 +498,18 @@
       "dataClass": "fact",
       "naturalKey": [
         "season",
+        "class",
         "rank"
       ],
       "fields": [
         {
           "name": "season",
           "type": "integer",
+          "required": true
+        },
+        {
+          "name": "class",
+          "type": "string",
           "required": true
         },
         {
@@ -411,6 +540,14 @@
           "name": "points",
           "type": "decimal",
           "required": true
+        },
+        {
+          "name": "rider",
+          "type": "string",
+          "required": true,
+          "normalize": [
+            "collapse_space"
+          ]
         }
       ],
       "extract": {
@@ -418,50 +555,57 @@
         "urlMatch": "/rookie-of-the-year-600ccm/?$",
         "select": {
           "headerHas": [
-            "Platz",
-            "Punkte"
-          ]
+            "Platz"
+          ],
+          "minColumns": 6
         },
         "columns": [
           {
             "name": "rank",
+            "position": 1,
             "from": [
               "Platz"
             ]
           },
           {
             "name": "first_name",
-            "from": [
-              "Fahrer Vorname"
-            ]
+            "position": 2
           },
           {
             "name": "last_name",
-            "from": [
-              "Fahrer Nachname"
-            ]
+            "position": 3
+          },
+          {
+            "name": "rider",
+            "join": [
+              2,
+              3
+            ],
+            "separator": " "
           },
           {
             "name": "number",
-            "from": [
-              "Startnummer"
+            "position": 4,
+            "transform": [
+              "trim",
+              {
+                "op": "strip_prefix",
+                "value": "#"
+              }
             ]
           },
           {
             "name": "bike",
-            "from": [
-              "Motorrad"
-            ]
+            "position": 5
           },
           {
             "name": "points",
-            "from": [
-              "Punkte"
-            ]
+            "position": 6
           }
         ],
         "constants": {
-          "season": 2026
+          "season": 2026,
+          "class": "600"
         },
         "locale": "de"
       }
@@ -524,5 +668,30 @@
         }
       }
     }
-  ]
+  ],
+  "expectations": {
+    "facts": {
+      "championship_standing": {
+        "min": 36,
+        "max": 36
+      },
+      "rookie_standing": {
+        "min": 10,
+        "max": 10
+      }
+    },
+    "documents": {
+      "min": 5,
+      "byClass": {
+        "600": {
+          "min": 5
+        }
+      },
+      "byContentType": {
+        "pdf": {
+          "min": 1
+        }
+      }
+    }
+  }
 }

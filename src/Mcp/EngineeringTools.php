@@ -14,7 +14,7 @@ use PDO;
  */
 final class EngineeringTools
 {
-    public const TOOLS = ['engineering_start', 'engineering_status', 'engineering_list', 'engineering_adopt', 'engineering_dispatch', 'engineering_overview', 'source_probe', 'source_probe_result', 'draft_save', 'draft_get', 'draft_list', 'draft_validate', 'draft_diff', 'draft_submit', 'engineering_resume', 'engineering_cancel', 'quality_report_get'];
+    public const TOOLS = ['engineering_start', 'engineering_status', 'engineering_list', 'engineering_adopt', 'engineering_dispatch', 'engineering_overview', 'source_probe', 'source_probe_result', 'draft_save', 'draft_get', 'draft_list', 'draft_validate', 'draft_diff', 'draft_submit', 'engineering_resume', 'engineering_cancel', 'quality_report_get', 'engineering_evidence'];
     public const WRITE = ['engineering_adopt', 'engineering_dispatch', 'engineering_resume', 'engineering_cancel', 'engineering_start', 'source_probe', 'draft_save', 'draft_validate', 'draft_submit'];
 
     private EngineeringStore $store;
@@ -64,6 +64,7 @@ final class EngineeringTools
             'engineering_overview' => $this->overview((string) $a['runId'], $oid),
             'engineering_resume' => $this->resume((string) $a['runId'], $oid),
             'engineering_cancel' => $this->cancel((string) $a['runId'], $oid),
+            'engineering_evidence' => $this->evidence((string) $a['runId'], $oid, (int) ($a['version'] ?? 0), (string) ($a['section'] ?? 'classification'), (int) ($a['offset'] ?? 0), (int) ($a['limit'] ?? 0), (string) ($a['url'] ?? ''), (string) ($a['status'] ?? '')),
             'quality_report_get' => $this->reports((string) $a['runId'], $oid, (int) ($a['version'] ?? 0), (string) ($a['detail'] ?? 'summary'), (string) ($a['kind'] ?? ''), (string) ($a['verdict'] ?? ''), (int) ($a['offset'] ?? 0), (int) ($a['limit'] ?? 0)),
             'draft_submit' => $this->submit((string) $a['runId'], $oid, (int) ($a['version'] ?? 0)),
             default => throw new \InvalidArgumentException('Werkzeug unbekannt.'),
@@ -396,7 +397,10 @@ final class EngineeringTools
                 $page = array_slice($sel, $offset, $limit);
                 $row['findings'] = $page;
                 $row['findingsPage'] = ['total' => count($sel), 'returned' => count($page), 'offset' => $offset, 'limit' => $limit, 'hasMore' => $offset + count($page) < count($sel), 'filter' => $verdict !== '' ? $verdict : null];
-                $row['metrics'] = array_diff_key($m, array_flip(['thresholds']));
+                $row['metrics'] = array_diff_key($m, array_flip(['thresholds', 'evidence']));
+                if (isset($m['evidence'])) {
+                    $row['evidenceAvailable'] = ['tool' => 'engineering_evidence', 'classification' => count((array) ($m['evidence']['classification'] ?? [])), 'factSamples' => count((array) ($m['evidence']['factSamples'] ?? []))];
+                }
                 $row['thresholds'] = $m['thresholds'] ?? null;
             }
             $out[] = $row;
@@ -404,6 +408,42 @@ final class EngineeringTools
         $kinds = array_column($out, 'kind');
         $assess = (new \BlogSite\Catalog\EngineeringReadiness($this->pdo))->assess((int) $d['id'], (string) $d['config_hash']);
         return ['draftId' => (int) $d['id'], 'version' => (int) $d['version'], 'reports' => $out, 'missing' => array_values(array_diff(['config', 'dryrun', 'quality'], $kinds)), 'assessment' => $assess, 'note' => 'Fehlende Berichte gelten als nicht nachgewiesen, nicht als bestanden. Einreichbarkeit, Prüfvollständigkeit und Aktivierungsbereitschaft sind getrennte Aussagen; aktiviert wird nur durch einen Administrator.'];
+    }
+
+    /**
+     * Strukturierte, paginierbare Evidence des neuesten Dry-Run-Berichts: section=classification (je Dokument Kandidaten, Herkunft, Rang, Kontext, Status, Begründung) oder facts (isolierte Stichproben mit vollständigen Feldwerten und Provenance).
+     * Ganze Objekte je Seite, nie abgeschnittener Text; Filter: url (Teilstring), status (ok|incomplete|conflict) bzw. Faktentyp.
+     * @return array<string,mixed>
+     */
+    private function evidence(string $runId, string $oid, int $version, string $section, int $offset, int $limit, string $url, string $status): array
+    {
+        $this->store->run($runId, $oid);
+        $d = $this->store->draftBy($runId, $version > 0 ? $version : $this->latest($runId));
+        $st = $this->pdo->prepare("SELECT metrics, config_hash, report_hash, created_at FROM eng_reports WHERE draft_id = ? AND kind = 'dryrun' ORDER BY id DESC LIMIT 1");
+        $st->execute([(int) $d['id']]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        $base = ['section' => $section, 'draftId' => (int) $d['id'], 'version' => (int) $d['version']];
+        $m = $r ? (array) json_decode((string) $r['metrics'], true) : [];
+        if (!$r || !isset($m['evidence']) || !is_array($m['evidence'])) {
+            return $base + ['available' => false, 'total' => 0, 'items' => [], 'note' => 'Kein Dry-Run-Bericht mit strukturierter Evidence zu dieser Entwurfsversion (Agent ≥ 0.2.9 mit Deep Links nötig). Keine Aussage möglich.'];
+        }
+        $list = array_values(array_filter((array) ($m['evidence'][$section === 'facts' ? 'factSamples' : 'classification'] ?? []), 'is_array'));
+        $by = [];
+        foreach ($list as $e) {
+            $k = (string) ($e['status'] ?? $e['type'] ?? '');
+            $by[$k] = ($by[$k] ?? 0) + 1;
+        }
+        $sel = array_values(array_filter($list, static function ($e) use ($url, $status, $section): bool {
+            if ($url !== '' && !str_contains((string) ($e['url'] ?? ''), $url)) {
+                return false;
+            }
+            return $status === '' || (string) ($section === 'facts' ? ($e['type'] ?? '') : ($e['status'] ?? '')) === $status;
+        }));
+        $limit = $limit > 0 ? min(20, $limit) : 5;
+        $offset = max(0, $offset);
+        $page = array_slice($sel, $offset, $limit);
+        $next = $offset + count($page) < count($sel) ? $offset + count($page) : null;
+        return $base + ['available' => true, 'currentConfig' => hash_equals((string) $d['config_hash'], (string) $r['config_hash']), 'reportHash' => $r['report_hash'], 'createdAt' => $r['created_at'], 'total' => count($sel), 'returned' => count($page), 'offset' => $offset, 'limit' => $limit, 'nextOffset' => $next, 'summary' => $by, 'items' => $page];
     }
 
     /** @return array<string,mixed> */

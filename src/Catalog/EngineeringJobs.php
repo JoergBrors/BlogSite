@@ -239,14 +239,55 @@ final class EngineeringJobs
                 $row['op'] = $f['op'];
             }
             if (isset($f['evidence']) && is_array($f['evidence'])) { // konkrete Belege: höchstens 3, je Beleg begrenzt
-                $row['evidence'] = array_map(static fn($e) => mb_substr((string) json_encode($e, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 300), array_slice(array_values($f['evidence']), 0, 3));
+                $row['evidence'] = array_map(static fn($e) => self::boundedJson($e, 1500), array_slice(array_values($f['evidence']), 0, 3)); // immer gültiges JSON, nie mitten im Text gekürzt
             }
             $clean[] = $row;
         }
+        $metrics = self::cleanEvidence($metrics);
         $metrics += ['findingsReceived' => count($findings), 'findingsStored' => count($clean), 'findingsTruncatedServer' => count($findings) > count($clean)];
         $rep = $this->store->saveReport((int) $d['id'], $kind, $metrics + ['simulated' => $simulated], $clean);
         $this->pdo->prepare("UPDATE eng_reports SET origin = 'agent', simulated = ?, idem_key = ? WHERE draft_id = ? AND report_hash = ? AND idem_key IS NULL ORDER BY id DESC LIMIT 1")->execute([$simulated ? 1 : 0, $key, (int) $d['id'], $rep['reportHash']]);
         return ['stored' => true, 'duplicate' => false, 'reportHash' => $rep['reportHash'], 'verdict' => $rep['verdict']];
+    }
+
+    public const MAX_EVIDENCE_ITEMS = 60;
+    public const MAX_EVIDENCE_ITEM_BYTES = 16000;
+
+    /** Gültiges JSON mit Größenbegrenzung: zu große Werte werden durch eine strukturierte Zusammenfassung ersetzt (nie abgeschnittener Text). */
+    public static function boundedJson(mixed $v, int $max): string
+    {
+        $j = (string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+        if (strlen($j) <= $max) {
+            return $j;
+        }
+        return (string) json_encode(['_truncated' => true, 'originalBytes' => strlen($j), 'keys' => is_array($v) ? array_slice(array_map('strval', array_keys($v)), 0, 12) : [], 'hint' => 'vollständig über engineering_evidence abrufbar'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * Strukturierte Evidence des Agents (metrics.evidence.classification / factSamples): nur diese Listen, höchstens 60 Einträge, je Eintrag höchstens 16 KB gültiges JSON;
+     * zu große Einträge werden durch eine gültige Zusammenfassung mit Adresse und Status ersetzt.
+     * @param array<string,mixed> $metrics @return array<string,mixed>
+     */
+    public static function cleanEvidence(array $metrics): array
+    {
+        if (!isset($metrics['evidence'])) {
+            return $metrics;
+        }
+        $in = is_array($metrics['evidence']) ? $metrics['evidence'] : [];
+        $out = [];
+        foreach (['classification', 'factSamples'] as $k) {
+            $list = [];
+            foreach (array_slice(array_values((array) ($in[$k] ?? [])), 0, self::MAX_EVIDENCE_ITEMS) as $e) {
+                if (!is_array($e)) {
+                    continue;
+                }
+                $j = (string) json_encode($e, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+                $list[] = strlen($j) <= self::MAX_EVIDENCE_ITEM_BYTES ? $e : ['url' => mb_substr((string) ($e['url'] ?? ''), 0, 300), 'status' => (string) ($e['status'] ?? $e['type'] ?? ''), '_truncated' => true, 'originalBytes' => strlen($j)];
+            }
+            $out[$k] = $list;
+        }
+        $metrics['evidence'] = $out;
+        return $metrics;
     }
 
     /** Isolierter Replay der Daten eines Dry-Runs gegen den Entwurf dieser Version (Server-Code, Rollback; AP12). @param list<array<string,mixed>> $records @param list<array<string,mixed>> $enrich @return array<string,mixed> */

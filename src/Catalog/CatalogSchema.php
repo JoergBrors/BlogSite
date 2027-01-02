@@ -45,6 +45,7 @@ final class CatalogSchema
             throw new \InvalidArgumentException('Unbekannte schemaVersion (erlaubt: 1 oder 2).');
         }
         self::rejectForbidden($d);
+        FactSchemas::only($d, self::TOP_KEYS, 'Catalog'); // nicht unterstützte Felder werden nie still verworfen
         $id = (string) ($d['id'] ?? '');
         if (preg_match('/^[a-z0-9][a-z0-9.-]{2,59}$/', $id) !== 1) {
             throw new \InvalidArgumentException('Catalog-ID: 3–60 Zeichen a–z, 0–9, Punkt, Bindestrich.');
@@ -98,10 +99,116 @@ final class CatalogSchema
             'description' => mb_substr(trim((string) ($d['description'] ?? '')), 0, 300), 'retention_days' => $ret, 'history_days' => $hist,
             'sources' => $sources, 'processing' => $steps, 'policy' => ['reviewRequired' => true, 'autoPublish' => false]]
             + (isset($d['linkPolicy']) ? ['linkPolicy' => self::linkPolicy((array) $d['linkPolicy'])] : [])
-            + (isset($d['factSchemas']) ? ['factSchemas' => FactSchemas::validate($d['factSchemas'])] : []); // ADR-CATALOG-031
+            + (isset($d['factSchemas']) ? ['factSchemas' => FactSchemas::validate($d['factSchemas'])] : []) // ADR-CATALOG-031
+            + (isset($d['expectations']) ? ['expectations' => self::expectations($d['expectations'], FactSchemas::validate($d['factSchemas'] ?? []))] : []);
     }
 
     public const LINK_TYPES = ['html', 'json', 'text', 'markdown', 'pdf'];
+    /** Content-Types je Link-Typ (Deep Links): Accept-Header und Annahme am Agent; application/pdf nur mit Typ pdf. Spiegel: agent/src/catalog/extract.mjs LINK_CONTENT_TYPES. */
+    public const LINK_CONTENT_TYPES = ['html' => ['text/html', 'application/xhtml+xml'], 'json' => ['application/json'], 'text' => ['text/plain'], 'markdown' => ['text/markdown'], 'pdf' => ['application/pdf']];
+    /** Erlaubte Schlüssel (einzige Quelle für Validator und Capability-Schemas). */
+    public const TOP_KEYS = ['schemaVersion', 'id', 'name', 'version', 'category', 'visibility', 'description', 'retention_days', 'history_days', 'sources', 'processing', 'policy', 'linkPolicy', 'factSchemas', 'expectations', 'enrichment', 'compatibility'];
+    public const LINK_POLICY_KEYS = ['enabled', 'hosts', 'paths', 'types', 'maxLinks', 'maxBytes', 'exactPaths', 'exclude', 'excludePatterns', 'prefer', 'classify', 'maxDepth', 'maxRequests', 'maxTotalBytes', 'maxRunSeconds'];
+    public const PREFER_KEYS = ['match', 'weight'];
+    public const CLASSIFY_KEYS = ['docType', 'class', 'season', 'from', 'multiClass', 'seasonPattern', 'shortYears', 'inherit', 'requirements', 'seasonFrom', 'urlRules', 'docTypePriority', 'seasonTextPattern', 'textContext'];
+    public const CLASSIFY_SOURCES = ['url', 'title', 'heading', 'caption', 'text'];
+    public const SEASON_SOURCES = ['url', 'title', 'heading', 'caption', 'parent', 'textPattern', 'text'];
+    public const URL_RULE_KEYS = ['path', 'match', 'docType', 'class', 'season'];
+    public const URL_RULE_MATCH = ['exact', 'prefix'];
+    public const TEXT_CONTEXT_KEYS = ['window', 'historical', 'publication', 'validity'];
+    public const CLASSIFY_FIELDS = ['docType', 'class', 'season'];
+    public const SHORT_YEAR_KEYS = ['century', 'min', 'max'];
+    public const REQUIREMENT_KEYS = ['require', 'notApplicable', 'seasonMode'];
+    public const SEASON_MODES = ['required', 'not_applicable', 'cross_season', 'unknown_validity'];
+    public const EXPECT_KEYS = ['facts', 'documents'];
+    public const EXPECT_DOC_KEYS = ['min', 'byClass', 'byDocType', 'byContentType', 'bySeason'];
+
+    /**
+     * Erwartungen für Engineering-Quality-Gates (konfigurierbar statt fest): Mindest-/Höchstzahl je Faktentyp, Mindestabdeckung der Dokumente (gesamt, je Klasse, Dokumenttyp, Content-Type, Saison).
+     * @param mixed $raw @param list<array<string,mixed>> $factSchemas @return array<string,mixed>
+     */
+    /** Rangfolge der Quellen: Liste aus Quellen oder Gruppen (verschachtelte Liste = gleicher Rang); jede Quelle höchstens einmal. @return list<string|list<string>> */
+    private static function ladder(mixed $v, array $allowed, string $label): array
+    {
+        $out = [];
+        $seen = [];
+        if (!is_array($v) || $v === [] || !array_is_list($v) || count($v) > 8) {
+            throw new \InvalidArgumentException('Link-Richtlinie: ' . $label . ' braucht 1–8 Einträge aus ' . implode('|', $allowed) . '.');
+        }
+        foreach ($v as $g) {
+            $grp = is_array($g) ? array_values($g) : [$g];
+            if ($grp === [] || count($grp) > 5) {
+                throw new \InvalidArgumentException('Link-Richtlinie: ' . $label . ' Gruppe ungültig.');
+            }
+            foreach ($grp as $src) {
+                if (!is_string($src) || !in_array($src, $allowed, true) || isset($seen[$src])) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: ' . $label . ' nur ' . implode('|', $allowed) . ', jede Quelle einmal.');
+                }
+                $seen[$src] = true;
+            }
+            $out[] = is_array($g) ? $grp : $grp[0];
+        }
+        return $out;
+    }
+
+    public static function expectations(mixed $raw, array $factSchemas): array
+    {
+        if (!is_array($raw) || array_is_list($raw) && $raw !== []) {
+            throw new \InvalidArgumentException('Erwartungen: Objekt mit facts und/oder documents.');
+        }
+        FactSchemas::only($raw, self::EXPECT_KEYS, 'Erwartungen');
+        $int = static function (mixed $v, string $what): int {
+            $n = filter_var($v, FILTER_VALIDATE_INT);
+            if ($n === false || $n < 0 || $n > 1_000_000) {
+                throw new \InvalidArgumentException('Erwartungen: ' . $what . ' muss eine ganze Zahl 0–1000000 sein.');
+            }
+            return $n;
+        };
+        $out = [];
+        $types = array_column($factSchemas, 'type');
+        foreach ((array) ($raw['facts'] ?? []) as $t => $r) {
+            if (!in_array((string) $t, $types, true) || !is_array($r)) {
+                throw new \InvalidArgumentException('Erwartungen: Faktentyp unbekannt (erst factSchemas definieren): ' . mb_substr((string) $t, 0, 40));
+            }
+            FactSchemas::only($r, ['min', 'max'], 'Erwartungen facts.' . $t);
+            $e = [];
+            foreach (['min', 'max'] as $k) {
+                if (isset($r[$k])) {
+                    $e[$k] = $int($r[$k], 'facts.' . $t . '.' . $k);
+                }
+            }
+            if ($e === [] || (isset($e['min'], $e['max']) && $e['min'] > $e['max'])) {
+                throw new \InvalidArgumentException('Erwartungen facts.' . $t . ': min und/oder max, min ≤ max.');
+            }
+            $out['facts'][(string) $t] = $e;
+        }
+        if (isset($raw['documents'])) {
+            $d = is_array($raw['documents']) ? $raw['documents'] : [];
+            FactSchemas::only($d, self::EXPECT_DOC_KEYS, 'Erwartungen documents');
+            $o = [];
+            if (isset($d['min'])) {
+                $o['min'] = $int($d['min'], 'documents.min');
+            }
+            foreach (['byClass' => '/^[A-Za-z0-9_-]{1,24}$/', 'byDocType' => '/^[a-z][a-z0-9_-]{0,23}$/', 'byContentType' => null, 'bySeason' => '/^(19|20)\d{2}$/'] as $k => $rx) {
+                foreach ((array) ($d[$k] ?? []) as $name => $r) {
+                    $ok = $rx === null ? in_array((string) $name, self::LINK_TYPES, true) : preg_match($rx, (string) $name) === 1;
+                    if (!$ok || !is_array($r)) {
+                        throw new \InvalidArgumentException('Erwartungen documents.' . $k . ': Schlüssel ungültig: ' . mb_substr((string) $name, 0, 30));
+                    }
+                    FactSchemas::only($r, ['min'], 'Erwartungen documents.' . $k . '.' . $name);
+                    $o[$k][(string) $name] = ['min' => $int($r['min'] ?? null, 'documents.' . $k . '.' . $name . '.min')];
+                }
+            }
+            if ($o === []) {
+                throw new \InvalidArgumentException('Erwartungen documents: mindestens eine Angabe.');
+            }
+            $out['documents'] = $o;
+        }
+        if ($out === []) {
+            throw new \InvalidArgumentException('Erwartungen: mindestens facts oder documents.');
+        }
+        return $out;
+    }
 
     /**
      * Link-Richtlinie für den Deep Link Fetcher (ADR-CATALOG-015): nur ausdrücklich freigegebene Hosts/Pfade/Typen. Standard: aus.
@@ -109,6 +216,7 @@ final class CatalogSchema
      */
     public static function linkPolicy(array $p): array
     {
+        FactSchemas::only($p, self::LINK_POLICY_KEYS, 'Link-Richtlinie');
         $hosts = [];
         foreach ((array) ($p['hosts'] ?? []) as $h) {
             $h = strtolower(trim((string) $h));
@@ -165,6 +273,7 @@ final class CatalogSchema
         if (isset($p['prefer'])) {
             $l = [];
             foreach ((array) $p['prefer'] as $x) {
+                FactSchemas::only(is_array($x) ? $x : [], self::PREFER_KEYS, 'Link-Richtlinie prefer');
                 $w = is_array($x) ? filter_var($x['weight'] ?? 3, FILTER_VALIDATE_INT) : false;
                 if (!is_array($x) || $w === false || $w < -10 || $w > 10) {
                     throw new \InvalidArgumentException('Link-Richtlinie: prefer braucht {match, weight −10…10}.');
@@ -178,6 +287,7 @@ final class CatalogSchema
         }
         if (isset($p['classify'])) {
             $c = is_array($p['classify']) ? $p['classify'] : [];
+            FactSchemas::only($c, self::CLASSIFY_KEYS, 'Link-Richtlinie classify');
             $o = [];
             foreach (['docType', 'class'] as $k) {
                 foreach ((array) ($c[$k] ?? []) as $m => $v) {
@@ -189,6 +299,163 @@ final class CatalogSchema
             }
             if (!empty($c['season'])) {
                 $o['season'] = true;
+            }
+            if (isset($c['from'])) {
+                $o['from'] = self::ladder($c['from'], self::CLASSIFY_SOURCES, 'classify.from');
+            }
+            if (isset($c['seasonFrom'])) {
+                if (empty($c['season'])) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.seasonFrom nur mit season=true.');
+                }
+                $o['seasonFrom'] = self::ladder($c['seasonFrom'], self::SEASON_SOURCES, 'classify.seasonFrom');
+            }
+            if (isset($c['docTypePriority'])) {
+                $pr = is_array($c['docTypePriority']) ? array_values($c['docTypePriority']) : [];
+                $known = array_values((array) ($o['docType'] ?? []));
+                if ($pr === [] || count($pr) > 20 || count(array_unique($pr)) !== count($pr) || array_diff($pr, $known) !== []) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.docTypePriority braucht eindeutige Dokumenttypen aus classify.docType (höchstens 20, höchste Priorität zuerst).');
+                }
+                $o['docTypePriority'] = $pr;
+            }
+            if (isset($c['urlRules'])) {
+                $ur = is_array($c['urlRules']) && array_is_list($c['urlRules']) ? $c['urlRules'] : [];
+                if ($ur === [] || count($ur) > 30) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.urlRules braucht 1–30 Regeln.');
+                }
+                $o['urlRules'] = [];
+                foreach ($ur as $r) {
+                    $r = is_array($r) ? $r : [];
+                    FactSchemas::only($r, self::URL_RULE_KEYS, 'Link-Richtlinie classify.urlRules');
+                    $rp = $r['path'] ?? null;
+                    $mt = (string) ($r['match'] ?? 'exact');
+                    if (!is_string($rp) || preg_match('#^/[A-Za-z0-9._~/%-]{0,99}$#', $rp) !== 1 || !in_array($mt, self::URL_RULE_MATCH, true)) {
+                        throw new \InvalidArgumentException('Link-Richtlinie: classify.urlRules braucht path (beginnt mit /) und match exact|prefix.');
+                    }
+                    $rule = ['path' => $rp, 'match' => $mt];
+                    foreach (['docType', 'class'] as $k) {
+                        if (isset($r[$k])) {
+                            if (!is_string($r[$k]) || preg_match('/^[A-Za-z0-9_-]{1,24}$/', $r[$k]) !== 1) {
+                                throw new \InvalidArgumentException('Link-Richtlinie: classify.urlRules.' . $k . ' ungültig.');
+                            }
+                            $rule[$k] = $r[$k];
+                        }
+                    }
+                    if (isset($r['season'])) {
+                        if (!is_int($r['season']) || $r['season'] < 1900 || $r['season'] > 2100) {
+                            throw new \InvalidArgumentException('Link-Richtlinie: classify.urlRules.season 1900–2100.');
+                        }
+                        $rule['season'] = $r['season'];
+                    }
+                    if (count($rule) === 2) {
+                        throw new \InvalidArgumentException('Link-Richtlinie: classify.urlRules.' . mb_substr($rp, 0, 40) . ' setzt nichts (docType, class oder season).');
+                    }
+                    $o['urlRules'][] = $rule;
+                }
+            }
+            if (isset($c['seasonTextPattern'])) {
+                $sp = $c['seasonTextPattern'];
+                if (empty($c['season']) || !is_string($sp) || $sp === '' || mb_strlen($sp) > 80 || @preg_match('/' . str_replace('/', '\\/', $sp) . '/i', '') === false || !str_contains($sp, '(')) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.seasonTextPattern braucht season=true und einen gültigen Ausdruck mit Gruppe für das Jahr (≤ 80 Zeichen).');
+                }
+                $o['seasonTextPattern'] = $sp;
+            }
+            if (isset($c['textContext'])) {
+                $tc = is_array($c['textContext']) ? $c['textContext'] : [];
+                FactSchemas::only($tc, self::TEXT_CONTEXT_KEYS, 'Link-Richtlinie classify.textContext');
+                $o['textContext'] = [];
+                if (isset($tc['window'])) {
+                    if (!is_int($tc['window']) || $tc['window'] < 10 || $tc['window'] > 80) {
+                        throw new \InvalidArgumentException('Link-Richtlinie: classify.textContext.window 10–80.');
+                    }
+                    $o['textContext']['window'] = $tc['window'];
+                }
+                foreach (['historical', 'publication', 'validity'] as $k) {
+                    if (isset($tc[$k])) {
+                        $kw = is_array($tc[$k]) ? array_values($tc[$k]) : [];
+                        foreach ($kw as $w) {
+                            if (!is_string($w) || mb_strlen($w) < 3 || mb_strlen($w) > 30) {
+                                throw new \InvalidArgumentException('Link-Richtlinie: classify.textContext.' . $k . ' braucht Schlüsselwörter (3–30 Zeichen).');
+                            }
+                        }
+                        if ($kw === [] || count($kw) > 12) {
+                            throw new \InvalidArgumentException('Link-Richtlinie: classify.textContext.' . $k . ' braucht 1–12 Schlüsselwörter.');
+                        }
+                        $o['textContext'][$k] = array_map(static fn($w) => mb_strtolower($w), $kw);
+                    }
+                }
+                if ($o['textContext'] === [] || empty($c['season'])) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.textContext braucht season=true und mindestens eine Angabe.');
+                }
+            }
+            if (isset($c['multiClass'])) {
+                if (!is_string($c['multiClass']) || preg_match('/^[A-Za-z0-9_-]{1,24}$/', $c['multiClass']) !== 1) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.multiClass ungültig.');
+                }
+                $o['multiClass'] = $c['multiClass'];
+            }
+            if (isset($c['shortYears'])) {
+                $sy = is_array($c['shortYears']) ? $c['shortYears'] : [];
+                FactSchemas::only($sy, self::SHORT_YEAR_KEYS, 'Link-Richtlinie classify.shortYears');
+                $cen = $sy['century'] ?? null;
+                $lo = $sy['min'] ?? null;
+                $hi = $sy['max'] ?? null;
+                if (!in_array($cen, [1900, 2000], true) || !is_int($lo) || !is_int($hi) || $lo < 0 || $hi > 99 || $lo > $hi || $hi - $lo > 20) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.shortYears braucht century 1900|2000 und min ≤ max (0–99, Spanne höchstens 20 Jahre).');
+                }
+                if (empty($c['season'])) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.shortYears gilt nur mit season=true.');
+                }
+                $o['shortYears'] = ['century' => $cen, 'min' => $lo, 'max' => $hi];
+            }
+            if (isset($c['inherit'])) {
+                $in = is_array($c['inherit']) ? array_values(array_unique($c['inherit'])) : [];
+                if ($in === [] || array_diff($in, self::CLASSIFY_FIELDS) !== []) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.inherit nur ' . implode('|', self::CLASSIFY_FIELDS) . '.');
+                }
+                $o['inherit'] = $in;
+            }
+            if (isset($c['requirements'])) {
+                $rq = is_array($c['requirements']) ? $c['requirements'] : [];
+                $types = array_values((array) ($o['docType'] ?? []));
+                if ($rq === [] || count($rq) > 20) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.requirements braucht 1–20 Dokumenttypen.');
+                }
+                $o['requirements'] = [];
+                foreach ($rq as $dt => $r) {
+                    $r = is_array($r) ? $r : [];
+                    FactSchemas::only($r, self::REQUIREMENT_KEYS, 'Link-Richtlinie classify.requirements.' . (string) $dt);
+                    if (!in_array((string) $dt, $types, true)) {
+                        throw new \InvalidArgumentException('Link-Richtlinie: classify.requirements.' . mb_substr((string) $dt, 0, 24) . ' verweist auf keinen Dokumenttyp aus classify.docType.');
+                    }
+                    $na = [];
+                    foreach ((array) ($r['notApplicable'] ?? []) as $f => $why) {
+                        if (!in_array($f, self::CLASSIFY_FIELDS, true) || !is_string($why) || mb_strlen(trim($why)) < 8 || mb_strlen($why) > 160) {
+                            throw new \InvalidArgumentException('Link-Richtlinie: notApplicable braucht je Feld (docType|class|season) eine Begründung (8–160 Zeichen).');
+                        }
+                        $na[$f] = trim($why);
+                    }
+                    $wanted = array_values(array_filter(self::CLASSIFY_FIELDS, static fn($f) => $f === 'season' ? !empty($c['season']) : !empty($c[$f])));
+                    $req = isset($r['require']) ? array_values(array_unique((array) $r['require'])) : array_values(array_diff($wanted, array_keys($na)));
+                    $mode = (string) ($r['seasonMode'] ?? (isset($na['season']) ? 'not_applicable' : 'required'));
+                    if ($mode !== 'required' && !isset($r['require'])) {
+                        $req = array_values(array_diff($req, ['season']));
+                    }
+                    if (array_diff($req, self::CLASSIFY_FIELDS) !== [] || array_intersect($req, array_keys($na)) !== [] || !in_array($mode, self::SEASON_MODES, true)
+                        || ($mode !== 'required' && in_array('season', $req, true)) || ($mode !== 'required' && !isset($na['season']) && $mode === 'not_applicable')) {
+                        throw new \InvalidArgumentException('Link-Richtlinie: classify.requirements.' . mb_substr((string) $dt, 0, 24) . ' widersprüchlich (require/notApplicable/seasonMode).');
+                    }
+                    if ($mode !== 'required' && $mode !== 'not_applicable' && !isset($na['season'])) {
+                        $na['season'] = $mode === 'cross_season' ? 'Gilt saisonübergreifend bis zur Änderung' : 'Gültigkeit je Saison nicht belegt (unbekannt)';
+                    }
+                    $o['requirements'][(string) $dt] = ['require' => $req, 'notApplicable' => $na, 'seasonMode' => $mode];
+                }
+            }
+            if (isset($c['seasonPattern'])) {
+                $sp = $c['seasonPattern'];
+                if (!is_string($sp) || $sp === '' || mb_strlen($sp) > 80 || @preg_match('/' . str_replace('/', '\\/', $sp) . '/i', '') === false || !str_contains($sp, '(')) {
+                    throw new \InvalidArgumentException('Link-Richtlinie: classify.seasonPattern braucht einen gültigen Ausdruck mit Gruppe für das Jahr (≤ 80 Zeichen).');
+                }
+                $o['seasonPattern'] = $sp;
             }
             $lists['classify'] = $o;
         }

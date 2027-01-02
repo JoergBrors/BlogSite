@@ -133,7 +133,7 @@ final class FactStore
         $bad = static fn() => new \InvalidArgumentException('type:' . $fd['name']);
         switch ((string) $fd['type']) {
             case 'string':
-                return is_string($v) && mb_strlen($v) <= 500 ? $v : throw $bad();
+                return is_string($v) && mb_strlen($v) <= 500 ? \BlogSite\Catalog\FactSchemas::normalizeText($v, (array) ($fd['normalize'] ?? [])) : throw $bad();
             case 'integer':
                 return is_int($v) ? $v : throw $bad();
             case 'decimal':

@@ -10,6 +10,9 @@ namespace BlogSite\Catalog;
  */
 final class LinkPolicy
 {
+    /** Spiegel von MEDIA_EXTENSIONS in agent/src/catalog/deeplink.mjs (Paritätstest): nie abgerufen, Ausschluss vor dem HTTP-Abruf. */
+    public const MEDIA_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico', 'bmp', 'tif', 'tiff', 'avif', 'heic', 'mp3', 'wav', 'ogg', 'mp4', 'webm', 'mov', 'avi', 'mkv', 'zip', 'gz', 'tar', '7z', 'rar', 'exe', 'msi', 'dmg', 'css', 'js', 'map', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'];
+
     /** @param mixed $lp @return string|null Fehlercode (host_not_allowed, path_not_allowed, invalid) oder null, wenn erlaubt */
     public static function check(mixed $lp, string $url): ?string
     {
@@ -21,6 +24,13 @@ final class LinkPolicy
             return 'host_not_allowed';
         }
         $path = (string) ($u['path'] ?? '/');
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        if ($ext !== '' && in_array($ext, self::MEDIA_EXTENSIONS, true)) {
+            return 'media_excluded';
+        }
+        if ($ext === 'pdf' && !in_array('pdf', (array) ($lp['types'] ?? []), true)) {
+            return 'type_not_allowed';
+        }
         foreach ((array) ($lp['exclude'] ?? []) as $x) { // Ausschlüsse gewinnen immer (ADR-CATALOG-031)
             if (str_starts_with($path, (string) $x)) {
                 return 'excluded';
